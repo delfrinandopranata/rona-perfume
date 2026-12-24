@@ -81,6 +81,13 @@ test('goods arrive against a purchase order, wait in quarantine and stay unsella
   await w.getByRole('link', { name: 'Go on to the lot check' }).click(); await see(w, 'Waiting for an approved'); assert.ok(await w.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   assert.equal(await button(w, 'Release for sale').count(), 0)
 })
+test('a buyer changes a purchase order, sees its versions, then closes it', async () => {
+  const b = await as('buyer', '/staff/partners'); await button(b, 'New purchase order').click(); let d = dialog(b); await fill(d, { Supplier: 1, SKU: 'Ember 04 50 ml · P01', Ordered: '9', 'Unit cost': '250000', 'Minimum units': '3' })
+  const plan = () => dialog(b).getByRole('group', { name: 'Delivery schedule' }); await button(plan(), 'Add').click(); await fill(plan(), { Date: '2030-01-10', Units: '9' }); await button(d, 'New purchase order').click(); await see(b, '9 of 9 still to come')
+  const change = b.getByRole('button', { name: 'Change order' }).first(); await change.click(); d = dialog(b); assert.equal(await d.getByLabel('Ordered').inputValue(), '9'); await fill(d, { Ordered: '7', Reason: 'Smaller budget' }); await button(d, 'Change order').click(); await see(d, 'do not add up'); await fill(plan(), { Units: '7' }); await button(d, 'Change order').click(); await see(b, 'now version 2')
+  await b.setViewportSize({ width: 375, height: 800 }); assert.ok(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways on a phone')
+  await b.getByRole('button', { name: 'Close order' }).first().click(); await fill(dialog(b), { Reason: 'Supplier stopped' }); await button(dialog(b), 'Close order').click(); await see(b, /Cancelled/i)
+})
 test('a count shows no system figure and another person approves the difference', async () => {
   const w = await as('warehouse', '/staff/transfers'); await button(w, 'Record a count').click(); const d = dialog(w); await fill(d, { Location: 'Senopati', Lot: 'S02-A6 · Sela', Counted: '17' }); await button(d, 'Record a count').click(); await w.waitForTimeout(400)
   const m = await as('manager', '/staff/transfers?part=counts'); await see(m, 'S02-A6'); await button(m, 'Approve').click(); await see(dialog(m), 'by -1 units'); await fill(dialog(m), { Reason: 'Counted twice' }); await button(dialog(m), 'Approve').click(); await see(m, 'No differences to check.')

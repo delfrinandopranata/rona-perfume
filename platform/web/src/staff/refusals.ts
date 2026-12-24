@@ -20,6 +20,13 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   CASH_SHORT: ['Uang tunai di laci tidak cukup.', 'Wang tunai dalam laci tidak mencukupi.', 'There is not enough cash in the drawer.'],
   LANE_LIMIT: ['Paket melebihi batas ukuran atau jumlah jalur kurir ini.', 'Bungkusan melebihi had saiz atau bilangan laluan kurier ini.', 'The parcel is over the size or unit limit of this carrier lane.'],
   // Stock
+  BELOW_MINIMUM: ['Jumlah di bawah pembelian minimum.', 'Jumlah di bawah pesanan minimum.', 'The quantity is below the minimum.'],
+  SCHEDULE: ['Jumlah pada jadwal tidak sama dengan jumlah yang dipesan.', 'Jumlah dalam jadual tidak sama dengan jumlah yang dipesan.', 'The scheduled units do not add up to the units ordered.'],
+  DUPLICATE_LINE: ['Setiap barang hanya boleh ditulis satu kali.', 'Setiap barang hanya boleh ditulis sekali.', 'Each item may be listed only once.'],
+  BELOW_RECEIVED: ['Barang yang sudah diterima tidak bisa dikurangi dari pesanan.', 'Barang yang sudah diterima tidak boleh dikurangkan daripada pesanan.', 'Goods already received cannot be taken off the order.'],
+  SUPPLIER_CHANGED: ['Pemasok pada pesanan ini tidak bisa diganti. Buat pesanan baru.', 'Pembekal pesanan ini tidak boleh ditukar. Buat pesanan baharu.', 'The supplier of this order cannot be changed. Create a new order.'],
+  COMMISSION: ['Isi komisi hanya untuk persentase penjualan.', 'Isi komisen hanya untuk peratusan jualan.', 'Enter a commission for a share of the sale, and only then.'],
+  RETURN_WINDOW: ['Batas waktu pengembalian ke pemasok sudah lewat.', 'Tempoh pemulangan kepada pembekal sudah tamat.', 'The time for returning this to the supplier has passed.'],
   ALLOCATED: ['Stok ini sudah dijanjikan untuk pesanan lain.', 'Stok ini sudah diperuntukkan untuk pesanan lain.', 'This stock is promised to another order.'],
   LOT_HELD: ['Lot ini ditahan. Pisahkan dan hubungi bagian keamanan produk.', 'Lot ini ditahan. Asingkan dan hubungi bahagian keselamatan produk.', 'This lot is on hold. Set it aside and tell product safety.'],
   PICK_CHANGED: ['Daftar ambil berubah. Muat ulang.', 'Senarai ambil berubah. Muat semula.', 'The pick list changed. Reload.'],
