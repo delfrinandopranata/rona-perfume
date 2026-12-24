@@ -26,6 +26,15 @@ async function sound(page: Page, name: string) {
 }
 const ready = (page: Page) => page.locator('main h1').first().waitFor()
 
+// Runs first and alone, because it needs a country with no approved carrier yet.
+test('delivery appears only with an approved carrier, needs an address and charges its fee', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2), rig = x.rig; await page.goto(`${x.base}/id/en/scent/ember`); await ready(page); await page.locator('form button').first().click(); await page.goto(`${x.base}/id/en/checkout`); await page.getByText(s('no_delivery')).waitFor()
+  rig.now = Date.now(); await rig.approve('ID', 'warehouse', 'safety', 'lane', 'example-road', { carrier: 'Example', service: 'Road', direction: 'outward', mode: 'road', from: 'Jakarta', to: 'Jakarta', max_ml: 100, max_units: 4, fee: 18000, classification: 'Fictional', contract: 'EXAMPLE', accepted: true, promise_days: 3, expires: iso(rig.now + 200 * 86400000) })
+  await page.reload(); const way = page.getByRole('radio', { name: new RegExp(s('delivery')) }); await way.check(); await page.getByText(s('shipping'), { exact: true }).waitFor(); const place = page.locator('button[type=submit]'); await place.click(); await page.getByRole('alert').first().waitFor(); await sound(page, 'id-en-delivery@390')
+  await page.getByLabel(s('address')).fill('Example street 1, Jakarta 10000'); await place.click(); await page.locator('[data-key]').waitFor(); const o = (await rig.db.one('SELECT * FROM orders WHERE lookup_hash=?', await sha((await page.locator('[data-key]').textContent())!.replaceAll('-', ''))))!
+  assert.equal(o.fulfil, 'delivery'); assert.equal(o.fee, 18000); assert(!o.gift.includes('Example street'), 'the address is stored sealed'); assert.deepEqual(wrong, []); await ctx.close()
+})
+
 // Each part has its own browser session, so they can run side by side.
 describe('storefront', { concurrency: 3 }, () => {
 for (const [where, l] of [['id/id', 0], ['id/en', 2], ['my/ms', 1]] as const) test(`every page is readable and accessible: ${where}`, { skip }, async () => {
@@ -64,13 +73,6 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1
   assert.deepEqual(wrong, []); await ctx.close()
 })
 
-test('delivery appears only with an approved carrier, needs an address and charges its fee', { skip }, async () => {
-  const { ctx, page, wrong } = await visit(390), s = say(2), rig = x.rig; await page.goto(`${x.base}/id/en/scent/ember`); await ready(page); await page.locator('form button').first().click(); await page.goto(`${x.base}/id/en/checkout`); await page.getByText(s('no_delivery')).waitFor()
-  rig.now = Date.now(); await rig.approve('ID', 'warehouse', 'safety', 'lane', 'example-road', { carrier: 'Example', service: 'Road', direction: 'outward', mode: 'road', from: 'Jakarta', to: 'Jakarta', max_ml: 100, max_units: 4, fee: 18000, classification: 'Fictional', contract: 'EXAMPLE', accepted: true, promise_days: 3, expires: iso(rig.now + 200 * 86400000) })
-  await page.reload(); const way = page.getByRole('radio', { name: new RegExp(s('delivery')) }); await way.check(); await page.getByText(s('shipping'), { exact: true }).waitFor(); const place = page.locator('button[type=submit]'); await place.click(); await page.getByRole('alert').first().waitFor(); await sound(page, 'id-en-delivery@390')
-  await page.getByLabel(s('address')).fill('Example street 1, Jakarta 10000'); await place.click(); await page.locator('[data-key]').waitFor(); const o = (await rig.db.one('SELECT * FROM orders WHERE lookup_hash=?', await sha((await page.locator('[data-key]').textContent())!.replaceAll('-', ''))))!
-  assert.equal(o.fulfil, 'delivery'); assert.equal(o.fee, 18000); assert(!o.gift.includes('Example street'), 'the address is stored sealed'); assert.deepEqual(wrong, []); await ctx.close()
-})
 for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1440], ['MY', 'my/en', 2, 390]] as const) test(`own set, gift address and a review: ${code} at ${width}`, { skip }, async () => {
   const { ctx, page, wrong } = await visit(width), s = say(l), rig = x.rig, at = (k: string) => `${code}-${k}@${width}`, button = (name: string) => page.getByRole('button', { name, exact: true }), home = 'Example lane 9, Example town 10000'
   rig.now = Date.now(); const lane = await rig.approve(m, 'warehouse', 'safety', 'lane', 'gift-' + l, { carrier: 'Example gift ' + l, service: 'Road', direction: 'outward', mode: 'road', from: 'Store', to: 'Example town', max_ml: 100, max_units: 4, fee: 1800, classification: 'Fictional', contract: 'EXAMPLE', accepted: true, promise_days: 3, expires: iso(rig.now + 200 * 86400000) })

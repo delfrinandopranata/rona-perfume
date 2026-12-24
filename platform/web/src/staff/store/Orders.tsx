@@ -1,0 +1,17 @@
+import { useState } from 'react'
+import { useView } from '../../lib/api.ts'
+import type { Row } from '../../lib/api.ts'
+import { dateTime, money } from '../../lib/format.ts'
+import { t, useLang } from '../../lib/lang.ts'
+import { go } from '../../lib/router.tsx'
+import { Field, Input, Page, Ready, Select, State, Table } from '../../ui/index.tsx'
+import { useMe } from '../me.ts'
+import { Act, To, text, useChoices } from '../parts/index.tsx'
+import { channel, channelIds } from '../products/Variant.tsx'
+
+export default function Orders() {
+  useLang(); const me = useMe(), pick = useChoices(), [f, set] = useState({ state: '', channel: '', q: '' }), d = useView('orders', f, 60)
+  return <Page title={t('nav.orders')} lead={t('or.lead')} action={<Act op="order.collect" label={t('or.collect')} look="primary" shapes={{ code: text(40) }} about={t('or.collect.what')} done={r => r.id && go('/staff/orders/' + r.id)} />}>
+    <div className="grid gap-3 sm:grid-cols-3"><Field label={t('or.number')}><Input type="search" value={f.q} onChange={e => set({ ...f, q: e.target.value })} /></Field><Field label="Status"><Select value={f.state} onChange={e => set({ ...f, state: e.target.value })}><option value="">{t('all')}</option>{['open', 'held', 'done', 'cancelled', 'expired'].map(s => <option key={s} value={s}>{t('state.' + s)}</option>)}</Select></Field><Field label={t('f.channel')}><Select value={f.channel} onChange={e => set({ ...f, channel: e.target.value })}><option value="">{t('all')}</option>{channelIds(me.market).map(c => <option key={c} value={c}>{channel(c)}</option>)}</Select></Field></div>
+    <Ready of={d} empty={x => !x.items.length && t('or.none')}>{x => <Table caption={t('nav.orders')} rows={x.items as Row[]} id={r => r.id} cols={[{ head: t('f.number'), cell: r => <To href={'/staff/orders/' + r.id}>{r.number}</To> }, { head: t('f.at'), cell: r => dateTime(r.at, pick.zone(r.location)) }, { head: t('f.channel'), cell: r => channel(r.channel) }, { head: t('f.location'), cell: r => r.store }, { head: t('or.how'), cell: r => t('fulfil.' + r.fulfil) }, { head: t('till.total'), cell: r => money(r.total, r.currency), num: true }, { head: 'Status', cell: r => <State of={r.state} /> }, { head: t('nav.payments'), cell: r => <State of={r.pay} /> }]} />}</Ready></Page>
+}

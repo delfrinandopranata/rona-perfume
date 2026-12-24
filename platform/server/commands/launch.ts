@@ -28,7 +28,7 @@ define({
         if (verdict === 'accepted') { if (here.has(key) || before.has(key)) verdict = 'repeat'; here.add(key) }
         totals[verdict] = (totals[verdict] ?? 0) + 1; rows.push({ n: n + 1, key, body: JSON.stringify(raw ?? null).slice(0, 2000), verdict, reason })
       })
-      c.add("INSERT INTO onboarding_row SELECT ?1,json_extract(value,'$.n'),?2,?3,json_extract(value,'$.key'),json_extract(value,'$.body'),json_extract(value,'$.verdict'),json_extract(value,'$.reason') FROM json_each(?4)", b, c.entity, i.kind, JSON.stringify(rows))
+      c.add("INSERT INTO onboarding_row(batch,n,entity,kind,key,body,verdict,reason) SELECT ?1,json_extract(value,'$.n'),?2,?3,json_extract(value,'$.key'),json_extract(value,'$.body'),json_extract(value,'$.verdict'),json_extract(value,'$.reason') FROM json_each(?4)", b, c.entity, i.kind, JSON.stringify(rows))
       c.object = b; return { id: b, totals }
     }
   }

@@ -6,16 +6,17 @@ import './commands/trade.ts'
 import './commands/finance.ts'
 import './commands/launch.ts'
 import './usage.ts'
+import './vendors/index.ts'
 import { Db, Fail, need, translate } from './core.ts'
 import type { Env, Row } from './core.ts'
 import { Ctx, run } from './bus.ts'
 import * as auth from './auth.ts'
 import * as pub from './public.ts'
 import { view } from './views.ts'
-import { applyImport, connection, ingest } from './commands/channels.ts'
-import { sweep, systemCtx } from './jobs.ts'
+import { applyImport, connection } from './commands/channels.ts'
+import { sweep } from './jobs.ts'
 import { currentMode, flush } from './usage.ts'
-import { transports } from './adapters.ts'
+import { pushed, returned, store } from './grants.ts'
 
 const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" }
 const reply = (body: any, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { ...headers, ...extra } })
@@ -32,12 +33,18 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   const url = new URL(req.url), path = url.pathname, ip = req.headers.get('cf-connecting-ip') ?? 'local', get = req.method === 'GET'
   need(get || req.method === 'POST', 'METHOD', 405)
   const event = /^\/api\/v1\/events\/([\w]+)$/.exec(path)
-  if (event && !get) {
-    // Vendor notifications: verified against the raw bytes, stored, acknowledged, then confirmed from the order source.
-    const db = new Db(env.DB), x = await db.one('SELECT * FROM connection WHERE id=?', event[1]), t = x && transports[x.provider]; need(t?.verifyEvent, 'NOT_FOUND', 404)
-    const e = await t.verifyEvent(x!.id, await req.text(), req.headers); need(e, 'NOT_FOUND', 404); await db.batch([db.q("INSERT INTO inbox VALUES(?,?,?,?,?,'new',?) ON CONFLICT DO NOTHING", x!.id, e.event, e.kind, e.ext, e.revision, now)])
-    if (['limited', 'monitored'].includes(x!.mode)) { const c = await systemCtx(env, x!.entity, now); await ingest(c, x!, await t.getOrder(x!.id, e.ext)); c.add("UPDATE inbox SET state='done' WHERE connection=? AND event=?", x!.id, e.event); await db.batch(c.stmts) }
-    return reply({ ok: true })
+  const back = /^\/api\/v1\/oauth\/([a-z]+)$/.exec(path), push = /^\/api\/v1\/push\/([a-z]+)$/.exec(path)
+  // Vendors sign the address they were given, which is our public one.
+  const at = { env, now, url: (env.ORIGIN ?? url.origin) + path }
+  if ((event || push) && !get) {
+    // Vendor notifications: verified against the raw bytes, stored and acknowledged. The sweep confirms them from the order source.
+    need(Number(req.headers.get('content-length') ?? 0) <= 150000, 'TOO_LARGE', 413); const raw = await req.text(); need(raw.length <= 150000, 'TOO_LARGE', 413)
+    if (push) await pushed(at, push[1], raw, req.headers); else need(await store(at, event![1], raw, req.headers), 'NOT_FOUND', 404)
+    return new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } })
+  }
+  if (back && get) {
+    await auth.throttle(new Db(env.DB), 'oauth:' + ip, 20, 600000, now); const code = await returned(at, back[1], url.searchParams)
+    return new Response(null, { status: 303, headers: { location: '/staff/channels?grant=' + code, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
   }
   if (!get) { const o = req.headers.get('origin'); need(o === url.origin && req.headers.get('x-rona') === '1', 'ORIGIN', 403) }
   // For the smoke test and an uptime check: names the build that is answering and shows that it reaches its database.

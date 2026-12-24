@@ -1,0 +1,25 @@
+import { useState } from 'react'
+import { useView } from '../../lib/api.ts'
+import type { Row } from '../../lib/api.ts'
+import { t, useLang } from '../../lib/lang.ts'
+import { go, useUrl } from '../../lib/router.tsx'
+import { Badge, Button, Dialog, Field, Input, Page, Ready, State, Table } from '../../ui/index.tsx'
+import { useMe } from '../me.ts'
+import { Act, Parts, Row2, To, one, partOf, ref, skuName, text, useChoices, volume, whole } from '../parts/index.tsx'
+import { ScentForm } from './ScentForm.tsx'
+
+export const skuShapes = { scent: ref(), code: text(80), kind: one(['bottle', 'partner', 'vial', 'kit', 'tester', 'refill', 'packaging']), volume_ml: whole(0, false, 5000), edition: text(60, true), tax_class: text(40, true), tester_of: ref(true) }
+/** People think in millilitres. The server stores microlitres. */
+export const toSku = ({ volume_ml, ...v }: Row): Row => ({ ...v, volume_ul: volume_ml === undefined ? undefined : volume_ml * 1000 })
+export default function Fragrances() {
+  useLang(); const me = useMe(), part = partOf(useUrl()), [q, setQ] = useState(''), d = useView('catalogue', { q }), pick = useChoices(), [fresh, setFresh] = useState(false), reload = () => { d.reload(); pick.reload() }
+  return <Page title={t('nav.fragrances')} lead={t('pr.lead')} action={<Row2>{me.can.includes('scent.save') && <Button onClick={() => setFresh(true)}>{t('pr.newscent')}</Button>}<Act op="sku.save" label={t('pr.newsku')} shapes={skuShapes} shape={toSku} picks={{ scent: pick.scent, tester_of: pick.sku('bottle', 'partner') }} done={r => r.id ? go('/staff/variants/' + r.id) : reload()} /><Act op="house.save" label={t('pr.newhouse')} shapes={{ name: text(80), kind: one(['own', 'partner']) }} done={reload} /></Row2>}>
+    <Parts base="/staff/fragrances" on={part} label={t('nav.fragrances')} items={[{ id: '', label: t('pr.scents') }, { id: 'variants', label: t('pr.variants') }, { id: 'houses', label: t('pr.houses') }]} />
+    {part === 'variants' && <Field label={t('search')} className="max-w-sm"><Input type="search" value={q} onChange={e => setQ(e.target.value)} /></Field>}
+    <Ready of={d} empty={x => part === 'variants' && !x.items.length && t('none')}>{x => part === 'variants'
+      ? <Table caption={t('pr.variants')} rows={x.items as Row[]} id={r => r.id} cols={[{ head: t('f.name'), cell: r => <To href={'/staff/variants/' + r.id}>{skuName(r)}</To> }, { head: 'SKU', cell: r => r.code }, { head: t('f.kind'), cell: r => t('v.kind.' + r.kind) }, { head: t('f.house'), cell: r => r.house }, { head: 'Status', cell: r => <State of={r.state === 'active' ? r.scent_state : r.state} /> }]} />
+      : part === 'houses' ? <Table caption={t('pr.houses')} rows={x.houses as Row[]} id={r => r.id} cols={[{ head: t('f.name'), cell: r => r.name }, { head: t('f.kind'), cell: r => <Badge tone={r.kind === 'own' ? 'wine' : 'plain'}>{t('v.kind.' + r.kind)}</Badge> }]} />
+      : <Table caption={t('pr.scents')} rows={x.scents as Row[]} id={r => r.id} cols={[{ head: t('f.name'), cell: r => <To href={'/staff/fragrances/' + r.id}>{r.name}</To> }, { head: t('f.house'), cell: r => (x.houses as Row[]).find(h => h.id === r.house)?.name }, { head: t('f.family'), cell: r => t('v.family.' + r.family) }, { head: t('pr.variants'), cell: r => (x.items as Row[]).filter(k => k.scent === r.id).map(k => volume(k.volume_ul)).join(', ') || '–' }, { head: 'Status', cell: r => <State of={r.state} /> }]} />}</Ready>
+    <Dialog open={fresh} onClose={() => setFresh(false)} title={t('pr.newscent')}><ScentForm houses={pick.house} onDone={r => { setFresh(false); go('/staff/fragrances/' + r.id) }} /></Dialog>
+  </Page>
+}
