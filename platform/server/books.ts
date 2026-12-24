@@ -1,0 +1,144 @@
+// Stock and money postings shared by every sales path.
+import { need, newId, sha, mac, DAY, localDay } from './core.ts'
+import type { Row } from './core.ts'
+import type { Ctx } from './bus.ts'
+import { numberSql } from './bus.ts'
+import { pickLots, quoteGuards, releasedGuard } from './policy.ts'
+import type { QuoteLine } from './policy.ts'
+
+export function move(c: Ctx, lot: string, qty: number, from: [string, string] | null, to: [string, string], reason: string, ref: string) {
+  c.add('INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', c.entity, lot, qty, from?.[0] ?? null, from?.[1] ?? null, to[0], to[1], reason, ref, c.actor.person, c.now)
+}
+/** Positive amounts are debits. The unique ref makes every business event post once. */
+export function post(c: Ctx, day: string, ref: string, memo: string, lines: [string, number][], link: { reverses?: string; original?: string } = {}) {
+  const real = lines.filter(l => l[1] !== 0)
+  if (!real.length) return
+  need(real.every(l => Number.isSafeInteger(l[1])) && real.reduce((a, l) => a + l[1], 0) === 0, 'UNBALANCED')
+  const id = newId('j')
+  c.add('INSERT INTO journal VALUES(?,?,?,?,?,?,?,?)', id, c.entity, day, ref, memo, link.reverses ?? null, link.original ?? null, c.now)
+  real.forEach(([a, n], i) => c.add('INSERT INTO journal_line VALUES(?,?,?,?,?)', id, i + 1, a, n, c.actor.currency))
+}
+export async function order(c: Ctx, id: string) { return c.db.must('ORDER', 'SELECT * FROM orders WHERE id=? AND entity=?', id, c.entity) }
+/** Move an order forward only from the version that was read. */
+export function bump(c: Ctx, o: Row, sets: Record<string, any> = {}) {
+  const k = Object.keys(sets)
+  c.guard('ORDER_CHANGED', 'EXISTS(SELECT 1 FROM orders WHERE id=? AND version=?)', o.id, o.version)
+  c.add(`UPDATE orders SET version=version+1${k.map(x => `,${x}=?`).join('')} WHERE id=?`, ...k.map(x => sets[x]), o.id)
+  c.revision = o.version + 1
+}
+export interface NewOrder {
+  channel: string; origin: string; location: string; fulfil: 'pickup' | 'delivery' | 'counter' | 'marketplace'; lines: QuoteLine[]; total: number; tax: number; fee: number; pay: 'unpaid' | 'external' | 'paid'
+  expires?: number; customer?: string | null; lookup?: string; gift?: Row; exchangeOf?: string; slice: string; allowShort?: boolean; benefit?: Row | null; skipRelease?: boolean; ready?: number
+}
+/** Reserve exact lots, freeze prices and write the order in one batch. Returns ids; the caller commits. */
+export async function placeOrder(c: Ctx, n: NewOrder) {
+  const id = newId('or'), loc = await c.location(n.location), out: Row[] = [], holds: Row[] = []
+  let short = 0
+  c.number('R')
+  c.add(`INSERT INTO orders(id,entity,number,channel,origin,location,fulfil,day,currency,total,tax,fee,state,pay,customer,lookup_hash,ready_at,expires,gift,person,exchange_of,at) VALUES(?,?,${numberSql('R')},?,?,?,?,?,?,?,?,?,'open',?,?,?,?,?,?,?,?,?)`,
+    id, c.entity, c.entity, n.channel, n.origin, n.location, n.fulfil, localDay(loc.tz, c.now), c.actor.currency, n.total, n.tax, n.fee, n.pay, n.customer ?? null, n.lookup ?? null, n.ready ?? null, n.expires ?? null, n.gift ? JSON.stringify(n.gift) : null, c.actor.person, n.exchangeOf ?? null, c.now)
+  if (!n.skipRelease) c.stmts.push(...quoteGuards(c.db, c.entity, n.location, n.channel, n.lines, c.now))
+  for (const l of n.lines) {
+    const line = newId('ol')
+    if (!n.skipRelease) c.stmts.push(releasedGuard(c.db, l.sku, c.entity, n.channel, c.actor.market, c.now))
+    c.add('INSERT INTO order_line(id,entity,order_id,sku,qty,unit,discount,net,tax,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?)', line, c.entity, id, l.sku, l.qty, l.unit, l.discount + l.credit, l.net, l.tax, JSON.stringify({ code: l.code, name: l.name, price: l.price, taxRule: l.taxRule, parts: l.parts, credit: l.credit }))
+    const got = await pickLots(c.db, c.entity, l.sku, n.location, l.qty, c.now)
+    if (got.short && !n.allowShort) need(false, 'SHORT', 409, { sku: l.sku, short: got.short })
+    for (const p of got.picks) {
+      move(c, p.lot, p.qty, [n.location, 'available'], [n.location, 'reserved'], 'reserve', id)
+      c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", p.lot)
+      const h = newId('h'); holds.push({ id: h, line, lot: p.lot, location: n.location, qty: p.qty, state: 'held' })
+      c.add("INSERT INTO hold VALUES(?,?,?,?,?,?,?,'held',NULL)", h, c.entity, id, line, p.lot, n.location, p.qty)
+    }
+    const taken = l.qty - got.short
+    if (taken) {
+      c.add('UPDATE allocation SET target=max(0,target-?1),confirmed=max(0,confirmed-?1),updated=?2 WHERE entity=?3 AND sku=?4 AND location=?5 AND slice=?6', taken, c.now, c.entity, l.sku, n.location, n.slice)
+      if (n.fulfil !== 'marketplace') c.guard('ALLOCATED', "COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3 AND slice<>?4),0)+CASE WHEN ?4='web' THEN COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=?1 AND key='safety_units'),0) ELSE 0 END", c.entity, n.location, l.sku, n.slice)
+    }
+    if (got.short) { short += got.short; c.add("INSERT INTO oversell VALUES(?,?,?,?,?,?,'open','',?)", newId('ov'), c.entity, l.sku, n.location, id, got.short, c.now) }
+    out.push({ id: line, sku: l.sku, qty: l.qty, net: l.net, tax: l.tax, fulfilled: 0, cancelled: 0, kind: l.kind, hk: l.own ? 'own' : 'partner' })
+  }
+  if (short) c.add("UPDATE orders SET state='held' WHERE id=?", id)
+  if (n.benefit) {
+    c.guard('CREDIT_USED', "EXISTS(SELECT 1 FROM benefit WHERE id=? AND entity=? AND state='granted' AND expires>?)", n.benefit.id, c.entity, c.now)
+    c.add("UPDATE benefit SET state='redeemed',used_order=? WHERE id=?", id, n.benefit.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', n.benefit.id, 'redeemed', id, c.now)
+  }
+  c.object = id
+  return { id, lines: out, short, holds }
+}
+const part = (total: number, qty: number, upto: number) => Math.floor(total * upto / qty)
+/** Hand goods over: stock leaves, revenue and cost are recognised once, benefits are granted. */
+export async function fulfil(c: Ctx, o: Row, holds: Row[], known?: Row[]) {
+  need(holds.length, 'NOTHING_RESERVED')
+  need(o.pay === 'paid' || o.pay === 'external', 'UNPAID')
+  const lines = known ?? await c.db.all('SELECT l.*,k.kind,h.kind hk FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE l.order_id=?', o.id)
+  const day = await c.day(o.location), receivable = o.pay === 'external' ? 'receivable:' + o.origin : 'deposits'
+  let revenue = 0, tax = 0, due = 0; const cost: Record<string, number> = {}
+  const done = new Map<string, number>()
+  for (const h of holds) {
+    const l = lines.find(x => x.id === h.line)!, lot = await c.db.must('LOT', 'SELECT * FROM lot WHERE id=?', h.lot), f = l.fulfilled + (done.get(l.id) ?? 0)
+    c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", h.lot)
+    c.guard('PICK_CHANGED', "EXISTS(SELECT 1 FROM hold WHERE id=? AND qty=? AND state IN ('held','picked'))", h.id, h.qty)
+    move(c, h.lot, h.qty, [h.location, h.state === 'picked' ? 'picked' : 'reserved'], [h.location, 'sold'], 'fulfil', o.id)
+    c.add("UPDATE hold SET state='done' WHERE id=?", h.id).add('UPDATE order_line SET fulfilled=fulfilled+? WHERE id=?', h.qty, l.id)
+    const v = part(l.net, l.qty, f + h.qty) - part(l.net, l.qty, f), t = part(l.tax, l.qty, f + h.qty) - part(l.tax, l.qty, f)
+    due += v; tax += t; revenue += v - t
+    const amount = lot.unit_cost * h.qty
+    cost.cogs = (cost.cogs ?? 0) + amount
+    if (lot.ownership === 'consignment') {
+      cost['payable:consignment'] = (cost['payable:consignment'] ?? 0) - amount
+      c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,at) VALUES(?,?,?,?,?,?)', h.id, c.entity, lot.supplier, h.lot, amount, c.now)
+    } else cost.inventory = (cost.inventory ?? 0) - amount
+    done.set(l.id, (done.get(l.id) ?? 0) + h.qty)
+  }
+  const finished = lines.every(l => l.fulfilled + l.cancelled + (done.get(l.id) ?? 0) === l.qty)
+  const fee = finished ? o.fee : 0
+  post(c, day, 'fulfil:' + holds[0].id, 'Goods handed over', [[receivable, due + fee], ['revenue', -revenue], ['tax_payable', -tax], ['shipping_income', -fee], ...Object.entries(cost)])
+  bump(c, o, finished ? { state: 'done' } : {})
+  if (o.pay !== 'external') for (const l of lines) if (l.kind === 'kit' && l.hk === 'own' && done.get(l.id)) await grantCredit(c, o, l, done.get(l.id)!)
+  if (finished && o.customer && o.pay !== 'external') {
+    const unit = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='points_unit'", c.entity))?.value ?? 0), n = unit ? Math.floor(o.total / unit) : 0
+    if (n) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'earned',?,?)", c.entity, o.customer, n, o.id, c.now)
+  }
+  return finished
+}
+async function grantCredit(c: Ctx, o: Row, l: Row, units: number) {
+  const value = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='discovery_value'", c.entity))?.value ?? 0)
+  if (!value) return
+  for (let n = l.fulfilled + 1; n <= l.fulfilled + units; n++) {
+    const id = newId('bn')
+    c.add("INSERT INTO benefit VALUES(?,?,'discovery',?,?,?,1,?,?,?,?,?,'granted',NULL)", id, c.entity, o.currency, value, await sha(await creditCode(c.env, id)), o.id, l.id, n, o.customer ?? null, c.now + 60 * DAY)
+    c.add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', id, 'granted', o.id, c.now)
+  }
+}
+/** Codes are recomputed from the key when the holder looks up the order, never stored. */
+export const creditCode = async (env: Ctx['env'], id: string) => (await mac(env, 'credit', id)).slice(0, 20).toUpperCase()
+
+/** Free reserved units. Only outstanding quantity can be released. */
+export async function release(c: Ctx, o: Row, want: Map<string, number>, reason: string) {
+  const holds = await c.db.all("SELECT * FROM hold WHERE order_id=? AND state IN ('held','picked') ORDER BY state,id", o.id)
+  for (const [line, qty] of want) {
+    let left = qty
+    for (const h of holds.filter(x => x.line === line)) {
+      if (!left) break
+      const n = Math.min(left, h.qty); left -= n
+      c.guard('PICK_CHANGED', "EXISTS(SELECT 1 FROM hold WHERE id=? AND qty=? AND state=?)", h.id, h.qty, h.state)
+      // Recalled stock never returns to the shelf through a cancellation.
+      const lot = await c.db.must('LOT', 'SELECT state FROM lot WHERE id=?', h.lot)
+      move(c, h.lot, n, [h.location, h.state === 'picked' ? 'picked' : 'reserved'], [h.location, lot.state === 'released' ? 'available' : lot.state === 'recalled' ? 'recall' : 'quarantine'], reason, o.id)
+      c.add(`UPDATE hold SET qty=qty-?,state=CASE WHEN qty=? THEN 'released' ELSE state END WHERE id=?`, n, n, h.id)
+    }
+    c.add('UPDATE order_line SET cancelled=cancelled+? WHERE id=?', qty, line)
+    if (left) c.add("UPDATE oversell SET state='resolved' WHERE order_id=? AND sku=(SELECT sku FROM order_line WHERE id=?)", o.id, line)
+  }
+}
+export async function closeOrder(c: Ctx, o: Row, state: 'cancelled' | 'expired', reason: string) {
+  const lines = await c.db.all('SELECT * FROM order_line WHERE order_id=?', o.id)
+  need(lines.every(l => l.fulfilled === 0), 'ALREADY_HANDED_OVER')
+  await release(c, o, new Map(lines.filter(l => l.qty > l.cancelled).map(l => [l.id, l.qty - l.cancelled])), reason)
+  bump(c, o, { state })
+  for (const b of await c.db.all("SELECT * FROM benefit WHERE used_order=? AND state='redeemed'", o.id)) {
+    c.add("UPDATE benefit SET state=?,used_order=NULL WHERE id=?", b.expires > c.now ? 'granted' : 'expired', b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, b.expires > c.now ? 'reissued' : 'expired', o.id, c.now)
+  }
+}
+export async function audit(c: Ctx, op: string, object: string, reason = '') { c.add('INSERT INTO audit(id,at,entity,person,op,object,reason) VALUES(?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, c.actor.person, op, object, reason) }
