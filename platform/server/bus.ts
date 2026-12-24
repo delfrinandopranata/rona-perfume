@@ -1,0 +1,127 @@
+// Every staff change goes through run(): access, validation, replay, dual control, guarded batch, audit.
+import { Db, Fail, canonical, need, newId, obj, sha, translate, localDay } from './core.ts'
+import type { Check, Env, Row, Stmt } from './core.ts'
+
+export type Role = 'owner' | 'admin' | 'manager' | 'cashier' | 'adviser' | 'warehouse' | 'buyer' | 'finance' | 'safety' | 'marketing' | 'channels' | 'care' | 'studio'
+export const roles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
+export interface Actor { staff: string; person: string; name: string; entity: string; market: 'ID' | 'MY'; currency: string; grants: { role: Role; location: string }[]; session: string; stepUp: number; lang: number }
+
+export class Ctx {
+  env: Env; db: Db; actor: Actor; now: number; stmts: Stmt[] = []; object = ''; revision?: number; detail: Row = {}
+  constructor(env: Env, actor: Actor, now: number) { this.env = env; this.db = new Db(env.DB); this.actor = actor; this.now = now }
+  get entity() { return this.actor.entity }
+  add(sql: string, ...args: any[]) { this.stmts.push(this.db.q(sql, ...args)); return this }
+  guard(code: string, condition: string, ...args: any[]) { this.stmts.push(this.db.guard(code, condition, ...args)); return this }
+  has(...want: Role[]) { return this.actor.grants.some(g => want.includes(g.role)) }
+  /** Which locations a role covers. null means every location in the entity. */
+  places(...want: Role[]) { const g = this.actor.grants.filter(x => want.includes(x.role)); return g.some(x => x.location === '*') ? null : g.map(x => x.location) }
+  at(location: string, ...want: Role[]) { const p = this.places(...want); need(p === null || p.includes(location), 'LOCATION', 403) }
+  async location(id: string) { return this.db.must('LOCATION', "SELECT * FROM location WHERE id=? AND entity=? AND state='active'", id, this.entity) }
+  async day(location: string, at = this.now) { return localDay((await this.location(location)).tz, at) }
+  /** Allocate the next document number inside the batch and read it back with number(). */
+  number(kind: string) { return this.add('INSERT INTO counter VALUES(?,?,1) ON CONFLICT(entity,kind) DO UPDATE SET n=n+1', this.entity, kind) }
+}
+export const numberSql = (prefix: string) => `(SELECT '${prefix}-'||printf('%06d',n) FROM counter WHERE entity=? AND kind='${prefix}')`
+
+export interface Command {
+  roles: Role[]; input: Record<string, Check>
+  /** Needs a fresh authenticator code. */
+  step?: boolean
+  /** When it returns roles, a different person holding one of them must approve this exact input. */
+  dual?: (c: Ctx, i: Row) => Role[] | null | Promise<Role[] | null>
+  /** Returns the location the caller must be allowed to act in. */
+  place?: (i: Row, c: Ctx) => string | undefined | Promise<string | undefined>
+  run: (c: Ctx, i: Row) => Promise<Row | void>
+}
+export const registry: Record<string, Command> = {}
+export const define = (commands: Record<string, Command>) => { for (const k of Object.keys(commands)) { if (registry[k]) throw Error('Command twice: ' + k); registry[k] = commands[k] } }
+
+const privateKeys = /secret|token|key|code|contact|phone|email|address|recipient|health|totp|csv|name$/i
+export function redact(v: any): any {
+  if (Array.isArray(v)) return v.length > 20 ? `[${v.length}]` : v.map(redact)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, privateKeys.test(k) ? '[redacted]' : redact(x)]))
+  return typeof v === 'string' && v.length > 160 ? v.slice(0, 160) + '…' : v
+}
+
+export async function run(env: Env, actor: Actor, op: string, raw: any, key: string, now = Date.now(), approval?: Row): Promise<Row> {
+  const cmd = registry[op]
+  need(cmd, 'UNKNOWN_COMMAND', 404)
+  need(typeof key === 'string' && /^[\w-]{12,80}$/.test(key), 'IDEMPOTENCY_KEY', 400)
+  need(actor.grants.some(g => cmd.roles.includes(g.role)), 'FORBIDDEN', 403)
+  const input = obj(cmd.input)(raw, '')
+  const c = new Ctx(env, actor, now)
+  if (cmd.place && !approval) { const where = await cmd.place(input, c); if (where) c.at(where, ...cmd.roles) }
+  const digest = await sha(op + canonical(input))
+  const scope = actor.entity + ':' + actor.person
+  const prior = async () => {
+    const row = await c.db.one('SELECT digest,result FROM idem WHERE scope=? AND op=? AND k=?', scope, op, key)
+    if (row) need(row.digest === digest, 'REPLAY_CHANGED')
+    return row ? { ...JSON.parse(row.result), replay: true } : null
+  }
+  const before = await prior()
+  if (before) return before
+  need(!cmd.step || approval || actor.stepUp > now, 'STEP_UP', 403)
+  if (cmd.dual && !approval) {
+    const approvers = await cmd.dual(c, input)
+    if (approvers) return ask(c, op, input, digest, key, approvers, scope)
+  }
+  const result: Row = (await cmd.run(c, input)) ?? {}
+  if (!approval) c.stmts.unshift(c.db.guard('SESSION', "EXISTS(SELECT 1 FROM session s JOIN staff t ON t.id=s.staff JOIN entity e ON e.id=t.entity WHERE s.hash=? AND s.revoked=0 AND s.expires>? AND t.state='active' AND e.state='active')", actor.session, now))
+  c.add('INSERT INTO idem VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), now)
+  c.add('INSERT INTO audit(id,at,entity,person,op,object,reason,revision,detail) VALUES(?,?,?,?,?,?,?,?,?)', newId('a'), now, actor.entity, actor.person, op, c.object || String(input.id ?? result.id ?? ''),
+    String(input.reason ?? input.note ?? '').slice(0, 300), c.revision ?? null, JSON.stringify({ input: redact(input), ...redact(c.detail), ...(approval ? { approval: approval.id, approver: approval.by } : {}) }))
+  try { await c.db.batch(c.stmts) } catch (e) {
+    const won = e instanceof Fail && e.code === 'DUPLICATE' ? await prior() : null
+    if (won) return won
+    throw translate(e)
+  }
+  return result
+}
+
+async function ask(c: Ctx, op: string, input: Row, digest: string, key: string, approvers: Role[], scope: string) {
+  const id = newId('ap'), result = { pending: id, approvers }
+  await c.db.batch([
+    c.db.q("INSERT INTO approval(id,entity,op,object,digest,input,summary,requester,requester_staff,state,created,expires) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)", id, c.entity, op, String(input.id ?? ''), digest, JSON.stringify(input),
+      JSON.stringify({ approvers, input: redact(input) }), c.actor.person, c.actor.staff, c.now, c.now + 3 * 86400000),
+    c.db.q('INSERT INTO idem VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), c.now),
+    c.db.q('INSERT INTO audit(id,at,entity,person,op,object,reason,detail) VALUES(?,?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, c.actor.person, 'approval.request', id, op, JSON.stringify({ input: redact(input) }))
+  ])
+  return result
+}
+
+const s200: Check = (v, p) => { if (typeof v !== 'string' || !v.trim() || v.length > 300) throw new Fail('INPUT', 400, { field: p }); return v.trim() }
+define({
+  'approval.decide': {
+    roles: ['owner', 'admin', 'manager', 'finance', 'safety', 'buyer', 'studio', 'channels'], step: true,
+    input: { id: s200, accept: (v, p) => { if (typeof v !== 'boolean') throw new Fail('INPUT', 400, { field: p }); return v }, reason: s200 },
+    async run(c, i) {
+      const a = await c.db.must('APPROVAL', 'SELECT * FROM approval WHERE id=? AND entity=?', i.id, c.entity)
+      need(a.state === 'pending' && a.expires > c.now, 'APPROVAL_CLOSED')
+      need(a.requester !== c.actor.person, 'SELF_APPROVAL', 403)
+      need(c.has(...(JSON.parse(a.summary).approvers as Role[])), 'FORBIDDEN', 403)
+      c.object = a.id
+      c.guard('APPROVAL_CLOSED', "EXISTS(SELECT 1 FROM approval WHERE id=? AND state='pending' AND digest=?)", a.id, a.digest)
+      if (!i.accept) { c.add("UPDATE approval SET state='rejected',approver=? WHERE id=?", c.actor.person, a.id); return { id: a.id, state: 'rejected' } }
+      // Execute the exact stored input as the requester. Their access is checked again now.
+      const who = await loadActor(c.db, a.requester_staff)
+      need(who, 'REQUESTER_REVOKED', 403)
+      const input = JSON.parse(a.input)
+      need(await sha(a.op + canonical(input)) === a.digest, 'APPROVAL_CHANGED')
+      const cmd = registry[a.op], inner = new Ctx(c.env, who, c.now)
+      need(who.grants.some(g => cmd.roles.includes(g.role)), 'REQUESTER_REVOKED', 403)
+      const result = (await cmd.run(inner, input)) ?? {}
+      c.stmts.push(...inner.stmts)
+      c.add("UPDATE approval SET state='used',approver=?,result=? WHERE id=?", c.actor.person, JSON.stringify(result), a.id)
+      c.add('INSERT INTO audit(id,at,entity,person,op,object,reason,revision,detail) VALUES(?,?,?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, a.requester, a.op, inner.object || String(input.id ?? result.id ?? ''), String(input.reason ?? ''), inner.revision ?? null,
+        JSON.stringify({ input: redact(input), approval: a.id, approver: c.actor.person }))
+      return { id: a.id, state: 'used', result }
+    }
+  }
+})
+
+export async function loadActor(db: Db, staff: string, session = '', stepUp = 0): Promise<Actor | null> {
+  const t = await db.one("SELECT t.*,e.market,e.currency FROM staff t JOIN entity e ON e.id=t.entity WHERE t.id=? AND t.state='active' AND e.state='active'", staff)
+  if (!t) return null
+  const grants = await db.all('SELECT role,location FROM staff_grant WHERE staff=?', staff) as Actor['grants']
+  return { staff: t.id, person: t.person, name: t.name, entity: t.entity, market: t.market, currency: t.currency, grants, session, stepUp, lang: t.lang }
+}

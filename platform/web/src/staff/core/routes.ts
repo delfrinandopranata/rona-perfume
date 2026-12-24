@@ -1,0 +1,8 @@
+import type { Route } from '../registry.ts'
+
+export const routes: Route[] = [
+  { path: '/staff', nav: { group: 'home', label: 'nav.today', order: 0 }, load: () => import('./Today.tsx') },
+  { path: '/staff/approvals', nav: { group: 'home', label: 'nav.approvals', order: 1 }, load: () => import('./Approvals.tsx') },
+  { path: '/staff/records', nav: { group: 'home', label: 'nav.records', order: 2 }, load: () => import('./Records.tsx') },
+  { path: '/staff/records/:kind', load: () => import('./Records.tsx') }
+]

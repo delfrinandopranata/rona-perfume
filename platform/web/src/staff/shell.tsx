@@ -1,0 +1,55 @@
+import { Menu } from 'lucide-react'
+import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { ReactNode } from 'react'
+import { contact, hooks, post, staff } from '../lib/api.ts'
+import { dateTime } from '../lib/format.ts'
+import { langs, setLang, t, useLang } from '../lib/lang.ts'
+import type { Lang } from '../lib/lang.ts'
+import { Link, go, match, useUrl } from '../lib/router.tsx'
+import { Button, Dialog, Field, Input, Notice, Select, cn, problem } from '../ui/index.tsx'
+import { Door } from './Door.tsx'
+import { MeContext, holds } from './me.ts'
+import type { Me } from './me.ts'
+import { groups, routes } from './registry.ts'
+
+const screens = new Map(routes.map(r => [r.path, lazy(r.load)]))
+export const LangPicker = ({ className }: { className?: string }) => { const l = useLang(); return <Select aria-label={t('language')} className={cn('w-auto', className)} value={l} onChange={e => setLang(+e.target.value as Lang)}>{langs.map(x => <option key={x.code} value={x.lang} lang={x.code}>{x.name}</option>)}</Select> }
+
+function Link2Server() {
+  // Silence is a fact worth showing: selling on old stock figures is the failure this prevents.
+  const failed = useSyncExternalStore(f => { contact.subs.add(f); return () => contact.subs.delete(f) }, () => contact.failed), [steps, show] = useState(false)
+  useEffect(() => { if (!failed) return; const h = setInterval(() => { staff.view('me').catch(() => {}) }, 15000); return () => clearInterval(h) }, [failed])
+  if (!failed) return null
+  return <div className="no-print"><Notice tone="bad" title={t('offline.title')} action={<Button look="plain" size="sm" onClick={() => show(true)}>{t('offline.steps')}</Button>}>{t('offline.body')} {contact.at > 0 && t('stale', { at: dateTime(contact.at) })}</Notice>
+    <Dialog open={steps} onClose={() => show(false)} title={t('offline.steps')}><ol className="grid list-decimal gap-3 pl-5">{[1, 2, 3, 4].map(n => <li key={n}>{t('offline.' + n)}</li>)}</ol></Dialog></div>
+}
+function StepUp() {
+  const [open, set] = useState(false), [code, setCode] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), settle = useRef<(ok: boolean) => void>(() => {})
+  useEffect(() => { hooks.stepUp = () => new Promise<boolean>(done => { settle.current = done; setCode(''); setError(''); set(true) }); return () => { hooks.stepUp = async () => false } }, [])
+  const send = async () => { setBusy(true); try { await post('staff/step-up', { code }); settle.current(true); set(false) } catch (e) { setError(problem(e as any)) } setBusy(false) }
+  return <Dialog open={open} onClose={() => { settle.current(false); set(false) }} title={t('su.title')}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); send() }}><p>{t('su.body')}</p><Field label={t('in.code')} error={error}><Input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Button type="submit" busy={busy} disabled={code.length !== 6}>{t('su.go')}</Button></form></Dialog>
+}
+class Catch extends Component<{ children: ReactNode }, { broken: boolean }> { state = { broken: false }; static getDerivedStateFromError() { return { broken: true } } render() { return this.state.broken ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={() => location.reload()}>{t('retry')}</Button>}>{t('err.server', { ref: 'UI' })}</Notice> : this.props.children } }
+
+export default function Shell() {
+  useLang(); const path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false)
+  const enter = () => { setDown(false); staff.view('me').then(setMe, e => e.code === 'SIGN_IN' ? setMe(null) : setDown(true)) }
+  useEffect(() => { hooks.signedOut = () => setMe(null); enter() }, [])
+  useEffect(() => setMenu(false), [path])
+  const mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles)) : [], [me])
+  if (down) return <main className="mx-auto max-w-lg p-6"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={enter}>{t('retry')}</Button>}>{t('err.OFFLINE')}</Notice></main>
+  if (me === undefined) return null
+  if (!me) return <Door onIn={enter} />
+  const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!
+  const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center rounded-md px-3 text-sm lg:min-h-9', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}>{t(r.nav!.label)}</Link></li> })}</ul></div> })}</nav>
+  const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" /><Button look="plain" onClick={async () => { await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button></div>
+  return <MeContext.Provider value={me}>
+    <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:p-3">{t('nav.skip')}</a>
+    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
+      <header className="no-print sticky top-0 z-5 flex items-center justify-between border-b border-line bg-paper px-4 py-2 lg:hidden"><Link href="/staff" className="font-display text-2xl text-wine">Rona</Link><Button look="plain" onClick={() => setMenu(true)}><Menu className="size-5" aria-hidden />{t('nav.menu')}</Button></header>
+      <aside className="no-print sticky top-0 hidden h-dvh content-between gap-6 overflow-y-auto border-r border-line bg-wash/60 p-4 lg:grid"><div className="grid gap-5"><Link href="/staff" className="px-3 font-display text-3xl text-wine">Rona</Link>{nav}</div>{who}</aside>
+      <Dialog side open={menu} onClose={() => setMenu(false)} title={t('nav.menu')}>{nav}{who}</Dialog>
+      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Catch key={path}><Suspense fallback={null}>{View ? <View params={hit.p!} /> : <Notice tone="warn">{t('nav.missing')}</Notice>}</Suspense></Catch></main>
+    </div><StepUp />
+  </MeContext.Provider>
+}
