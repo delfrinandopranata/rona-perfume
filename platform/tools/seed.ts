@@ -7,12 +7,12 @@ import type { Actor, Role } from '../server/bus.ts'
 
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
 let n = 0
-export const key = () => 'seed-' + String(++n).padStart(8, '0')
+export const key = () => 'seed-' + crypto.randomUUID()
 /** A signed-in staff member without the sign-in ceremony. For seeding and tests only. */
 export async function staff(env: Env, entity: string, handle: string, grants: [Role, string?][], now: number, person = newId('pe'), stepUp = now + 3600000): Promise<Actor> {
   const db = new Db(env.DB), id = newId('st'), hash = await sha(secret(8))
   await db.batch([db.q("INSERT INTO staff(id,person,entity,handle,name,state,factor_at) VALUES(?,?,?,?,?,'active',?)", id, person, entity, handle, handle, now),
-    ...grants.map(([r, l]) => db.q('INSERT INTO staff_grant VALUES(?,?,?)', id, r, l ?? '*')), db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', hash, id, now, now + 30 * DAY, now, stepUp)])
+    ...grants.map(([r, l]) => db.q('INSERT INTO staff_grant(staff,role,location) VALUES(?,?,?)', id, r, l ?? '*')), db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', hash, id, now, now + 30 * DAY, now, stepUp)])
   return (await loadActor(db, id, hash, stepUp))!
 }
 export interface World { entity: string; market: 'ID' | 'MY'; store: string; warehouse: string; second?: string; sku: Record<string, string>; scent: Record<string, string>; lot: Record<string, string>; house: Record<string, string>; till: string; who: Record<string, Actor>; doc: Record<string, string>; conn: Record<string, string> }
@@ -30,7 +30,7 @@ const cost: Record<string, [number, number]> = { S01: [120000, 3700], S02: [1300
 
 export async function seed(env: Env, market: 'ID' | 'MY', now: number, tag = ''): Promise<World> {
   const db = new Db(env.DB), my = market === 'MY' ? 1 : 0, entity = newId('en'), cur = my ? 'MYR' : 'IDR'
-  await db.batch([db.q("INSERT INTO entity VALUES(?,?,?,?,'active')", entity, my ? 'Rona Malaysia (contoh)' : 'Rona Indonesia (contoh)', market, cur), db.q("INSERT INTO setting VALUES(?,'storefront',?)", entity, tag ? '0' : '1')])
+  await db.batch([db.q("INSERT INTO entity(id,name,market,currency,state) VALUES(?,?,?,?,'active')", entity, my ? 'Rona Malaysia (contoh)' : 'Rona Indonesia (contoh)', market, cur), db.q("INSERT INTO setting(entity,key,value) VALUES(?,'storefront',?)", entity, tag ? '0' : '1')])
   const p = tag + market.toLowerCase(), who: Record<string, Actor> = {}
   who.owner = await staff(env, entity, p + '.owner', [['owner'], ['admin']], now)
   const go = (a: string, op: string, input: Row) => run(env, who[a], op, input, key(), now)
@@ -73,7 +73,7 @@ export async function seed(env: Env, market: 'ID' | 'MY', now: number, tag = '')
   w.lot.D01 = (await go('warehouse', 'kit.assemble', { kit: w.sku.D01, location: store, units: 12, code: 'TRIO-1' })).id
   await approve('studio', 'safety', 'lotfile', w.lot.D01, { batch: 'TRIO-1', quality: 'pass', retention_sample: 'Shelf A', packaging_copy: 'Edition 1', documents: ['Synthetic certificate'] }); await go('safety', 'lot.release', { id: w.lot.D01, reason: 'Dossier complete' })
   w.till = (await go('manager', 'till.save', { location: store, name: 'Till 1' })).id
-  for (const kind of ['cash', 'transfer', my ? 'duitnow' : 'qris']) await db.batch([db.q("INSERT INTO merchant VALUES(?,?,?,?,?,'active')", newId('mc'), entity, kind, { cash: 'Cash', transfer: 'Bank transfer', duitnow: 'DuitNow QR', qris: 'QRIS' }[kind]!, 'EXAMPLE-' + kind.toUpperCase())])
+  for (const kind of ['cash', 'transfer', my ? 'duitnow' : 'qris']) await db.batch([db.q("INSERT INTO merchant(id,entity,kind,label,reference,state) VALUES(?,?,?,?,?,'active')", newId('mc'), entity, kind, { cash: 'Cash', transfer: 'Bank transfer', duitnow: 'DuitNow QR', qris: 'QRIS' }[kind]!, 'EXAMPLE-' + kind.toUpperCase())])
   w.doc.media = await approve('marketing', 'editor', 'media', w.scent.pagi, { path: '/assets/rona-campaign.webp', rights_owner: 'Rona', markets: ['ID', 'MY'], channels: ['*'], alt_id: 'Botol parfum merah tua di atas kertas krem', alt_ms: 'Botol minyak wangi merah tua di atas kertas krem', alt_en: 'Dark red perfume bottle on cream paper', rendition: '1536x1024', expires: year })
   w.doc.article = await approve('marketing', 'editor', 'article', 'wear-first', { slug: 'wear-first', type: 'education', title_id: 'Coba dulu di kulit', title_ms: 'Cuba dahulu pada kulit', title_en: 'Wear it before you choose', body_id: 'Semprotkan satu vial di pergelangan tangan. Tunggu sampai kering, lalu cium lagi setelah makan siang. Catatan akhir sering berbeda dari kesan pertama.', body_ms: 'Sembur satu vial pada pergelangan tangan. Tunggu hingga kering, kemudian hidu semula selepas makan tengah hari. Nota akhir selalunya berbeza daripada kesan pertama.', body_en: 'Put one vial on your wrist. Let it dry, then smell it again after lunch. The dry-down is often different from the first impression.', markets: ['ID', 'MY'], embargo: start, expires: year })
   const lineup: [string, string][] = my ? [['shopee-my', 'beta'], ['lazada-my', 'beta'], ['tiktok-my', 'beta']] : [['shopee-id', 'alpha'], ['lazada-id', 'alpha'], ['tokopedia-id', 'alpha'], ['tiktok-id', 'alpha'], ['blibli-id', 'alpha']]

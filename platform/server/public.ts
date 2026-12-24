@@ -117,13 +117,42 @@ export async function unbook(env: Env, raw: any) { const i = obj({ secret: s(100
 
 const me = async (db: Db, token: string) => db.must('PROFILE', "SELECT * FROM customer WHERE token_hash=? AND state='active'", await sha(token))
 export async function profile(env: Env, raw: any, now: number) {
-  const i = obj({ secret: s(100, 40), action: oneOf('view', 'consent', 'save', 'unsave', 'rename', 'erase'), purpose: opt(oneOf('marketing', 'reminder', 'journal', 'attribution')), channel: opt(oneOf('email', 'sms', 'whatsapp', 'none')), grant: opt(bool), scent: opt(id), note: opt(s(500), ''), remind_days: opt(int(1, 365)), name: opt(s(80)) })(raw, ''), db = new Db(env.DB), u = await me(db, i.secret), stmts = []
-  const allowed = async (p: string) => (await db.one('SELECT state FROM consent WHERE customer=? AND purpose=? ORDER BY seq DESC LIMIT 1', u.id, p))?.state === 'granted'
-  if (i.action === 'consent') { need(i.purpose && i.channel && i.grant !== undefined, 'INPUT', 400); stmts.push(db.q('INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) VALUES(?,?,?,?,?,?,?,?)', u.entity, u.id, i.purpose, i.channel, i.grant ? 'granted' : 'withdrawn', '2026-12', u.lang, now)); if (!i.grant && i.purpose === 'reminder') stmts.push(db.q('UPDATE wear_note SET remind_at=NULL WHERE customer=?', u.id)) }
-  if (i.action === 'save') { need(await allowed('journal'), 'CONSENT'); need(!i.remind_days || await allowed('reminder'), 'CONSENT'); await db.must('SCENT', 'SELECT 1 FROM scent WHERE id=? AND entity=?', i.scent, u.entity); stmts.push(db.q("INSERT INTO wear_note VALUES(?,?,?,?,?,?,'saved') ON CONFLICT(customer,scent) DO UPDATE SET note=excluded.note,remind_at=excluded.remind_at,state='saved'", newId('wn'), u.entity, u.id, i.scent, i.note, i.remind_days ? now + i.remind_days * DAY : null)) }
-  if (i.action === 'unsave') stmts.push(db.q("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=? AND scent=?", u.id, i.scent))
+  const i = obj({ secret: s(100, 40), action: oneOf('view', 'consent', 'save', 'unsave', 'rename', 'erase', 'ask'), purpose: opt(oneOf('marketing', 'reminder', 'journal', 'attribution')), channel: opt(oneOf('email', 'sms', 'whatsapp', 'none')), grant: opt(bool), lang: opt(oneOf(0, 1, 2)), slug: opt(id), note: opt(s(500), ''), remind_days: opt(int(1, 365)), name: opt(s(80)), topic: opt(oneOf('order', 'product', 'reaction', 'correction', 'other')) })(raw, ''), db = new Db(env.DB), u = await me(db, i.secret), stmts = []
+  const e = await db.must('MARKET', 'SELECT name,market,currency FROM entity WHERE id=?', u.entity)
+  // A permission belongs to one purpose on one channel. Private notes use no channel; reminders use the channel this customer gave.
+  const fits = (p: string, ch: string) => ch === (p === 'journal' || p === 'attribution' ? 'none' : u.contact_kind)
+  const allowed = async (p: string) => (await db.one('SELECT state FROM consent WHERE customer=? AND purpose=? AND channel=? ORDER BY seq DESC LIMIT 1', u.id, p, p === 'journal' || p === 'attribution' ? 'none' : u.contact_kind))?.state === 'granted'
+  const care = async (topic: string, note: string, days: number) => {
+    const at = await db.one('SELECT location FROM orders WHERE customer=? ORDER BY at DESC LIMIT 1', u.id)
+    need((await db.one("SELECT count(*) n FROM doc WHERE entity=? AND kind='care' AND state<>'closed' AND json_extract(data,'$.customer')=?", u.entity, u.id))!.n < 5, 'TOO_MANY_OPEN')
+    stmts.push(db.q("INSERT INTO doc VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", newId('dc'), u.entity, JSON.stringify({ topic, customer: u.id, location: at?.location ?? '', note, due: new Date(now + days * DAY).toISOString().slice(0, 10) }), now))
+  }
+  if (i.action === 'consent') {
+    need(i.purpose && i.channel && i.grant !== undefined, 'INPUT', 400); need(!i.grant || fits(i.purpose, i.channel), 'CHANNEL', 400)
+    stmts.push(db.q('INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) VALUES(?,?,?,?,?,?,?,?)', u.entity, u.id, i.purpose, i.channel, i.grant ? 'granted' : 'withdrawn', '2026-12', i.lang ?? u.lang, now))
+    if (!i.grant && i.purpose === 'reminder' && fits(i.purpose, i.channel)) stmts.push(db.q('UPDATE wear_note SET remind_at=NULL WHERE customer=?', u.id))
+    if (!i.grant && i.purpose === 'journal') stmts.push(db.q("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=?", u.id))
+  }
+  if (i.action === 'save') { need(await allowed('journal'), 'CONSENT'); need(!i.remind_days || await allowed('reminder'), 'CONSENT'); const w = await db.must('SCENT', "SELECT id FROM scent WHERE slug=? AND entity=? AND state='published'", i.slug, u.entity); stmts.push(db.q("INSERT INTO wear_note VALUES(?,?,?,?,?,?,'saved') ON CONFLICT(customer,scent) DO UPDATE SET note=excluded.note,remind_at=excluded.remind_at,state='saved'", newId('wn'), u.entity, u.id, w.id, i.note, i.remind_days ? now + i.remind_days * DAY : null)) }
+  if (i.action === 'unsave') { need(i.slug, 'INPUT', 400); stmts.push(db.q("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=? AND scent IN (SELECT id FROM scent WHERE entity=? AND slug=?)", u.id, u.entity, i.slug)) }
   if (i.action === 'rename') { need(i.name, 'INPUT', 400); stmts.push(db.q('UPDATE customer SET name=? WHERE id=?', i.name, u.id)) }
-  if (i.action === 'erase') stmts.push(db.q("INSERT INTO doc VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", newId('dc'), u.entity, JSON.stringify({ topic: 'Erasure request', customer: u.id, location: '', note: 'Verify access, check retention, then erase', due: new Date(now + 3 * DAY).toISOString().slice(0, 10) }), now))
+  if (i.action === 'ask') { need(i.topic && i.note, 'INPUT', 400); await care('Customer: ' + i.topic, i.note, i.topic === 'reaction' ? 0 : 2) }
+  if (i.action === 'erase' && !(await db.one("SELECT 1 FROM doc WHERE entity=? AND kind='care' AND state<>'closed' AND json_extract(data,'$.customer')=? AND json_extract(data,'$.topic')='Erasure request'", u.entity, u.id))) await care('Erasure request', 'Verify access, check retention, then erase', 3)
   if (stmts.length) await db.batch(stmts)
-  return { name: i.name ?? u.name, points: (await db.one('SELECT COALESCE(sum(delta),0) n FROM points WHERE entity=? AND customer=?', u.entity, u.id))!.n, consents: await db.all('SELECT purpose,channel,state,max(seq) seq FROM consent WHERE customer=? GROUP BY purpose,channel', u.id), saved: await db.all("SELECT w.scent,w.note,w.remind_at,c.name FROM wear_note w JOIN scent c ON c.id=w.scent WHERE w.customer=? AND w.state='saved'", u.id), requested: i.action === 'erase' }
+  const [sums, entries, open, unit, credits, consents, saved, requests] = await Promise.all([
+    db.all('SELECT kind,sum(delta) n FROM points WHERE entity=? AND customer=? GROUP BY kind', u.entity, u.id),
+    db.all('SELECT delta,kind,at FROM points WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 20', u.entity, u.id),
+    db.all("SELECT total FROM orders WHERE entity=? AND customer=? AND state='open' AND pay='paid'", u.entity, u.id),
+    db.one("SELECT value FROM setting WHERE entity=? AND key='points_unit'", u.entity),
+    db.all('SELECT id,value,state,expires FROM benefit WHERE entity=? AND customer=? ORDER BY expires DESC LIMIT 20', u.entity, u.id),
+    db.all('SELECT purpose,channel,state,at,max(seq) seq FROM consent WHERE customer=? GROUP BY purpose,channel', u.id),
+    db.all("SELECT w.scent,w.note,w.remind_at,c.name,c.slug FROM wear_note w JOIN scent c ON c.id=w.scent WHERE w.customer=? AND w.state='saved' ORDER BY c.name", u.id),
+    db.all("SELECT json_extract(data,'$.topic') topic,state,updated at FROM doc WHERE entity=? AND kind='care' AND json_extract(data,'$.customer')=? AND (json_extract(data,'$.topic') LIKE 'Customer: %' OR json_extract(data,'$.topic')='Erasure request') ORDER BY updated DESC LIMIT 20", u.entity, u.id)])
+  const sum = (k: string) => sums.find(x => x.kind === k)?.n ?? 0, per = Number(unit?.value ?? 0)
+  return {
+    name: i.name ?? u.name, seller: e.name, market: e.market, contact_kind: u.contact_kind, points: sums.reduce((a, x) => a + x.n, 0),
+    wallet: { pending: per ? open.reduce((a, o) => a + Math.floor(o.total / per), 0) : 0, earned: sum('earned'), spent: sum('spent'), reversed: sum('reversed'), expired: sum('expired'), entries },
+    credits: await Promise.all(credits.map(async b => ({ value: b.value, expires: b.expires, state: b.state === 'granted' && b.expires <= now ? 'expired' : b.state, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))),
+    consents: consents.map(({ seq: _seq, ...c }) => c), saved, requests, requested: i.action === 'erase'
+  }
 }

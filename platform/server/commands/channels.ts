@@ -135,7 +135,7 @@ define({
   'alias.order': { roles: ['channels'], input: { connection: id, alias: id, canonical: id, verified: bool, evidence: s(200) }, async run(c, i) { const x = await connection(c, i.connection); need(i.alias !== i.canonical, 'ALIAS', 400); need(!(await c.db.one('SELECT 1 FROM ext_line WHERE entity=? AND namespace=? AND shop=? AND ext_order=?', c.entity, x.namespace, x.shop, i.alias)), 'ALREADY_IMPORTED'); c.object = i.alias; c.add('INSERT INTO order_alias VALUES(?,?,?,?,?,?) ON CONFLICT(entity,namespace,shop,alias) DO UPDATE SET canonical=excluded.canonical,state=excluded.state', c.entity, x.namespace, x.shop, i.alias, i.canonical, i.verified ? 'verified' : 'review'); if (!i.verified) await openIssue(c, 'Order alias needs proof', `ordalias:${x.id}:${i.alias}`) } },
 
   'allocation.set': {
-    roles: ['channels', 'manager'], input: { sku: id, location: id, slice: id, target: int(0, 1000000), reason: s() },
+    roles: ['channels', 'manager'], place: i => i.location, input: { sku: id, location: id, slice: id, target: int(0, 1000000), reason: s() },
     async run(c, i) {
       await c.db.must('SKU', 'SELECT 1 FROM sku WHERE id=? AND entity=?', i.sku, c.entity); await c.location(i.location)
       const internal = ['web', 'pos'].includes(i.slice), conns = internal ? [] : await c.db.all('SELECT * FROM connection WHERE entity=? AND pool=? AND location=?', c.entity, i.slice, i.location); need(internal || conns.length, 'POOL', 404)
