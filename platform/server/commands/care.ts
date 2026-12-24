@@ -25,7 +25,7 @@ define({
     roles: ['care', 'admin'], step: true, input: { id, basis: s(200) },
     async run(c, i) {
       const x = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state<>'erased'", i.id, c.entity)
-      if (x.contact_hash) c.add('INSERT INTO suppression VALUES(?,?,?,?) ON CONFLICT DO NOTHING', c.entity, x.contact_hash, 'erased', c.now)
+      if (x.contact_hash) c.add('INSERT INTO suppression(entity,contact_hash,reason,at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', c.entity, x.contact_hash, 'erased', c.now)
       c.add("UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id=?", i.id)
       for (const p of ['marketing', 'reminder', 'journal', 'attribution']) c.add("INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,?,?,channel,'withdrawn','erasure',?,? FROM (SELECT DISTINCT channel FROM consent WHERE customer=? AND purpose=?)", c.entity, i.id, p, x.lang, c.now, i.id, p)
       c.add("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=?", i.id)
@@ -56,7 +56,7 @@ define({
     async run(c, i) {
       const g = Object.fromEntries((await c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('reward_points','reward_value')", c.entity)).map(x => [x.key, Number(x.value)])); need(g.reward_points > 0 && g.reward_value > 0, 'REWARD_NOT_SET'); await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity)
       const b = newId('bn'); c.object = i.customer; c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?)", c.entity, i.customer, -g.reward_points, b, c.now); c.guard('POINTS', '(SELECT sum(delta) FROM points WHERE entity=? AND customer=?)>=0', c.entity, i.customer)
-      c.add("INSERT INTO benefit VALUES(?,?,'reward',?,?,?,0,'points',?,1,?,?,'granted',NULL)", b, c.entity, c.actor.currency, g.reward_value, await sha(await creditCode(c.env, b)), b, i.customer, c.now + 90 * DAY); return { id: b, value: g.reward_value }
+      c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'reward',?,?,?,0,'points',?,1,?,?,'granted',NULL)", b, c.entity, c.actor.currency, g.reward_value, await sha(await creditCode(c.env, b)), b, i.customer, c.now + 90 * DAY); return { id: b, value: g.reward_value }
     }
   },
 
@@ -76,5 +76,5 @@ define({
     }
   },
 
-  'audit.seal': { roles: ['admin', 'owner'], input: {}, async run(c) { const last = await c.db.one('SELECT * FROM audit_seal ORDER BY upto DESC LIMIT 1'), rows = await c.db.all('SELECT seq,id,at,entity,person,op,object,reason,revision,detail FROM audit WHERE seq>? ORDER BY seq LIMIT 500', last?.upto ?? 0); need(rows.length, 'NOTHING_NEW'); const h = await sha((last?.digest ?? '') + JSON.stringify(rows)); c.add('INSERT INTO audit_seal VALUES(?,?,?)', rows.at(-1)!.seq, h, c.now); return { upto: rows.at(-1)!.seq, digest: h } } }
+  'audit.seal': { roles: ['admin', 'owner'], input: {}, async run(c) { const last = await c.db.one('SELECT * FROM audit_seal ORDER BY upto DESC LIMIT 1'), rows = await c.db.all('SELECT seq,id,at,entity,person,op,object,reason,revision,detail FROM audit WHERE seq>? ORDER BY seq LIMIT 500', last?.upto ?? 0); need(rows.length, 'NOTHING_NEW'); const h = await sha((last?.digest ?? '') + JSON.stringify(rows)); c.add('INSERT INTO audit_seal(upto,digest,at) VALUES(?,?,?)', rows.at(-1)!.seq, h, c.now); return { upto: rows.at(-1)!.seq, digest: h } } }
 })
