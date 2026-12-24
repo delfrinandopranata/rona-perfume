@@ -1,6 +1,7 @@
 // Staff reads. Every query is bound to the session's entity, then to the outlets its role covers.
-import { Fail, need, unseal } from './core.ts'
+import { Fail, need, shapeOf, unseal } from './core.ts'
 import type { Row } from './core.ts'
+import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { releaseReasons } from './policy.ts'
@@ -23,7 +24,7 @@ export function shapeDoc(c: Ctx, d: Row) {
 const canRead = (c: Ctx, kind: string) => { const k = kinds[kind]; need(k, 'KIND', 404); return c.has(...(k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])])) }
 
 export const views: Record<string, View> = {
-  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: Object.keys(v.fields), first: v.first, canWrite: c.has(...v.write) })) }) },
+  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, can: Object.keys(registry).filter(op => c.has(...registry[op].roles)), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: c.has(...v.write) })) }) },
   console: {
     roles: all, async run(c) {
       const f = scoped(c, all, 'o.location'), g = scoped(c, all, 's.location')
