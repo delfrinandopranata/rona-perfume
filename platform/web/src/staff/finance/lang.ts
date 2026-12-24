@@ -94,4 +94,5 @@ export const words: Pack = {
   'fd.MIXED_RATES': ['Barang dengan tarif berbeda perlu dokumen terpisah.', 'Barang dengan kadar berbeza memerlukan dokumen berasingan.', 'Items with different rates need separate documents.'],
   'fd.TOO_LARGE': ['File lebih besar dari batas 300 KB.', 'Fail melebihi had 300 KB.', 'The file is over the 300 KB limit.'],
   'fl.head.sale': ['Penjualan', 'Jualan', 'The sale'], 'fl.head.buyer': ['Pembeli: diperlukan di file pajak', 'Pembeli: diperlukan dalam fail cukai', 'The buyer: needed in the tax file'], 'fl.head.more': ['Lainnya', 'Lain-lain', 'Other'],
+  'ac.gift_liability': ['Saldo hadiah yang belum dipakai', 'Nilai hadiah belum digunakan', 'Gift value not used yet'], 'rf.giftback': ['Saldo hadiah dikembalikan', 'Nilai hadiah dipulangkan', 'Gift value given back']
 }

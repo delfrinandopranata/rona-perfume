@@ -6,7 +6,8 @@ import { useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import { budgets, facets, fromQuery, noFilters, search, toQuery } from '../lib/search.ts'
 import type { Filters } from '../lib/search.ts'
-import { Head, ScentRow, StorePick } from '../parts.tsx'
+import { Head, StorePick } from '../parts.tsx'
+import { ScentTile } from '../tile.tsx'
 
 export function Collection() {
   const { scents, route, market, store, currency, to } = useShop(), [f, setF] = useState<Filters>(() => fromQuery(route.query)), count = useRef<HTMLParagraphElement>(null), [more, setMore] = useState(false)
@@ -32,6 +33,6 @@ export function Collection() {
       <Check label={s('f_stock')} checked={f.available} onChange={e => set({ available: e.target.checked })} /></div>
     </form>
     <div className="flex flex-wrap items-center gap-3 pb-6"><p ref={count} tabIndex={-1} role="status" className="font-bold">{s('results', { n: found.length })}</p>{active.length > 0 && found.length > 0 && active.map(([name, p]) => <Button key={name} look="plain" size="sm" className="min-h-11" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}<StorePick className="ml-auto" /></div>
-    {found.length ? found.map(x => <ScentRow key={x.slug} scent={x} />) : <section className="grid justify-items-start gap-4 border-t border-line py-12"><h2 className="font-display text-4xl text-wine">{s('none_t')}</h2>{active.length > 0 && <><p>{s('none_b')}</p><div className="flex flex-wrap gap-2">{active.map(([name, p]) => <Button key={name} look="plain" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}</div><Button onClick={() => drop(noFilters)}>{s('clear')}</Button></>}</section>}
+    {found.length ? <div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{found.map((x, i) => <ScentTile key={x.slug} scent={x} eager={i < 3} />)}</div> : <section className="grid justify-items-start gap-4 border-t border-line py-12"><h2 className="font-display text-4xl text-wine">{s('none_t')}</h2>{active.length > 0 && <><p>{s('none_b')}</p><div className="flex flex-wrap gap-2">{active.map(([name, p]) => <Button key={name} look="plain" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}</div><Button onClick={() => drop(noFilters)}>{s('clear')}</Button></>}</section>}
   </>
 }

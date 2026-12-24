@@ -7,6 +7,7 @@ import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.
 import { packet } from './filing.ts'
 import type { Packet } from './filing.ts'
 import { earned, feesOf, sold } from './channel-views.ts'
+import { approvedValue, giftSums } from './gift-value.ts'
 import { limits, modeFor } from './usage.ts'
 
 interface View { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -150,7 +151,7 @@ export const office: Record<string, View> = {
       const [points, benefits, rules, events] = await Promise.all([c.db.all('SELECT kind,sum(delta) n,count(*) entries FROM points WHERE entity=? GROUP BY kind', c.entity), c.db.all('SELECT kind,state,count(*) n,sum(value) value FROM benefit WHERE entity=? GROUP BY kind,state', c.entity),
         c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('discovery_value','points_unit','reward_points','reward_value')", c.entity), c.db.all('SELECT e.seq,e.kind,e.at,b.kind benefit,b.value,o.number FROM benefit_event e JOIN benefit b ON b.id=e.benefit LEFT JOIN orders o ON o.id=e.order_id WHERE b.entity=? ORDER BY e.seq DESC LIMIT 40', c.entity)])
       const rule = Object.fromEntries(rules.map(r => [r.key, +r.value])), balance = points.reduce((a, r) => a + r.n, 0)
-      return { points, benefits, rules: rule, balance, liability: { benefits: benefits.filter(b => b.state === 'granted').reduce((a, b) => a + b.value, 0), points: rule.reward_points ? Math.floor(balance * rule.reward_value / rule.reward_points) : null }, events }
+      return { points, benefits, rules: rule, balance, liability: { benefits: benefits.filter(b => b.state === 'granted').reduce((a, b) => a + b.value, 0), points: rule.reward_points ? Math.floor(balance * rule.reward_value / rule.reward_points) : null }, events, gift: { approved: !!(await approvedValue(c.db, c.entity, c.now)), ...(await giftSums(c.db, c.entity)) } as Row }
     }
   },
   audit: {
