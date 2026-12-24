@@ -14,6 +14,28 @@ Rona’s launch concept pairs dark red lacquer with pale paper and amber glass. 
 
 The [campaign](../../app/assets/rona-campaign.png) is generated concept art. The [monogram](../../app/assets/mark.svg) is a custom vector. Its exported icons support the manifest. Retain the [Cormorant](../../app/assets/fonts/cormorant-garamond-LICENSE.txt) and [DM Sans](../../app/assets/fonts/dm-sans-LICENSE.txt) licence files. The brand and fragrance names require naming and trademark checks before commercial use.
 
+## Colour ground: each scent fills the screen
+
+One idea carries the shop. A Rona scent stands on its own colour, with its name set very large behind its bottle. Home, product page and collection tile use the same picture, so a visitor recognises a scent by colour before reading it. Everything around it stays quiet.
+
+`data-field` on an element sets the ground. Read colours through the variables, never by name: `--field` ground, `--on` text, `--word` the large name, `--btn` and `--btn-on` the action, `--ring` focus.
+
+| `data-field` | Ground | Text | Name | Action |
+|---|---|---|---|---|
+| fresh | #E6C65C | #3A0F17 | #581923 | #581923 |
+| floral | #DBA79A | #3A0F17 | #581923 | #581923 |
+| woody | #3F1210 | #FBF7F0 | #E9B27A | #FBF7F0 |
+| amber | #D08A3E | #2E0B11 | #43121A | #43121A |
+| mixed | #581923 | #FBF7F0 | #E0A69B | #FBF7F0 |
+| house | #F3EADF | #302621 | #581923 | #581923 |
+| paper, or none | #FBF7F0 | #302621 | #581923 | #581923 |
+
+- The colour follows the scent family, so a new scent works without new art. Partner brands always stand on `house` and never beside a Rona bottle. An ingredient picture appears only beside a scent whose notes name it.
+- Motion: `--ease-pour` is cubic-bezier(.22, 1, .36, 1). The bottle is set down once on arrival, in one second. After that only the visitor's own choice moves anything: the next colour wipes across and its bottle slides in. Nothing plays by itself. Reduced motion shows the end state.
+- Staff screens keep paper grounds. They may use a field colour to mark a scent, never for a state: good, warn and bad keep their own tones.
+- The bottle, vial and ingredient pictures in `platform/web/public/assets/scent` are cut from or drawn for the campaign concept. They are illustrations, and their alternative text says so. Replace them with approved photographs before launch.
+- Method: one reference, one signature, reviewed by screenshot, after the MIT-licensed Motionsites-AI web builder guide. None of its code or media is in this repository.
+
 ## Customer journey
 
 Make the collection, sample sizes, bottle prices and fulfilment availability easy to compare. Use a single large image at entry, readable note descriptions and a text label in addition to every colour band. Offer filters by family, brand, format, budget and availability. A product page separates scent impression from approved disclosures. Explain what the customer gets, the full price and what happens after a sample purchase. Offer an accessible guest checkout and a prominent order lookup without exposing identifiable order data to guessable links.

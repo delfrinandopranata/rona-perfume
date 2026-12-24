@@ -1,22 +1,64 @@
+import { useRef, useState } from 'react'
+import type { KeyboardEvent, PointerEvent } from 'react'
+import { money } from '../../lib/format.ts'
 import { Link } from '../../lib/router.tsx'
-import { Button } from '../../ui/index.tsx'
-import { useShop } from '../context.tsx'
+import { Button, cn } from '../../ui/index.tsx'
+import { useField, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import { isSet } from '../lib/catalogue.ts'
-import { ScentRow } from '../parts.tsx'
+import { facets } from '../lib/search.ts'
+import type { Scent } from '../lib/types.ts'
+import { AddButton, Stock, kindName } from '../parts.tsx'
+import { Bottle, Word, fieldOf, onField, onFieldPlain } from '../stage.tsx'
 
-export function Home() {
-  const { scents, to, cat } = useShop(), own = scents.filter(x => x.own && !isSet(x)), other = scents.filter(x => !x.own), alt = cat.items.find(i => i.media)?.media?.alt[useShop().route.lang]
-  return <>
-    <section className="-mx-4 grid bg-wash sm:-mx-8 lg:mx-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="grid content-center gap-5 px-4 py-10 sm:px-8 lg:p-10">
-        <h1 className="font-display text-6xl leading-[.88] tracking-tight text-wine sm:text-7xl">{s('home_t')}</h1><p className="max-w-[42ch] text-lg">{s('home_b')}</p>
-        <div className="flex flex-wrap gap-3"><Button asChild><Link href={to('sets')}>{s('home_cta')}</Link></Button><Button asChild look="plain"><Link href={to('finder')}>{s('home_quiz')}</Link></Button></div>
+const big = 'font-display text-5xl leading-[.92] tracking-tight sm:text-7xl'
+/** One scent at a time. It changes only when the visitor picks another by tab, arrow key or swipe. */
+function Stage({ own }: { own: Scent[] }) {
+  const { to, route, currency } = useShop(), [[at, was], setAt] = useState<[number, number | null]>([0, null]), tabs = useRef<HTMLDivElement>(null), from = useRef<number | null>(null)
+  const x = own[at]!, main = x.items[0]!, c = x.copy[route.lang]!, back = was !== null && at < was
+  useField(fieldOf(x))
+  const show = (i: number, focus = false) => { const n = Math.max(0, Math.min(own.length - 1, i)); if (n !== at) setAt([n, at]); if (focus) tabs.current?.querySelectorAll('button')[n]?.focus() }
+  const key = (e: KeyboardEvent) => { const n = { ArrowRight: (at + 1) % own.length, ArrowLeft: (at + own.length - 1) % own.length, Home: 0, End: own.length - 1 }[e.key]; if (n !== undefined) { e.preventDefault(); show(n, true) } }
+  const lift = (e: PointerEvent) => { const d = from.current === null ? 0 : e.clientX - from.current; from.current = null; if (Math.abs(d) > 48) show(at + (d < 0 ? 1 : -1)) }
+  return <section data-field={fieldOf(x)} className="bleed relative isolate grid overflow-clip bg-(--field) text-(--on) transition-colors duration-700 ease-pour lg:min-h-[max(36rem,calc(100svh-7.5rem))]">
+    <div className="@container relative h-[min(46svh,96vw)] touch-pan-y select-none lg:absolute lg:inset-0 lg:h-auto" onPointerDown={e => { from.current = e.clientX }} onPointerUp={lift} onPointerCancel={() => { from.current = null }}>
+      {[was, at].map((i, n) => { const y = i === null ? null : own[i]; return y && <div key={y.slug} data-field={fieldOf(y)} aria-hidden={n === 0 || undefined} className={cn('absolute inset-0 bg-(--field)', n === 1 && was !== null && (back ? 'animate-[wipe-back_.9s_var(--ease-pour)]' : 'animate-[wipe-next_.9s_var(--ease-pour)]'))}>
+        <Word name={y.name} share={92} high="62svh" className="absolute inset-x-0 top-[5%] lg:top-[4%]" />
+        <div className="absolute inset-x-0 bottom-[5%] grid place-items-center lg:bottom-[7%]"><Bottle key={n ? 'on' : 'off'} scent={y} eager sizes="(min-width: 1024px) 34vw, 62vw" className={cn('h-[min(35svh,74vw)] lg:h-[min(62svh,33vw)] xl:h-[min(62svh,40vw)]', n === 1 && (was === null ? 'animate-[set-down_1s_var(--ease-pour)]' : back ? 'animate-[carry-back_1s_var(--ease-pour)]' : 'animate-[carry-next_1s_var(--ease-pour)]'))} /></div>
+      </div> })}
+    </div>
+    <div className="pointer-events-none relative mx-auto grid w-full max-w-7xl content-end gap-x-10 gap-y-6 px-4 pb-8 *:pointer-events-auto sm:px-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,18rem)] lg:items-end lg:justify-between lg:pb-10">
+      <div className="order-2 grid gap-5 lg:order-1"><h1 className={cn(big, 'max-w-[9ch]')}>{s('home_t')}</h1>
+        <div className="flex flex-wrap gap-3"><Button asChild className={onField}><Link href={to('sets')}>{s('home_cta')}</Link></Button><Button asChild look="plain" className={onFieldPlain}><Link href={to('finder')}>{s('home_quiz')}</Link></Button></div></div>
+      <div className="order-1 grid gap-4 lg:order-2">
+        <div ref={tabs} role="tablist" aria-label={s('home_pick')} onKeyDown={key} className="flex gap-6 border-b border-current/30">{own.map((y, i) => <button key={y.slug} type="button" role="tab" id={`tab-${y.slug}`} aria-selected={i === at} aria-controls="stage-scent" tabIndex={i === at ? 0 : -1} onClick={() => show(i)} className="-mb-px min-h-11 min-w-11 border-b-3 border-transparent text-left text-base hover:border-current/50 aria-selected:border-current aria-selected:font-bold">{y.name}</button>)}</div>
+        <div role="tabpanel" id="stage-scent" aria-labelledby={`tab-${x.slug}`} className="grid gap-3">
+          <p className="lg:min-h-[3lh]">{[c.opening, c.heart, c.drydown].map((n, i) => (i ? n.toLowerCase() : n)).join(', ')}. <Link href={to('scent', x.slug)} className="font-bold whitespace-nowrap underline underline-offset-4">{s('home_more', { x: x.name })}</Link></p>
+          <p className="flex items-baseline justify-between gap-3"><span>{kindName(main)}</span><b className="text-xl tabular-nums">{money(main.price, currency)}</b></p>
+          <AddButton item={main} className={cn(onField, 'min-h-13 text-base')} /><Stock item={main} />
+        </div>
       </div>
-      <img src="/assets/rona-campaign.webp" srcSet="/assets/rona-campaign-768.webp 768w, /assets/rona-campaign.webp 1536w" sizes="(min-width: 1024px) 60vw, 100vw" width={1536} height={1024} alt={alt ?? ''} fetchPriority="high" className="h-auto w-full object-cover lg:h-[36rem] lg:object-[72%_60%]" />
+    </div>
+  </section>
+}
+export function Home() {
+  const { scents, to, route, currency } = useShop(), own = scents.filter(x => x.own && !isSet(x)).sort((a, b) => b.brightness - a.brightness), other = scents.filter(x => !x.own), set = scents.find(x => x.own && isSet(x)), kit = set?.items[0], families = facets(own.concat(other)).families.filter(f => f !== 'mixed')
+  return <>
+    {own.length ? <Stage own={own} /> : <h1 className={cn(big, 'pt-10 text-wine')}>{s('home_t')}</h1>}
+    {set && kit && <section data-field="mixed" className="bleed bg-(--field) text-(--on)"><div className="mx-auto grid max-w-7xl items-center gap-x-16 gap-y-10 px-4 py-16 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-28">
+      <Bottle scent={set} sizes="40vw" className="mx-auto w-[min(58vw,21rem)] lg:w-[min(30vw,24rem)]" />
+      <div className="grid justify-items-start gap-6"><h2 className={big}>{s('home_set')}</h2><p className="max-w-[46ch] text-lg">{s('home_b')}</p>
+        <ol className="grid w-full max-w-[52ch] list-decimal gap-2 pl-5 marker:font-bold">{([1, 2, 3] as const).map(n => <li key={n} className="pl-1">{s(`credit_${n}`)}</li>)}</ol>
+        <p className="flex flex-wrap items-baseline gap-x-4"><b className="text-3xl tabular-nums">{money(kit.price, currency)}</b><span>{set.name}, {kindName(kit)}</span></p>
+        <div className="flex flex-wrap gap-3"><AddButton item={kit} className={onField} /><Button asChild look="plain" className={onFieldPlain}><Link href={to('sets')}>{s('sets_own')}</Link></Button></div><Stock item={kit} /></div>
+    </div></section>}
+    <section className="grid gap-8 py-16 lg:py-24"><h2 className={cn(big, 'text-wine')}>{s('home_fam')}</h2>
+      <ul className="grid gap-px sm:grid-flow-col sm:auto-cols-fr">{families.map(f => <li key={f} data-field={f}><Link href={to('collection', '', `family=${f}`)} className="group flex min-h-24 flex-col justify-end gap-1 bg-(--field) p-4 text-(--on) sm:min-h-72 sm:p-6"><span className="font-display text-4xl text-(--word) decoration-2 underline-offset-8 group-hover:underline sm:text-6xl">{s(`fam_${f}`)}</span><span>{scents.filter(x => x.family === f).map(x => x.name).join(', ')}</span></Link></li>)}</ul>
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-4"><p className="max-w-[46ch] text-lg text-soft">{s('quiz_b')}</p><Button asChild><Link href={to('finder')}>{s('home_quiz')}</Link></Button></div>
     </section>
-    <section className="pt-16"><h2 className="pb-6 font-display text-4xl text-wine">{s('home_three')}</h2>{own.map(x => <ScentRow key={x.slug} scent={x} heading="h3" />)}</section>
-    {other.length > 0 && <section className="pt-16"><h2 className="pb-6 font-display text-4xl text-wine">{s('home_houses')}</h2>{other.map(x => <ScentRow key={x.slug} scent={x} heading="h3" />)}</section>}
-    <Button asChild look="plain" className="mt-8"><Link href={to('collection')}>{s('home_all')}</Link></Button>
+    {other.length > 0 && <section data-field="house" className="bleed bg-(--field)"><div className="mx-auto grid max-w-7xl gap-8 px-4 py-16 sm:px-8 lg:py-24"><h2 className={cn(big, 'text-wine')}>{s('home_houses')}</h2>
+      <ul>{other.map(x => <li key={x.slug} className="border-t border-edge/50 last:border-b"><Link href={to('scent', x.slug)} className="group grid items-baseline gap-x-8 gap-y-1 py-6 md:grid-cols-[minmax(0,5fr)_minmax(0,5fr)_auto]"><span><span className="block font-display text-5xl leading-none text-wine decoration-2 underline-offset-8 group-hover:underline sm:text-6xl">{x.name}</span><span className="mt-2 block text-sm">{x.house}</span></span><span className="text-soft">{x.copy[route.lang]!.story}</span><span className="md:text-right"><b className="block text-lg tabular-nums">{money(x.items[0]!.price, currency)}</b><span className="text-sm text-soft">{kindName(x.items[0]!)}</span></span></Link></li>)}</ul>
+    </div></section>}
+    <div className="flex justify-center pt-16"><Button asChild look="plain" className="min-h-13 px-8 text-base"><Link href={to('collection')}>{s('home_all')}</Link></Button></div>
   </>
 }
