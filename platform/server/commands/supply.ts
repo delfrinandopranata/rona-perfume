@@ -1,4 +1,5 @@
 // Entities, catalogue, reviewed records, supply and stock.
+import { routes } from '../adapters.ts'
 import { DAY, Fail, bool, day, id, int, list, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
@@ -37,8 +38,10 @@ function supersede(c: Ctx, d: Row) {
   c.add(`UPDATE doc SET state='retired',live_rev=NULL,updated=? WHERE ${old}`, c.now, ...args)
 }
 /** A hold on something that does not exist would stop nothing while looking like a stop. */
-async function holdable(c: Ctx, scope: string, target: string) {
+const sold = new Set(['*', 'pos', 'web', 'trade', ...Object.values(routes).map(r => r.origin)])
+async function holdable(c: Ctx, scope: string, target: string, channel: string) {
   if (scope === 'sku' || scope === 'house') await c.db.must('TARGET', `SELECT 1 FROM ${scope} WHERE id=? AND entity=?`, target, c.entity)
+  need(sold.has(channel) && (scope !== 'channel' || sold.has(target)), 'CHANNEL', 404)
   if (scope === 'capability') need(['sales', 'messaging'].includes(target), 'TARGET', 404)
 }
 async function openTakedown(c: Ctx, where: string, item: string) {
@@ -59,7 +62,7 @@ define({
   'switch.set': {
     roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(id, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
     dual: (c, i) => i.state === 'open' ? ['owner', 'safety'] : null,
-    async run(c, i) { if (i.state === 'held') await holdable(c, i.scope, i.target); c.object = i.scope + ':' + i.target; c.add('INSERT INTO launch_switch(entity,scope,target,channel,state,starts,reason,owner,evidence,review_at) VALUES(?,?,?,?,?,?,?,?,?,?)', c.entity, i.scope, i.target, i.channel, i.state, i.starts ?? c.now, i.reason, c.actor.person, i.evidence, i.review_day ? isoToMs(i.review_day) : null) }
+    async run(c, i) { if (i.state === 'held') await holdable(c, i.scope, i.target, i.channel); c.object = i.scope + ':' + i.target; c.add('INSERT INTO launch_switch(entity,scope,target,channel,state,starts,reason,owner,evidence,review_at) VALUES(?,?,?,?,?,?,?,?,?,?)', c.entity, i.scope, i.target, i.channel, i.state, i.starts ?? c.now, i.reason, c.actor.person, i.evidence, i.review_day ? isoToMs(i.review_day) : null) }
   },
   'alias.add': {
     roles: ['buyer', 'warehouse', 'studio', 'channels', 'manager'], input: { kind: oneOf('barcode', 'supplier', 'merchant', 'external'), value: s(64), target: id },

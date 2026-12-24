@@ -11,6 +11,10 @@ before(async () => { t = await open() })
 after(async () => { await t.close() })
 const stock = (sku: string, extra: object) => t.do('ID', 'warehouse', 'lot.receive', { location: t.w.ID.store, sku, code: 'PT-' + Math.random().toString(36).slice(2, 8), good: 2, damaged: 0, ...extra })
 
+test('R036 a recount replaces only the waiting count of the same person', async () => {
+  const w = t.w.ID, count = (who: string, counted: number) => t.do('ID', who, 'count.submit', { location: w.store, lot: w.lot.S01, counted }), open = async () => (await t.db.all("SELECT counted FROM stock_count WHERE lot=? AND state='open' ORDER BY counted", w.lot.S01)).map(x => x.counted)
+  await count('warehouse', 1); await count('manager', 2); assert.deepEqual(await open(), [1, 2]); await count('warehouse', 3); assert.deepEqual(await open(), [2, 3])
+})
 test('R032 suspending the current dossier stops sales even when an older one was approved', async () => {
   const w = t.w.ID, sku = w.sku.S03 ?? w.sku.S02, old = (await t.db.one("SELECT * FROM doc WHERE entity=? AND kind='dossier.ID' AND subject=? AND state='approved'", w.entity, sku))!
   const next = await t.approve('ID', 'studio', 'safety', 'dossier.ID', sku, JSON.parse(old.data))
@@ -91,7 +95,3 @@ test('R026 purchase orders made before versions existed are copied into the hist
 })
 
 test('every journal balances and no stock is negative', () => t.balanced())
-test('R036 a recount replaces only the waiting count of the same person', async () => {
-  const w = t.w.ID, count = (who: string, counted: number) => t.do('ID', who, 'count.submit', { location: w.store, lot: w.lot.S01, counted }), open = async () => (await t.db.all("SELECT counted FROM stock_count WHERE lot=? AND state='open' ORDER BY counted", w.lot.S01)).map(x => x.counted)
-  await count('warehouse', 1); await count('manager', 2); assert.deepEqual(await open(), [1, 2]); await count('warehouse', 3); assert.deepEqual(await open(), [2, 3])
-})
