@@ -28,6 +28,18 @@ async function impact(c: Ctx, d: Row, was: string, to: string) {
   if (d.kind === 'lotfile') c.add("UPDATE lot SET state='held',rev=rev+1 WHERE id=? AND entity=? AND state='released'", d.subject, c.entity)
   if (d.kind === 'creator') await openTakedown(c, 'Creator content', d.id)
 }
+/** These answer one question about one subject, so a newly approved record replaces the one before it. */
+const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity'
+function supersede(c: Ctx, d: Row) {
+  const old = "entity=? AND kind=? AND subject=? AND state='approved' AND id<>?", args = [c.entity, d.kind, d.subject, d.id]
+  c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,'retired',data,?,?,? FROM doc WHERE ${old}`, c.actor.person, 'replaced by ' + d.id, c.now, ...args)
+  c.add(`UPDATE doc SET state='retired',live_rev=NULL,updated=? WHERE ${old}`, c.now, ...args)
+}
+/** A hold on something that does not exist would stop nothing while looking like a stop. */
+async function holdable(c: Ctx, scope: string, target: string) {
+  if (scope === 'sku' || scope === 'house') await c.db.must('TARGET', `SELECT 1 FROM ${scope} WHERE id=? AND entity=?`, target, c.entity)
+  if (scope === 'capability') need(['sales', 'messaging'].includes(target), 'TARGET', 404)
+}
 async function openTakedown(c: Ctx, where: string, item: string) {
   const tid = newId('dc')
   c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,?,NULL,?)", tid, c.entity, item, JSON.stringify({ where, item, verified: '', due: new Date(c.now + 7 * DAY).toISOString().slice(0, 10) }), c.actor.person, c.now)
@@ -46,7 +58,7 @@ define({
   'switch.set': {
     roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(id, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
     dual: (c, i) => i.state === 'open' ? ['owner', 'safety'] : null,
-    async run(c, i) { c.object = i.scope + ':' + i.target; c.add('INSERT INTO launch_switch(entity,scope,target,channel,state,starts,reason,owner,evidence,review_at) VALUES(?,?,?,?,?,?,?,?,?,?)', c.entity, i.scope, i.target, i.channel, i.state, i.starts ?? c.now, i.reason, c.actor.person, i.evidence, i.review_day ? isoToMs(i.review_day) : null) }
+    async run(c, i) { if (i.state === 'held') await holdable(c, i.scope, i.target); c.object = i.scope + ':' + i.target; c.add('INSERT INTO launch_switch(entity,scope,target,channel,state,starts,reason,owner,evidence,review_at) VALUES(?,?,?,?,?,?,?,?,?,?)', c.entity, i.scope, i.target, i.channel, i.state, i.starts ?? c.now, i.reason, c.actor.person, i.evidence, i.review_day ? isoToMs(i.review_day) : null) }
   },
   'alias.add': {
     roles: ['buyer', 'warehouse', 'studio', 'channels', 'manager'], input: { kind: oneOf('barcode', 'supplier', 'merchant', 'external'), value: s(64), target: id },
@@ -144,6 +156,7 @@ define({
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
       c.add(`UPDATE doc SET state=?,reviewer=?,updated=?${reviewed ? ',live_rev=rev' : ['suspended', 'retired', 'rejected'].includes(i.to) ? ',live_rev=NULL' : ''} WHERE id=?`, i.to, reviewed ? c.actor.person : d.reviewer, c.now, d.id)
       c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev, i.to, d.data, c.actor.person, i.reason, c.now)
+      if (reviewed && d.subject && single(d.kind)) supersede(c, d)
       return { id: d.id, state: i.to }
     }
   },
@@ -157,6 +170,15 @@ define({
       c.add("INSERT INTO po(id,entity,supplier,number,rev,state,currency,terms) VALUES(?,?,?,(SELECT 'PO-'||printf('%06d',n) FROM counter WHERE entity=? AND kind='PO'),1,'open',?,?)", p, c.entity, i.supplier, c.entity, c.actor.currency, i.terms)
       for (const l of i.lines) { await skuOf(c, l.sku); c.add('INSERT INTO po_line(po,sku,ordered,unit_cost) VALUES(?,?,?,?)', p, l.sku, l.ordered, l.unit_cost) }
       return { id: p }
+    }
+  },
+  // What the supplier will no longer send stops counting as incoming. What did arrive stays received.
+  'po.close': {
+    roles: ['buyer', 'manager'], input: { id, reason: s() },
+    async run(c, i) {
+      const p = await c.db.must('PO', "SELECT p.id,sum(l.received) got,sum(l.ordered-l.received) short FROM po p JOIN po_line l ON l.po=p.id WHERE p.id=? AND p.entity=? AND p.state='open' GROUP BY p.id", i.id, c.entity), state = p.got ? 'closed' : 'cancelled'
+      c.object = p.id; c.guard('PO', "EXISTS(SELECT 1 FROM po WHERE id=? AND state='open') AND (SELECT sum(received) FROM po_line WHERE po=?)=?", p.id, p.id, p.got)
+      c.add('UPDATE po SET state=?,rev=rev+1 WHERE id=?', state, p.id); return { id: p.id, state, short: p.short }
     }
   },
   'po.invoice': {
@@ -177,10 +199,12 @@ define({
       if (i.po) {
         const p = await c.db.must('PO', "SELECT p.*,l.unit_cost FROM po p JOIN po_line l ON l.po=p.id WHERE p.id=? AND p.entity=? AND l.sku=? AND p.state='open'", i.po, c.entity, i.sku)
         cost = p.unit_cost; supplier = p.supplier
+        c.guard('PO', "EXISTS(SELECT 1 FROM po WHERE id=? AND state='open')", i.po)
         c.add('UPDATE po_line SET received=received+? WHERE po=? AND sku=?', total, i.po, i.sku)
         c.add("UPDATE po SET state='closed' WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM po_line WHERE po=?1 AND received<ordered)", i.po)
       } else need(i.unit_cost !== undefined, 'COST', 400)
       if (i.ownership === 'consignment') need(supplier, 'SUPPLIER', 400)
+      if (i.supplier && !i.po) await c.db.must('SUPPLIER', "SELECT 1 FROM doc WHERE id=?1 AND entity=?2 AND kind='supplier' UNION SELECT 1 FROM house WHERE id=?1 AND entity=?2", i.supplier, c.entity)
       const l = newId('lt'), repeat = await c.db.one('SELECT id FROM lot WHERE entity=? AND code=? AND supplier=?', c.entity, i.code, supplier)
       c.object = l
       c.add("INSERT INTO lot(id,entity,sku,code,supplier,ownership,unit_cost,expiry,received_at,po,state) VALUES(?,?,?,?,?,?,?,?,?,?,'quarantine')", l, c.entity, i.sku, i.code, supplier, i.ownership, cost, i.expiry ? isoToMs(i.expiry) : null, c.now, i.po ?? null)
@@ -213,7 +237,7 @@ define({
     dual: (c, i) => i.from === 'recall' ? ['safety'] : null,
     async run(c, i) {
       need(i.from !== i.to, 'SAME_BUCKET', 400); need(i.from !== 'recall' || ['disposed', 'supplier_return'].includes(i.to), 'RECALLED')
-      const l = await lotOf(c, i.lot); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
+      const l = await lotOf(c, i.lot); need(i.to !== 'supplier_return' || l.ownership !== 'own', 'OWNERSHIP'); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
       if (['disposed', 'supplier_return'].includes(i.to) && l.ownership !== 'consignment') post(c, await c.day(i.location), 'dispose:' + newId('x'), 'Stock ' + i.to, [[i.to === 'disposed' ? 'write_off' : 'payable:supplier', l.unit_cost * i.qty], ['inventory', -l.unit_cost * i.qty]])
     }
   },
@@ -243,8 +267,8 @@ define({
     // Blind: the counter gets no book figure back.
     async run(c, i) {
       await lotOf(c, i.lot); const k = newId('ct')
-      // A recount replaces the count still waiting. A count that matches needs nobody's decision.
-      c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND lot=? AND location=? AND state='open'", c.entity, i.lot, i.location)
+      // A recount replaces the same person's waiting count. A colleague's count stays for the manager. A count that matches needs nobody's decision.
+      c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND lot=? AND location=? AND person=? AND state='open'", c.entity, i.lot, i.location, c.actor.person)
       c.add("INSERT INTO stock_count(id,entity,location,lot,counted,book,person,state,at) SELECT ?1,?2,?3,?4,?5,b.n,?6,CASE WHEN b.n=?5 THEN 'posted' ELSE 'open' END,?7 FROM (SELECT COALESCE((SELECT qty FROM stock WHERE entity=?2 AND lot=?4 AND location=?3 AND bucket='available'),0) n) b", k, c.entity, i.location, i.lot, i.counted, c.actor.person, c.now); return { id: k }
     }
   },

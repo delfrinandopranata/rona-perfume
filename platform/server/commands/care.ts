@@ -1,5 +1,5 @@
 // Customers, benefits, services and the audit seal.
-import { DAY, bool, id, int, need, newId, oneOf, s, time, sha } from '../core.ts'
+import { DAY, bool, id, int, localDay, need, newId, oneOf, s, time, sha } from '../core.ts'
 import { define } from '../bus.ts'
 import { creditCode, move, post } from '../books.ts'
 import { released } from '../policy.ts'
@@ -7,6 +7,9 @@ import { openIssue } from './shared.ts'
 import { lotOf } from './supply.ts'
 
 const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.purpose=? AND q.channel=? ORDER BY seq DESC LIMIT 1)='granted' AND NOT EXISTS(SELECT 1 FROM suppression x WHERE x.entity=c.entity AND x.contact_hash=c.contact_hash) AND NOT EXISTS(SELECT 1 FROM customer d JOIN consent w ON w.customer=d.id WHERE d.entity=c.entity AND d.contact_hash=c.contact_hash AND d.id<>c.id AND w.purpose=? AND w.channel=? AND w.state='withdrawn' AND w.seq>(SELECT max(seq) FROM consent y WHERE y.customer=c.id AND y.purpose=w.purpose AND y.channel=w.channel))"
+const zone = { ID: 'Asia/Jakarta', MY: 'Asia/Kuala_Lumpur' }
+/** Reminders are prepared between nine in the morning and eight in the evening, which also suits the hours further east. */
+const awake = (tz: string, now: number) => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(now)); return h >= 9 && h < 20 }
 define({
   'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
   'customer.merge': {
@@ -42,6 +45,7 @@ define({
     // Prepares an audience only. No sender is connected, so nothing leaves the system.
     async run(c, i) {
       const d = await c.db.must('CAMPAIGN', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='campaign' AND state='approved' AND expires>?", i.id, c.entity, c.now), j = JSON.parse(d.data)
+      need(j.starts <= localDay(zone[c.actor.market], c.now), 'CAMPAIGN_NOT_STARTED')
       need(!(await c.db.one("SELECT 1 FROM held_scope WHERE entity=? AND scope='capability' AND target='messaging'", c.entity)), 'MESSAGING_HELD')
       const rows = await c.db.all(`SELECT c.id FROM customer c WHERE c.entity=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} ORDER BY c.id LIMIT 2000`, c.entity, j.channel, j.purpose, j.channel, j.purpose, j.channel); let hold = 0
       const send: string[] = []; for (const r of rows) { const h = parseInt((await sha(d.id + r.id)).slice(0, 6), 16) % 10000; if (h < j.holdout_bp) hold++; else send.push(r.id) }
@@ -51,6 +55,7 @@ define({
   'reminder.prepare': {
     roles: ['marketing', 'care'], input: { channel: oneOf('email', 'sms', 'whatsapp') },
     async run(c, i) {
+      need(awake(zone[c.actor.market], c.now), 'QUIET_HOURS')
       const rows = await c.db.all(`SELECT w.id,w.scent,c.id customer FROM wear_note w JOIN customer c ON c.id=w.customer WHERE w.entity=? AND w.state='saved' AND w.remind_at<=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} LIMIT 200`, c.entity, c.now, i.channel, 'reminder', i.channel, 'reminder', i.channel), ready: string[] = []; let skipped = 0
       for (const r of rows) { let ok = false; for (const k of await c.db.all("SELECT id FROM sku WHERE scent=? AND kind IN ('bottle','partner') AND state='active'", r.scent)) ok ||= await released(c.db, k.id, c.entity, 'web', c.actor.market, c.now) && !!(await c.db.one('SELECT 1 FROM free_stock WHERE entity=? AND sku=? AND qty>0', c.entity, k.id)); if (ok) ready.push(r.id); else skipped++ }
       return { ready: ready.length, skipped, sent: 0 }
@@ -92,5 +97,5 @@ define({
     }
   },
 
-  'audit.seal': { roles: ['admin', 'owner'], input: {}, async run(c) { const last = await c.db.one('SELECT * FROM audit_seal ORDER BY upto DESC LIMIT 1'), rows = await c.db.all('SELECT seq,id,at,entity,person,op,object,reason,revision,detail FROM audit WHERE seq>? ORDER BY seq LIMIT 500', last?.upto ?? 0); need(rows.length, 'NOTHING_NEW'); const h = await sha((last?.digest ?? '') + JSON.stringify(rows)); c.add('INSERT INTO audit_seal(upto,digest,at) VALUES(?,?,?)', rows.at(-1)!.seq, h, c.now); return { upto: rows.at(-1)!.seq, digest: h } } }
+  'audit.seal': { roles: ['admin', 'owner'], input: {}, async run(c) { const last = await c.db.one('SELECT * FROM audit_seal ORDER BY upto DESC LIMIT 1'), rows = await c.db.all('SELECT seq,id,at,entity,person,op,object,reason,revision,detail,correlation FROM audit WHERE seq>? ORDER BY seq LIMIT 500', last?.upto ?? 0); need(rows.length, 'NOTHING_NEW'); const h = await sha((last?.digest ?? '') + JSON.stringify(rows)); c.add('INSERT INTO audit_seal(upto,digest,at) VALUES(?,?,?)', rows.at(-1)!.seq, h, c.now); return { upto: rows.at(-1)!.seq, digest: h } } }
 })

@@ -248,7 +248,7 @@ define({
     async run(c, i) {
       const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && ['delivery', 'marketplace'].includes(o.fulfil), 'ORDER_STATE'); need(['paid', 'external'].includes(o.pay), 'UNPAID')
       if (o.fulfil === 'delivery') {
-        need(i.lane, 'LANE', 400)
+        need(i.lane, 'LANE', 400); need(i.documents.trim(), 'DOCUMENTS', 400)
         c.guard('LANE_NOT_ACCEPTED', "EXISTS(SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward')", i.lane, c.entity, c.now)
         // The carrier accepted a bottle size and a number of units. The quote kept to them, and another lane may be tighter.
         c.guard('LANE_LIMIT', "EXISTS(SELECT 1 FROM doc d WHERE d.id=?1 AND json_extract(d.data,'$.max_units')>=(SELECT sum(qty) FROM hold WHERE id IN (SELECT value FROM json_each(?2))) AND json_extract(d.data,'$.max_ml')*1000>=(SELECT max(k.volume_ul) FROM hold h JOIN order_line x ON x.id=h.line JOIN sku k ON k.id=x.sku WHERE h.id IN (SELECT value FROM json_each(?2))))", i.lane, JSON.stringify(i.holds))

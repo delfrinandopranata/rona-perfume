@@ -4,6 +4,9 @@ import type { Pack } from '../lib/lang.ts'
 export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
   ASK_AGAIN: ['Alamat ini sudah pernah dibuka. Minta lagi.', 'Alamat ini sudah pernah dibuka. Minta sekali lagi.', 'This address was already shown once. Ask for it again.'],
+  DOCUMENTS: ['Tulis dokumen pengiriman yang disertakan.', 'Tulis dokumen penghantaran yang disertakan.', 'Name the shipping documents that go with the parcel.'],
+  QUIET_HOURS: ['Pengingat hanya disiapkan antara pukul 09.00 dan 20.00.', 'Peringatan hanya disediakan antara 9.00 pagi dan 8.00 malam.', 'Reminders are prepared only between 9 am and 8 pm.'],
+  CAMPAIGN_NOT_STARTED: ['Kampanye ini belum mulai.', 'Kempen ini belum bermula.', 'This campaign has not started yet.'],
   // Selling
   TAX_REVIEW: ['Aturan pajak untuk barang ini belum disetujui bagian keuangan.', 'Peraturan cukai barang ini belum diluluskan oleh kewangan.', 'Finance has not approved a tax rule for this item.'],
   KIND_NOT_SELLABLE: ['Jenis barang ini tidak dijual.', 'Jenis barang ini tidak dijual.', 'This kind of item is not for sale.'],
