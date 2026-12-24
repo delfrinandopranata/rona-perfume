@@ -4,15 +4,13 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { secret, sha } from '../server/core.ts'
-import { open } from '../tests/rig.ts'
 import { parse } from './gate.ts'
-import { take } from './recovery.ts'
+import { quote, syntheticSql } from './synthetic.ts'
 
 const platform = join(import.meta.dirname, '..'), root = join(platform, '..'), proof = join(root, 'proof'), config = join(platform, 'wrangler.jsonc'), name = 'rona-synthetic'
 const say = (s: string) => console.log(s)
 const wrangler = (args: string[], input?: string) => execFileSync('npx', ['wrangler', ...args], { cwd: platform, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, maxBuffer: 64e6 })
 const failure = (f: () => string) => { try { f(); return null } catch (e: any) { return String(e.stdout) + String(e.stderr) } }
-const quote = (v: unknown) => v === null || v === undefined ? 'NULL' : typeof v === 'number' ? String(v) : `'${String(v).replaceAll("'", "''")}'`
 mkdirSync(proof, { recursive: true })
 
 // 1. The Free plan refuses a CPU limit. A paid plan accepts it, and then nothing else happens.
@@ -37,9 +35,7 @@ execFileSync('npx', ['vite', 'build', '--config', 'platform/web/vite.config.ts']
 wrangler(['d1', 'migrations', 'apply', name, '--remote', '-c', config])
 const rows = (sql: string) => JSON.parse(wrangler(['d1', 'execute', name, '--remote', '--json', '-c', config, '--command', sql]))[0].results
 if (!rows('SELECT count(*) n FROM entity')[0].n) {
-  const rig = await open(Math.floor(Date.now() / 86400000) * 86400000), copy = await take(rig.env.DB, Date.now()), order = (await rig.db.all("SELECT name FROM sqlite_master WHERE type='table' ORDER BY rowid")).map(r => r.name as string); await rig.close()
-  // The movement trigger rebuilds stock, so stock rows stay out of the file.
-  const sql = order.filter(t => copy.tables[t] && t !== 'stock').flatMap(t => copy.tables[t].map(r => `INSERT INTO "${t}"(${Object.keys(r).map(k => `"${k}"`).join(',')}) VALUES(${Object.values(r).map(quote).join(',')});`)); sql.push("UPDATE staff SET state='invited';")
+  const sql = await syntheticSql()
   const file = join(proof, 'synthetic.sql'); writeFileSync(file, sql.join('\n')); wrangler(['d1', 'execute', name, '--remote', '-c', config, '--file', file, '--yes']); say(`✓ Fictional data loaded (${sql.length} rows)`)
 }
 

@@ -18,6 +18,7 @@
     "platform:build": "vite build --config platform/web/vite.config.ts",
     "platform:dev": "node platform/tools/dev.ts",
     "platform:gate": "node platform/tools/gate.ts",
+    "platform:rehearse": "node platform/tools/rehearse.ts",
     "platform:deploy": "node platform/tools/deploy.ts",
     "verify": "npm run check && npm run typecheck && npm run platform:build && npm run platform:gate && npm run test:platform",
     "test:browser": "node --test platform/tests/browser.mjs"

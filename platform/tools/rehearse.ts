@@ -1,0 +1,45 @@
+// Rehearses the deployment on this computer: the bundled Worker in Cloudflare's own runtime, on a database made from the real migrations and data file.
+// Usage: npm run platform:build && npm run platform:rehearse. Nothing leaves the computer.
+import { execFile, spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { gzipSync } from 'node:zlib'
+import { secret, sha } from '../server/core.ts'
+import { parse } from './gate.ts'
+import { syntheticSql } from './synthetic.ts'
+
+const platform = join(import.meta.dirname, '..'), dir = mkdtempSync(join(tmpdir(), 'rona-rehearsal-')), config = join(dir, 'wrangler.json'), bin = join(platform, '../node_modules/.bin/wrangler'), name = 'rona-synthetic'
+const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, wrangler = async (...a: string[]) => (await promisify(execFile)(bin, [...a, '-c', config], { cwd: dir, env, maxBuffer: 64e6 })).stdout
+const port = await new Promise<number>(ok => { const s = createServer().listen(0, '127.0.0.1', () => { const p = (s.address() as AddressInfo).port; s.close(() => ok(p)) }) }), url = `http://127.0.0.1:${port}`
+const c = parse(readFileSync(join(platform, 'wrangler.example.jsonc'), 'utf8')); c.main = join(platform, c.main); c.assets.directory = join(platform, c.assets.directory); Object.assign(c.d1_databases[0], { database_id: name, migrations_dir: join(platform, 'migrations') }); c.vars.VERSION = 'rehearsal'
+writeFileSync(config, JSON.stringify(c)); writeFileSync(join(dir, '.dev.vars'), `APP_KEY=${secret(32)}\n`)
+const bad: string[] = [], check = (what: string, ok: boolean, seen: unknown = '') => { console.log(`${ok ? '✓' : '✗'} ${what}`); if (!ok) bad.push(`${what}: ${String(seen).slice(0, 300)}`) }
+let child: ReturnType<typeof spawn> | undefined
+try {
+  await wrangler('d1', 'migrations', 'apply', name, '--local'); const sql = await syntheticSql(), file = join(dir, 'data.sql'), token = secret(24)
+  writeFileSync(file, [...sql, `INSERT INTO invite(hash,staff,expires) SELECT '${await sha(token)}',id,${Date.now() + 600000} FROM staff WHERE handle='id.owner';`].join('\n')); await wrangler('d1', 'execute', name, '--local', '--file', file, '--yes'); check(`${sql.length} statements load into an empty database`, true)
+  await wrangler('deploy', '--dry-run', '--outdir', join(dir, 'out')); const size = gzipSync(readFileSync(join(dir, 'out/index.js'))).length; check(`the Worker is ${Math.round(size / 1024)} KB compressed, under the 3 MB Free limit`, size < 3 * 1024 * 1024)
+  let log = ''; child = spawn(bin, ['dev', '--local', '--port', String(port), '--ip', '127.0.0.1', '--test-scheduled', '-c', config], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true }); child.stdout!.on('data', b => { log += b }); child.stderr!.on('data', b => { log += b })
+  const get = (path: string) => fetch(url + path), post = (path: string, body: unknown, headers: Record<string, string> = {}) => fetch(url + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', origin: url, ...headers }, body: JSON.stringify(body) })
+  let up = false; for (let i = 0; i < 60 && !up; i++) { up = await get('/api/v1/health').then(r => r.ok, () => false); if (!up) await new Promise(r => setTimeout(r, 500)) }
+  check('the Worker starts and reaches its database', up, log.slice(-600)); if (!up) throw new Error('not started')
+  const home = await get('/'), page = await home.text(); check('the shop page arrives with its security policy', home.ok && page.includes('id="root"') && !!home.headers.get('content-security-policy'), home.status)
+  check('staff pages load by address', (await get('/staff/orders')).ok); check('staff data needs a sign-in', (await get('/api/v1/staff/me')).status === 401)
+  for (const [m, lang] of [['ID', 0], ['MY', 1]] as const) {
+    const r = await get('/api/v1/shop/catalogue?market=' + m), text = await r.text(), cat = r.ok ? JSON.parse(text) : {}; check(`${m} catalogue lists products`, r.ok && cat.items?.length > 0 && cat.synthetic === true, text)
+    let sold = false, seen: unknown = ''
+    for (const item of cat.items ?? []) for (const s of item.stock) {
+      if (sold || s.level === 'none') continue
+      const key = secret(32), q = await post('/api/v1/shop/quote', { market: m, lines: [{ sku: item.id, qty: 1 }], fulfil: 'pickup', location: s.store }); const quote = await q.json() as any; seen = JSON.stringify(quote); if (!q.ok) continue
+      const o = await post('/api/v1/shop/order', { quote: quote.id, secret: key, total: quote.total, name: 'Example', contact: 'example@example.test', contact_kind: 'email', lang }); seen = await o.text(); if (o.ok) sold = (await post('/api/v1/shop/lookup', { secret: key })).ok
+    }
+    check(`${m} customer can quote, order and look the order up`, sold, seen)
+  }
+  const enrol = await post('/api/v1/enrol', { invite: token }), text = await enrol.text(); check('the owner invitation opens', enrol.ok, text)
+  const cron = await get('/__scheduled?cron=*/15+*+*+*+*'); check('the 15-minute job runs', cron.ok, await cron.text()); await new Promise(r => setTimeout(r, 1500)); check('no error was logged', !/\[ERROR\]|Uncaught|exceptionThrown/i.test(log), log.slice(-600))
+} catch (e: any) { bad.push(String(e.stderr || e.stdout || e.message).slice(-900)) } finally { if (child?.pid) try { process.kill(-child.pid) } catch { /* already gone */ }; rmSync(dir, { recursive: true, force: true }) }
+console.log(bad.length ? '✗ Rehearsal failed\n' + bad.join('\n') : '✓ The deployment works here from start to finish'); process.exit(bad.length ? 1 : 0)
