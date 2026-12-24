@@ -36,6 +36,7 @@ One idea carries the shop. A Rona scent stands on its own colour, with its name 
 - Speed: `public/assets/early.js` puts the first scent's colour on the page and asks for its bottle, then for the catalogue, while the code is still loading. It knows the three launch scents by name; add a new one there only if visitors often land on it. Its picture address and sizes must equal those of `Bottle`, or the picture loads twice; a browser test checks this. Checkout, orders, membership, booking, gifts, journal and compare load their code after the first page stands.
 - Staff screens keep paper grounds. They may use a field colour to mark a scent, never for a state: good, warn and bad keep their own tones.
 - The bottle, vial and ingredient pictures in `platform/web/public/assets/scent` are cut from or drawn for the campaign concept. They are illustrations, and their alternative text says so. Replace them with approved photographs before launch.
+- Staff screens open with one focus: the figure that decides today's work, set large in DM Sans, with supporting figures small beside it (`Focus` in `platform/web/src/staff/office/parts.tsx`). It turns red only when something is wrong. A scent in a list carries a small round mark in its field colour, always beside its name (`Scent`). On a phone the first cell of a table row is the heading of its card.
 - Method: one reference, one signature, reviewed by screenshot, after the MIT-licensed Motionsites-AI web builder guide. None of its code or media is in this repository.
 
 ## Customer journey

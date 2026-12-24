@@ -39,6 +39,8 @@ export default function Shell() {
   const enter = () => { setDown(false); staff.view('me').then(setMe, e => e.code === 'SIGN_IN' ? setMe(null) : setDown(true)) }
   useEffect(() => { hooks.signedOut = () => setMe(null); enter() }, [])
   useEffect(() => setMenu(false), [path])
+  // The menu is taller than most screens, so the page you are on is brought into view.
+  useEffect(() => { document.querySelector('aside [aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [path, me])
   // Fetch the other screens while the connection is good, so an outage does not take them away.
   useEffect(() => { if (me) { const h = setTimeout(() => { for (const r of routes) if (holds(me, r.roles)) r.load().catch(() => {}) }, 1500); return () => clearTimeout(h) } }, [me])
   // Screens that failed to load get a second chance when contact returns.

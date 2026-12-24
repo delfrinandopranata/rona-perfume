@@ -26,12 +26,32 @@ export function chains<T extends { number: string }>(rows: T[]): T[][] {
   for (const r of rows.slice().sort((a, b) => a.number < b.number ? -1 : 1)) { const last = out.at(-1), was = last && split(last.at(-1)!.number), now = split(r.number); if (last && was![0] === now[0] && now[1] >= 0 && now[1] === was![1] + 1) last.push(r); else out.push([r]) }
   return out
 }
+const LIVE = "('approved','pending','acknowledged')", MONTHS = "('coretax_retail','myinvois_month')", field = (k: string) => `json_extract(f.data,'$.${k}')`
+interface Rule { code: string; sql: string; args: unknown[] }
+/** What must hold before a document may count, as SQL so that the same words guard the batch when two people act at once.
+ *  One month, one sale or one parcel is declared once. A rejected document gives way only to the one that corrects it. */
+export function once(c: Ctx, d: Row, id: string): Rule[] {
+  if (d.template === 'internal') return []
+  const key = monthly(d.template) ? 'month' : d.parcel ? 'parcel' : 'order'; if (!d[key]) return []
+  const rules: Rule[] = [{
+    code: 'ALREADY_FILED', args: [c.entity, id, d[key], d.corrects ?? '', Number(monthly(d.template))],
+    sql: `NOT EXISTS(SELECT 1 FROM doc f WHERE f.entity=?1 AND f.kind='filing' AND f.id<>?2 AND ${field('template')}<>'internal' AND (${field('template')} IN ${MONTHS})=?5 AND ${field(key)}=?3 AND (f.state IN ${LIVE} OR (f.state='rejected' AND f.id<>?4 AND NOT EXISTS(SELECT 1 FROM doc g WHERE g.entity=?1 AND g.kind='filing' AND g.state<>'draft' AND json_extract(g.data,'$.corrects')=f.id))))`
+  }]
+  // A correction keeps its place: the month file already left the original out. A frozen month file is judged by what it holds.
+  if (key === 'order' && !d.corrects) rules.push({
+    code: 'IN_MONTH_FILE', args: [c.entity, d.order],
+    sql: `NOT EXISTS(SELECT 1 FROM hold h JOIN orders o ON o.id=h.order_id JOIN journal j ON j.entity=?1 AND j.ref='fulfil:'||h.id JOIN doc f ON f.entity=?1 AND f.kind='filing' AND f.state IN ${LIVE} AND ${field('template')} IN ${MONTHS} AND ${field('month')}=substr(j.day,1,7) WHERE h.order_id=?2 AND (${field('template')}='coretax_retail' OR (o.origin IN ('pos','web') AND o.total<=${OVER})) AND (f.state='approved' OR EXISTS(SELECT 1 FROM filing_packet p,json_each(p.body,'$.lines') l WHERE p.doc=f.id AND json_extract(l.value,'$.number')=o.number)))`
+  })
+  return rules
+}
+/** Tax is rounded once per product line, and once more when a line is handed over in parts. */
+const rounded = `(SELECT COALESCE(sum(1+(q.n<q.qty)),1) FROM (SELECT l.qty,sum(x.qty) n FROM hold x JOIN order_line l ON l.id=x.line WHERE x.order_id=o.id AND x.state='done' AND EXISTS(SELECT 1 FROM movement v WHERE v.entity=o.entity AND v.ref=o.id AND v.reason='fulfil' AND v.lot=x.lot AND v.at=j.at) GROUP BY l.id) q)`
 /** One invoice or parcel, or every handover of one month, exactly as the books recorded it. */
 async function sales(c: Ctx, d: Row, find: (code: string, stop: boolean, more?: Partial<Finding>) => void): Promise<{ document: Row | null; lines: Row[] }> {
   if (monthly(d.template)) {
     if (!d.month) return { document: null, lines: [] }
     const rows = await c.db.all(`SELECT o.id,o.number,o.origin,j.day,-sum(CASE WHEN l.account IN ('revenue','tax_payable') THEN l.amount ELSE 0 END) net,-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END) tax,-sum(CASE WHEN l.account='shipping_income' THEN l.amount ELSE 0 END) fee,
-      EXISTS(SELECT 1 FROM doc f WHERE f.entity=o.entity AND f.kind='filing' AND f.state IN ('approved','pending','acknowledged','rejected') AND json_extract(f.data,'$.template') IN ('coretax','myinvois') AND json_extract(f.data,'$.order')=o.id) own,o.total
+      EXISTS(SELECT 1 FROM doc f WHERE f.entity=o.entity AND f.kind='filing' AND f.state IN ('approved','pending','acknowledged','rejected') AND json_extract(f.data,'$.template') IN ('coretax','myinvois') AND json_extract(f.data,'$.order')=o.id) own,o.total,${rounded} rounded
       FROM journal j JOIN hold h ON h.id=substr(j.ref,8) JOIN orders o ON o.id=h.order_id JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND j.day BETWEEN ?2||'-01' AND ?2||'-31' AND j.ref LIKE 'fulfil:%' GROUP BY j.id ORDER BY o.number,j.day LIMIT ${LIMIT + 1}`, c.entity, d.month)
     if (rows.length > LIMIT) find('TOO_MANY', true, { n: LIMIT })
     if (d.month >= new Date(c.now + 7 * 3600000).toISOString().slice(0, 7)) find('MONTH_OPEN', true)
@@ -44,7 +64,7 @@ async function sales(c: Ctx, d: Row, find: (code: string, stop: boolean, more?: 
     }
     const back = await c.db.one("SELECT count(*) n FROM refund WHERE entity=? AND state='confirmed' AND substr(day,1,7)=?", c.entity, d.month); if (back!.n) find('REFUNDS', false, { n: back!.n })
     const sum = (k: string) => kept.reduce((a, r) => a + r[k], 0)
-    return { document: { number: d.month, day: d.month + '-01', currency: c.actor.currency, total: sum('net') + sum('fee'), tax: sum('tax'), fee: sum('fee') }, lines: kept.map(r => ({ number: r.number, day: r.day, name: r.number, code: r.origin, qty: 1, cancelled: 0, unit: r.net, discount: 0, net: r.net, tax: r.tax, fee: r.fee })) }
+    return { document: { number: d.month, day: d.month + '-01', currency: c.actor.currency, total: sum('net') + sum('fee'), tax: sum('tax'), fee: sum('fee') }, lines: kept.map(r => ({ number: r.number, day: r.day, name: r.number, code: r.origin, qty: 1, cancelled: 0, unit: r.net, discount: 0, net: r.net, tax: r.tax, fee: r.fee, rounded: r.rounded })) }
   }
   if (d.parcel) {
     const p = await c.db.one(`SELECT p.id,p.qty,k.code,s.name,j.day,-sum(CASE WHEN l.account IN ('revenue:trade','tax_payable') THEN l.amount ELSE 0 END) net,-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END) tax FROM trade_parcel p JOIN sku k ON k.id=p.sku JOIN scent s ON s.id=k.scent JOIN journal j ON j.entity=p.entity AND j.ref='trade:'||p.id JOIN journal_line l ON l.journal=j.id WHERE p.id=? AND p.entity=? GROUP BY p.id`, d.parcel, c.entity)
@@ -57,7 +77,7 @@ async function sales(c: Ctx, d: Row, find: (code: string, stop: boolean, more?: 
 }
 const needs = (o: Row | null, keys: string[]) => keys.filter(k => !String(o?.[k] ?? '').trim())
 
-export async function packet(c: Ctx, d: Row): Promise<Packet> {
+export async function packet(c: Ctx, d: Row, self: { id: string; state: string }): Promise<Packet> {
   const findings: Finding[] = [], find = (code: string, stop: boolean, more: Partial<Finding> = {}) => { findings.push({ code, stop, ...more }) }
   const kept = await c.db.one("SELECT data FROM doc WHERE entity=? AND kind='tax_profile' AND state='approved' ORDER BY updated DESC LIMIT 1", c.entity), seller: Row | null = kept ? JSON.parse(kept.data) : null
   const { document, lines } = await sales(c, d, find), out = (file: Packet['file']): Packet => ({ document, lines, findings, seller, file: findings.some(f => f.stop) ? null : file })
@@ -65,6 +85,7 @@ export async function packet(c: Ctx, d: Row): Promise<Packet> {
   const t = d.template as Exclude<Layout, 'internal'>
   if (d.template_version !== layouts[t]) find('VERSION', true, { list: [layouts[t]] })
   if (!lines.length) find('NO_SALES', true)
+  if (self.state === 'draft') for (const r of once(c, d, self.id)) if (!(await c.db.one(`SELECT ${r.sql} ok`, ...r.args))!.ok) find(r.code, true)
   if (!taxCodes[t].includes(d.tax_code)) find('TAX_CODE', true)
   if (!seller) find('NO_SELLER', true)
   if (document?.fee && c.actor.market === 'ID') find('DELIVERY_FEE', true, { n: document.fee })
@@ -75,7 +96,7 @@ export async function packet(c: Ctx, d: Row): Promise<Packet> {
     if (seller) { if (!/^\d{16}$/.test(seller.tax_id)) find('SELLER_FIELD', true, { field: 'tax_id' }); if (t === 'coretax' && !/^\d{22}$/.test(seller.branch_id ?? '')) find('SELLER_FIELD', true, { field: 'branch_id' }) }
     // PMK 131/2024: ordinary goods carry 12% on 11/12 of the price. Code 01 carries 12% on the full price.
     const reduced = d.tax_code === 'ID04' || d.tax_code === 'Normal', charged = !['07', '08', 'NoVAT'].includes(d.tax_code), other = (base: number) => reduced ? base * 11 / 12 : base
-    const off = lines.filter(l => charged ? Math.abs(other(l.net - l.tax) * 0.12 - l.tax) > 1 : d.tax_code === 'NoVAT' && l.tax !== 0).length; if (off) find('TAX_MISMATCH', true, { n: off })
+    const off = lines.filter(l => charged ? Math.abs(other(l.net - l.tax) * 0.12 - l.tax) > (l.rounded ?? 1) : d.tax_code === 'NoVAT' && l.tax !== 0).length; if (off) find('TAX_MISMATCH', true, { n: off })
     if (t === 'coretax_retail') {
       const cols = ['TrxCode', 'BuyerName', 'BuyerIdOpt', 'BuyerIdNumber', 'GoodServiceOpt', 'SerialNo', 'TransactionDate', 'TaxBaseSellingPrice', 'OtherTaxBaseSellingPrice', 'VAT', 'STLG', 'Info']
       const rows = lines.map(l => [d.tax_code, '-', 'NIK', NIL, 'A', l.number, slash(l.day), l.net - l.tax, Math.round(other(l.net - l.tax)), l.tax, 0, ''])
