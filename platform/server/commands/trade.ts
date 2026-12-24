@@ -1,0 +1,133 @@
+// Business accounts: accepted quotes, deposits, per-recipient reservations and dispatch.
+import { DAY, id, int, list, need, newId, obj, oneOf, opt, s, seal } from '../core.ts'
+import type { Row } from '../core.ts'
+import { define } from '../bus.ts'
+import type { Ctx, Role } from '../bus.ts'
+import { move, post } from '../books.ts'
+import { released } from '../policy.ts'
+import { lotOf } from './supply.ts'
+
+const floor: Role[] = ['manager', 'warehouse']
+/** Parcels that still count against a quote. A released parcel gives its units back. */
+const COUNTED = "NOT (p.state='purged' AND p.problem='RELEASED')"
+const goodAddress = (a: string) => a.trim().length >= 12
+export const quoteLines = (data: Row) => (data.lines as string[]).map(l => { const [sku, qty, unit] = l.split('|'); return { sku, qty: +qty, unit: +unit } })
+const balanceSql = "(SELECT COALESCE(sum(l.amount),0) FROM journal_line l JOIN journal j ON j.id=l.journal WHERE j.entity=? AND l.account=?)"
+const balance = async (c: Ctx, account: string) => (await c.db.one(`SELECT ${balanceSql} n`, c.entity, account))!.n as number
+
+async function quoteOf(c: Ctx, quote: string, state: string) {
+  const q = await c.db.must('QUOTE', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='trade_quote' AND state=?", quote, c.entity, state)
+  return { q, j: JSON.parse(q.data) as Row }
+}
+async function accountOf(c: Ctx, account: string) {
+  const a = await c.db.must('TRADE_ACCOUNT', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='trade_account' AND state='approved' AND expires>?", account, c.entity, c.now), j = JSON.parse(a.data)
+  need(j.territories.includes(c.actor.market), 'TERRITORY')
+  return j as Row
+}
+/** What an account owes, has prepaid, and has reserved but not yet received. */
+export async function standing(c: Ctx, account: string) {
+  const [owed, prepaid, open] = await Promise.all([balance(c, 'receivable:trade:' + account), balance(c, 'deposits:trade:' + account),
+    c.db.all("SELECT p.id,p.sku,p.qty,d.data FROM trade_parcel p JOIN doc d ON d.id=p.quote WHERE p.entity=? AND p.state IN ('held','reserved') AND json_extract(d.data,'$.account')=?", c.entity, account)])
+  const reserved = open.reduce((a, p) => a + p.qty * (quoteLines(JSON.parse(p.data)).find(l => l.sku === p.sku)?.unit ?? 0), 0)
+  return { owed, prepaid: 0 - prepaid, reserved, parcels: open.length }
+}
+async function lotFor(c: Ctx, sku: string, location: string, qty: number, used = new Map<string, number>()) {
+  const rows = await c.db.all("SELECT s.lot,s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, location, sku, c.now + 30 * DAY)
+  return { rows, take: (n: number) => { const f = rows.find(x => x.qty - (used.get(x.lot) ?? 0) >= n); need(f, 'SHORT', 409, { sku }); used.set(f.lot, (used.get(f.lot) ?? 0) + n); return f.lot as string }, qty }
+}
+/** Units promised to other channels stay theirs. */
+const keepAllocated = (c: Ctx, sku: string, location: string) => c.guard('ALLOCATED', 'COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3),0)', c.entity, location, sku)
+const parcelOf = async (c: Ctx, parcel: string, ...states: string[]) => {
+  const p = await c.db.must('PARCEL', `SELECT * FROM trade_parcel WHERE id=? AND entity=? AND state IN (${states.map(() => '?').join(',')})`, parcel, c.entity, ...states)
+  c.at(p.location, ...floor); c.guard('PARCEL', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND state=?)', p.id, p.state); c.object = p.id
+  return p
+}
+
+define({
+  'trade.accept': {
+    roles: ['buyer', 'manager'], input: { quote: id, rev: int(1), artwork: s(80), evidence: s(200) },
+    // The buyer signs one artwork edition of one revision. Anything else needs a new approval.
+    async run(c, i) {
+      const { q, j } = await quoteOf(c, i.quote, 'approved'); need(q.rev === i.rev, 'STALE'); need(q.expires > c.now, 'QUOTE_EXPIRED')
+      need(i.artwork === j.artwork, 'ARTWORK_APPROVAL', 409, { edition: j.artwork }); await accountOf(c, j.account)
+      const data = JSON.stringify({ ...j, artwork_ok: i.artwork }); c.object = q.id; c.revision = q.rev
+      c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='approved')", q.id, q.rev)
+      c.add("UPDATE doc SET state='accepted',data=?,updated=? WHERE id=?", data, c.now, q.id)
+      c.add("INSERT INTO doc_rev VALUES(?,?,'accepted',?,?,?,?)", q.id, q.rev, data, c.actor.person, i.evidence, c.now)
+      return { id: q.id, state: 'accepted' }
+    }
+  },
+  'trade.payment': {
+    roles: ['finance'], input: { quote: id, kind: oneOf('transfer', 'qris', 'duitnow'), amount: int(1), reference: s(80, 4) },
+    // Money for goods already sent clears the invoice. The rest is a deposit and stays a liability until dispatch.
+    async run(c, i) {
+      const { q, j } = await quoteOf(c, i.quote, 'accepted'), m = await c.db.must('PAYMENT_ROUTE', "SELECT id FROM merchant WHERE entity=? AND kind=? AND state='active'", c.entity, i.kind)
+      const receivable = 'receivable:trade:' + j.account, owed = await balance(c, receivable), clears = Math.max(0, Math.min(owed, i.amount)), t = newId('tn'), d = await c.day(j.location)
+      c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, receivable, owed)
+      c.add("INSERT INTO tender VALUES(?,?,NULL,?,?,?,?,?,'confirmed',?,NULL,?,?,?)", t, c.entity, m.id, i.kind, i.amount, c.actor.currency, i.reference, 'trade:' + q.id, d, c.actor.person, c.now)
+      post(c, d, 'tender:' + t, 'Trade payment', [['clearing:' + i.kind, i.amount], [receivable, -clears], ['deposits:trade:' + j.account, clears - i.amount]])
+      c.object = q.id; return { id: t, cleared: clears, deposit: i.amount - clears }
+    }
+  },
+  'trade.reserve': {
+    roles: floor, input: { quote: id, recipients: list(obj({ address: s(400, 0), sku: id, qty: int(1, 10000) }), 100, 1), keep_days: int(1, 90) },
+    async run(c, i) {
+      const { q, j } = await quoteOf(c, i.quote, 'accepted'); need(q.expires > c.now, 'QUOTE_EXPIRED'); c.at(j.location, ...floor)
+      const account = await accountOf(c, j.account), lines = quoteLines(j), want = new Map<string, number>()
+      const bad = i.recipients.filter((r: Row) => !goodAddress(r.address)); need(!bad.length || j.partial, 'ADDRESS', 409, { bad: bad.length })
+      for (const r of i.recipients) want.set(r.sku, (want.get(r.sku) ?? 0) + r.qty)
+      const earlier = new Map((await c.db.all(`SELECT p.sku,sum(p.qty) n FROM trade_parcel p WHERE p.quote=? AND ${COUNTED} GROUP BY p.sku`, q.id)).map(x => [x.sku, x.n]))
+      for (const [k, n] of want) need((earlier.get(k) ?? 0) + n <= (lines.find(l => l.sku === k)?.qty ?? 0), 'OVER_QUOTE', 409, { sku: k })
+      if (j.deposit) { const paid = (await c.db.one("SELECT COALESCE(sum(amount),0) n FROM tender WHERE entity=? AND note=? AND state='confirmed'", c.entity, 'trade:' + q.id))!.n; need(paid >= j.deposit, 'DEPOSIT_DUE', 409, { due: j.deposit - paid }) }
+      const now = await standing(c, j.account), value = [...want].reduce((a, [k, n]) => a + n * lines.find(l => l.sku === k)!.unit, 0), room = account.credit_limit + now.prepaid - now.owed - now.reserved
+      need(value <= room, 'CREDIT_LIMIT', 409, { room })
+      c.guard('TRADE_CHANGED', "(SELECT count(*) FROM trade_parcel p JOIN doc d ON d.id=p.quote WHERE p.entity=? AND p.state IN ('held','reserved') AND json_extract(d.data,'$.account')=?)=?", c.entity, j.account, now.parcels)
+      const used = new Map<string, number>(), lots = new Map<string, Awaited<ReturnType<typeof lotFor>>>()
+      for (const k of want.keys()) { need(await released(c.db, k, c.entity, 'trade', c.actor.market, c.now), 'NOT_RELEASED', 409, { sku: k }); lots.set(k, await lotFor(c, k, j.location, want.get(k)!, used)) }
+      for (const r of i.recipients) {
+        const p = newId('tp'), ok = goodAddress(r.address), lot = ok ? lots.get(r.sku)!.take(r.qty) : null
+        if (lot) move(c, lot, r.qty, [j.location, 'available'], [j.location, 'reserved'], 'trade', p)
+        c.add('INSERT INTO trade_parcel VALUES(?,?,?,?,?,?,?,?,?,?,?)', p, c.entity, q.id, await seal(c.env, 'address', r.address), r.sku, r.qty, ok ? 'reserved' : 'held', ok ? '' : 'ADDRESS', lot, j.location, c.now + i.keep_days * DAY)
+      }
+      for (const k of want.keys()) keepAllocated(c, k, j.location)
+      c.object = q.id; return { held: bad.length, reserved: i.recipients.length - bad.length }
+    }
+  },
+  'trade.readdress': {
+    roles: floor, input: { parcel: id, address: s(400, 12), keep_days: int(1, 90) },
+    // Corrects one parcel. The others in the order are not touched.
+    async run(c, i) {
+      const p = await parcelOf(c, i.parcel, 'held', 'reserved'); let lot = p.lot
+      if (p.state === 'held') {
+        need(await released(c.db, p.sku, c.entity, 'trade', c.actor.market, c.now), 'NOT_RELEASED')
+        lot = (await lotFor(c, p.sku, p.location, p.qty)).take(p.qty); move(c, lot, p.qty, [p.location, 'available'], [p.location, 'reserved'], 'trade', p.id); keepAllocated(c, p.sku, p.location)
+      }
+      c.add("UPDATE trade_parcel SET recipient_enc=?,state='reserved',problem='',lot=?,purge_at=? WHERE id=?", await seal(c.env, 'address', i.address), lot, c.now + i.keep_days * DAY, p.id)
+      return { id: p.id, state: 'reserved' }
+    }
+  },
+  'trade.release': {
+    roles: floor, input: { parcel: id, reason: s() },
+    async run(c, i) {
+      const p = await parcelOf(c, i.parcel, 'held', 'reserved')
+      if (p.lot) { const l = await lotOf(c, p.lot); move(c, p.lot, p.qty, [p.location, 'reserved'], [p.location, l.state === 'released' ? 'available' : l.state === 'recalled' ? 'recall' : 'quarantine'], 'trade release', p.id) }
+      c.add("UPDATE trade_parcel SET state='purged',problem='RELEASED',recipient_enc=NULL WHERE id=?", p.id)
+    }
+  },
+  'trade.dispatch': {
+    roles: floor, input: { parcel: id, evidence: s(200) },
+    async run(c, i) {
+      const p = await parcelOf(c, i.parcel, 'reserved'); need(p.recipient_enc, 'ADDRESS_EXPIRED')
+      const q = JSON.parse((await c.db.must('QUOTE', 'SELECT data FROM doc WHERE id=? AND entity=?', p.quote, c.entity)).data), l = await lotOf(c, p.lot), unit = quoteLines(q).find(x => x.sku === p.sku)!.unit, value = unit * p.qty, d = await c.day(p.location)
+      const k = await c.db.must('SKU', 'SELECT tax_class FROM sku WHERE id=?', p.sku), t = await c.db.one("SELECT data FROM doc WHERE entity=? AND kind='tax' AND state='approved' AND json_extract(data,'$.tax_class')=? AND json_extract(data,'$.starts')<=? ORDER BY json_extract(data,'$.starts') DESC LIMIT 1", c.entity, k.tax_class, d); need(t, 'TAX_REVIEW')
+      // Quoted unit prices include tax.
+      const rate = JSON.parse(t.data).rate_bp, tax = value - Math.round(value * 10000 / (10000 + rate)), deposits = 'deposits:trade:' + q.account, held = await balance(c, deposits), use = Math.max(0, Math.min(-held, value))
+      c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, deposits, held)
+      move(c, l.id, p.qty, [p.location, 'reserved'], [p.location, 'sold'], 'trade', p.id); c.add("UPDATE trade_parcel SET state='sent' WHERE id=?", p.id)
+      const cost = l.unit_cost * p.qty; if (l.ownership === 'consignment') c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,at) VALUES(?,?,?,?,?,?)', p.id, c.entity, l.supplier, l.id, cost, c.now)
+      post(c, d, 'trade:' + p.id, 'Trade dispatch', [['receivable:trade:' + q.account, value - use], [deposits, use], ['revenue:trade', tax - value], ['tax_payable', -tax], ['cogs', cost], [l.ownership === 'consignment' ? 'payable:consignment' : 'inventory', -cost]])
+      return { id: p.id, invoiced: value, deposit_used: use }
+    }
+  },
+  'trade.address': { roles: floor, input: { parcel: id, reason: opt(s(), '') }, async run(c, i) { const p = await parcelOf(c, i.parcel, 'held', 'reserved'); need(p.recipient_enc && p.purge_at > c.now, 'ADDRESS_EXPIRED') } }
+})
