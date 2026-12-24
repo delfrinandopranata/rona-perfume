@@ -1,0 +1,67 @@
+// Attempts to cross seller and role boundaries through the newest features.
+import { assert, check, collected, cookieFor, hire, http, key, lane, lookup, race, refusal, refused } from '../lib/platform.ts'
+import type { Rig, Row } from '../lib/platform.ts'
+import * as pub from '../../../platform/server/public.ts'
+import { transports } from '../../../platform/server/adapters.ts'
+import { pushed } from '../../../platform/server/grants.ts'
+import { meter, sha } from '../../../platform/server/core.ts'
+
+const who = { name: 'Dewi', contact: 'dewi@example.test', contact_kind: 'email' }, home = 'Jalan Rahasia 12, Jakarta'
+const count = async (r: Rig, sql: string, ...a: unknown[]) => (await r.db.one('SELECT count(*) n FROM ' + sql, ...a))!.n as number
+const packable = async (r: Rig, order: Row = {}) => { const l = await lane(r), x = await r.web('ID', [{ sku: r.w.ID.sku.S01, qty: 1 }], { fulfil: 'delivery', lane: l }, { address: home, ...who, ...order }); await r.pay('ID', x.o.id, x.q.total); return { ...x, lane: l } }
+
+check('X01', 'a delivery address is read only by the team that packs it', async r => {
+  const x = await packable(r), other = (await r.db.one("SELECT id FROM location WHERE entity=? AND id<>? LIMIT 1", r.w.ID.entity, r.w.ID.store))!.id
+  await hire(r, 'ID', 'elsewhere', [['warehouse', other]]); const ask = async (m: 'ID' | 'MY', w: string, order = x.o.id, k = key()) => http(r, 'POST', '/api/v1/staff/do/order.address', { cookie: await cookieFor(r, m, w), body: { order }, headers: { 'idempotency-key': k } })
+  for (const [m, w] of [['MY', 'warehouse'], ['MY', 'manager'], ['ID', 'cashier'], ['ID', 'finance'], ['ID', 'marketing'], ['ID', 'elsewhere']] as const) { const a = await ask(m, w); assert(a.status >= 400 && a.status < 500, `${m} ${w}: ${a.status}`); assert(!a.text.includes('Rahasia')) }
+  const k = key(), a = await ask('ID', 'warehouse', x.o.id, k); assert.equal(a.json.address, home); for (const w of ['cashier', 'elsewhere']) assert(!(await ask('ID', w, x.o.id, k)).text.includes('Rahasia'), 'a used key gives the address to ' + w)
+  assert.equal(await count(r, "audit WHERE op='order.address' AND object=?", x.o.id), 1)
+  for (const t of await r.db.all("SELECT name FROM sqlite_master WHERE type='table'")) assert(!JSON.stringify(await r.db.all(`SELECT * FROM "${t.name}"`).catch(() => [])).includes('Rahasia'), 'readable in ' + t.name)
+  // Repeating an old request after the order is finished.
+  await r.db.batch([r.db.q("UPDATE orders SET state='done' WHERE id=?", x.o.id)]); assert(!(await ask('ID', 'warehouse', x.o.id, k)).text.includes('Rahasia'), 'an old key still opens the address of a finished order')
+})
+check('X01', 'the order page does not open an address without a record of who read it', async r => { const x = await packable(r); for (const w of ['warehouse', 'manager', 'cashier', 'finance']) assert(!JSON.stringify(await r.view('ID', w, 'order', { id: x.o.id }).catch(() => ({}))).includes('Rahasia'), w); })
+check('R096.1', 'erasing a customer also removes the delivery address', async r => { const x = await packable(r), c = (await r.db.one('SELECT id FROM customer'))!.id; r.w.ID.who.care.stepUp = r.now + 300000; await r.pick('ID', x.o.id); await r.do('ID', 'warehouse', 'parcel.pack', { order: x.o.id, lane: x.lane, holds: (await r.db.all('SELECT id FROM hold WHERE order_id=?', x.o.id)).map(h => h.id) }); const p = (await r.db.one('SELECT id FROM parcel WHERE order_id=?', x.o.id))!.id; for (const [to, tracking] of [['labelled', 'T1'], ['accepted'], ['delivered']]) await r.do('ID', 'warehouse', 'parcel.update', { id: p, to, ...(tracking ? { tracking } : {}), evidence: 'x' }); await r.do('ID', 'care', 'customer.erase', { id: c, basis: 'Request' }); const g = JSON.parse((await r.db.one('SELECT gift FROM orders WHERE id=?', x.o.id))!.gift); assert.equal(g.name ?? null, null, 'name'); assert.equal(g.address ?? null, null, 'the sealed address is still stored') })
+check('X01 X05', 'a gift page shows no price, sender or address and its code opens one order', async r => {
+  const x = await packable(r, { address: undefined, gift: { wrap: true, message: 'Salam', recipient: 'Ayu', ask_address: true } }), c = (await lookup(r, x.secret)).gift_code as string; assert(c)
+  const see = (code: string, o: Row = {}) => pub.giftView(r.env, { code, ...o }, r.now), t = JSON.stringify(await see(c)); assert.doesNotMatch(t, /389|dewi|total|price|amount/i); await refused(see(c.replace(/^ID/, 'MY'))); await refused(see(c.slice(0, -1) + (c.endsWith('0') ? '1' : '0')))
+  await see(c, { address: home }); assert(!JSON.stringify([await see(c), await lookup(r, x.secret)]).includes('Rahasia'), 'the address is shown again'); await r.pick('ID', x.o.id); await r.do('ID', 'warehouse', 'parcel.pack', { order: x.o.id, lane: x.lane, holds: (await r.db.all('SELECT id FROM hold WHERE order_id=?', x.o.id)).map(h => h.id) }); assert.equal(await refusal(see(c, { address: 'Jalan Lain 99, Bandung' })), 'ADDRESS_CLOSED')
+})
+check('X01 R047.2', 'a review needs a received purchase, a reader and the right seller', async r => {
+  const x = await collected(r, 'ID', [{ sku: r.w.ID.sku.S01, qty: 1 }], who), unpaid = await r.web('ID', [{ sku: r.w.ID.sku.S01, qty: 1 }]), say = (secret: string, o: Row = {}) => pub.review(r.env, { secret, slug: 'pagi', rating: 5, text: 'Bright and light all morning', ...o }, '1.1.1.1', r.now), list = (m: string) => pub.reviews(r.env, m, 'pagi')
+  await refused(say(unpaid.secret)); await refused(say(x.secret, { slug: 'bara' })); await say(x.secret); assert.equal((await list('ID')).count, 0); const d = (await r.db.one("SELECT * FROM doc WHERE kind='review'"))!
+  await refused(r.do('MY', 'marketing', 'doc.move', { id: d.id, rev: d.rev, to: 'approved', reason: 'x' })); await refused(r.do('ID', 'marketing', 'doc.save', { kind: 'review', subject: d.subject, data: { rating: 5, text: 'Made up by staff here', lang: 2, order: x.o.id } })); await refused(r.do('ID', 'marketing', 'doc.save', { id: d.id, rev: d.rev, kind: 'review', subject: d.subject, data: { rating: 1, text: 'Changed by staff here', lang: 2, order: x.o.id } }))
+  await r.do('ID', 'marketing', 'doc.move', { id: d.id, rev: d.rev, to: 'approved', reason: 'Read' }); const shown = await list('ID'); assert.equal(shown.count, 1); assert(!JSON.stringify(shown).includes(x.o.id)); assert.equal((await list('MY')).count, 0); await say(x.secret, { text: 'I changed my mind about it' }); assert.equal((await list('ID')).count, 0, 'a changed review shows before anyone read it'); await say(x.secret); assert.equal(await count(r, "doc WHERE kind='review'"), 1)
+})
+check('X01 X06', 'cancelling units stays inside the outlet, the seller and the quantity, also when two people act at once', async r => {
+  const x = await r.web('ID', [{ sku: r.w.ID.sku.S01, qty: 3 }]); await r.pay('ID', x.o.id, x.q.total); const line = (await r.db.one('SELECT id FROM order_line WHERE order_id=?', x.o.id))!.id, cut = (m: 'ID' | 'MY', w: string, qty: number) => r.do(m, w, 'order.cancel_units', { id: x.o.id, line, qty, reason: 'x' }), other = (await r.db.one('SELECT id FROM location WHERE entity=? AND id<>? LIMIT 1', r.w.ID.entity, r.w.ID.store))!.id
+  await hire(r, 'ID', 'elsewhere', [['manager', other]]); await refused(cut('MY', 'manager', 1)); await refused(cut('ID', 'elsewhere', 1)); await refused(cut('ID', 'warehouse', 1)); await refused(cut('ID', 'manager', 4)); const free = await r.free(r.w.ID.sku.S01), both = await race([cut('ID', 'manager', 2), cut('ID', 'cashier', 2)]); assert.equal(both.won.length, 1, both.lost.join()); assert.equal(await r.free(r.w.ID.sku.S01), free + 2); assert.equal((await r.db.one('SELECT cancelled n FROM order_line WHERE id=?', line))!.n, 2); await r.balanced()
+})
+check('X01 R097.2', 'points expire once and only at the seller that set a limit', async r => {
+  const a = await collected(r, 'ID', [{ sku: r.w.ID.sku.S01, qty: 1 }], who), b = await collected(r, 'MY', [{ sku: r.w.MY.sku.S01, qty: 1 }], who), sum = async (m: 'ID' | 'MY') => (await r.db.one('SELECT COALESCE(sum(delta),0) n FROM points WHERE entity=?', r.w[m].entity))!.n as number, my = await sum('MY'); void a; void b; assert(await sum('ID') > 0 && my > 0)
+  const set = (m: 'ID' | 'MY', w: string, value: number) => r.do(m, w, 'setting.save', { key: 'points_days', value, reason: 'x' }); for (const w of ['manager', 'care', 'cashier', 'marketing']) await refused(set('ID', w, 30)); r.w.ID.who.owner.stepUp = r.now + 300000; await refused(set('ID', 'owner', -5)); await set('ID', 'owner', 30)
+  r.now += 20 * 86400000; await pub.expirePoints(r.db, r.now); assert(await sum('ID') > 0, 'points went before their time'); r.now += 11 * 86400000; await pub.expirePoints(r.db, r.now); await pub.expirePoints(r.db, r.now); r.now += 86400000; await pub.expirePoints(r.db, r.now); assert.equal(await sum('ID'), 0); assert.equal(await sum('MY'), my)
+})
+check('X01 X04', 'a marketplace sign-in answer works once, in time, for the connection that asked', async r => {
+  const c = r.w.ID.conn['shopee-id'], conn = (await r.db.one('SELECT * FROM connection WHERE id=?', c))!, was = { ...transports }; let asked = 0; Object.assign(r.env, { ORIGIN: 'https://rona.test' })
+  transports.shopee = { ...transports.shopee, missing: () => [], signIn: (_m: string, s: string) => 'https://vendor.test/?state=' + s, exchange: async () => { asked++; return { access: 'secret-access', refresh: 'secret-refresh', accessUntil: r.now + 1e7, refreshUntil: r.now + 1e8, ref: conn.shop } } } as any
+  try {
+    for (const w of ['cashier', 'manager', 'finance']) await refused(r.do('ID', w, 'connection.authorise', { id: c })); r.w.MY.who.channels.stepUp = r.now + 300000; await refused(r.do('MY', 'channels', 'connection.authorise', { id: c })); r.w.ID.who.channels.stepUp = r.now + 300000
+    const state = async () => new URL((await r.do('ID', 'channels', 'connection.authorise', { id: c })).url).searchParams.get('state')!, back = (p: string, q: string) => http(r, 'GET', `/api/v1/oauth/${p}?${q}`), now = Date.now(), grants = () => count(r, 'channel_grant')
+    const fresh = async () => { const s = await state(); await r.db.batch([r.db.q('UPDATE oauth_state SET expires=? WHERE hash=?', now + 600000, await sha(s))]); return s }
+    for (const [p, q] of [['shopee', 'code=x'], ['shopee', 'state=guess&code=x'], ['constructor', 'state=x&code=x'], ['lazada', `state=${await fresh()}&code=x`], ['shopee', `state=${await fresh()}`]] as const) { const a = await back(p, q); assert(a.status < 500, `${p} ${q}: ${a.status}`); assert.doesNotMatch(a.headers.get('location') ?? '', /grant=OK/) } assert.equal(asked, 0); assert.equal(await grants(), 0)
+    const late = await state(); await r.db.batch([r.db.q('UPDATE oauth_state SET expires=? WHERE hash=?', now - 1, await sha(late))]); await back('shopee', `state=${late}&code=x`); assert.equal(asked, 0)
+    const s = await fresh(), answers = await Promise.all([back('shopee', `state=${s}&code=x`), back('shopee', `state=${s}&code=x`)]); assert.equal(asked, 1, 'one answer was used twice'); assert.equal(answers.filter(a => /grant=OK$/.test(a.headers.get('location')!)).length, 1); assert(!answers.some(a => /secret-/.test(a.text + a.headers.get('location')))); assert(!JSON.stringify(await r.db.all('SELECT * FROM channel_grant')).includes('secret-access'))
+  } finally { Object.assign(transports, was) }
+})
+check('X04 X05', 'unsigned marketplace notifications change nothing and reveal nothing', async r => {
+  const before = JSON.stringify([await r.db.all('SELECT * FROM connection'), await r.db.all('SELECT * FROM inbox')]), seen = new Set<string>()
+  for (const path of [...['shopee', 'lazada', 'tiktok', 'blibli', 'constructor', 'toString', 'nobody'].map(p => 'push/' + p), 'events/' + r.w.ID.conn['shopee-id'], 'events/' + r.w.MY.conn['lazada-my'], 'events/unknown', 'events/constructor']) for (const raw of ['', '{}', '[]', 'null', '{"shop_id":1,"code":3}', '\u0000', 'x'.repeat(160000)]) { const a = await http(r, 'POST', '/api/v1/' + path, { raw, headers: { authorization: '0'.repeat(64) } }); assert(a.status >= 400 && a.status < 500, `${path} ${raw.slice(0, 20)}: ${a.status}`); if (raw === '{}') seen.add(`${a.status}${a.json?.code}`) }
+  assert.equal(seen.size, 1, 'the answer tells which connection exists: ' + [...seen]); assert.equal(JSON.stringify([await r.db.all('SELECT * FROM connection'), await r.db.all('SELECT * FROM inbox')]), before)
+})
+check('X09', 'one notification stays inside 50 database calls with twenty shops of one marketplace', async r => {
+  const c = (await r.db.one('SELECT * FROM connection WHERE id=?', r.w.ID.conn['shopee-id']))!, was = transports.shopee, keys = Object.keys(c)
+  for (let i = 0; i < 20; i++) await r.db.batch([r.db.q(`INSERT INTO connection(${keys.join()}) VALUES(${keys.map(() => '?').join()})`, ...keys.map(k => k === 'id' ? 'cn_x' + i : k === 'shop' ? 'shop' + i : k === 'grant_state' ? 'verified' : k === 'mode' ? 'read' : c[k]))])
+  transports.shopee = { ...was, missing: () => [], authentic: async () => true, verifyEvent: async (_c: string, _r: string, _h: Headers, at: any) => { void at; return { event: 'e1', kind: 'order', ext: 'O1', revision: 1 } } } as any
+  try { const start = meter.calls; await pushed({ env: r.env, now: r.now, url: 'https://rona.test/api/v1/push/shopee' } as any, 'shopee', '{}', new Headers()); const used = meter.calls - start; assert(used <= 50, `${used} database calls`) } finally { transports.shopee = was }
+})
