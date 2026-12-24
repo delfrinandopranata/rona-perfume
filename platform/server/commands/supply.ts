@@ -105,7 +105,7 @@ define({
   'doc.save': {
     roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
     async run(c, i) {
-      const k = kinds[i.kind]; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403)
+      const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403)
       const data = obj(k.fields)(i.data, 'data'), expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
       const p = k.check?.(data, k.first); need(!p, p!, 409)

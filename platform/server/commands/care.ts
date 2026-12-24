@@ -6,7 +6,7 @@ import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
 import { lotOf } from './supply.ts'
 
-const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.purpose=? AND q.channel=? ORDER BY seq DESC LIMIT 1)='granted' AND NOT EXISTS(SELECT 1 FROM suppression x WHERE x.entity=c.entity AND x.contact_hash=c.contact_hash)"
+const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.purpose=? AND q.channel=? ORDER BY seq DESC LIMIT 1)='granted' AND NOT EXISTS(SELECT 1 FROM suppression x WHERE x.entity=c.entity AND x.contact_hash=c.contact_hash) AND NOT EXISTS(SELECT 1 FROM customer d JOIN consent w ON w.customer=d.id WHERE d.entity=c.entity AND d.contact_hash=c.contact_hash AND d.id<>c.id AND w.purpose=? AND w.channel=? AND w.state='withdrawn' AND w.seq>(SELECT max(seq) FROM consent y WHERE y.customer=c.id AND y.purpose=w.purpose AND y.channel=w.channel))"
 define({
   'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
   'customer.merge': {
@@ -26,6 +26,7 @@ define({
     async run(c, i) {
       const x = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state<>'erased'", i.id, c.entity)
       if (x.contact_hash) c.add('INSERT INTO suppression(entity,contact_hash,reason,at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', c.entity, x.contact_hash, 'erased', c.now)
+      c.add("UPDATE orders SET gift=json_remove(gift,'$.name','$.recipient','$.message') WHERE customer=? AND entity=?", i.id, c.entity)
       c.add("UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id=?", i.id)
       for (const p of ['marketing', 'reminder', 'journal', 'attribution']) c.add("INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,?,?,channel,'withdrawn','erasure',?,? FROM (SELECT DISTINCT channel FROM consent WHERE customer=? AND purpose=?)", c.entity, i.id, p, x.lang, c.now, i.id, p)
       c.add("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=?", i.id)
@@ -40,7 +41,7 @@ define({
     async run(c, i) {
       const d = await c.db.must('CAMPAIGN', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='campaign' AND state='approved' AND expires>?", i.id, c.entity, c.now), j = JSON.parse(d.data)
       need(!(await c.db.one("SELECT 1 FROM held_scope WHERE entity=? AND scope='capability' AND target='messaging'", c.entity)), 'MESSAGING_HELD')
-      const rows = await c.db.all(`SELECT c.id FROM customer c WHERE c.entity=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} ORDER BY c.id LIMIT 2000`, c.entity, j.channel, j.purpose, j.channel); let hold = 0
+      const rows = await c.db.all(`SELECT c.id FROM customer c WHERE c.entity=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} ORDER BY c.id LIMIT 2000`, c.entity, j.channel, j.purpose, j.channel, j.purpose, j.channel); let hold = 0
       const send: string[] = []; for (const r of rows) { const h = parseInt((await sha(d.id + r.id)).slice(0, 6), 16) % 10000; if (h < j.holdout_bp) hold++; else send.push(r.id) }
       return { audience: send.length, holdout: hold, sent: 0 }
     }
@@ -48,7 +49,7 @@ define({
   'reminder.prepare': {
     roles: ['marketing', 'care'], input: { channel: oneOf('email', 'sms', 'whatsapp') },
     async run(c, i) {
-      const rows = await c.db.all(`SELECT w.id,w.scent,c.id customer FROM wear_note w JOIN customer c ON c.id=w.customer WHERE w.entity=? AND w.state='saved' AND w.remind_at<=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} LIMIT 200`, c.entity, c.now, i.channel, 'reminder', i.channel), ready: string[] = []; let skipped = 0
+      const rows = await c.db.all(`SELECT w.id,w.scent,c.id customer FROM wear_note w JOIN customer c ON c.id=w.customer WHERE w.entity=? AND w.state='saved' AND w.remind_at<=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} LIMIT 200`, c.entity, c.now, i.channel, 'reminder', i.channel, 'reminder', i.channel), ready: string[] = []; let skipped = 0
       for (const r of rows) { let ok = false; for (const k of await c.db.all("SELECT id FROM sku WHERE scent=? AND kind IN ('bottle','partner') AND state='active'", r.scent)) ok ||= await released(c.db, k.id, c.entity, 'web', c.actor.market, c.now) && !!(await c.db.one('SELECT 1 FROM free_stock WHERE entity=? AND sku=? AND qty>0', c.entity, k.id)); if (ok) ready.push(r.id); else skipped++ }
       return { ready: ready.length, skipped, sent: 0 }
     }

@@ -2,6 +2,7 @@
 import { DAY, Db, Fail, canonical, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha, bool, translate, unseal } from './core.ts'
 import type { Env, Row } from './core.ts'
 import { Ctx } from './bus.ts'
+import { currentMode, selling } from './usage.ts'
 import { RELEASED, choosePrice, priceQuote, pricesFor } from './policy.ts'
 import { closeOrder, creditCode, placeOrder } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
@@ -28,7 +29,7 @@ export async function catalogue(env: Env, m: string, now: number) {
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web'))", e.id, now, e.market),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='claim' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3)", e.id, now, e.market)])
   return {
-    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', at: now, stores,
+    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores,
     items: items.flatMap(k => {
       const p = choosePrice(prices, k.id, '*', 'web', now); if (!p) return []
       const pic = media.find(x => x.subject === k.scent), text = copy.filter(x => x.scent === k.scent).sort((a, b) => a.lang - b.lang)
@@ -50,7 +51,7 @@ export async function journal(env: Env, m: string, now: number) {
 const quoteIn = obj({ market, location: id, lines: list(obj({ sku: id, qty: int(1, 9) }), 20, 1), fulfil: oneOf('pickup', 'delivery'), lane: opt(id), promo: opt(s(40)), credit: opt(s(40)), sets: opt(list(list(id, 3, 3), 20, 0)) })
 export async function quote(env: Env, raw: any, ip: string, now: number) {
   const i = quoteIn(raw, ''), db = new Db(env.DB); await throttle(db, 'quote:' + await mac(env, 'ip', ip), 60, 600000, now)
-  const e = await seller(db, i.market), loc = await db.must('LOCATION', "SELECT * FROM location WHERE id=? AND entity=? AND kind='store' AND state='active'", i.location, e.id), today = localDay(loc.tz, now)
+  const e = await seller(db, i.market); await selling(env, now, e.id); const loc = await db.must('LOCATION', "SELECT * FROM location WHERE id=? AND entity=? AND kind='store' AND state='active'", i.location, e.id), today = localDay(loc.tz, now)
   const ok = new Set((await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id)); const gone = i.lines.filter((l: Row) => !ok.has(l.sku)); need(!gone.length, 'NOT_AVAILABLE', 409, { sku: gone[0]?.sku })
   const stock = new Map((await db.all(`SELECT f.sku,${webQty} qty FROM free_stock f WHERE f.entity=? AND f.location=?`, e.id, loc.id)).map(x => [x.sku, x.qty])); for (const l of i.lines) need((stock.get(l.sku) ?? 0) >= l.qty, 'SHORT', 409, { sku: l.sku })
   // A customer's own set is three single vials packed together. Each vial keeps its own line, price and lot.
@@ -78,7 +79,7 @@ export async function submit(env: Env, raw: any, ip: string, now: number): Promi
   const prior = async () => { const r = await db.one("SELECT digest,result FROM idem WHERE scope=? AND op='order' AND k=?", scope, lookup); if (r) need(r.digest === digest, 'REPLAY_CHANGED'); return r ? JSON.parse(r.result) : null }
   const before = await prior(); if (before) return { ...before, replay: true }
   const q = await db.must('QUOTE', "SELECT q.*,e.market,e.currency FROM quote q JOIN entity e ON e.id=q.entity WHERE q.id=? AND e.state='active'", i.quote)
-  need(q.state === 'open' && q.expires > now, 'QUOTE_EXPIRED'); need(q.total === i.total, 'PRICE_CHANGED'); need(q.fulfil !== 'delivery' || i.address || i.gift?.ask_address, 'ADDRESS', 400)
+  await selling(env, now, q.entity); need(q.state === 'open' && q.expires > now, 'QUOTE_EXPIRED'); need(q.total === i.total, 'PRICE_CHANGED'); need(q.fulfil !== 'delivery' || i.address || i.gift?.ask_address, 'ADDRESS', 400)
   for (let attempt = 0; ; attempt++) {
     const c = systemCtx(env, { id: q.entity, market: q.market, currency: q.currency }, now), b = JSON.parse(q.body)
     c.guard('QUOTE_EXPIRED', "EXISTS(SELECT 1 FROM quote WHERE id=? AND state='open')", q.id); c.add("UPDATE quote SET state='used' WHERE id=?", q.id)
@@ -169,7 +170,7 @@ const visit = async (db: Db, h: string) => db.one('SELECT b.state,s.service,s.st
 /** Books a time, or shows the booking this key already holds. */
 export async function book(env: Env, raw: any, ip: string, now: number) {
   const i = obj({ slot: opt(id), name: opt(s(80)), secret: s(100, 40) })(raw, ''), db = new Db(env.DB), h = await sha(i.secret); await throttle(db, (i.slot ? 'book:' : 'visit:') + await mac(env, 'ip', ip), i.slot ? 10 : 60, 600000, now)
-  const was = await visit(db, h); if (was) return { ...was, replay: true }; need(i.slot, 'BOOKING', 404); need(i.name, 'INPUT', 400, { field: 'name' }); const x = await db.must('SLOT', 'SELECT * FROM slot WHERE id=? AND starts>?', i.slot, now)
+  const was = await visit(db, h); if (was) return { ...was, replay: true }; need(i.slot, 'BOOKING', 404); need(i.name, 'INPUT', 400, { field: 'name' }); const x = await db.must('SLOT', 'SELECT * FROM slot WHERE id=? AND starts>?', i.slot, now); await selling(env, now, x.entity)
   try { await db.batch([db.guard('SLOT_FULL', 'EXISTS(SELECT 1 FROM slot WHERE id=? AND booked<capacity)', x.id), db.q("INSERT INTO booking(id,entity,slot,token_hash,name,state,at) VALUES(?,?,?,?,?,'confirmed',?)", newId('bo'), x.entity, x.id, h, await seal(env, 'contact', i.name), now)]) } catch (e) { const twice = await visit(db, h); if (twice) return { ...twice, replay: true }; throw e instanceof Fail && e.code === 'INVARIANT' ? new Fail('SLOT_FULL') : e } return await visit(db, h)
 }
 export async function unbook(env: Env, raw: any) { const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB), b = await db.must('BOOKING', 'SELECT * FROM booking WHERE token_hash=?', await sha(i.secret)); if (b.state === 'confirmed') await db.batch([db.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='confirmed')", b.id), db.q("UPDATE booking SET state='cancelled' WHERE id=?", b.id)]); return { state: 'cancelled' } }
