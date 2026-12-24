@@ -3,11 +3,11 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { dateTime, money } from '../../lib/format.ts'
+import { date, dateTime, money, num } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
-import { Button, Dialog, Field, Notice, Outcome, Ready, Section, State, Textarea, fieldName } from '../../ui/index.tsx'
+import { Button, Dialog, Facts, Field, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 import type { Col } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 
@@ -41,8 +41,17 @@ export function Edit({ kind, label, record, subject = '', skip = [], picks, hint
   const own = Object.fromEntries(Object.entries(k.fields).filter(([f]) => !skip.includes(f))), shapes = change?.(own) ?? own, start = record?.data ?? initial ?? {}, kept = Object.fromEntries(skip.filter(f => start[f] !== undefined && start[f] !== '').map(f => [f, start[f]]))
   return <Act op="doc.save" label={label} look={look} size={size} submit={t('save')} shapes={shapes} initial={start} picks={picks} hints={hints} lead={record && <Notice tone="warn">{t('rc.again')}</Notice>} map={data => ({ ...(record ? { id: record.id, rev: record.rev } : {}), kind, subject: record?.subject ?? subject, data: { ...kept, ...data } })} after={() => after?.()} />
 }
+const shown = (f: string, s: Shape | undefined, v: unknown, picks: Picks): ReactNode => { const name = (x: unknown): string => picks[f]?.find(o => o.value === x)?.label ?? (s?.t === 'one' || s?.of?.t === 'one' ? word(f, x) : typeof x === 'object' ? JSON.stringify(x) : String(x)); if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return '–'; if (Array.isArray(v)) return v.map(name).join(', '); if (typeof v === 'boolean') return t(v ? 'yes' : 'no'); return s?.t === 'day' ? date(String(v)) : typeof v === 'number' && s?.t === 'int' ? num(v) : <span className="whitespace-pre-line">{name(v)}</span> }
+export interface FilesProps { kind: string; title: (r: Row) => string; cols?: Col<Row>[]; label: ReactNode; picks?: Picks; hints?: Record<string, ReactNode>; initial?: Row; cash?: string[]; keep?: (r: Row) => boolean; extra?: (r: Row, reload: () => void) => ReactNode; lead?: ReactNode; change?: (s: Shapes) => Shapes }
+/** One kind of record as a list. Opening a row shows every field, the next steps and the history. */
+export function Files({ kind, title, cols = [], label, picks = {}, hints, initial, cash = [], keep = () => true, extra, lead, change }: FilesProps) {
+  useLang(); const me = useMe(), k = me.kinds.find(x => x.kind === kind), d = useView('docs', { kind }), [on, set] = useState<string | null>(null); if (!k) return null
+  return <div className="grid gap-4">{lead && <p className="max-w-prose text-soft">{lead}</p>}<div><Edit kind={kind} label={label} look="primary" size="md" picks={picks} hints={hints} initial={initial} change={change} after={d.reload} /></div>
+    <Ready of={d} empty={x => !(x.items as Row[]).some(keep) && t('none')}>{x => { const rows = (x.items as Row[]).filter(keep), r = rows.find(y => y.id === on); return <><Table caption={k.title} rows={rows} id={y => y.id} onOpen={y => set(y.id)} cols={[{ head: fieldName(Object.keys(k.fields)[0]), cell: title }, statusCol(), ...cols]} />
+      <Dialog side open={!!r} onClose={() => set(null)} title={r ? title(r) : ''}>{r && <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Facts items={Object.entries(k.fields).filter(([f]) => r.data[f] !== undefined && r.data[f] !== '').map(([f, s]) => [fieldName(f), cash.includes(f) ? money(r.data[f], me.currency) : shown(f, s, r.data[f], picks)])} /><div className="flex flex-wrap gap-2">{r.state !== 'retired' && <Edit kind={kind} label={t('rc.edit')} record={r} picks={picks} hints={hints} change={change} after={d.reload} />}{extra?.(r, d.reload)}</div><Flow key={r.rev + r.state} id={r.id} after={d.reload} /></>}</Dialog></> }}</Ready></div>
+}
 /** A few headline figures. */
-export const Figures = ({ items }: { items: { label: ReactNode; value: ReactNode; sub?: ReactNode; hot?: boolean }[] }) => <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-4">{items.map((x, i) => <div key={i} className="grid min-w-0 content-start gap-1 bg-surface p-4 last:odd:col-span-2 md:last:odd:col-span-1"><dt className="text-sm text-soft">{x.label}</dt><dd className={'text-xl font-bold break-words tabular-nums' + (x.hot ? ' text-wine' : '')}>{x.value}{x.sub && <span className="block text-xs font-normal text-soft">{x.sub}</span>}</dd></div>)}</dl>
+export const Figures = ({ items }: { items: { label: ReactNode; value: ReactNode; sub?: ReactNode; hot?: boolean }[] }) => <dl className="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface md:grid-cols-4">{items.map((x, i) => <div key={i} className="-mr-px -mb-px grid min-w-0 content-start gap-1 border-r border-b border-line p-4"><dt className="text-sm text-soft">{x.label}</dt><dd className={'text-xl font-bold break-words tabular-nums' + (x.hot ? ' text-wine' : '')}>{x.value}{x.sub && <span className="block text-xs font-normal text-soft">{x.sub}</span>}</dd></div>)}</dl>
 /** A share of a limit, readable without colour. Attributes only, so the style policy holds. */
 export const Meter = ({ value, max, label }: { value: number; max: number; label: string }) => { const p = Math.min(100, Math.max(0, max ? value / max * 100 : 0)); return <svg role="img" aria-label={label} className="h-2.5 w-full" preserveAspectRatio="none"><title>{label}</title><rect width="100%" height="100%" rx="4" className="fill-line" /><rect width={p + '%'} height="100%" rx="4" className={p >= 90 ? 'fill-bad' : 'fill-wine'} /></svg> }
 export const useQuery = () => Object.fromEntries(new URLSearchParams(location.search))

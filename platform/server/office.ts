@@ -4,6 +4,7 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { quoteLines, standing } from './commands/trade.ts'
+import { limits, modeFor } from './usage.ts'
 
 interface View { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 const money: Role[] = ['finance', 'owner', 'buyer', 'studio'], reports: Role[] = ['finance', 'owner', 'manager', 'marketing'], carers: Role[] = ['care', 'adviser', 'manager']
@@ -121,6 +122,41 @@ export const office: Record<string, View> = {
         c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('discovery_value','points_unit','reward_points','reward_value')", c.entity), c.db.all('SELECT e.seq,e.kind,e.at,b.kind benefit,b.value,o.number FROM benefit_event e JOIN benefit b ON b.id=e.benefit LEFT JOIN orders o ON o.id=e.order_id WHERE b.entity=? ORDER BY e.seq DESC LIMIT 40', c.entity)])
       const rule = Object.fromEntries(rules.map(r => [r.key, +r.value])), balance = points.reduce((a, r) => a + r.n, 0)
       return { points, benefits, rules: rule, balance, liability: { benefits: benefits.filter(b => b.state === 'granted').reduce((a, b) => a + b.value, 0), points: rule.reward_points ? Math.floor(balance * rule.reward_value / rule.reward_points) : null }, events }
+    }
+  },
+  audit: {
+    roles: ['owner', 'admin', 'finance', 'safety', 'manager'], async run(c, p) {
+      const [items, seal, waiting] = await Promise.all([c.db.all("SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail FROM audit a WHERE a.entity=? AND (?='' OR a.object=?) AND (?=0 OR a.seq<?) ORDER BY a.seq DESC LIMIT 60", c.entity, p.object ?? '', p.object ?? '', +(p.before ?? 0), +(p.before ?? 0)),
+        c.db.one('SELECT upto,digest,at FROM audit_seal ORDER BY upto DESC LIMIT 1'), c.db.one('SELECT count(*) n FROM audit WHERE seq>COALESCE((SELECT max(upto) FROM audit_seal),0)')])
+      return { items, seal, unsealed: waiting!.n }
+    }
+  },
+  capacity: {
+    roles: ['owner', 'admin', 'manager'], async run(c) {
+      const [days, forced] = await Promise.all([c.db.all('SELECT * FROM usage_day ORDER BY day DESC LIMIT 14'), c.db.one("SELECT value FROM setting WHERE entity='*' AND key='mode'")]), today = new Date(c.now).toISOString().slice(0, 10)
+      return { limits, days, today, mode: forced?.value ?? 'AUTO', measured: modeFor(days.find(d => d.day === today) ?? {}) }
+    }
+  },
+  /** What is held or opened, by whom, on what evidence, and when it is looked at again. */
+  launch: {
+    roles: ['owner', 'safety', 'manager', 'channels', 'marketing', 'buyer', 'admin', 'finance'], async run(c) {
+      const label = "CASE w.scope WHEN 'sku' THEN COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=w.target),w.target) WHEN 'house' THEN COALESCE((SELECT name FROM house WHERE id=w.target),w.target) ELSE w.target END label,COALESCE((SELECT name FROM staff t WHERE t.person=w.owner AND t.entity=w.entity LIMIT 1),w.owner) owner_name"
+      const [holds, history, skus, houses, channels] = await Promise.all([
+        c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=?1 AND w.state='held' AND w.seq=(SELECT max(t.seq) FROM launch_switch t WHERE t.entity=w.entity AND t.scope=w.scope AND t.target=w.target AND t.channel=w.channel AND t.starts<=?2) ORDER BY w.review_at IS NULL,w.review_at LIMIT 100`, c.entity, c.now),
+        c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=? ORDER BY w.seq DESC LIMIT 60`, c.entity), c.db.all('SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? ORDER BY s.name,k.code LIMIT 300', c.entity), c.db.all('SELECT id,name FROM house WHERE entity=? ORDER BY name', c.entity), c.db.all('SELECT DISTINCT origin FROM connection WHERE entity=? ORDER BY origin', c.entity)])
+      return { holds, history, skus, houses, channels: ['pos', 'web', 'trade', ...channels.map(x => x.origin)] }
+    }
+  },
+  /** Codes that point at two things, waiting for a person to pick one. */
+  aliases: {
+    roles: ['buyer', 'studio', 'manager', 'warehouse', 'channels', 'owner'], run: async c => ({ items: await c.db.all("SELECT a.id,a.kind,a.value,a.target,COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=a.target),(SELECT 'Lot '||code FROM lot WHERE id=a.target),(SELECT name FROM house WHERE id=a.target),a.target) label FROM alias a WHERE a.entity=? AND a.state='review' ORDER BY a.kind,a.value,a.id LIMIT 100", c.entity) })
+  },
+  /** Names for pickers: active colleagues at the caller's outlets, and pictures whose rights still run. */
+  choices: {
+    roles: ['care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse'], async run(c) {
+      const places = c.places('care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse'), [people, pictures] = await Promise.all([c.db.all("SELECT t.id,t.name FROM staff t WHERE t.entity=? AND t.state='active' AND (? IS NULL OR EXISTS(SELECT 1 FROM staff_grant g WHERE g.staff=t.id AND (g.location='*' OR g.location IN (SELECT value FROM json_each(?))))) ORDER BY t.name LIMIT 200", c.entity, places === null ? null : 'x', JSON.stringify(places ?? [])),
+        c.db.all("SELECT id,json_extract(data,'$.path') path,json_extract(data,'$.expires') expires FROM doc WHERE entity=? AND kind='media' AND state='approved' AND expires>? ORDER BY updated DESC LIMIT 100", c.entity, c.now)])
+      return { people, pictures }
     }
   },
   onboarding: {
