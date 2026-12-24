@@ -1,5 +1,5 @@
 // Stock and money postings shared by every sales path.
-import { need, newId, sha, mac, DAY, localDay } from './core.ts'
+import { bp, need, newId, sha, mac, DAY, localDay } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 import { numberSql } from './bus.ts'
@@ -35,6 +35,13 @@ export function post(c: Ctx, day: string, ref: string, memo: string, lines: [str
 }
 /** Lots by id in one read, so a long basket stays inside the Free limit on database calls. */
 const lotsOf = async (c: Ctx, holds: Row[]) => new Map((await c.db.all('SELECT * FROM lot WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(holds.map(h => h.lot)))).map(l => [l.id as string, l]))
+/** What a consignment sale leaves for the supplier: the agreed unit cost, or the sale before tax less Rona's commission. */
+export function owed(l: Row, qty: number, net: number) {
+  if (!l.commission_bp) return { amount: l.unit_cost * qty, gross: 0, commission: 0 }
+  const commission = bp(net, l.commission_bp); return { amount: net - commission, gross: net, commission }
+}
+/** Consigned goods go back to their owner only inside the agreed window. */
+export const returnable = (c: Ctx, l: Row) => need(l.ownership !== 'consignment' || l.return_by === null || l.return_by > c.now, 'RETURN_WINDOW')
 /** The profile that holds a customer's points today. */
 export async function memberOf(c: Ctx, customer: string) {
   return (await c.db.one('WITH RECURSIVE m(id,into_id,n) AS (SELECT id,merged_into,0 FROM customer WHERE id=?1 AND entity=?2 UNION ALL SELECT x.id,x.merged_into,n+1 FROM customer x JOIN m ON x.id=m.into_id WHERE x.entity=?2 AND n<20) SELECT id FROM m ORDER BY n DESC LIMIT 1', customer, c.entity))?.id as string ?? customer
@@ -88,7 +95,7 @@ export async function placeOrder(c: Ctx, n: NewOrder) {
   c.object = id
   return { id, lines: out, short, holds }
 }
-const part = (total: number, qty: number, upto: number) => Math.floor(total * upto / qty)
+export const part = (total: number, qty: number, upto: number) => Math.floor(total * upto / qty)
 /** Hand goods over: stock leaves, revenue and cost are recognised once, benefits are granted. */
 export async function fulfil(c: Ctx, o: Row, holds: Row[], known?: Row[]) {
   need(holds.length, 'NOTHING_RESERVED')
@@ -105,11 +112,11 @@ export async function fulfil(c: Ctx, o: Row, holds: Row[], known?: Row[]) {
     c.add("UPDATE hold SET state='done' WHERE id=?", h.id).add('UPDATE order_line SET fulfilled=fulfilled+? WHERE id=?', h.qty, l.id)
     const v = part(l.net, l.qty, f + h.qty) - part(l.net, l.qty, f), t = part(l.tax, l.qty, f + h.qty) - part(l.tax, l.qty, f)
     due += v; tax += t; revenue += v - t
-    const amount = lot.unit_cost * h.qty
+    const share = lot.ownership === 'consignment' ? owed(lot, h.qty, v - t) : null, amount = share ? share.amount : lot.unit_cost * h.qty
     cost.cogs = (cost.cogs ?? 0) + amount
-    if (lot.ownership === 'consignment') {
+    if (share) {
       cost['payable:consignment'] = (cost['payable:consignment'] ?? 0) - amount
-      c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,at) VALUES(?,?,?,?,?,?)', h.id, c.entity, lot.supplier, h.lot, amount, c.now)
+      c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,gross,commission,at) VALUES(?,?,?,?,?,?,?,?)', h.id, c.entity, lot.supplier, h.lot, amount, share.gross, share.commission, c.now)
     } else cost.inventory = (cost.inventory ?? 0) - amount
     done.set(l.id, (done.get(l.id) ?? 0) + h.qty)
   }

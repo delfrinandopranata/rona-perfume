@@ -7,14 +7,13 @@ import { langs, setLang, t, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
 import { Link, go, match, useUrl } from '../lib/router.tsx'
 import { install, useApp } from '../lib/app.ts'
-import { Button, Dialog, Field, Input, Notice, Select, cn, problem } from '../ui/index.tsx'
+import { Button, Dialog, Field, Input, Notice, Select, Waiting, cn, problem } from '../ui/index.tsx'
 import { Door } from './Door.tsx'
 import { MeContext, holds } from './me.ts'
 import type { Me } from './me.ts'
 import { groups, routes } from './registry.ts'
 
 // A screen whose code can't be fetched is an outage, not a crash: say so and load it once the server answers.
-const Waiting = () => null
 const screen = (load: (typeof routes)[number]['load']) => lazy(() => load().catch(() => { heard(false); return { default: Waiting } }))
 const screens = new Map(routes.map(r => [r.path, screen(r.load)]))
 export const LangPicker = ({ className }: { className?: string }) => { const l = useLang(); return <Select aria-label={t('language')} className={cn('w-auto', className)} value={l} onChange={e => setLang(+e.target.value as Lang)}>{langs.map(x => <option key={x.code} value={x.lang} lang={x.code}>{x.name}</option>)}</Select> }
@@ -58,7 +57,7 @@ export default function Shell() {
       <header className="no-print sticky top-0 z-5 flex items-center justify-between border-b border-line bg-paper px-4 py-2 lg:hidden"><Link href="/staff" className="font-display text-2xl text-wine">Rona</Link><Button look="plain" onClick={() => setMenu(true)}><Menu className="size-5" aria-hidden />{t('nav.menu')}</Button></header>
       <aside className="no-print sticky top-0 hidden h-dvh content-between gap-6 overflow-y-auto border-r border-line bg-wash/60 p-4 lg:grid"><div className="grid gap-5"><Link href="/staff" className="px-3 font-display text-3xl text-wine">Rona</Link>{nav}</div>{who}</aside>
       <Dialog side open={menu} onClose={() => setMenu(false)} title={t('nav.menu')}>{nav}{who}</Dialog>
-      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Catch key={path + turn}><Suspense fallback={null}>{View ? <View params={hit.p!} /> : <Notice tone="warn">{t('nav.missing')}</Notice>}</Suspense></Catch></main>
+      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Catch key={path + turn}><Suspense fallback={<Waiting />}>{View ? <View params={hit.p!} /> : <Notice tone="warn">{t('nav.missing')}</Notice>}</Suspense></Catch></main>
     </div><StepUp />
   </MeContext.Provider>
 }

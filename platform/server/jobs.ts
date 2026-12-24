@@ -6,11 +6,12 @@ import { closeOrder } from './books.ts'
 import { expirePoints } from './public.ts'
 import { Busy, Timeout, routes, transports } from './adapters.ts'
 import { confirmAllocation, ingest, stopWrites, stopped } from './commands/channels.ts'
+import { keepReturns, offer, permitted, rightOf, ship, stale } from './commands/actions.ts'
 import type { Mode } from './usage.ts'
 
 export const systemCtx = async (env: Env, entity: string, now: number) => { const db = new Db(env.DB), e = await db.must('ENTITY', 'SELECT * FROM entity WHERE id=?', entity); return new Ctx(env, { staff: 'system', person: 'system', name: '', entity, market: e.market, currency: e.currency, grants: [], session: '', stepUp: 0, lang: 2 }, now) }
 export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
-  const db = new Db(env.DB), done = { expired: 0, sent: 0, unknown: 0, heard: 0, pulled: 0 }
+  const db = new Db(env.DB), done = { expired: 0, sent: 0, unknown: 0, heard: 0, pulled: 0, returned: 0 }
   for (const o of await db.all("SELECT * FROM orders WHERE state='open' AND pay IN ('unpaid','part') AND fulfil IN ('pickup','delivery') AND expires<=? ORDER BY expires LIMIT 2", now)) {
     const c = await systemCtx(env, o.entity, now)
     try { await closeOrder(c, o, 'expired', 'expired'); c.add("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'system','order.expire',?)", newId('a'), now, o.entity, o.id); await db.batch(c.stmts); done.expired++ } catch (e) { if (!(e instanceof Fail)) throw e }
@@ -23,7 +24,7 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
     db.q("UPDATE trade_parcel SET recipient_enc=NULL,problem=CASE WHEN state='sent' THEN problem ELSE 'EXPIRED' END,state=CASE WHEN state='sent' THEN 'purged' ELSE state END WHERE purge_at<=? AND recipient_enc IS NOT NULL", now),
     db.q("UPDATE connection SET grant_state='expired',mode='paused',last_error='grant expired' WHERE grant_state='verified' AND grant_expires<=?", now)])
   await expireContent(db, now); await expirePoints(db, now)
-  if (mode === 'NORMAL' || mode === 'REVIEW') Object.assign(done, await dispatch(env, now), { heard: await hear(env, now), pulled: await pull(env, now) })
+  if (mode === 'NORMAL' || mode === 'REVIEW') Object.assign(done, await dispatch(env, now), { heard: await hear(env, now), pulled: await pull(env, now), returned: await returned(env, now) })
   return done
 }
 /** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown. */
@@ -31,21 +32,31 @@ async function expireContent(db: Db, now: number) {
   for (const d of await db.all("SELECT * FROM doc d WHERE kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id) LIMIT 2", now))
     await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,'system',NULL,?)", newId('dc'), d.entity, d.id, JSON.stringify({ where: d.kind === 'creator' ? 'Creator channels' : 'Marketplace and partner copies', item: d.id, verified: '', due: new Date(now + 7 * DAY).toISOString().slice(0, 10) }), now)])
 }
-export async function dispatch(env: Env, now: number) {
+/** `only` sends one row now, for someone who waits at the packing table. */
+export async function dispatch(env: Env, now: number, only = '') {
   const db = new Db(env.DB), at = { env, now }, lease = secret(8); let sent = 0, unknown = 0
-  const rows = await db.all("UPDATE outbox SET state='leased',lease=?1,lease_until=?2,attempts=attempts+1 WHERE id IN (SELECT id FROM outbox WHERE (state IN ('queued','unknown') AND next_at<=?3) OR (state='leased' AND lease_until<?3) ORDER BY next_at LIMIT 2) RETURNING *", lease, now + 60000, now)
+  const rows = await db.all("UPDATE outbox SET state='leased',lease=?1,lease_until=?2,attempts=attempts+1 WHERE id IN (SELECT id FROM outbox WHERE ((state IN ('queued','unknown') AND next_at<=?3) OR (state='leased' AND lease_until<?3)) AND (?4='' OR id=?4) ORDER BY next_at LIMIT 2) RETURNING *", lease, now + 60000, now, only)
   for (const b of rows) {
     const n = await db.must('CONNECTION', 'SELECT * FROM connection WHERE id=?', b.connection), t = transports[n.provider], p = JSON.parse(b.payload), c = await systemCtx(env, b.entity, now)
     const settle = async (state: string, receipt = '', next = now) => { c.guard('LEASE', 'EXISTS(SELECT 1 FROM outbox WHERE id=? AND lease=?)', b.id, lease); c.add('UPDATE outbox SET state=?,receipt=?,next_at=?,lease=NULL WHERE id=?', state, receipt, next, b.id); await db.batch(c.stmts) }
     // Rights are checked again right before sending.
-    if (!t || !['limited', 'monitored'].includes(n.mode) || !JSON.parse(n.ops).includes('stock') || n.grant_state !== 'verified' || n.grant_expires <= now || b.op !== 'publishAllocation') { await settle('blocked', 'not permitted'); continue }
-    if (await stopped(c, n.pool)) { await settle('blocked', 'conflict'); continue }
+    if (!t || !rightOf[b.op] || !permitted(c, n, rightOf[b.op])) { await settle('blocked', 'not permitted'); continue }
+    if (b.op === 'publishAllocation' && await stopped(c, n.pool)) { await settle('blocked', 'conflict'); continue }
+    // An older wish must not overwrite a newer one, however late it is tried again.
+    if (await stale(c, b, p)) { await settle('dead', 'superseded'); continue }
     try {
+      if (b.op !== 'publishAllocation') { const receipt = b.op === 'arrange' || b.op === 'ready' ? await ship(c, t, b.op, p) : await offer(c, t, n, b.op, p); await settle('confirmed', receipt); sent++; continue }
       // After an unknown outcome read the seller's state before sending again.
       const seen = b.attempts > 1 ? await t.readAllocation(n.id, p.item, p.variation, at) : null
       if (seen !== p.qty) await t.publishAllocation(n.id, p.item, p.variation, p.qty, b.id, at)
       confirmAllocation(c, p, p.qty); await settle('confirmed', 'vendor'); sent++
-    } catch (e) { unknown++; await settle(b.attempts >= 6 ? 'dead' : 'unknown', e instanceof Timeout ? 'timeout' : e instanceof Busy ? 'busy' : e instanceof Fail ? e.code : 'error', now + Math.min(3600000, 30000 * 2 ** b.attempts) + Math.floor(Math.random() * 10000)) }
+    } catch (e) {
+      c.stmts = []
+      // The shop said no. Asking again would get the same answer, so a person looks first.
+      if (e instanceof Fail && b.op !== 'publishAllocation') { await settle('blocked', e.code); continue }
+      if (b.op === 'arrange' && e instanceof Timeout) c.add("UPDATE parcel SET state='label_unknown' WHERE id=? AND state='packed'", p.parcel)
+      unknown++; await settle(b.attempts >= 6 ? 'dead' : 'unknown', e instanceof Timeout ? 'timeout' : e instanceof Busy ? 'busy' : e instanceof Fail ? e.code : 'error', now + Math.min(3600000, 30000 * 2 ** b.attempts) + Math.floor(Math.random() * 10000))
+    }
   }
   return { sent, unknown }
 }
@@ -79,4 +90,13 @@ export async function pull(env: Env, now: number) {
     } catch (e) { await db.batch([db.q('UPDATE connection SET last_try=?,last_error=? WHERE id=?', now, trouble(e), x.id)]) }
   }
   return n
+}
+/** Reads what buyers send back, one shop at a time. It opens nothing by itself: a person decides on each return. */
+export async function returned(env: Env, now: number) {
+  const db = new Db(env.DB), [x] = await db.all("SELECT n.*,(SELECT value FROM setting s WHERE s.entity=n.entity AND s.key='returns:'||n.id) seen FROM connection n WHERE n.mode IN ('read','shadow','limited','monitored') AND n.grant_state='verified' AND n.grant_expires>?1 AND EXISTS(SELECT 1 FROM json_each(n.ops) WHERE value='return') AND COALESCE((SELECT json_extract(value,'$.at') FROM setting s WHERE s.entity=n.entity AND s.key='returns:'||n.id),0)<?1-1700000 ORDER BY COALESCE((SELECT json_extract(value,'$.at') FROM setting s WHERE s.entity=n.entity AND s.key='returns:'||n.id),0) LIMIT 1", now)
+  const t = x && transports[x.provider]; if (!t?.returns) return 0
+  const was = x.seen ? JSON.parse(x.seen) : { cursor: '' }, c = await systemCtx(env, x.entity, now), keep = (cursor: string, error: string) => c.add('INSERT INTO setting(entity,key,value) VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', x.entity, 'returns:' + x.id, JSON.stringify({ cursor, at: now, error }))
+  let n = 0
+  try { const page = await t.returns(x.id, was.cursor, { env, now }); await keepReturns(c, x, page.returns); keep(page.cursor, ''); n = page.returns.length } catch (e) { c.stmts = []; keep(was.cursor, trouble(e)) }
+  await db.batch(c.stmts); return n
 }

@@ -10,6 +10,9 @@ const costRoles: Role[] = ['finance', 'owner', 'buyer', 'studio'], sellable = "(
 const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return p === null ? { sql: '(1=1 OR ?=0)', arg: '' } : { sql: `${col} IN (SELECT value FROM json_each(?))`, arg: JSON.stringify(p) } }
 const countRoles: Role[] = ['warehouse', 'manager', 'cashier'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
+/** Arrivals fill the earliest promised day first, so `left` is what each day still owes. */
+const awaited = (l: Row) => { let got = l.received as number; return (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1).map(x => { const n = Math.min(got, x.units); got -= n; return { ...x, left: x.units - n } }) }
+
 export const storeViews: Record<string, View> = {
   scent: {
     roles: all, async run(c, p) {
@@ -40,25 +43,27 @@ export const storeViews: Record<string, View> = {
   purchasing: {
     roles: buyRoles, async run(c) {
       const money = c.has(...costRoles)
-      const [orders, lines, suppliers, invoices, owed] = await Promise.all([
-        c.db.all('SELECT id,number,supplier,state,currency,terms FROM po WHERE entity=? ORDER BY number DESC LIMIT 60', c.entity),
-        c.db.all('SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,k.code,k.volume_ul,s.name FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.entity=? ORDER BY p.number DESC LIMIT 400', c.entity),
+      const [orders, lines, suppliers, invoices, owed, versions, statements] = await Promise.all([
+        c.db.all('SELECT id,number,supplier,state,rev,currency,terms FROM po WHERE entity=? ORDER BY number DESC LIMIT 60', c.entity),
+        c.db.all('SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,l.min_units,l.schedule,k.code,k.volume_ul,s.name FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.entity=? ORDER BY p.number DESC LIMIT 400', c.entity),
         c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 100", c.entity),
         money ? c.db.all('SELECT i.po,i.number,i.amount,i.supplier FROM supplier_invoice i WHERE i.entity=? LIMIT 200', c.entity) : [],
-        money ? c.db.all('SELECT i.supplier,sum(i.amount) amount,sum(i.adjusts IS NOT NULL) adjustments FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) : []])
-      return { now: c.now, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id) })), suppliers, consignment: owed, money }
+        money ? c.db.all('SELECT i.supplier,sum(i.amount) amount,sum(i.gross) gross,sum(i.commission) commission,sum(i.adjusts IS NOT NULL) adjustments FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) : [],
+        c.db.all('SELECT v.po,v.rev,v.state,v.body,v.reason,v.at FROM po_rev v JOIN po p ON p.id=v.po WHERE p.entity=? AND p.rev>1 ORDER BY p.number DESC,v.rev DESC LIMIT 200', c.entity),
+        money ? c.db.all('SELECT id,supplier,amount,gross,commission,day FROM consign_statement WHERE entity=? ORDER BY at DESC LIMIT 60', c.entity) : []])
+      return { now: c.now, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
     }
   },
   lot: {
     roles: all, async run(c, p) {
-      const f = within(c, all, 's.location'), { unit_cost, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles)
+      const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles)
       const [stock, movements, contains, inside, orders] = await Promise.all([
         c.db.all(`SELECT s.location,n.name place,s.bucket,s.qty FROM stock s JOIN location n ON n.id=s.location WHERE s.entity=? AND s.lot=? AND s.qty>0 AND ${f.sql} ORDER BY n.name,s.bucket`, c.entity, p.id, f.arg),
         deep ? c.db.all('SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? ORDER BY m.seq DESC LIMIT 100', c.entity, p.id) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.child WHERE x.parent=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.parent WHERE x.child=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT o.id,o.number,o.channel,h.qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? ORDER BY o.at DESC LIMIT 100', c.entity, p.id) : []])
-      return { ...l, ...(c.has(...costRoles) ? { unit_cost } : {}), stock, movements, contains, inside, orders, deep }
+      return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements, contains, inside, orders, deep }
     }
   },
   /** Kits, what can be assembled where, and the sample giveaways of the last 28 days. */

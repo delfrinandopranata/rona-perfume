@@ -36,7 +36,7 @@ export interface Command {
 export const registry: Record<string, Command> = Object.create(null)
 export const define = (commands: Record<string, Command>) => { for (const k of Object.keys(commands)) { if (registry[k]) throw Error('Command twice: ' + k); registry[k] = commands[k] } }
 
-const privateKeys = /secret|token|key|code|contact|phone|email|address|recipient|health|totp|csv|name$/i
+const privateKeys = /secret|token|buyer|key|code|contact|phone|email|address|recipient|health|totp|csv|name$/i
 /** Contact details typed into a free-text reason stay out of the trail. */
 export const scrub = (t: string) => t.replace(/[^\s@<>,;]+@[^\s@<>,;]+\.\w+/g, '[email]').replace(/(?:\+\d{1,3}|\b0[18])[\d ().-]{7,}\d/g, '[phone]')
 export function redact(v: any): any {

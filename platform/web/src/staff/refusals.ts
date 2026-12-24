@@ -4,9 +4,11 @@ import type { Pack } from '../lib/lang.ts'
 export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
   ASK_AGAIN: ['Alamat ini sudah pernah dibuka. Minta lagi.', 'Alamat ini sudah pernah dibuka. Minta sekali lagi.', 'This address was already shown once. Ask for it again.'],
-  DOCUMENTS: ['Tulis dokumen pengiriman yang disertakan.', 'Tulis dokumen penghantaran yang disertakan.', 'Name the shipping documents that go with the parcel.'],
+  DOCUMENTS: ['Mutu harus lulus dan minimal satu dokumen dicantumkan.', 'Mutu mesti lulus dan sekurang-kurangnya satu dokumen disenaraikan.', 'Quality has to pass and at least one document has to be listed.'],
+  PARCEL_DOCUMENTS: ['Tulis dokumen pengiriman yang disertakan.', 'Tulis dokumen penghantaran yang disertakan.', 'Name the shipping documents that go with the parcel.'],
   QUIET_HOURS: ['Pengingat hanya disiapkan antara pukul 09.00 dan 20.00.', 'Peringatan hanya disediakan antara 9.00 pagi dan 8.00 malam.', 'Reminders are prepared only between 9 am and 8 pm.'],
   CAMPAIGN_NOT_STARTED: ['Kampanye ini belum mulai.', 'Kempen ini belum bermula.', 'This campaign has not started yet.'],
+  CHANNEL: ['Saluran ini tidak dikenal.', 'Saluran ini tidak dikenali.', 'This sales channel is not known.'],
   // Selling
   TAX_REVIEW: ['Aturan pajak untuk barang ini belum disetujui bagian keuangan.', 'Peraturan cukai barang ini belum diluluskan oleh kewangan.', 'Finance has not approved a tax rule for this item.'],
   KIND_NOT_SELLABLE: ['Jenis barang ini tidak dijual.', 'Jenis barang ini tidak dijual.', 'This kind of item is not for sale.'],
@@ -23,6 +25,13 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   CASH_SHORT: ['Uang tunai di laci tidak cukup.', 'Wang tunai dalam laci tidak mencukupi.', 'There is not enough cash in the drawer.'],
   LANE_LIMIT: ['Paket melebihi batas ukuran atau jumlah jalur kurir ini.', 'Bungkusan melebihi had saiz atau bilangan laluan kurier ini.', 'The parcel is over the size or unit limit of this carrier lane.'],
   // Stock
+  BELOW_MINIMUM: ['Jumlah di bawah pembelian minimum.', 'Jumlah di bawah pesanan minimum.', 'The quantity is below the minimum.'],
+  SCHEDULE: ['Jumlah pada jadwal tidak sama dengan jumlah yang dipesan.', 'Jumlah dalam jadual tidak sama dengan jumlah yang dipesan.', 'The scheduled units do not add up to the units ordered.'],
+  DUPLICATE_LINE: ['Setiap barang hanya boleh ditulis satu kali.', 'Setiap barang hanya boleh ditulis sekali.', 'Each item may be listed only once.'],
+  BELOW_RECEIVED: ['Barang yang sudah diterima tidak bisa dikurangi dari pesanan.', 'Barang yang sudah diterima tidak boleh dikurangkan daripada pesanan.', 'Goods already received cannot be taken off the order.'],
+  SUPPLIER_CHANGED: ['Pemasok pada pesanan ini tidak bisa diganti. Buat pesanan baru.', 'Pembekal pesanan ini tidak boleh ditukar. Buat pesanan baharu.', 'The supplier of this order cannot be changed. Create a new order.'],
+  COMMISSION: ['Isi komisi hanya untuk persentase penjualan.', 'Isi komisen hanya untuk peratusan jualan.', 'Enter a commission for a share of the sale, and only then.'],
+  RETURN_WINDOW: ['Batas waktu pengembalian ke pemasok sudah lewat.', 'Tempoh pemulangan kepada pembekal sudah tamat.', 'The time for returning this to the supplier has passed.'],
   ALLOCATED: ['Stok ini sudah dijanjikan untuk pesanan lain.', 'Stok ini sudah diperuntukkan untuk pesanan lain.', 'This stock is promised to another order.'],
   LOT_HELD: ['Lot ini ditahan. Pisahkan dan hubungi bagian keamanan produk.', 'Lot ini ditahan. Asingkan dan hubungi bahagian keselamatan produk.', 'This lot is on hold. Set it aside and tell product safety.'],
   PICK_CHANGED: ['Daftar ambil berubah. Muat ulang.', 'Senarai ambil berubah. Muat semula.', 'The pick list changed. Reload.'],

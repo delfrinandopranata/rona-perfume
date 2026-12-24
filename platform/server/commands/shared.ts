@@ -1,3 +1,4 @@
+import { layoutsOf, monthly } from '../layouts.ts'
 import { DAY, need, newId } from '../core.ts'
 import type { Row } from '../core.ts'
 import type { Ctx } from '../bus.ts'
@@ -11,10 +12,11 @@ export function variance(c: Ctx, kind: string, ref: string, amount: number, note
 }
 /** A filing names the right tax office for its market, a real order, and a rejected original when it corrects one. */
 export async function filingOk(c: Ctx, d: Row, self?: string) {
-  need(d.template === 'internal' || (d.template === 'coretax') === (c.actor.market === 'ID'), 'MARKET')
+  need(layoutsOf(c.actor.market).includes(d.template), 'MARKET'); need(!d.month || /^20\d\d-(0[1-9]|1[0-2])$/.test(d.month), 'INPUT', 400, { field: 'data.month' }); need(!monthly(d.template) || d.month, 'INPUT', 400, { field: 'data.month' })
+  if (d.parcel) await c.db.must('PARCEL', 'SELECT 1 FROM trade_parcel WHERE id=? AND entity=?', d.parcel, c.entity)
   if (d.order) await c.db.must('ORDER', 'SELECT 1 FROM orders WHERE id=? AND entity=?', d.order, c.entity)
   if (!d.corrects) return
-  const was = await c.db.must('CORRECTS', "SELECT data FROM doc WHERE id=? AND entity=? AND kind='filing' AND state='rejected'", d.corrects, c.entity)
-  need((JSON.parse(was.data).order ?? '') === (d.order ?? ''), 'CORRECTS_OTHER')
+  const was = await c.db.must('CORRECTS', "SELECT data FROM doc WHERE id=? AND entity=? AND kind='filing' AND state='rejected'", d.corrects, c.entity), old = JSON.parse(was.data)
+  need(['order', 'parcel', 'month'].every(k => (old[k] ?? '') === (d[k] ?? '')), 'CORRECTS_OTHER')
   need(!(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='filing' AND json_extract(data,'$.corrects')=? AND id<>?", c.entity, d.corrects, self ?? '')), 'ALREADY_CORRECTED')
 }
