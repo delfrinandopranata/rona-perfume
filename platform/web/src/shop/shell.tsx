@@ -72,7 +72,7 @@ export default function ShopShell() {
   } : null
   const nav: [Page, string][] = [['collection', s('nav_collection')], ['sets', s('nav_sets')], ['finder', s('nav_finder')], ['journal', s('nav_journal')]]
   const swap = (m: Market, l: Lang) => { setLang(l); go(route ? href({ market: m, lang: l }, route.page, route.slug, m === market ? route.query : '') : href({ market: m, lang: l }), true) }
-  const choice = 'min-h-11 max-w-[6.75rem] rounded-md sm:max-w-36 border border-edge bg-surface px-2 text-sm'
+  const choice = 'min-h-11 max-w-[6.75rem] rounded-md min-[360px]:max-w-36 border border-edge bg-surface px-2 text-sm'
   return <>
     <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-paper focus:p-3">{s('skip')}</a>
     {(!data || data.synthetic) && <p className="bg-wine px-4 py-2 text-center text-sm text-paper">{s('demo')}</p>}
