@@ -17,9 +17,18 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 - Reviewed records use `doc.save` and `doc.move` with the kinds in `platform/server/kinds.ts`.
 - Tests open a seeded copy with `open()` from `platform/tests/rig.ts`. `t.do('ID', 'cashier', command, input)` runs as that person.
 
-## Browser stack
+## Browser
 
-React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. Customer screens go in `platform/web/src/shop/<area>/`, staff screens in `platform/web/src/staff/<area>/`. Each area has a `routes.ts` and a `lang.ts` that the shell picks up without edits to shared files.
+React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run platform:dev` starts a seeded server on port 5173. `/__dev/login?as=cashier&market=ID` signs in as anyone in the seed. Add `-- --dist` to serve the build under the production security headers.
+
+- Staff area: `src/staff/<area>/routes.ts` exports `routes: Route[]` (see `src/staff/registry.ts`), `src/staff/<area>/lang.ts` exports `words: Pack`. The shell finds both. Each screen is a default export receiving `{ params }`.
+- Customer pages: everything under `src/shop/`, mounted from `src/shop/shell.tsx`.
+- `src/lib/api.ts`: `useView('orders', { state })` reads, `useDo()` runs a command with its replay key, fresh-code prompt and lasting outcome. `shop.get` and `shop.post` are the customer routes.
+- `src/ui/index.tsx`: Button, Input, Select, Field, Check, Badge, State, Notice, Outcome, Ready, Dialog (also a side sheet), Tabs, Table, Page, Section, Facts. `src/ui/form.tsx`: `ShapeForm` draws a form from a server shape, `MoneyInput` handles rupiah and sen.
+- `<Records kind="supplier" subject={id} />` from `src/staff/core/Records.tsx` gives a complete list, form, review and history for any record kind.
+- Words: `t('key')`. Field labels are `f.<field>`, refusals `err.<CODE>`, option values `v.<field>.<value>`, states `state.<name>`, record kinds `kind.<kind>`.
+- The style policy forbids injected style elements and inline style attributes in HTML. Use classes. Do not use Radix Select or Dialog, which inject styles.
+- Every command, read and record kind with its input is listed in `docs/platform/CONTRACTS.md`. Regenerate it with `node platform/tools/contracts.ts`.
 
 ## Blocked outside this repository
 

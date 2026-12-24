@@ -1,0 +1,86 @@
+// Shared controls in the shadcn/ui manner. Dialogs use the native element, which keeps focus trapping, Escape and focus return without injected styles, so the strict style policy holds.
+import { cva } from 'class-variance-authority'
+import type { VariantProps } from 'class-variance-authority'
+import { clsx } from 'clsx'
+import type { ClassValue } from 'clsx'
+import { AlertTriangle, CheckCircle2, Info, LoaderCircle, OctagonX, X } from 'lucide-react'
+import { Slot, Tabs as T } from 'radix-ui'
+import { useEffect, useId, useRef } from 'react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
+import { cloneElement } from 'react'
+import { twMerge } from 'tailwind-merge'
+import type { ApiError, Loaded, Row } from '../lib/api.ts'
+import { dateTime } from '../lib/format.ts'
+import { has, t, useLang } from '../lib/lang.ts'
+
+export const cn = (...c: ClassValue[]) => twMerge(clsx(c))
+const button = cva('inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-55 aria-busy:cursor-progress', {
+  variants: { look: { primary: 'bg-wine text-paper hover:bg-wine-deep', plain: 'border border-edge bg-surface text-ink hover:bg-wash', quiet: 'text-wine underline-offset-4 hover:underline', danger: 'bg-bad text-white hover:bg-bad/90' }, size: { md: '', sm: 'min-h-9 px-3', icon: 'w-11 px-0', wide: 'w-full' } }, defaultVariants: { look: 'primary', size: 'md' }
+})
+export function Button({ look, size, busy, asChild, className, children, disabled, ...p }: ComponentProps<'button'> & VariantProps<typeof button> & { busy?: boolean; asChild?: boolean }) {
+  if (asChild) return <Slot.Root className={cn(button({ look, size }), className)} {...p}>{children}</Slot.Root>
+  return <button type="button" className={cn(button({ look, size }), className)} disabled={disabled || busy} aria-busy={busy || undefined} {...p}>{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}{children}</button>
+}
+const control = 'min-h-11 w-full rounded-md border border-edge bg-surface px-3 text-base text-ink placeholder:text-soft/70 aria-invalid:border-bad aria-invalid:border-2 disabled:bg-wash'
+export const Input = ({ className, ...p }: ComponentProps<'input'>) => <input className={cn(control, className)} {...p} />
+export const Textarea = ({ className, ...p }: ComponentProps<'textarea'>) => <textarea rows={3} className={cn(control, 'py-2', className)} {...p} />
+export const Select = ({ className, ...p }: ComponentProps<'select'>) => <select className={cn(control, 'pr-8', className)} {...p} />
+export const Check = ({ label, className, ...p }: ComponentProps<'input'> & { label: ReactNode }) => <label className={cn('flex min-h-11 items-center gap-3 text-sm', className)}><input type="checkbox" className="size-5 shrink-0 accent-wine" {...p} /><span>{label}</span></label>
+/** Label, hint and error tied to the one control inside. */
+export function Field({ label, hint, error, optional, className, children }: { label: ReactNode; hint?: ReactNode; error?: ReactNode; optional?: boolean; className?: string; children: ReactElement<any> }) {
+  const own = useId(), id = children.props.id ?? own, notes = [hint && id + 'h', error && id + 'e'].filter(Boolean).join(' ') || undefined
+  return <div className={cn('grid content-start gap-1.5', className)}>
+    <label htmlFor={id} className="text-sm font-bold">{label}{optional && <span className="font-normal text-soft"> ({t('optional')})</span>}</label>
+    {cloneElement(children, { id, 'aria-describedby': notes, 'aria-invalid': error ? true : undefined })}
+    {hint && <p id={id + 'h'} className="text-sm text-soft">{hint}</p>}{error && <p id={id + 'e'} className="text-sm font-bold text-bad">{error}</p>}
+  </div>
+}
+const tones = { plain: 'bg-wash text-ink', good: 'bg-good-wash text-good', warn: 'bg-warn-wash text-warn', bad: 'bg-bad-wash text-bad', wine: 'bg-wine text-paper' }
+export type Tone = keyof typeof tones
+export const Badge = ({ tone = 'plain', children }: { tone?: Tone; children: ReactNode }) => <span className={cn('inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-bold whitespace-nowrap', tones[tone])}>{children}</span>
+const good = 'open approved confirmed paid released published active done delivered resolved matched current closed sealed used ready monitored attended'.split(' '), bad = 'held rejected failed blocked unreachable suspended recall expired exception variance dead'.split(' '), wait = 'pending review unpaid draft unknown quarantine partial waiting working paused stale limited shadow invited'.split(' ')
+/** A state in words with a tone. Packs may name one with `state.<name>`. */
+export const State = ({ of }: { of: string }) => <Badge tone={good.includes(of) ? 'good' : bad.includes(of) ? 'bad' : wait.includes(of) ? 'warn' : 'plain'}>{has('state.' + of) ? t('state.' + of) : of.replaceAll('_', ' ')}</Badge>
+export function Notice({ tone = 'plain', title, children, action }: { tone?: 'plain' | 'good' | 'warn' | 'bad'; title?: ReactNode; children?: ReactNode; action?: ReactNode }) {
+  const Icon = { plain: Info, good: CheckCircle2, warn: AlertTriangle, bad: OctagonX }[tone]
+  return <div role={tone === 'bad' ? 'alert' : 'status'} className={cn('flex items-start gap-3 rounded-md p-3 text-sm', tones[tone])}><Icon className="mt-0.5 size-5 shrink-0" aria-hidden /><div className="grid min-w-0 flex-1 gap-1">{title && <p className="font-bold">{title}</p>}{children && <div className="break-words">{children}</div>}</div>{action}</div>
+}
+/** Plain words for a refusal. A pack names one with `err.<CODE>`. */
+export function problem(e: ApiError) { const k = 'err.' + e.code, d = e.detail; return has(k) ? t(k, d) : e.code === 'INPUT' ? t('err.field', { field: fieldName(String(d.field ?? '').split('.').filter(x => !/^\d+$/.test(x)).at(-1) ?? '') }) : e.status >= 500 ? t('err.server', { ref: d.ref ?? '–' }) : t('err.other', { code: e.code }) }
+export const fieldName = (k: string) => has('f.' + k) ? t('f.' + k) : k.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
+/** Lasting outcome of a useDo() action: refused, waiting for a second person, or saved. */
+export function Outcome({ of, done }: { of: { error: ApiError | null; result: Row | null }; done?: ReactNode }) {
+  useLang()
+  if (of.error) return <Notice tone="bad">{problem(of.error)}</Notice>
+  if (of.result?.pending) return <Notice tone="warn" title={t('pending.title')}>{t('pending.body')}</Notice>
+  return of.result ? <Notice tone="good">{done ?? t('saved')}</Notice> : null
+}
+/** Loading, refused, empty and stale states around a useView() result. */
+export function Ready<X>({ of, empty, children }: { of: Loaded<X>; empty?: (d: X) => ReactNode | false; children: (d: X) => ReactNode }) {
+  useLang()
+  if (!of.data) return of.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice> : <div role="status" className="grid gap-3" aria-label={t('loading')}>{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-md bg-wash" />)}</div>
+  const none = empty?.(of.data)
+  return <>{of.error && <Notice tone="warn" title={t('stale', { at: dateTime(of.at) })} action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice>}{none ? <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{none}</p> : children(of.data)}</>
+}
+/** Modal dialog. `side` docks it as a sheet. */
+export function Dialog({ open, onClose, title, side, children }: { open: boolean; onClose: () => void; title: ReactNode; side?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null), id = useId()
+  useEffect(() => { const d = ref.current!; if (open && !d.open) d.showModal(); if (!open && d.open) d.close() }, [open])
+  return <dialog ref={ref} aria-labelledby={id} onClose={onClose} onClick={e => { if (e.target === ref.current) ref.current?.close() }} className={cn('bg-paper p-0 text-ink shadow-xl', side ? 'm-0 ml-auto h-dvh max-h-none w-full max-w-md' : 'm-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg rounded-lg')}>
+    {open && <div className="grid gap-4 p-5"><div className="flex items-start justify-between gap-4"><h2 id={id} className="text-lg font-bold">{title}</h2><Button look="quiet" size="icon" className="-mt-2 -mr-2 text-ink" aria-label={t('close')} onClick={() => ref.current?.close()}><X className="size-5" aria-hidden /></Button></div>{children}</div>}
+  </dialog>
+}
+export const Tabs = ({ value, onChange, items, label, children }: { value: string; onChange: (v: string) => void; items: { id: string; label: ReactNode }[]; label: string; children: ReactNode }) => <T.Root value={value} onValueChange={onChange} className="grid min-w-0 gap-4"><T.List aria-label={label} className="flex gap-1 overflow-x-auto border-b border-line">{items.map(i => <T.Trigger key={i.id} value={i.id} className="min-h-11 shrink-0 border-b-3 border-transparent px-3 text-sm font-bold text-soft hover:text-ink data-[state=active]:border-wine data-[state=active]:text-wine">{i.label}</T.Trigger>)}</T.List>{children}</T.Root>
+export const Tab = T.Content
+export interface Col<R> { head: ReactNode; cell: (r: R) => ReactNode; num?: boolean; key?: string }
+/** A table from 640 px up and labelled cards below, so nothing scrolls sideways on a phone. */
+export function Table<R>({ rows, cols, id, caption, onOpen }: { rows: R[]; cols: Col<R>[]; id: (r: R) => string; caption: string; onOpen?: (r: R) => void }) {
+  return <table className="block w-full text-sm sm:table"><caption className="sr-only">{caption}</caption>
+    <thead className="sr-only sm:not-sr-only sm:table-header-group"><tr className="border-b border-edge text-left">{cols.map((c, i) => <th key={i} scope="col" className={cn('px-3 py-2 text-xs text-soft', c.num && 'text-right')}>{c.head}</th>)}</tr></thead>
+    <tbody className="block sm:table-row-group">{rows.map(r => <tr key={id(r)} className="grid gap-1 border-b border-line py-3 sm:table-row sm:py-0 sm:hover:bg-wash/60">{cols.map((c, i) => <td key={i} className={cn('flex min-w-0 items-start justify-between gap-4 break-words sm:table-cell sm:px-3 sm:py-2.5 sm:align-top', c.num && 'sm:text-right')}><span className="shrink-0 text-soft sm:hidden" aria-hidden>{c.head}</span>{i === 0 && onOpen ? <button type="button" className="min-h-6 text-left font-bold text-wine underline underline-offset-4" onClick={() => onOpen(r)}>{c.cell(r)}</button> : <span className="min-w-0 text-right sm:text-inherit">{c.cell(r)}</span>}</td>)}</tr>)}</tbody></table>
+}
+/** Page heading with its main action. */
+export const Page = ({ title, lead, action, children }: { title: ReactNode; lead?: ReactNode; action?: ReactNode; children: ReactNode }) => <div className="grid min-w-0 gap-5"><header className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-1"><h1 className="font-display text-3xl leading-tight text-wine sm:text-4xl">{title}</h1>{lead && <p className="max-w-prose text-soft">{lead}</p>}</div>{action}</header>{children}</div>
+export const Section = ({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) => <section className="grid min-w-0 gap-3 border-t border-line pt-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold">{title}</h2>{action}</div>{children}</section>
+/** Name and value pairs. */
+export const Facts = ({ items }: { items: [ReactNode, ReactNode][] }) => <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">{items.map(([k, v], i) => <div key={i} className="flex justify-between gap-4 sm:contents"><dt className="text-soft">{k}</dt><dd className="min-w-0 text-right break-words sm:text-left">{v}</dd></div>)}</dl>
