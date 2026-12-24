@@ -15,7 +15,7 @@ import assert from 'node:assert/strict'
 export const T0 = Date.parse('2026-12-10T04:00:00Z')
 export const migrations = import.meta.dirname + '/../migrations/'
 /** SQL files split on statement ends. Trigger bodies stay whole. */
-export function statements(sql: string) { const out: string[] = []; let cur = '', trigger = false; for (const line of sql.split('\n')) { if (/^--/.test(line)) continue; if (/^CREATE TRIGGER/i.test(line)) trigger = true; cur += line + '\n'; if (trigger ? /^END;|BEGIN .*END;\s*$/.test(line) : /;\s*$/.test(line)) { out.push(cur.trim()); cur = ''; trigger = false } } return out }
+export function statements(sql: string) { const out: string[] = []; let cur = '', trigger = false; for (const line of sql.split('\n')) { if (/^--/.test(line)) continue; if (/^CREATE TRIGGER/i.test(line)) trigger = true; cur += line + '\n'; if (trigger ? /(^|;\s*)END;\s*$/.test(line) : /;\s*$/.test(line)) { out.push(cur.trim()); cur = ''; trigger = false } } return out }
 const config = (resourcePersistencePath: string) => ({ ...convertV4MiniflareOptions({ modules: true, script: 'export default { fetch() { return new Response("ok") } }', d1Databases: ['DB'], compatibilityDate: '2025-12-01' }), resourcePersistencePath })
 const envFor = async (mf: Miniflare) => ({ DB: await mf.getD1Database('DB') as unknown as D1Database, APP_KEY: 'test-only-key-'.padEnd(48, 'x') }) as Env
 export async function migrate(env: Env) { for (const f of readdirSync(migrations).sort()) await env.DB.batch(statements(String(readFileSync(migrations + f))).map(s => env.DB.prepare(s))) }
@@ -28,7 +28,7 @@ async function template(start: number) {
   if (existsSync(at)) return at
   const dir = mkdtempSync(tmpdir() + '/rona-build-'), mf = new Miniflare(config(dir + '/d1')), env = await envFor(mf)
   await migrate(env)
-  const worlds = {} as Record<Market, World>; for (const m of ['ID', 'MY'] as Market[]) worlds[m] = await seed(env, m, start)
+  const worlds = {} as Record<Market, World>; await Promise.all((['ID', 'MY'] as Market[]).map(async m => { worlds[m] = await seed(env, m, start) }))
   await mf.dispose(); writeFileSync(dir + '/world.json', JSON.stringify(worlds))
   try { renameSync(dir, at) } catch { rmSync(dir, { recursive: true }) }
   return at
@@ -61,3 +61,5 @@ export async function open(at = T0) {
 export type Rig = Awaited<ReturnType<typeof open>>
 export const refuses = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: any) => { assert(e instanceof Fail, String(e?.stack ?? e)); assert.equal(e.code, code, JSON.stringify(e.detail)); return true })
 export const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
+/** An empty database with no schema, for restores. */
+export async function blank() { const dir = mkdtempSync(tmpdir() + '/rona-blank-'), mf = new Miniflare(config(dir)), env = await envFor(mf); return { env, close: async () => { await mf.dispose(); rmSync(dir, { recursive: true, force: true }) } } }

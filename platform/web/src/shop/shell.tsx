@@ -75,7 +75,7 @@ export default function ShopShell() {
   const choice = 'min-h-11 max-w-[6.75rem] rounded-md min-[360px]:max-w-36 border border-edge bg-surface px-2 text-sm'
   return <>
     <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-paper focus:p-3">{s('skip')}</a>
-    {(!data || data.synthetic) && <p className="bg-wine px-4 py-2 text-center text-sm text-paper">{s('demo')}</p>}
+    {(!data || data.synthetic) && <aside aria-label={s('demo')} className="bg-wine px-4 py-2 text-center text-sm text-paper">{s('demo')}</aside>}
     <header className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-4 sm:px-8">
       <Link href={to()} className="mr-auto font-display text-4xl leading-none tracking-[.18em] text-wine lg:mr-0">RONA</Link>
       <nav aria-label={s('nav_main')} className="order-last -mx-1 flex w-full flex-wrap gap-x-1 lg:order-none lg:mr-auto lg:w-auto lg:gap-x-3">{nav.map(([p, name]) => <Link key={p} href={to(p)} aria-current={route?.page === p ? 'page' : undefined} className="inline-flex min-h-11 items-center px-1 text-sm underline-offset-8 sm:text-[.9375rem] hover:underline aria-[current=page]:font-bold aria-[current=page]:text-wine aria-[current=page]:underline sm:px-2">{name}</Link>)}</nav>

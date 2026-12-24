@@ -46,7 +46,7 @@ export function Notice({ tone = 'plain', title, children, action }: { tone?: 'pl
   return <div role={tone === 'bad' ? 'alert' : 'status'} className={cn('flex items-start gap-3 rounded-md p-3 text-sm', tones[tone])}><Icon className="mt-0.5 size-5 shrink-0" aria-hidden /><div className="grid min-w-0 flex-1 gap-1">{title && <p className="font-bold">{title}</p>}{children && <div className="break-words">{children}</div>}</div>{action}</div>
 }
 /** Plain words for a refusal. A pack names one with `err.<CODE>`. */
-export function problem(e: ApiError) { const k = 'err.' + e.code, d = e.detail; return has(k) ? t(k, d) : e.code === 'INPUT' ? t('err.field', { field: fieldName(String(d.field ?? '').split('.').filter(x => !/^\d+$/.test(x)).at(-1) ?? '') }) : e.status >= 500 ? t('err.server', { ref: d.ref ?? '–' }) : t('err.other', { code: e.code }) }
+export function problem(e: ApiError) { const k = 'err.' + e.code, d = e.detail; return has(k) ? t(k, d) : e.code === 'INPUT' ? t('err.field', { field: fieldName(String(d.field ?? '').split('.').filter(x => !/^\d+$/.test(x)).at(-1) ?? '') }) : e.status === 404 ? t('err.gone') : e.status >= 500 ? t('err.server', { ref: d.ref ?? '–' }) : t('err.other', { code: e.code }) }
 export const fieldName = (k: string) => has('f.' + k) ? t('f.' + k) : k.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
 /** Lasting outcome of a useDo() action: refused, waiting for a second person, or saved. */
 export function Outcome({ of, done }: { of: { error: ApiError | null; result: Row | null }; done?: ReactNode }) {

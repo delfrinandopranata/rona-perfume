@@ -1,0 +1,36 @@
+// Release gate. Fails on anything that could cost money, call an unapproved service, leak a secret or break the older Worker.
+//   node platform/tools/gate.ts [config]            checks code and configuration
+//   node platform/tools/gate.ts <config> --deploy   also needs fresh written proof that the account is on the Free plan
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+
+const root = join(import.meta.dirname, '..')
+/** Configuration that stays inside Workers Free, Static Assets and D1 Free. Everything unlisted is refused, so a new product needs a decision here first. */
+const allowed: Record<string, (v: any) => boolean> = {
+  $schema: () => true, name: v => /^rona-/.test(v), main: v => v === 'server/index.ts', compatibility_date: () => true, workers_dev: v => typeof v === 'boolean', preview_urls: v => v === false, account_id: () => true,
+  assets: v => Object.keys(v).every(k => ['directory', 'not_found_handling', 'run_worker_first'].includes(k)) && v.directory === 'web/dist' && v.run_worker_first?.join() === '/api/*',
+  d1_databases: v => v.length === 1 && v[0].binding === 'DB' && /^rona-/.test(v[0].database_name), triggers: v => Object.keys(v).join() === 'crons' && v.crons.length <= 1,
+  vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION'].includes(k)) && v.PROFILE === 'synthetic'
+}
+export function checkConfig(c: Record<string, any>) { return Object.entries(c).flatMap(([k, v]) => !allowed[k] ? [`${k}: not classified as free`] : allowed[k](v) ? [] : [`${k}: value not allowed`]) }
+/** Hosts the Worker may call. Empty until a marketplace contract is verified. */
+export const hosts: string[] = []
+export function checkSource(name: string, text: string) {
+  const out: string[] = []; for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) if (!hosts.includes(m[1].toLowerCase())) out.push(`${name}: calls or names unapproved host ${m[1]}`)
+  if (/\bfetch\(/.test(text.replace(/async fetch\(/g, ''))) out.push(`${name}: outbound fetch needs an approved host`)
+  if (/-----BEGIN|AKIA[0-9A-Z]{16}|gh[pousr]_\w{30}|sk-[\w-]{30}/.test(text)) out.push(`${name}: looks like a credential`)
+  if (/INSERT INTO \w+ (?:VALUES|SELECT)/.test(text)) out.push(`${name}: insert without a column list breaks when a column is added`)
+  return out
+}
+export function checkMigration(name: string, sql: string) { return /\b(DROP (TABLE|COLUMN)|RENAME (TO|COLUMN))\b/i.test(sql) ? [`${name}: destructive change needs its own reviewed contract release`] : [] }
+export function checkPlan(p: any, now: number) { return !p ? ['No proof of the account plan. Billing is unknown, so nothing is deployed.'] : p.workers_plan !== 'free' ? ['The account is not on Workers Free.'] : !(now - Date.parse(p.checked_at) < 7 * 86400000) ? ['The plan proof is older than 7 days.'] : [] }
+export const parse = (t: string) => JSON.parse(t.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*/g, (_, s) => s ?? ''))
+const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p] })
+if (process.argv[1] === import.meta.filename) {
+  const file = process.argv.slice(2).find(x => !x.startsWith('--')) ?? join(root, 'wrangler.example.jsonc'), found = checkConfig(parse(String(readFileSync(file))))
+  for (const f of walk(join(root, 'server'))) found.push(...checkSource(f.slice(root.length + 1), String(readFileSync(f))))
+  for (const f of walk(join(root, 'migrations'))) found.push(...checkMigration(f.slice(root.length + 1), String(readFileSync(f))))
+  const dist = join(root, 'web/dist'); if (existsSync(dist)) { const files = walk(dist); if (files.length > 20000 || files.some(f => statSync(f).size > 25 * 1048576)) found.push('Static files exceed the Free limits') } else found.push('Build the web app first')
+  if (process.argv.includes('--deploy')) { const p = join(root, '../proof/cloudflare-plan.json'); found.push(...checkPlan(existsSync(p) ? JSON.parse(String(readFileSync(p))) : null, Date.now())) }
+  console.log(found.length ? found.map(x => '✗ ' + x).join('\n') : '✓ Free-only configuration, no unapproved calls, additive migrations'); process.exit(found.length ? 1 : 0)
+}
