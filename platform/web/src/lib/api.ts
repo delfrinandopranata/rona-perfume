@@ -7,7 +7,7 @@ export class ApiError extends Error { code: string; status: number; detail: Row;
 export const hooks = { stepUp: async () => false as boolean, signedOut: () => {} }
 /** When the server last answered. The shell warns when it is old. */
 export const contact = { at: 0, failed: false, subs: new Set<() => void>() }
-const heard = (ok: boolean) => { if (ok) contact.at = Date.now(); if (contact.failed === ok || !contact.at) { contact.failed = !ok; contact.subs.forEach(f => f()) } }
+export const heard = (ok: boolean) => { if (ok) contact.at = Date.now(); if (contact.failed === ok || !contact.at) { contact.failed = !ok; contact.subs.forEach(f => f()) } }
 
 async function call(path: string, init?: RequestInit): Promise<any> {
   let r: Response; try { r = await fetch('/api/v1/' + path, { credentials: 'same-origin', ...init }) } catch { heard(false); throw new ApiError('OFFLINE') }
