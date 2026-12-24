@@ -36,10 +36,10 @@ export async function tabTo(page: Page, match: RegExp, most = 80) {
 export const small = { viewport: { width: 320, height: 640 } }
 export const setLang = (p: Page, l: number) => p.evaluate(l => localStorage.setItem('rona.lang', String(l)), l)
 /** Every page, part and tab of the workspace on a small phone, in one language. Each language has its own file so they run side by side. */
-export function phone(lang: number, code: string, port: number) {
+export function phone(lang: number, code: string, port: number, width = 320, who: string[] = ['owner'], market = 'ID') {
   let x: Site; before(async () => { x = await site(port) }); after(() => x?.close())
-  test(`[R009.1] every staff page works at 320 px: ${code}`, { timeout: 240000 }, async () => {
-    const p = await x.staff('owner', 'ID', '/staff', small), bad: string[] = []; await setLang(p, lang); await p.reload(); await p.locator('main h1').first().waitFor()
+  for (const role of who) test(`[R009.1] every staff page works at ${width} px: ${code}${who.length > 1 ? `, ${role} in ${market}` : ''}`, { timeout: 240000 }, async () => {
+    const p = await x.staff(role, market, '/staff', { viewport: { width, height: width > 320 ? 844 : 640 } }), bad: string[] = []; await setLang(p, lang); await p.reload(); await p.locator('main h1').first().waitFor()
     const menu = p.locator('header button').first(); await menu.click(); const links: string[] = await p.locator('dialog a[href^="/staff"], [role=dialog] a[href^="/staff"]').evaluateAll((e: any[]) => [...new Set(e.map(a => a.getAttribute('href')))]); assert.ok(links.length > 0); bad.push(...await sound(p, 'menu'))
     for (const to of links) { await p.goto(x.base + to); await p.locator('main h1').first().waitFor(); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => document.documentElement.lang), code); bad.push(...await sound(p, to))
       for (const part of await p.locator('main a[href*="?part="]').evaluateAll((e: any[]) => e.map(a => a.getAttribute('href')))) { await p.goto(x.base + part); await p.locator('main h1').first().waitFor(); await p.waitForTimeout(300); bad.push(...await sound(p, part)) }
