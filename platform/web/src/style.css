@@ -21,5 +21,7 @@
   body:has(dialog[open]) { overflow: hidden }
   table { font-variant-numeric: tabular-nums }
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important } }
-  @media print { .no-print { display: none !important } body { background: white } }
+  /* Receipts fill an 80 mm or 58 mm roll. On office paper they keep roll width. */
+  @page receipt { margin: 3mm }
+  @media print { .receipt { page: receipt; max-width: 72mm !important; padding: 0 !important } .no-print { display: none !important } body { background: white } }
 }
