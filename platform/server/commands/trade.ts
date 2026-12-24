@@ -3,7 +3,7 @@ import { DAY, id, int, list, need, newId, obj, oneOf, opt, s, seal } from '../co
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
-import { move, post } from '../books.ts'
+import { move, post, owed } from '../books.ts'
 import { released } from '../policy.ts'
 import { lotOf } from './supply.ts'
 
@@ -137,7 +137,7 @@ define({
       c.guard('TRADE_CHANGED', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND unit IS ?)', p.id, p.unit)
       c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, deposits, held)
       move(c, l.id, p.qty, [p.location, 'reserved'], [p.location, 'sold'], 'trade', p.id); c.add("UPDATE trade_parcel SET state='sent' WHERE id=?", p.id)
-      const cost = l.unit_cost * p.qty; if (l.ownership === 'consignment') c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,at) VALUES(?,?,?,?,?,?)', p.id, c.entity, l.supplier, l.id, cost, c.now)
+      const share = l.ownership === 'consignment' ? owed(l, p.qty, value - tax) : null, cost = share ? share.amount : l.unit_cost * p.qty; if (share) c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,gross,commission,at) VALUES(?,?,?,?,?,?,?,?)', p.id, c.entity, l.supplier, l.id, cost, share.gross, share.commission, c.now)
       post(c, d, 'trade:' + p.id, 'Trade dispatch', [['receivable:trade:' + q.account, value - use], [deposits, use], ['revenue:trade', tax - value], ['tax_payable', -tax], ['cogs', cost], [l.ownership === 'consignment' ? 'payable:consignment' : 'inventory', -cost]])
       return { id: p.id, invoiced: value, deposit_used: use }
     }

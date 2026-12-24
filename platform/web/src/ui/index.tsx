@@ -55,10 +55,12 @@ export function Outcome({ of, done }: { of: { error: ApiError | null; result: Ro
   if (of.result?.pending) return <Notice tone="warn" title={t('pending.title')}>{t('pending.body')}</Notice>
   return of.result ? <Notice tone="good">{done ?? t('saved')}</Notice> : null
 }
+/** Grey rows that hold the place of a screen or a list while it loads. */
+export function Waiting() { return <div role="status" className="grid gap-3" aria-label={t('loading')}>{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-md bg-wash" />)}</div> }
 /** Loading, refused, empty and stale states around a useView() result. */
 export function Ready<X>({ of, empty, children }: { of: Loaded<X>; empty?: (d: X) => ReactNode | false; children: (d: X) => ReactNode }) {
   useLang()
-  if (!of.data) return of.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice> : <div role="status" className="grid gap-3" aria-label={t('loading')}>{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-md bg-wash" />)}</div>
+  if (!of.data) return of.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice> : <Waiting />
   const none = empty?.(of.data)
   return <>{of.error && <Notice tone="warn" title={t('stale', { at: dateTime(of.at) })} action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice>}{none ? <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{none}</p> : children(of.data)}</>
 }
@@ -66,7 +68,7 @@ export function Ready<X>({ of, empty, children }: { of: Loaded<X>; empty?: (d: X
 export function Dialog({ open, onClose, title, side, children }: { open: boolean; onClose: () => void; title: ReactNode; side?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId()
   useEffect(() => { const d = ref.current!; if (open && !d.open) d.showModal(); if (!open && d.open) d.close() }, [open])
-  return <dialog ref={ref} aria-labelledby={id} onClose={onClose} onClick={e => { if (e.target === ref.current) ref.current?.close() }} className={cn('bg-paper p-0 text-ink shadow-xl', side ? 'm-0 ml-auto h-dvh max-h-none w-full max-w-md' : 'm-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg rounded-lg')}>
+  return <dialog ref={ref} aria-labelledby={id} onClose={onClose} onClick={e => { if (e.target === ref.current) ref.current?.close() }} className={cn('bg-paper p-0 text-left text-ink shadow-xl', side ? 'm-0 ml-auto h-dvh max-h-none w-full max-w-md' : 'm-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg rounded-lg')}>
     {open && <div className="grid gap-4 p-5"><div className="flex items-start justify-between gap-4"><h2 id={id} className="text-lg font-bold">{title}</h2><Button look="quiet" size="icon" className="-mt-2 -mr-2 text-ink" aria-label={t('close')} onClick={() => ref.current?.close()}><X className="size-5" aria-hidden /></Button></div>{children}</div>}
   </dialog>
 }
@@ -75,11 +77,11 @@ const shown = (e: HTMLElement | null) => { const row = e?.parentElement; if (e &
 export const Tabs = ({ value, onChange, items, label, children }: { value: string; onChange: (v: string) => void; items: { id: string; label: ReactNode }[]; label: string; children: ReactNode }) => <T.Root value={value} onValueChange={onChange} className="grid min-w-0 gap-4"><T.List aria-label={label} className="relative flex gap-1 flex-wrap border-b border-line">{items.map(i => <T.Trigger key={i.id} value={i.id} ref={i.id === value ? shown : undefined} className="min-h-11 shrink-0 border-b-3 border-transparent px-3 text-sm font-bold text-soft -outline-offset-2 hover:text-ink data-[state=active]:border-wine data-[state=active]:text-wine">{i.label}</T.Trigger>)}</T.List>{children}</T.Root>
 export const Tab = T.Content
 export interface Col<R> { head: ReactNode; cell: (r: R) => ReactNode; num?: boolean; key?: string }
-/** A table from 640 px up and labelled cards below, so nothing scrolls sideways on a phone. */
+/** A table from 640 px up and cards below, so nothing scrolls sideways on a phone. The first cell heads its card. */
 export function Table<R>({ rows, cols, id, caption, onOpen }: { rows: R[]; cols: Col<R>[]; id: (r: R) => string; caption: string; onOpen?: (r: R) => void }) {
   return <table className="block w-full text-sm sm:table"><caption className="sr-only">{caption}</caption>
     <thead className="sr-only sm:not-sr-only sm:table-header-group"><tr className="border-b border-edge text-left">{cols.map((c, i) => <th key={i} scope="col" className={cn('px-3 py-2 text-xs text-soft', c.num && 'text-right')}>{c.head}</th>)}</tr></thead>
-    <tbody className="block sm:table-row-group">{rows.map(r => <tr key={id(r)} className="grid gap-1 border-b border-line py-3 sm:table-row sm:py-0 sm:hover:bg-wash/60">{cols.map((c, i) => <td key={i} className={cn('flex min-w-0 items-start justify-between gap-4 break-words sm:table-cell sm:px-3 sm:py-2.5 sm:align-top', c.num && 'sm:text-right')}><span className="shrink-0 text-soft sm:hidden" aria-hidden>{c.head}</span>{i === 0 && onOpen ? <button type="button" className="min-h-6 text-left font-bold text-wine underline underline-offset-4" onClick={() => onOpen(r)}>{c.cell(r)}</button> : <span className={cn('min-w-0 text-right', !c.num && 'sm:text-left')}>{c.cell(r)}</span>}</td>)}</tr>)}</tbody></table>
+    <tbody className="block sm:table-row-group">{rows.map(r => <tr key={id(r)} className="grid gap-1 border-b border-line py-3 sm:table-row sm:py-0 sm:hover:bg-wash/60">{cols.map((c, i) => <td key={i} className={cn('flex min-w-0 items-start justify-between gap-4 break-words sm:table-cell sm:px-3 sm:py-2.5 sm:align-top', c.num && 'sm:text-right')}>{i > 0 && <span className="shrink-0 text-soft sm:hidden" aria-hidden>{c.head}</span>}{i === 0 && onOpen ? <button type="button" className="min-h-11 text-left text-base font-bold sm:min-h-6 sm:text-sm text-wine underline underline-offset-4" onClick={() => onOpen(r)}>{c.cell(r)}</button> : <span className={cn('min-w-0', i ? 'text-right' : 'pb-1 text-left text-base font-bold sm:pb-0 sm:text-sm sm:font-normal', !c.num && 'sm:text-left', c.num && 'sm:text-right')}>{c.cell(r)}</span>}</td>)}</tr>)}</tbody></table>
 }
 /** Page heading with its main action. */
 export const Page = ({ title, lead, action, children }: { title: ReactNode; lead?: ReactNode; action?: ReactNode; children: ReactNode }) => <div className="grid min-w-0 gap-5"><header className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-1"><h1 className="font-display text-3xl leading-tight lining-nums text-wine sm:text-4xl">{title}</h1>{lead && <p className="max-w-prose text-soft">{lead}</p>}</div>{action}</header>{children}</div>

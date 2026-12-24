@@ -23,10 +23,10 @@ export function vendor(route: string, shop: string, market: M) {
   const f: VendorTransport = { verify: async () => ({ shop, market, expires: T0 + 30 * 86400000, operations: ['order_read', 'stock', 'statement'] }), page: async () => ({ orders: v.orders, cursor: 'c1', more: false }), getOrder: async (_c, ext) => { const o = v.orders.find(x => x.ext === ext); if (!o) throw new Fail('ORDER_NOT_FOUND', 404); return o }, publishAllocation: async (_c, _i, _v, q) => { if (v.fail === 'before') throw new Timeout('x'); v.stock = q; v.writes++; if (v.fail === 'after') throw new Timeout('x'); return { receipt: 'r' } }, readAllocation: async () => v.stock }
   transports[route] = f; return v
 }
-export async function live(m: M, route: string, to = 'limited', provider = route.split('-')[0]) {
+export async function live(m: M, route: string, to = 'limited', provider = route.split('-')[0], extra: string[] = []) {
   const id = t.w[m].conn[route], ops = ['order_read', 'stock', 'statement']
-  await t.approve(m, 'channels', 'owner', 'contract', provider, { provider, market: m, integration: 'own_seller', document: 'Test contract', version: '1', captured: iso(t.now), operations: ops, expires: iso(t.now + 90 * 86400000) })
+  await t.approve(m, 'channels', 'owner', 'contract', provider, { provider, market: m, integration: 'own_seller', document: 'Test contract', version: '1', captured: iso(t.now), operations: [...ops, ...extra], expires: iso(t.now + 90 * 86400000) })
   await t.do(m, 'channels', 'connection.test', { id })
   await t.do(m, 'channels', 'connection.mode', { id, to: 'read', ops: ['order_read'], reason: 'Test' }); await t.do(m, 'channels', 'connection.mode', { id, to: 'shadow', ops: ['order_read'], reason: 'Test' })
-  if (to === 'limited') await t.dual(m, 'channels', 'owner', 'connection.mode', { id, to, ops, reason: 'Test' }); t.now += 16 * 60000; return id
+  if (to === 'limited') await t.dual(m, 'channels', 'owner', 'connection.mode', { id, to, ops: [...ops, ...extra], reason: 'Test' }); t.now += 16 * 60000; return id
 }

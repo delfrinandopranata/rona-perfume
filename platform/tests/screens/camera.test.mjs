@@ -50,7 +50,7 @@ test('R053 a cashier scans two products with the camera and each showing counts 
   const p = await person(camera, 'cashier', '/staff/till', 'ID', 390, { permissions: ['camera'] })
   await p.getByLabel('Cash in the drawer').first().fill('500000'); await button(p, 'Open the till').click(); await see(p, 'Scan the first product.')
   await button(p, 'Scan with the camera').click(); const d = dialog(p), first = await d.getByText(/added$/).first().innerText(); assert.match(first, /Pagi|Sela/)
-    const line = n => p.locator('main li').filter({ hasText: n }); await line('Pagi 30 ml').waitFor({ state: 'attached' }); await line('Sela').first().waitFor({ state: 'attached' })
+    const line = n => p.locator('main li').filter({ hasText: n }).filter({ has: p.locator('.text-lg') }); await line('Pagi 30 ml').waitFor({ state: 'attached' }); await line('Sela').first().waitFor({ state: 'attached' })
   await button(d, 'Done scanning').click(); assert.ok(!(await p.locator('video').count()))
   const total = (await Promise.all(['Pagi 30 ml', 'Sela'].map(async n => +(await line(n).first().locator('.tabular-nums.text-lg').innerText())))).reduce((a, b) => a + b, 0); assert.ok(total >= 2 && total <= 4, `each showing counts once, got ${total}`)
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
@@ -69,7 +69,9 @@ test('R054 prices show per product, the basket survives another screen and chang
   await beam(p, my.S01); await see(p, 'Pagi 30 ml'); await beam(p, my.S01); await p.waitForFunction(() => document.querySelector('main li .text-lg')?.innerText === '2'); await see(p, /RM\s?[\d.,]+ each/)
   await p.getByRole('link', { name: 'Stock and lots' }).first().click(); await see(p, 'Only released lots can be sold.'); await p.goBack(); await see(p, 'Your basket from before is still here.'); assert.equal(await p.locator('main li .text-lg').first().innerText(), '2')
   await button(p, 'Take payment').click(); const d = dialog(p), quick = d.getByRole('button', { name: /^RM/ }); await quick.last().click(); await see(d, /^Change RM/); await button(d, 'Complete sale').click()
-  await see(p, /^Give RM.* change$/); sale = p.url().split('/orders/')[1].split('/')[0]; await p.goto(base + '/staff/till'); await see(p, 'Scan the first product.')
+  await see(p, /^Give RM.* change$/); sale = p.url().split('/orders/')[1].split('/')[0]
+  await beam(p, my.S01); await p.waitForURL(/staff\/till$/); await p.waitForFunction(() => document.querySelector('main li .text-lg')?.innerText === '1')
+  await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('F2'); await p.keyboard.type('Sela'); await p.locator('section li button').filter({ hasText: 'Sela 30 ml' }).first().click(); await button(p, 'One more Sela 30 ml').waitFor(); await p.waitForFunction(() => !document.getElementById('till-pay').disabled); await p.keyboard.press('F8'); await see(dialog(p), /^RM/)
 })
 test('R055 the receipt fits 80 mm and 58 mm rolls, prints alone and its bars read back', async () => {
   const p = await person(plain, 'manager', `/staff/orders/${sale}/receipt`, 'MY'); await see(p, 'Copy'); const o = await api(p, 'order?id=' + sale)
@@ -95,5 +97,23 @@ test('R036 a whole place is counted with a scanner and only differences wait for
 const p0 = (w, name) => w.getByLabel('Location').selectOption({ label: name })
 test('R036 lots are found by product barcode', async () => {
   const w = await person(plain, 'warehouse', '/staff/lots'); await w.getByLabel('Search').fill(codes.S01); await w.locator('main tbody tr').filter({ hasText: 'Sela' }).first().waitFor({ state: 'detached' }); assert.ok(await w.locator('main tbody tr').filter({ hasText: 'S01-' }).count())
+})
+test('R062 a warehouse worker picks with a handheld scanner and never touches the field', async () => {
+  const m = await person(plain, 'manager', '/staff', 'MY'), shop = (path, body) => m.evaluate(async ([path, body]) => { const r = await fetch('/api/v1/shop/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1' }, body: JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw Error(path + JSON.stringify(j)); return j }, [path, body])
+  const at = (await api(m, 'organisation')).locations.find(l => l.kind === 'store').id, items = (await api(m, 'catalogue')).items, q = await shop('quote', { market: 'MY', location: at, lines: ['S01', 'S02'].map(c => ({ sku: items.find(k => k.code === c).id, qty: 1 })), fulfil: 'pickup' }), o = await shop('order', { quote: q.id, secret: 'cd'.repeat(24), total: q.total, lang: 2 })
+  await post(m, 'tender.record', { order: o.id, kind: 'transfer', amount: q.total, evidence: 'provider_confirmed', reference: 'TRF-PICK-1' })
+  const w = await person(plain, 'warehouse', '/staff/dispatch', 'MY', 390), v = await api(w, 'order?id=' + o.id); await w.locator('main tr, main li').filter({ hasText: v.number }).first().getByRole('link', { name: 'Start picking' }).click(); const d = dialog(w); await see(d, 'Lot 1 of 2')
+  for (const h of v.holds) { const code = my[v.lines.find(l => l.id === h.line).code]; await d.getByText('Scan the pack').or(d.getByLabel(/pack/i)).first().waitFor(); await beam(w, code); await d.getByLabel('Scan or type the lot number').waitFor(); await beam(w, h.lot_code); await button(d, 'Sealed, no leak').click() }
+  await button(d, 'Goods are ready').click(); await d.waitFor({ state: 'detached' }); await w.waitForURL(/staff\/dispatch$/); assert.ok((await api(w, 'order?id=' + o.id)).holds.every(h => h.state === 'picked'))
+  await w.goto(base + '/staff/orders/' + o.id); assert.match(await w.locator('[aria-current=step]').innerText(), /Handed over/)
+})
+test('R104 a personal label is previewed, approved by someone else, printed alone and printed again', async () => {
+  const a = await person(plain, 'adviser', '/staff/visits?part=labels', 'MY', 390), number = (await api(await person(plain, 'manager', '/staff', 'MY'), 'order?id=' + sale)).number
+  await button(a, 'New label').click(); const d = dialog(a); await d.getByLabel('Order number').fill(number); await d.getByLabel('Label', { exact: true }).fill('Untuk ★'); await see(d, /Use only letters/); await d.getByLabel('Label', { exact: true }).fill('Untuk Aina'); assert.equal(await d.locator('[data-label]').innerText(), 'Untuk Aina')
+  await d.getByLabel(/leaves the warning/).check(); assert.ok(await button(d, 'Save').isDisabled()); await d.getByLabel('Customer approved the proof').check(); await button(d, 'Save').click(); await button(a, 'Ask for approval').click(); await dialog(a).getByLabel('Reason').fill('Proof seen'); await button(dialog(a), 'Ask for approval').click(); await see(a, 'Someone else has to approve it.')
+  const m = await person(plain, 'manager', new URL(a.url()).pathname, 'MY'); await button(m, 'Approve').click(); await dialog(m).getByLabel('Reason').fill('Spelling checked'); await button(dialog(m), 'Approve').click(); await see(m, 'Ready to print')
+  await a.reload(); await button(a, 'Print').click(); await see(a, 'The text can no longer change.'); await button(a, 'Print again').click(); await dialog(a).getByLabel('Reason').fill('Smudged'); await button(dialog(a), 'Print again').click(); await dialog(a).waitFor({ state: 'detached' })
+  await a.emulateMedia({ media: 'print' }); const pdf = (await a.pdf({ preferCSSPageSize: true })).toString('latin1'); assert.equal(pdf.match(/\/Type \/Page\b/g).length, 1); const box = pdf.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/).slice(1).map(x => Math.round(x / 72 * 25.4)); assert.deepEqual(box, [50, 25])
+  assert.equal(await a.locator('button:visible, nav:visible').count(), 0)
 })
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))

@@ -39,3 +39,31 @@ test('dispatch, returns and shifts follow one pickup order and one counter sale'
     const sh = (await t.view('ID', 'finance', 'shifts')).items[0]; assert.equal(sh.state, 'variance'); assert.equal(sh.expected - sh.counted, s.total)
   } finally { await t.close() }
 })
+test('R104 a printed label keeps its text while reprints and spoiled labels add up', async () => {
+  const t = await open()
+  try {
+    const d = await t.do('ID', 'adviser', 'doc.save', { kind: 'personal', subject: 'or_x', data: { order: 'or_x', label: 'For Sari', covers_warning: false, customer_ok: true, reprints: 0, waste: 0 } }), move = (who: any, to: string) => t.do('ID', who, 'doc.move', { id: d.id, rev: 1, to, reason: 'Checked' })
+    await refuses(t.do('ID', 'adviser', 'label.reprint', { id: d.id, rev: 1, wasted: 1, reason: 'Smudged' }), 'DOC')
+    await move('adviser', 'review'); await move('manager', 'approved'); await move('adviser', 'printed')
+    const r = await t.do('ID', 'adviser', 'label.reprint', { id: d.id, rev: 1, wasted: 2, reason: 'Smudged' }); await refuses(t.do('ID', 'adviser', 'label.reprint', { id: d.id, rev: 1, wasted: 1, reason: 'Again' }), 'STALE'); assert.equal(r.rev, 2)
+    const x = await t.view('ID', 'adviser', 'doc', { id: d.id }); assert.equal(x.state, 'printed'); assert.deepEqual([x.data.label, x.data.reprints, x.data.waste], ['For Sari', 1, 2]); await refuses(t.do('ID', 'cashier', 'label.reprint', { id: d.id, rev: 2, wasted: 0, reason: 'x' }), 'FORBIDDEN')
+  } finally { await t.close() }
+})
+test('R036 a matching count needs nobody, a recount replaces the waiting one but cannot hide a shortage, and the sheet hides quantities', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, count = (n: number, who: any = 'warehouse') => t.do('ID', who, 'count.submit', { location: w.store, lot: w.lot.S01, counted: n }), waiting = async () => (await t.view('ID', 'manager', 'lots')).counts
+    const sheet = (await t.view('ID', 'warehouse', 'sheet', { location: w.store })).items; assert(sheet.some((l: any) => l.id === w.lot.S01)); assert(!/"(qty|stock|book)"/.test(JSON.stringify(sheet))); await refuses(t.view('ID', 'marketing', 'sheet', { location: w.store }), 'FORBIDDEN')
+    const book = (await t.view('ID', 'manager', 'lots', { q: 'S01' })).items.find((l: any) => l.id === w.lot.S01).stock.find((s: any) => s.location === w.store && s.bucket === 'available').qty
+    assert.deepEqual(Object.keys(await count(book)), ['id']); assert.equal((await waiting()).length, 0)
+    await count(book - 3); await count(book - 1); const open1 = await waiting(); assert.deepEqual(open1.map((c: any) => c.counted), [book - 1]); await count(book); assert.deepEqual((await waiting()).map((c: any) => c.counted).sort(), [book - 1, book])
+  } finally { await t.close() }
+})
+test('R053 a 12-digit UPC and the same number with a leading zero are one product', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID; await t.do('ID', 'buyer', 'alias.add', { kind: 'barcode', value: '036000291452', target: w.sku.S01 })
+    for (const code of ['036000291452', '0036000291452']) assert.equal((await t.view('ID', 'cashier', 'scan', { code })).id, w.sku.S01)
+    await t.do('ID', 'buyer', 'alias.add', { kind: 'barcode', value: '0036000291452', target: w.sku.S02 }); await refuses(t.view('ID', 'cashier', 'scan', { code: '036000291452' }), 'SCAN_REVIEW')
+  } finally { await t.close() }
+})

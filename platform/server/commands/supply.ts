@@ -1,10 +1,11 @@
 // Entities, catalogue, reviewed records, supply and stock.
+import { routes } from '../adapters.ts'
 import { DAY, Fail, bool, day, id, int, list, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import { kinds } from '../kinds.ts'
-import { keepPromised, keepSpoken, move, post } from '../books.ts'
+import { keepPromised, keepSpoken, move, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
 import { packet } from '../filing.ts'
 import { filingOk, openIssue } from './shared.ts'
@@ -18,6 +19,7 @@ async function subjectOk(c: Ctx, kind: string, subject: string) {
   const type = kinds[kind].subject
   if (!type || type === 'free' || !subject) return
   const table = type === 'doc' ? 'doc' : type
+  if (kind === 'consignment') { await c.db.must('SUBJECT', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='supplier'", subject, c.entity); return }
   await c.db.must('SUBJECT', `SELECT 1 FROM ${table} WHERE id=? AND entity=?`, subject, c.entity)
 }
 /** Everything a change to a reviewed record must stop or reopen. */
@@ -30,15 +32,17 @@ async function impact(c: Ctx, d: Row, was: string, to: string) {
   if (d.kind === 'creator') await openTakedown(c, 'Creator content', d.id)
 }
 /** These answer one question about one subject, so a newly approved record replaces the one before it. */
-const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity'
+const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity' || kind === 'consignment'
 function supersede(c: Ctx, d: Row) {
   const old = "entity=? AND kind=? AND subject=? AND state='approved' AND id<>?", args = [c.entity, d.kind, d.subject, d.id]
   c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,'retired',data,?,?,? FROM doc WHERE ${old}`, c.actor.person, 'replaced by ' + d.id, c.now, ...args)
   c.add(`UPDATE doc SET state='retired',live_rev=NULL,updated=? WHERE ${old}`, c.now, ...args)
 }
 /** A hold on something that does not exist would stop nothing while looking like a stop. */
-async function holdable(c: Ctx, scope: string, target: string) {
+const sold = new Set(['*', 'pos', 'web', 'trade', ...Object.values(routes).map(r => r.origin)])
+async function holdable(c: Ctx, scope: string, target: string, channel: string) {
   if (scope === 'sku' || scope === 'house') await c.db.must('TARGET', `SELECT 1 FROM ${scope} WHERE id=? AND entity=?`, target, c.entity)
+  need(sold.has(channel) && (scope !== 'channel' || sold.has(target)), 'CHANNEL', 404)
   if (scope === 'capability') need(['sales', 'messaging'].includes(target), 'TARGET', 404)
 }
 async function openTakedown(c: Ctx, where: string, item: string) {
@@ -59,7 +63,7 @@ define({
   'switch.set': {
     roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(id, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
     dual: (c, i) => i.state === 'open' ? ['owner', 'safety'] : null,
-    async run(c, i) { if (i.state === 'held') await holdable(c, i.scope, i.target); c.object = i.scope + ':' + i.target; c.add('INSERT INTO launch_switch(entity,scope,target,channel,state,starts,reason,owner,evidence,review_at) VALUES(?,?,?,?,?,?,?,?,?,?)', c.entity, i.scope, i.target, i.channel, i.state, i.starts ?? c.now, i.reason, c.actor.person, i.evidence, i.review_day ? isoToMs(i.review_day) : null) }
+    async run(c, i) { if (i.state === 'held') await holdable(c, i.scope, i.target, i.channel); c.object = i.scope + ':' + i.target; c.add('INSERT INTO launch_switch(entity,scope,target,channel,state,starts,reason,owner,evidence,review_at) VALUES(?,?,?,?,?,?,?,?,?,?)', c.entity, i.scope, i.target, i.channel, i.state, i.starts ?? c.now, i.reason, c.actor.person, i.evidence, i.review_day ? isoToMs(i.review_day) : null) }
   },
   'alias.add': {
     roles: ['buyer', 'warehouse', 'studio', 'channels', 'manager'], input: { kind: oneOf('barcode', 'supplier', 'merchant', 'external'), value: s(64), target: id },
@@ -143,7 +147,7 @@ define({
   'doc.move': {
     roles: allRoles, input: { id, rev: int(), to: s(20), reason: s() },
     async run(c, i) {
-      const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', i.id, c.entity), k = kinds[d.kind]
+      const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', i.id, c.entity), k = kinds[d.kind]; need(k, 'KIND', 404)
       const reviewed = k.reviewed.includes(i.to), who = reviewed || ['suspended', 'rejected', 'retired'].includes(i.to) ? [...new Set([...k.review, ...(reviewed ? [] : k.write)])] : k.write
       need(c.has(...who), 'FORBIDDEN', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
@@ -164,15 +168,38 @@ define({
     }
   },
 
+  // With an id this saves the next version of an open order. Goods that already arrived stay received.
   'po.save': {
-    roles: ['buyer'], input: { supplier: id, terms: opt(s(300), ''), lines: list(obj({ sku: id, ordered: int(1, 1000000), unit_cost: int() }), 100, 1) },
+    roles: ['buyer'], input: { id: opt(id), rev: opt(int(1)), supplier: id, terms: opt(s(300), ''), reason: opt(s(), ''), lines: list(obj({ sku: id, ordered: int(1, 1000000), unit_cost: int(), min_units: opt(int(1, 1000000), 1), schedule: opt(list(obj({ day, units: int(1, 1000000) }), 24), []) }), 100, 1) },
     async run(c, i) {
       const d = await c.db.must('SUPPLIER', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='supplier' AND state='approved' AND expires>?", i.supplier, c.entity, c.now)
       need(JSON.parse(d.data).markets.includes(c.actor.market), 'SUPPLIER_TERRITORY')
-      const p = newId('po'); c.number('PO')
-      c.add("INSERT INTO po(id,entity,supplier,number,rev,state,currency,terms) VALUES(?,?,?,(SELECT 'PO-'||printf('%06d',n) FROM counter WHERE entity=? AND kind='PO'),1,'open',?,?)", p, c.entity, i.supplier, c.entity, c.actor.currency, i.terms)
-      for (const l of i.lines) { await skuOf(c, l.sku); c.add('INSERT INTO po_line(po,sku,ordered,unit_cost) VALUES(?,?,?,?)', p, l.sku, l.ordered, l.unit_cost) }
-      return { id: p }
+      const skus = i.lines.map((l: Row) => l.sku), lines = JSON.stringify(i.lines)
+      need(new Set(skus).size === skus.length, 'DUPLICATE_LINE', 400)
+      need((await c.db.one('SELECT count(*) n FROM sku WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(skus)))!.n === skus.length, 'SKU', 404)
+      for (const l of i.lines) {
+        need(l.ordered >= l.min_units, 'BELOW_MINIMUM', 409, { sku: l.sku, min: l.min_units })
+        need(!l.schedule.length || l.schedule.reduce((a: number, x: Row) => a + x.units, 0) === l.ordered, 'SCHEDULE', 409, { sku: l.sku })
+      }
+      const version = (po: string, rev: number, state: string) => c.add('INSERT INTO po_rev(po,rev,state,body,reason,person,at) VALUES(?,?,?,?,?,?,?)', po, rev, state, JSON.stringify({ terms: i.terms, lines: i.lines }), i.reason, c.actor.person, c.now)
+      const FROM = "SELECT ?1,json_extract(value,'$.sku'),json_extract(value,'$.ordered'),json_extract(value,'$.unit_cost'),json_extract(value,'$.min_units'),json_extract(value,'$.schedule') FROM json_each(?2) WHERE 1"
+      if (!i.id) {
+        const p = newId('po'); c.number('PO'); c.object = p; c.revision = 1
+        c.add("INSERT INTO po(id,entity,supplier,number,rev,state,currency,terms) VALUES(?,?,?,(SELECT 'PO-'||printf('%06d',n) FROM counter WHERE entity=? AND kind='PO'),1,'open',?,?)", p, c.entity, i.supplier, c.entity, c.actor.currency, i.terms)
+        c.add('INSERT INTO po_line(po,sku,ordered,unit_cost,min_units,schedule) ' + FROM, p, lines); version(p, 1, 'open')
+        return { id: p, rev: 1 }
+      }
+      const p = await c.db.must('PO', "SELECT * FROM po WHERE id=? AND entity=? AND state='open'", i.id, c.entity), was = await c.db.all('SELECT sku,received FROM po_line WHERE po=?', p.id)
+      need(p.rev === i.rev, 'STALE'); need(p.supplier === i.supplier, 'SUPPLIER_CHANGED'); need(i.reason, 'REASON', 400)
+      const got = new Map(was.map(l => [l.sku, l.received as number])), low = was.find(l => l.received > (i.lines.find((x: Row) => x.sku === l.sku)?.ordered ?? 0))
+      need(!low, 'BELOW_RECEIVED', 409, { sku: low?.sku, received: low?.received })
+      const state = i.lines.every((l: Row) => got.get(l.sku) === l.ordered) ? 'closed' : 'open'
+      c.object = p.id; c.revision = p.rev + 1
+      c.guard('STALE', "EXISTS(SELECT 1 FROM po WHERE id=?1 AND rev=?2 AND state='open') AND (SELECT sum(received) FROM po_line WHERE po=?1)=?3", p.id, p.rev, was.reduce((a, l) => a + l.received, 0))
+      c.add("DELETE FROM po_line WHERE po=?1 AND sku NOT IN (SELECT json_extract(value,'$.sku') FROM json_each(?2))", p.id, lines)
+      c.add('INSERT INTO po_line(po,sku,ordered,unit_cost,min_units,schedule) ' + FROM + ' ON CONFLICT(po,sku) DO UPDATE SET ordered=excluded.ordered,unit_cost=excluded.unit_cost,min_units=excluded.min_units,schedule=excluded.schedule', p.id, lines)
+      c.add('UPDATE po SET rev=rev+1,terms=?,state=? WHERE id=?', i.terms, state, p.id); version(p.id, p.rev + 1, state)
+      return { id: p.id, rev: p.rev + 1, state }
     }
   },
   // What the supplier will no longer send stops counting as incoming. What did arrive stays received.
@@ -181,7 +208,8 @@ define({
     async run(c, i) {
       const p = await c.db.must('PO', "SELECT p.id,sum(l.received) got,sum(l.ordered-l.received) short FROM po p JOIN po_line l ON l.po=p.id WHERE p.id=? AND p.entity=? AND p.state='open' GROUP BY p.id", i.id, c.entity), state = p.got ? 'closed' : 'cancelled'
       c.object = p.id; c.guard('PO', "EXISTS(SELECT 1 FROM po WHERE id=? AND state='open') AND (SELECT sum(received) FROM po_line WHERE po=?)=?", p.id, p.id, p.got)
-      c.add('UPDATE po SET state=?,rev=rev+1 WHERE id=?', state, p.id); return { id: p.id, state, short: p.short }
+      c.add('UPDATE po SET state=?,rev=rev+1 WHERE id=?', state, p.id)
+      c.add("INSERT INTO po_rev(po,rev,state,body,reason,person,at) SELECT p.id,p.rev,p.state,COALESCE((SELECT body FROM po_rev r WHERE r.po=p.id ORDER BY r.rev DESC LIMIT 1),'{}'),?,?,? FROM po p WHERE p.id=?", i.reason, c.actor.person, c.now, p.id); return { id: p.id, state, short: p.short }
     }
   },
   'po.invoice': {
@@ -208,9 +236,12 @@ define({
       } else need(i.unit_cost !== undefined, 'COST', 400)
       if (i.ownership === 'consignment') need(supplier, 'SUPPLIER', 400)
       if (i.supplier && !i.po) await c.db.must('SUPPLIER', "SELECT 1 FROM doc WHERE id=?1 AND entity=?2 AND kind='supplier' UNION SELECT 1 FROM house WHERE id=?1 AND entity=?2", i.supplier, c.entity)
+      // The terms in force on arrival stay with the lot, so a later agreement never changes goods already here.
+      const terms = i.ownership === 'consignment' ? await c.db.one("SELECT t.id,t.rev,t.data FROM doc t WHERE t.entity=?1 AND t.kind='consignment' AND t.state='approved' AND t.expires>?3 AND (t.subject=?2 OR t.subject IN (SELECT id FROM doc WHERE entity=?1 AND kind='supplier' AND subject=?2)) ORDER BY t.subject=?2 DESC,t.updated DESC LIMIT 1", c.entity, supplier, c.now) : null, deal = terms ? JSON.parse(terms.data) : null
       const l = newId('lt'), repeat = await c.db.one('SELECT id FROM lot WHERE entity=? AND code=? AND supplier=?', c.entity, i.code, supplier)
       c.object = l
-      c.add("INSERT INTO lot(id,entity,sku,code,supplier,ownership,unit_cost,expiry,received_at,po,state) VALUES(?,?,?,?,?,?,?,?,?,?,'quarantine')", l, c.entity, i.sku, i.code, supplier, i.ownership, cost, i.expiry ? isoToMs(i.expiry) : null, c.now, i.po ?? null)
+      c.add("INSERT INTO lot(id,entity,sku,code,supplier,ownership,unit_cost,expiry,received_at,po,state,terms,commission_bp,return_by) VALUES(?,?,?,?,?,?,?,?,?,?,'quarantine',?,?,?)", l, c.entity, i.sku, i.code, supplier, i.ownership, cost, i.expiry ? isoToMs(i.expiry) : null, c.now, i.po ?? null, terms ? `${terms.id}@${terms.rev}` : null, deal?.commission_basis === 'share' ? deal.commission_bp : null, deal ? c.now + deal.return_days * DAY : null)
+      if (i.ownership === 'consignment' && !deal) await openIssue(c, 'Consignment received without approved terms', 'terms:' + supplier)
       if (i.good) move(c, l, i.good, null, [i.location, 'quarantine'], 'receive', l)
       if (i.damaged) move(c, l, i.damaged, null, [i.location, 'damaged'], 'receive', l)
       if (i.ownership !== 'consignment') post(c, await c.day(i.location), 'receive:' + l, 'Stock received', [['inventory', cost * total], ['payable:supplier', -cost * total]])
@@ -240,7 +271,7 @@ define({
     dual: (c, i) => i.from === 'recall' ? ['safety'] : null,
     async run(c, i) {
       need(i.from !== i.to, 'SAME_BUCKET', 400); need(i.from !== 'recall' || ['disposed', 'supplier_return'].includes(i.to), 'RECALLED')
-      const l = await lotOf(c, i.lot); need(i.to !== 'supplier_return' || l.ownership !== 'own', 'OWNERSHIP'); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
+      const l = await lotOf(c, i.lot); need(i.to !== 'supplier_return' || l.ownership !== 'own', 'OWNERSHIP'); if (i.to === 'supplier_return') returnable(c, l); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
       if (['disposed', 'supplier_return'].includes(i.to) && l.ownership !== 'consignment') post(c, await c.day(i.location), 'dispose:' + newId('x'), 'Stock ' + i.to, [[i.to === 'disposed' ? 'write_off' : 'payable:supplier', l.unit_cost * i.qty], ['inventory', -l.unit_cost * i.qty]])
     }
   },
@@ -270,9 +301,11 @@ define({
     // Blind: the counter gets no book figure back.
     async run(c, i) {
       await lotOf(c, i.lot); const k = newId('ct')
-      // A recount replaces the same person's waiting count. A colleague's count stays for the manager. A count that matches needs nobody's decision.
-      c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND lot=? AND location=? AND person=? AND state='open'", c.entity, i.lot, i.location, c.actor.person)
-      c.add("INSERT INTO stock_count(id,entity,location,lot,counted,book,person,state,at) SELECT ?1,?2,?3,?4,?5,b.n,?6,CASE WHEN b.n=?5 THEN 'posted' ELSE 'open' END,?7 FROM (SELECT COALESCE((SELECT qty FROM stock WHERE entity=?2 AND lot=?4 AND location=?3 AND bucket='available'),0) n) b", k, c.entity, i.location, i.lot, i.counted, c.actor.person, c.now); return { id: k }
+      // A recount replaces the same person's waiting count, unless it only repeats the book figure: then the difference found first stays for the manager.
+      // A colleague's count always stays. A matching count needs a decision only while another count of the lot waits.
+      const book = "COALESCE((SELECT qty FROM stock WHERE entity=?2 AND lot=?4 AND location=?3 AND bucket='available'),0)"
+      c.add(`UPDATE stock_count SET state='rejected' WHERE entity=?2 AND lot=?4 AND location=?3 AND person=?5 AND state='open' AND ?1<>${book}`, i.counted, c.entity, i.location, i.lot, c.actor.person)
+      c.add(`INSERT INTO stock_count(id,entity,location,lot,counted,book,person,state,at) SELECT ?1,?2,?3,?4,?5,b.n,?6,CASE WHEN b.n=?5 AND NOT EXISTS(SELECT 1 FROM stock_count WHERE entity=?2 AND lot=?4 AND location=?3 AND state='open') THEN 'posted' ELSE 'open' END,?7 FROM (SELECT ${book} n) b`, k, c.entity, i.location, i.lot, i.counted, c.actor.person, c.now); return { id: k }
     }
   },
   'count.approve': {
