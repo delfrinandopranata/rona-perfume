@@ -2,10 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { T0, iso, refuses } from './rig.ts'
-import { conn, fresh, line, live, load, real, t, vendor } from './channel-rig.ts'
+import { conn, csv, fresh, line, live, load, real, t, vendor } from './channel-rig.ts'
 import { transports } from '../server/adapters.ts'
 import { dispatch, pull } from '../server/jobs.ts'
-import { Fail } from '../server/core.ts'
+import { Fail, meter } from '../server/core.ts'
+import { applyImport } from '../server/commands/channels.ts'
 import type { Row } from '../server/core.ts'
 
 test('R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue', async () => {
@@ -66,4 +67,18 @@ test('R088 margin by store, house, cohort and SKU; a return changes the cohort, 
 test('payout previews book nothing and need the statement right', async () => {
   await fresh(); vendor('lazada', 'alpha', 'ID'); const id = await live('ID', 'lazada-id'); transports.lazada!.statements = async () => ({ statements: [{ ext: 'lzd.1', day: iso(T0), declared: 5, lines: [{ order: 'none', line: '', kind: 'unclassified', amount: 5 }] }], cursor: '', more: false }); const p = { connection: id, from: '2026-12-01', to: '2026-12-07' }
   const r = await t.view('ID', 'finance', 'payouts', p); assert.equal(r.statements[0].imported, false); assert.equal((await t.db.one('SELECT count(*) n FROM statement'))!.n, 0); await t.do('ID', 'channels', 'connection.mode', { id, to: 'read', ops: ['order_read'], reason: 'Back to reading' }); await refuses(t.view('ID', 'finance', 'payouts', p), 'OPERATION_NOT_GRANTED'); await refuses(t.view('MY', 'finance', 'payouts', p), 'CONNECTION')
+})
+test('R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person', async () => {
+  await fresh(); const row = (units: number, rev: number, status: string) => `shopee-id,alpha,Q1,1,I1,${units},389000,IDR,,,,${rev},${status},`; await load('ID', 'shopee-id', [row(3, 1, 'new')])
+  const held = async () => (await t.db.one("SELECT COALESCE(sum(qty),0) n FROM hold WHERE state='held'"))!.n
+  assert.deepEqual((await load('ID', 'shopee-id', [row(1, 2, 'cancelled')])).outcomes, { 'held:PARTIAL_CANCEL': 1 }); assert.equal(await held(), 3); assert.deepEqual((await load('ID', 'shopee-id', [row(3, 3, 'cancelled')])).outcomes, { cancelled: 1 }); assert.equal(await held(), 0)
+  assert.deepEqual((await load('ID', 'blibli-id', ['blibli-id,alpha,Q2,1,I5,1,389000,IDR,,,,1,new,'])).outcomes, { 'held:PICKUP_POINT': 1 }); assert.equal(await held(), 0)
+})
+test('X09 a 40-line order is taken in and cancelled inside the free call limit', async () => {
+  await fresh(); const rows = (rev: number, status: string) => Array.from({ length: 40 }, (_, i) => `shopee-id,alpha,BIG,${i + 1},I1,1,389000,IDR,,,,${rev},${status},`)
+  for (const [rev, status, outcome] of [[1, 'new', 'accepted:oversell'], [2, 'cancelled', 'cancelled']] as const) { const b = await t.do('ID', 'channels', 'import.stage', { connection: t.w.ID.conn['shopee-id'], csv: csv(rows(rev, status)) }), from = meter.calls; assert.deepEqual((await applyImport(t.env, t.w.ID.who.channels, b.id, t.now)).outcomes.map((o: Row) => o.outcome), [outcome]); assert(meter.calls - from <= 25, String(meter.calls - from)) }
+})
+test('R065 R084 a shop shows its own history and a statement its own lines', async () => {
+  await fresh(); const id = t.w.ID.conn['shopee-id']; await t.do('ID', 'channels', 'connection.mode', { id, to: 'paused', ops: [], reason: 'Festival' }); const h = await t.view('ID', 'channels', 'channeltrail', { id }); assert.equal(h.items[0].op, 'connection.mode'); assert.equal(h.items[0].reason, 'Festival'); assert.equal((await t.view('MY', 'channels', 'channeltrail', { id })).items.length, 0)
+  const s = await t.do('ID', 'finance', 'statement.import', { connection: id, ext: 'P9', day: iso(t.now), declared: 5, lines: [{ order: 'none', kind: 'service_fee', amount: 5 }] }), v = await t.view('ID', 'finance', 'statement', { id: s.id }); assert.equal(v.lines.length, 1); assert.equal(v.lines[0].amount, 5); await refuses(t.view('MY', 'finance', 'statement', { id: s.id }), 'STATEMENT')
 })
