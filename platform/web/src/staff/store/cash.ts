@@ -1,4 +1,4 @@
-import type {Currency} from './money.ts'
+export type Currency = 'IDR' | 'MYR'
 
 // Face values in minor units, largest first. Rp1.000 circulates as a note and a coin.
 export type Denomination = {id: string; minor: number; form: 'note' | 'coin'}
