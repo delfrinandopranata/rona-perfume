@@ -37,7 +37,8 @@ export function addKey(visit: Store, kept: Store, h: Held, keep: boolean) {
   const to = keep ? kept : visit
   write(to, names.keys, [h, ...held(read(to, names.keys)).filter(x => x.key !== h.key)])
 }
-export interface Pending { key: string; market: Market; body: unknown }
+/** An order that was sent but not yet answered. Only its key is kept, never the form. */
+export interface Pending { key: string; market: Market }
 export const loadPending = (visit: Store): Pending | null => { const p = read(visit, names.pending) as Pending | null; return p && typeof p.key === 'string' && readKey(p.key) ? p : null }
 export const savePending = (visit: Store, p: Pending | null) => write(visit, names.pending, p)
 export const forget = (...stores: Store[]) => { for (const s of stores) for (const k of Object.values(names)) write(s, k, null) }
