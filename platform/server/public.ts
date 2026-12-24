@@ -12,13 +12,16 @@ export async function seller(db: Db, m: string) { return db.must('MARKET', "SELE
 const systemCtx = (env: Env, e: Row, now: number) => new Ctx(env, { staff: 'public', person: 'customer', name: '', entity: e.id, market: e.market, currency: e.currency, grants: [], session: '', stepUp: 0, lang: 2 }, now)
 const allReleased = 'SELECT k0.id FROM sku k0 WHERE k0.entity=?2 AND ?1=0 AND ' + RELEASED.replaceAll('?1', 'k0.id')
 
+// Units the website may sell: free stock less what is set aside for other channels and the safety margin.
+const webQty = "f.qty-COALESCE((SELECT sum(exposure) FROM allocation a WHERE a.entity=f.entity AND a.location=f.location AND a.sku=f.sku AND a.slice<>'web'),0)-COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=f.entity AND key='safety_units'),0)"
+
 export async function catalogue(env: Env, m: string, now: number) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market'))
   const ok = (await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id as string), js = JSON.stringify(ok)
   const [items, prices, stock, stores, copy, media, claims] = await Promise.all([
     db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
     pricesFor(db, e.id, ok),
-    db.all("SELECT f.sku,f.location,f.qty-COALESCE((SELECT sum(exposure) FROM allocation a WHERE a.entity=f.entity AND a.location=f.location AND a.sku=f.sku AND a.slice<>'web'),0)-COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=f.entity AND key='safety_units'),0) qty FROM free_stock f WHERE f.entity=?", e.id),
+    db.all(`SELECT f.sku,f.location,${webQty} qty FROM free_stock f WHERE f.entity=?`, e.id),
     db.all("SELECT id,name,tz FROM location WHERE entity=? AND kind='store' AND state='active' ORDER BY name", e.id),
     db.all('SELECT t.* FROM scent_copy t WHERE t.scent IN (SELECT scent FROM sku WHERE id IN (SELECT value FROM json_each(?)))', js),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web'))", e.id, now, e.market),
@@ -48,7 +51,7 @@ export async function quote(env: Env, raw: any, ip: string, now: number) {
   const i = quoteIn(raw, ''), db = new Db(env.DB); await throttle(db, 'quote:' + await mac(env, 'ip', ip), 60, 600000, now)
   const e = await seller(db, i.market), loc = await db.must('LOCATION', "SELECT * FROM location WHERE id=? AND entity=? AND kind='store' AND state='active'", i.location, e.id), today = localDay(loc.tz, now)
   const ok = new Set((await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id)); const gone = i.lines.filter((l: Row) => !ok.has(l.sku)); need(!gone.length, 'NOT_AVAILABLE', 409, { sku: gone[0]?.sku })
-  const stock = new Map((await db.all("SELECT sku,qty FROM free_stock WHERE entity=? AND location=?", e.id, loc.id)).map(x => [x.sku, x.qty])); for (const l of i.lines) need((stock.get(l.sku) ?? 0) >= l.qty, 'SHORT', 409, { sku: l.sku })
+  const stock = new Map((await db.all(`SELECT f.sku,${webQty} qty FROM free_stock f WHERE f.entity=? AND f.location=?`, e.id, loc.id)).map(x => [x.sku, x.qty])); for (const l of i.lines) need((stock.get(l.sku) ?? 0) >= l.qty, 'SHORT', 409, { sku: l.sku })
   let benefit: Row | null = null
   if (i.credit) { benefit = await db.one("SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", e.id, await sha(i.credit.toUpperCase()), now); need(benefit && benefit.currency === e.currency, 'CREDIT') }
   const vol = await db.all('SELECT id,volume_ul FROM sku WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(i.lines.map((l: Row) => l.sku))), units = i.lines.reduce((a: number, l: Row) => a + l.qty, 0), biggest = Math.max(...vol.map(v => v.volume_ul / 1000))
@@ -56,6 +59,8 @@ export async function quote(env: Env, raw: any, ip: string, now: number) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: loc.tz, hour: '2-digit', hour12: false }).format(now)), promise = localDay(loc.tz, now + (hour >= 17 ? 2 : 1) * DAY)
   const lane = i.fulfil === 'delivery' ? lanes.find(l => l.id === i.lane) : null; need(i.fulfil === 'pickup' || lane, 'NO_DELIVERY', 409, { offer: 'pickup' })
   const q = await priceQuote(db, { entity: e.id, market: e.market, currency: e.currency, location: loc.id, channel: 'web', lines: i.lines, benefit, promo: i.promo, fee: lane?.fee ?? 0, now, day: today })
+  // A typed code that changes nothing must be said, not swallowed.
+  if (i.promo) { const mine = (await db.all("SELECT id FROM doc WHERE entity=? AND kind='promotion' AND state='approved' AND upper(json_extract(data,'$.code'))=?", e.id, i.promo.toUpperCase())).map(x => x.id); need(q.lines.some(l => l.parts.some(p => mine.includes(p.id))), 'PROMO') }
   const qid = newId('qt'), expires = now + 10 * 60000, body = { ...q, benefit: benefit?.id ?? null, lane: lane?.id ?? null, promise: lane ? localDay(loc.tz, now + lane.promise_days * DAY) : promise }
   await db.batch([db.q("INSERT INTO quote VALUES(?,?,?,'web',?,?,?,?,'open',?)", qid, e.id, loc.id, i.fulfil, JSON.stringify(body), q.total, expires, now)])
   return { id: qid, expires, total: q.total, tax: q.tax, fee: q.fee, currency: q.currency, promise: body.promise, options: { pickup: true, lanes: lanes.map(l => ({ id: l.id, carrier: l.carrier, service: l.service, fee: l.fee, days: l.promise_days })) }, lines: q.lines.map(l => ({ sku: l.sku, name: l.name, qty: l.qty, unit: l.unit, discount: l.discount, credit: l.credit, net: l.net })) }
@@ -91,7 +96,7 @@ export async function submit(env: Env, raw: any, ip: string, now: number): Promi
     } catch (e) {
       const won = await prior(); if (won) return { ...won, replay: true }
       // Another buyer took the chosen lot between reading and writing. Try the next lot, then report the shortage.
-      const f = translate(e); if (f instanceof Fail && f.code === 'STOCK' && attempt < 2) continue; throw f instanceof Fail && f.code === 'STOCK' ? new Fail('SHORT') : f
+      const f = translate(e); if (f instanceof Fail && f.code === 'STOCK' && attempt < 2) continue; throw f instanceof Fail && ['STOCK', 'ALLOCATED'].includes(f.code) ? new Fail('SHORT') : f
     }
   }
 }

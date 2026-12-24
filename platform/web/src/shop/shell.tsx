@@ -10,7 +10,7 @@ import type { Shop } from './context.tsx'
 import { s } from './lang.ts'
 import { Head } from './parts.tsx'
 import { count, emptyBaskets, setQty } from './lib/basket.ts'
-import { group } from './lib/catalogue.ts'
+import { bestStore, group } from './lib/catalogue.ts'
 import * as device from './lib/device.ts'
 import { alternates, href, indexable, parse } from './lib/route.ts'
 import type { Page, Route } from './lib/route.ts'
@@ -62,7 +62,7 @@ export default function ShopShell() {
   useHead(route, data)
   if (path === '/') return null
   const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
-  const store = stores[market] ?? data?.stores[0]?.id ?? '', Screen = route ? screens[route.page] : null
+  const store = stores[market] ?? (data ? bestStore(data) : ''), Screen = route ? screens[route.page] : null
   const value: Shop | null = data && route ? {
     route, market, currency: data.currency, cat: data, scents, reload: cat.reload, store, storeName: data.stores.find(x => x.id === store)?.name ?? '', setStore: id => setStores(x => ({ ...x, [market]: id })),
     bags, setQty: (sku, qty) => setBags(b => setQty(b, market, sku, qty)), clearBag: () => setBags(b => ({ ...b, [market]: [] })), say: announce,
@@ -72,13 +72,13 @@ export default function ShopShell() {
   } : null
   const nav: [Page, string][] = [['collection', s('nav_collection')], ['sets', s('nav_sets')], ['finder', s('nav_finder')], ['journal', s('nav_journal')]]
   const swap = (m: Market, l: Lang) => { setLang(l); go(route ? href({ market: m, lang: l }, route.page, route.slug, m === market ? route.query : '') : href({ market: m, lang: l }), true) }
-  const choice = 'min-h-11 max-w-36 rounded-md border border-edge bg-surface px-2 text-sm'
+  const choice = 'min-h-11 max-w-[6.75rem] rounded-md sm:max-w-36 border border-edge bg-surface px-2 text-sm'
   return <>
     <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-paper focus:p-3">{s('skip')}</a>
     {(!data || data.synthetic) && <p className="bg-wine px-4 py-2 text-center text-sm text-paper">{s('demo')}</p>}
     <header className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-4 sm:px-8">
       <Link href={to()} className="mr-auto font-display text-4xl leading-none tracking-[.18em] text-wine lg:mr-0">RONA</Link>
-      <nav aria-label={s('nav_main')} className="order-last -mx-1 flex w-full flex-wrap gap-x-1 lg:order-none lg:mr-auto lg:w-auto lg:gap-x-3">{nav.map(([p, name]) => <Link key={p} href={to(p)} aria-current={route?.page === p ? 'page' : undefined} className="inline-flex min-h-11 items-center px-1 text-[.9375rem] underline-offset-8 hover:underline aria-[current=page]:font-bold aria-[current=page]:text-wine aria-[current=page]:underline sm:px-2">{name}</Link>)}</nav>
+      <nav aria-label={s('nav_main')} className="order-last -mx-1 flex w-full flex-wrap gap-x-1 lg:order-none lg:mr-auto lg:w-auto lg:gap-x-3">{nav.map(([p, name]) => <Link key={p} href={to(p)} aria-current={route?.page === p ? 'page' : undefined} className="inline-flex min-h-11 items-center px-1 text-sm underline-offset-8 sm:text-[.9375rem] hover:underline aria-[current=page]:font-bold aria-[current=page]:text-wine aria-[current=page]:underline sm:px-2">{name}</Link>)}</nav>
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label={s('country')} className={choice} value={market} onChange={e => swap(e.target.value as Market, at.lang)}><option value="ID">Indonesia, Rp</option><option value="MY">Malaysia, RM</option></select>
         <select aria-label={s('language')} className={choice} value={at.lang} onChange={e => swap(market, Number(e.target.value) as Lang)}>{langs.map(l => <option key={l.code} value={l.lang} lang={l.code}>{l.name}</option>)}</select>
