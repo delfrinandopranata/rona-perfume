@@ -1,8 +1,8 @@
 # Independent acceptance results
 
-Revision 7d1a26b, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
+Revision 7d05873, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 248 pass · ❌ 4 fail · ⏳ 0 pending, out of 252 checks
+✅ 252 pass · ❌ 0 fail · ⏳ 0 pending, out of 252 checks
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -47,7 +47,7 @@ Revision 7d1a26b, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R015.1 | A restored copy starts with all sending off |  |
 | ✅ | R015.2 | A later refund and deletion replay onto the restored copy and balances agree |  |
 | ✅ | R016.1 | The earlier Worker reads the newer schema |  |
-| ❌ | R016.2 | Migrations only add. A destructive downgrade does not run by itself | migrations only add, and the gate refuses one that removes |
+| ✅ | R016.2 | Migrations only add. A destructive downgrade does not run by itself |  |
 | ✅ | R017.1 | Searching jasmine, melati and melur finds the approved description |  |
 | ✅ | R017.2 | A scent note is never presented as an ingredient |  |
 | ✅ | R018.1 | Scanning a 2 ml tester cannot sell a 50 ml bottle |  |
@@ -201,7 +201,7 @@ Revision 7d1a26b, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R094.1 | SMS consent does not allow email |  |
 | ✅ | R094.2 | A withdrawn customer is out of the next export and pending sends stop |  |
 | ✅ | R095.1 | Changing store access removes the former adviser's access to attachments at once |  |
-| ❌ | R096.1 | Deleting a marketing profile keeps the required tax record | erasing a customer also removes the delivery address |
+| ✅ | R096.1 | Deleting a marketing profile keeps the required tax record |  |
 | ✅ | R096.2 | A restored copy does not switch consent back on |  |
 | ✅ | R097.1 | A return after redemption creates one balancing entry |  |
 | ✅ | R097.2 | Changing country never turns points into cash |  |
@@ -249,9 +249,9 @@ Revision 7d1a26b, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R119.1 | A passing storefront build does not enable a stalled seller route |  |
 | ✅ | R119.2 | A failed smoke test stops promotion |  |
 | ✅ | R120.1 | Detected drift suspends one channel and the others keep their confirmed allocations |  |
-| ❌ | X01 | Staff of one seller learn nothing of another through reads, counts, errors, exports or identifiers | a delivery address is read only by the team that packs it; the order page does not open an address without a record of who read it |
+| ✅ | X01 | Staff of one seller learn nothing of another through reads, counts, errors, exports or identifiers |  |
 | ✅ | X02 | Every private endpoint refuses a request with no session |  |
-| ❌ | X03 | Changes from a foreign origin are refused | a delivery address is read only by the team that packs it |
+| ✅ | X03 | Changes from a foreign origin are refused |  |
 | ✅ | X04 | Malformed, oversized and hostile input gives a client error, never a server error or a leak |  |
 | ✅ | X05 | Error replies hold no SQL, stack trace or table name |  |
 | ✅ | X06 | Session cookies are HttpOnly, Secure and SameSite |  |
