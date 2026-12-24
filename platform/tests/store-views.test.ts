@@ -67,3 +67,12 @@ test('R053 a 12-digit UPC and the same number with a leading zero are one produc
     await t.do('ID', 'buyer', 'alias.add', { kind: 'barcode', value: '0036000291452', target: w.sku.S02 }); await refuses(t.view('ID', 'cashier', 'scan', { code: '036000291452' }), 'SCAN_REVIEW')
   } finally { await t.close() }
 })
+test('store lists give a scent its family colour and a partner brand none', async () => {
+  const t = await open()
+  try {
+    for (const m of ['ID', 'MY'] as const) {
+      const w = t.w[m], lots = (await t.view(m, 'warehouse', 'lots')).items, items = (await t.view(m, 'cashier', 'catalogue')).items, field = (rows: any[], sku: string) => rows.find(r => (r.sku ?? r.id) === sku)?.field
+      for (const rows of [lots, items]) { assert.equal(field(rows, w.sku.S01), 'fresh'); assert.equal(field(rows, w.sku.S02), 'floral'); assert.equal(field(rows, w.sku.P01), 'house') }
+    }
+  } finally { await t.close() }
+})

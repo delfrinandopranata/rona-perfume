@@ -25,6 +25,8 @@ export const why: Shapes = { reason: text() }
 /** 30000 µl reads as "30 ml". */
 export { volume }
 export const skuName = (k: Row) => [k.name, k.volume_ul ? volume(k.volume_ul) : '', k.kind && !['bottle', 'partner'].includes(k.kind) ? t('v.kind.' + k.kind) : ''].filter(Boolean).join(' ')
+/** A name with the colour its scent has in the shop. The mark says which scent, never how it is doing, and the name always stands beside it. */
+export const Dyed = ({ field = 'house', className, children }: { field?: string; className?: string; children: ReactNode }) => <span className={cn('inline-flex min-w-0 items-baseline gap-2', className)}><span aria-hidden data-field={field} className="no-print h-3.5 w-2 shrink-0 translate-y-0.5 rounded-xs bg-(--field) inset-ring inset-ring-ink/25" /><span className="min-w-0">{children}</span></span>
 export const To = ({ href, children }: { href: string; children: ReactNode }) => <Link href={href} className="inline-flex min-h-6 items-center font-bold text-wine underline underline-offset-4">{children}</Link>
 /** Page part links that keep the open part in the address, so Back works and a part can be shared. */
 export const Parts = ({ base, on, items, label }: { base: string; on: string; items: { id: string; label: ReactNode; n?: number }[]; label: string }) => <nav aria-label={label} className="no-print flex flex-wrap gap-x-1 border-b border-line">{items.map(i => <Link key={i.id} href={i.id ? `${base}?part=${i.id}` : base} aria-current={on === i.id ? 'page' : undefined} className={cn('flex min-h-11 shrink-0 items-center gap-2 border-b-3 px-3 text-sm font-bold', on === i.id ? 'border-wine text-wine' : 'border-transparent text-soft hover:text-ink')}>{i.label}{!!i.n && <span className="rounded-sm bg-warn-wash px-1.5 text-xs text-warn">{num(i.n)}</span>}</Link>)}</nav>
@@ -47,6 +49,7 @@ export function useChoices() {
   return {
     ready: !!c.data && !!o.data, items, places, tills: (o.data?.tills ?? []) as Row[], houses: (c.data?.houses ?? []) as Row[], scents: (c.data?.scents ?? []) as Row[], sku,
     location: places.map(l => ({ value: l.id as string, label: l.name as string })), house: ((c.data?.houses ?? []) as Row[]).map(h => ({ value: h.id as string, label: h.name as string })), scent: ((c.data?.scents ?? []) as Row[]).map(s => ({ value: s.id as string, label: s.name as string })),
+    field: (id: string) => items.find(x => x.id === id)?.field as string | undefined,
     skuLabel: (id: string) => { const k = items.find(x => x.id === id); return k ? skuName(k) : id }, place: (id: string) => id === '*' ? t('everywhere') : places.find(l => l.id === id)?.name ?? id, zone: (id: string) => places.find(l => l.id === id)?.tz as string | undefined,
     reload: () => { c.reload(); o.reload() }
   }
