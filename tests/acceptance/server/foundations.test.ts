@@ -174,4 +174,3 @@ check('R010.2', 'a missing language stops publication', async r => {
   const s = await r.do('ID', 'buyer', 'scent.save', { house: house.own, name: 'Two', slug: 'two', family: 'fresh', concentration: 'EDP', intensity: 1, brightness: 1, warmth: 1, copy: [copy(0), copy(2)] })
   await refused(r.do('ID', 'marketing', 'scent.publish', { id: s.id, state: 'published', reason: 'Go' }))
 })
-pending('R016.1', 'needs a released version to compare')
