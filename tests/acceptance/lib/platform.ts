@@ -13,7 +13,10 @@ const known = new Set(all.map((c: Row) => c.id))
 /** Register the proof of one or more checks. Each run gets its own seeded database, which is always closed. */
 export function check(ids: string, what: string, body: (r: Rig, t: TestContext) => Promise<void>) {
   for (const id of ids.split(' ')) assert(known.has(id), 'Unknown check ' + id)
-  test(`[${ids}] ${what}`, { timeout: 90000 }, async t => { const r = await open(); try { await body(r, t) } finally { await r.close() } })
+  test(`[${ids}] ${what}`, { timeout: 90000 }, async t => { const r = await open(), send = r.do
+    // The rig's own keys restart with every process and can collide with the keys stored by the seed.
+    r.do = (m, who, op, input, k = key()) => send(m, who, op, input, k)
+    try { await body(r, t) } finally { await r.close() } })
 }
 
 /** A check that cannot run yet. It is listed as todo and never counted as passed. */
@@ -75,3 +78,14 @@ export async function collected(r: Rig, market: 'ID' | 'MY', lines: Row[], order
 import { lookup as find } from '../../../platform/server/public.ts'
 let n = 0
 export const lookup = (r: Rig, secret: string) => find(r.env, { secret }, '2.2.2.' + (n++ % 250), r.now)
+export const base = 'route,shop,order,line,listing,units,unit_amount,currency'
+export const full = base + ',variation,pickup_point,attribution,revision,status,deadline'
+import { applyImport } from '../../../platform/server/commands/channels.ts'
+/** Load a seller-centre file, then apply every order in it. */
+export async function load(r: Rig, market: 'ID' | 'MY', route: string, rows: string[], head = base) {
+  const b = await r.do(market, 'channels', 'import.stage', { connection: r.w[market].conn[route], csv: [head, ...rows].join('\n') })
+  if (!b.repeat) for (let i = 0; i < 40; i++) { const x = await applyImport(r.env, r.w[market].who.channels, b.id, r.now); if (!(await r.db.one("SELECT 1 FROM import_row WHERE batch=? AND outcome=''", b.id))) break; assert(x) }
+  return { ...b, rows: await r.db.all('SELECT n,grp,verdict,outcome FROM import_row WHERE batch=? ORDER BY n', b.id) as Row[] }
+}
+/** An approved outward road lane. */
+export const lane = (r: Rig, market: 'ID' | 'MY' = 'ID', o: Row = {}) => r.approve(market, 'warehouse', 'safety', 'lane', 'lane' + crypto.randomUUID().slice(0, 6), { carrier: 'Fictional', service: 'Road', direction: 'outward', mode: 'road', from: 'A', to: 'B', max_ml: 100, max_units: 5, fee: 10000, classification: 'x', contract: 'x', accepted: true, promise_days: 2, expires: '2027-06-01', ...o })
