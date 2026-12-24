@@ -1,5 +1,5 @@
 // Storefront shell: address, country, language, bag and what is kept on the device.
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { contact, shop, useLoad } from '../lib/api.ts'
 import { install, useApp } from '../lib/app.ts'
 import { langs, lang, setLang, useLang } from '../lib/lang.ts'
@@ -63,6 +63,8 @@ export default function ShopShell() {
   const app = useApp(), lost = useSyncExternalStore(f => { contact.subs.add(f); addEventListener('offline', f); addEventListener('online', f); return () => { contact.subs.delete(f); removeEventListener('offline', f); removeEventListener('online', f) } }, () => contact.failed || !navigator.onLine)
   useEffect(() => { addEventListener('online', cat.reload); return () => removeEventListener('online', cat.reload) }, [cat.reload])
   useEffect(() => { if (!data) return; const h = setTimeout(() => { for (const f of loads) f().catch(() => {}) }, 2500); return () => clearTimeout(h) }, [!data])
+  // The colour that assets/early.js put on the whole page gives way to the page's own.
+  useLayoutEffect(() => { if (data || cat.error || !route) delete document.documentElement.dataset.field }, [data, cat.error, !route])
   useHead(route, data)
   if (path === '/') return null
   const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
@@ -91,7 +93,7 @@ export default function ShopShell() {
     <main id="main" tabIndex={-1} className={cn('mx-auto w-full max-w-7xl flex-1 px-4 pb-20 outline-none sm:px-8', data || cat.error ? 'min-h-[60vh]' : 'min-h-dvh')}>
       {(lost || cat.error) && data && <div className="py-3"><Notice tone="warn" title={s('off_t')} action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{cat.error && !lost ? explain(cat.error) : s('off_b')}</Notice></div>}
       {!route ? <Missing to={to} /> : value && Screen ? <ShopContext value={value}><Suspense fallback={<p role="status" className="min-h-dvh py-24 text-soft">{s('loading')}</p>}><Screen key={market + route.page + (route.page === 'scent' ? route.slug : '')} /></Suspense></ShopContext>
-        : cat.error ? <div className="grid gap-4 py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div> : <p role="status" className="py-24 text-soft">{s('loading')}</p>}
+        : cat.error ? <div className="grid gap-4 py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div> : <p role="status" className="py-24 text-(--on)">{s('loading')}</p>}
     </main>
     <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-10 [body:has([data-buy])_&]:bottom-24 flex justify-center px-4">{said.text && <p key={said.n} className="pointer-events-auto flex items-center gap-4 rounded-md bg-ink px-4 py-2 text-sm text-paper shadow-lg">{said.text}<Link href={to('bag')} className="inline-flex min-h-11 shrink-0 items-center font-bold whitespace-nowrap underline underline-offset-4">{s('view_bag')}</Link></p>}</div>
     <footer className="bg-wash"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:px-8"><div className="grid content-start gap-1 text-sm">{data && <p className="font-bold">{s('sold_by', { x: data.seller })}</p>}<p className="text-soft">{s('impression')}</p>
