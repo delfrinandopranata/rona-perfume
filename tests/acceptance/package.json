@@ -1,0 +1,14 @@
+{
+  "name": "rona-acceptance",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "static": "node --test \"platform/*.test.mjs\"",
+    "browser": "node --test --test-concurrency=2 \"browser/*.test.mjs\"",
+    "server": "node --test \"server/*.test.mjs\"",
+    "coverage": "node coverage.mjs"
+  },
+  "devDependencies": {
+    "axe-core": "^4.14.1"
+  }
+}
