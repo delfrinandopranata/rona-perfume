@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { staff } from '../tools/seed.ts'
 import { open, refuses } from './rig.ts'
 
 test('store reads answer for both markets and keep cost, scope and other sellers out', async () => {
@@ -88,5 +89,16 @@ test('R039 an adviser sees, is reminded of and closes the testers of their own o
       await refuses(t.do(m, 'adviser', 'tester.close', { id: 'ts_other' + m, outcome: 'Empty' }), 'LOCATION'); await t.do(m, 'adviser', 'tester.close', { id: mine.id, outcome: 'Empty' })
       assert.equal((await t.view(m, 'adviser', 'discovery')).testers.length, 0)
     }
+  } finally { await t.close() }
+})
+test('R006 a store manager sees the counts, transfers and payments of that store only', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID; w.who.far = await staff(t.env, w.entity, 'far', [['manager', w.second!]], t.now)
+    await t.do('ID', 'warehouse', 'count.submit', { location: w.store, lot: w.lot.S01, counted: 1 }); await t.do('ID', 'warehouse', 'transfer.send', { lot: w.lot.S01, from: w.store, to: w.warehouse, qty: 1 })
+    const { o } = await t.web('ID', [{ sku: w.sku.S01, qty: 1 }]); for (const [id, order] of [['tn_ours', o.id], ['tn_loose', null]]) await t.env.DB.prepare("INSERT INTO tender(id,entity,order_id,merchant,kind,amount,currency,state,note,person,day,at) SELECT ?1,?2,?3,(SELECT id FROM merchant WHERE entity=?2 LIMIT 1),'transfer',1000,'IDR','review','unverified','pe_x','2026-01-01',?4").bind(id, w.entity, order, t.now).run()
+    const near = await t.view('ID', 'manager', 'lots'), away = await t.view('ID', 'far', 'lots'), ids = async (who: string) => (await t.view('ID', who, 'tenders')).review.map((x: any) => x.id).sort()
+    assert.equal(near.counts.length, 1); assert.equal(near.transfers.length, 1); assert.deepEqual([away.counts, away.transfers], [[], []])
+    assert.deepEqual(await ids('finance'), ['tn_loose', 'tn_ours']); assert.deepEqual(await ids('far'), [])
   } finally { await t.close() }
 })

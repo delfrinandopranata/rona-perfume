@@ -3,7 +3,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R001 a late Bali sale belongs to the local store day, and stock never crosses the border; a sale after local midnight lands on the store day; a Malaysian store cannot draw Indonesian stock; market, currency and time zone must agree",
         "expected": "A Bali sale after local midnight belongs to the correct store day. A Malaysian store cannot draw Indonesian stock.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -18,7 +18,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R002 holding a partner house in Malaysia leaves Indonesia alone and blocks direct checkout; withdrawing the Malaysian partner leaves Indonesia selling; a hold shows owner, reason, evidence and review date; a hold on a misspelled channel is refused, because it would stop nothing; a hold dated ahead starts at its time",
         "expected": "Withdraw MY partner listings while an ID Rona listing stays visible. Reject direct API checkout of the held variant.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 4 of 4. Made-up data only.",
@@ -33,10 +33,10 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
-        "test": "R003 identifiers stay text and a reused supplier code is reviewed, not merged; leading zeroes survive; a reused supplier code opens a review and keeps two lots",
+        "revision": "e844a81",
+        "test": "R003 identifiers stay text and a reused supplier code is reviewed, not merged; leading zeroes survive; a reused supplier code opens a review and keeps two lots; the finder offers only pages the person may open",
         "expected": "Leading zeroes survive round trip. A reused supplier code creates a review instead of merging two lots.",
-        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
         "market": "ID and MY, synthetic",
         "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
@@ -48,10 +48,10 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
-        "test": "R004 an unread channel reports unknown coverage and a cashier sees one outlet; a connection with no data says unknown; a cashier sees only their outlet; a cashier does not see approvals raised at another outlet",
+        "revision": "e844a81",
+        "test": "R004 an unread channel reports unknown coverage and a cashier sees one outlet; a connection with no data says unknown; a cashier sees only their outlet; a cashier does not see approvals raised at another outlet; ID: every number on the start page is the length of the list behind it; MY: every number on the start page is the length of the list behind it; lateness starts at the due time and not before",
         "expected": "An empty connection reports unknown coverage. A cashier sees only their outlet.",
-        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "observed": "7 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
         "market": "ID and MY, synthetic",
         "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
@@ -63,10 +63,10 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R005 enrolment, sign-in, replayed codes, recovery and a fresh factor before payment details; R005 guessing is slowed down; R005 a stranger who knows a name cannot lock its owner out, and an administrator cannot suspend an owner; R005 a store manager cannot approve counts or set prices outside their store; recovery ends sessions, works once and needs a new factor; idle, expired and signed-out sessions are refused; R005 a new cashier enrols with an authenticator, signs in, and a used code is refused",
         "expected": "A recovered account loses its old sessions and must enrol a new factor before changing payment details.",
-        "observed": "7 tests passed, 0 failed. Independent checks passed: 4 of 4. Made-up data only.",
+        "observed": "8 tests passed, 0 failed. Independent checks passed: 4 of 4. Made-up data only.",
         "market": "ID and MY, synthetic",
         "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
@@ -78,10 +78,10 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
-        "test": "R006 cost is hidden from a picker and every command checks its role; R006 suspending an entity ends every session and closes its shop at once; R006 staff at one store cannot change parcels, returns, bookings or refunds of another; finance sees landed cost and a picker sees none anywhere; a suspended shop loses reads, writes and exports at once; a manager of one store cannot act on another store",
+        "revision": "e844a81",
+        "test": "R006 cost is hidden from a picker and every command checks its role; R006 suspending an entity ends every session and closes its shop at once; R006 staff at one store cannot change parcels, returns, bookings or refunds of another; R006 a store manager sees the counts, transfers and payments of that store only; finance sees landed cost and a picker sees none anywhere; a suspended shop loses reads, writes and exports at once; a manager of one store cannot act on another store; staff of one store see the work of that store only, on the start page and in the list",
         "expected": "Finance can see landed cost but a picker cannot. A suspended shop loses API and export access immediately.",
-        "observed": "6 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "observed": "8 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
         "market": "ID and MY, synthetic",
         "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
@@ -93,7 +93,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R007 one person with two logins cannot approve themselves, and an edit clears the review; nobody approves their own refund, and an approval is used once; an edit after signing cancels the signature; a manager of another store cannot approve this store; an exchange cannot return the same unit again",
         "expected": "A second login belonging to the requester cannot authorise their own refund. An edit invalidates signatures.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -108,7 +108,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R008 a failed audit write undoes the change, and entries cannot be edited; no audit row means no change; a manager can follow a reversal without private fields; free text in a reason does not carry a contact into the audit log; audit rows are permanent; no store, log or answer keeps a gift code, and the drawer counts the money; an export is recorded and rows of one request can be joined",
         "expected": "A failed audit write rolls back the change. A manager can reconstruct a reversal without seeing a token.",
         "observed": "7 tests passed, 0 failed. Independent checks passed: 4 of 4. Made-up data only.",
@@ -123,10 +123,10 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
-        "test": "R009 R011 a phone reaches the menu by keyboard and focus comes back to the button that opened it; every shop page works at 320 px: id/id; every shop page works at 320 px: my/ms; every shop page works at 320 px: id/en; home, collection and scent pages at 320 px in three languages, both countries; home, collection and scent pages at 390 px in three languages, both countries; home, collection and scent pages at 820 px in three languages, both countries; home, collection and scent pages at 1440 px in three languages, both countries",
+        "revision": "e844a81",
+        "test": "R009 R011 a phone reaches the menu by keyboard and focus comes back to the button that opened it; every shop page works at 320 px: id/id; every shop page works at 320 px: my/ms; every shop page works at 320 px: id/en; Ctrl K finds a page by keyboard and opens it; products and orders are asked for once, after a pause; a phone has a visible button for it in every language; a menu item shows what waits behind it, also after a change on another page",
         "expected": "At 320 px width every primary action is reachable. Desktop keyboard shortcuts have labelled touch alternatives.",
-        "observed": "14 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "observed": "24 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
         "market": "ID and MY, synthetic",
         "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
@@ -138,7 +138,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R010 every state and step on the overview has its words; R010 every staff word has Indonesian, Malay and English; R010 one key means one thing; a missing language stops publication; every platform wording has three languages with the same placeholders; one staff wording key has one meaning; every wording key used on a staff screen exists; language never changes the currency",
         "expected": "A customer can read English in Indonesia without converting IDR to MYR. Missing mandatory copy blocks publication.",
         "observed": "8 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -153,8 +153,8 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
-        "test": "R009 R011 a phone reaches the menu by keyboard and focus comes back to the button that opened it; checkout by keyboard at 200% zoom, with named controls; adding to the bag and changing the amount is announced; the scent on the home page is chosen by keyboard, and the bag gets that scent; focus returns to the control that opened a dialog; a return from the order page to received, by keyboard alone",
+        "revision": "e844a81",
+        "test": "R009 R011 a phone reaches the menu by keyboard and focus comes back to the button that opened it; checkout by keyboard at 200% zoom, with named controls; adding to the bag and changing the amount is announced; focus returns to the control that opened a dialog; a return from the order page to received, by keyboard alone",
         "expected": "Complete a return by keyboard and repeat a checkout with screen reader and zoom. Focus returns to the initiating control.",
         "observed": "6 tests passed, 0 failed. Independent checks passed: 4 of 4. Made-up data only.",
         "market": "ID and MY, synthetic",
@@ -168,10 +168,10 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "API replies are never stored; a new version is announced and Home Screen setup is offered; R012 R014 an outage says stock is unconfirmed, and nothing private stays after sign-out; after sign-out and loss of network nothing of the workspace can be read",
         "expected": "After sign-out and flight mode no customer, till, account or previous API response is readable.",
-        "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
         "market": "ID and MY, synthetic",
         "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
@@ -183,7 +183,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R013 a larger basket does not use more database calls than a small one; R013 a paid binding, a trial, an unknown host or an unproven plan stops the release; a paid binding, a trial or an unknown host stops the release; the release gate accepts the code as it stands",
         "expected": "Adding a paid binding, a trial or an unclassified third-party call blocks release before deploy.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -198,10 +198,10 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
-        "test": "R014 pressure slows bulk work, then stops checkout while reads continue; quota loss stops checkout and says so; background work waits before orders do; R012 R014 an outage says stock is unconfirmed, and nothing private stays after sign-out; the stop-sale checklist opens while the server is unreachable",
+        "revision": "e844a81",
+        "test": "R014 pressure slows bulk work, then stops checkout while reads continue; quota loss stops checkout and says so; background work waits before orders do; R012 R014 an outage says stock is unconfirmed, and nothing private stays after sign-out; pages are still found when the server does not answer; a page that does not exist says so and leads back; the stop-sale checklist opens while the server is unreachable",
         "expected": "At simulated quota loss the site stops checkout, exposes a stale-stock notice and opens the independent stop-sale checklist.",
-        "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "observed": "8 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
         "market": "ID and MY, synthetic",
         "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
@@ -213,7 +213,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R015 restore, carry a later refund and erasure, and reconcile before reopening; a restored copy keeps later refunds and withdrawals and sends nothing; an order placed and refunded after the copy is not lost; a copy needs its key, and a damaged one is refused",
         "expected": "Restore sample orders and replay a later refund and deletion. Balances, consent and stock reconcile before reopening.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -228,7 +228,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R016 the current Worker keeps working on a database that already has the next additive migration; R016 the health check names the build that answers and the release on record; migrations only add, and the gate refuses one that removes; the earlier server sells, takes payment and hands over on the newer schema",
         "expected": "An older Worker reads the additive schema. A destructive downgrade never runs automatically.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -243,7 +243,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "the approved wording for jasmine reaches the shop in every language; scent notes are labelled as an impression, not ingredients",
         "expected": "Searching for jasmine finds the approved description. A note is never displayed as an ingredient declaration.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -258,7 +258,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "one number written two ways is one item, and two items under it need a person; a tester scan offers a sample and never becomes a sale; a duplicate barcode stops both products until review",
         "expected": "Scanning a 2 ml tester cannot sell a 50 ml bottle. Duplicate active barcodes block both mappings until reviewed.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -273,7 +273,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a consigned sale owes the owner; only the studio and safety read the confidential reference",
         "expected": "A consigned unit sells against its owner and payable. A reseller role cannot access confidential Rona specifications.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -288,7 +288,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "expired imagery disappears and a takedown opens; a picture keeps to the countries and channels of its rights",
         "expected": "Expired supplier imagery leaves search, cached builds and outbound feeds. A safe fallback appears pending republish.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -303,7 +303,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "only a passed evaluation is approved, and a failed one keeps the last version",
         "expected": "Only a reviewed version can be proposed for production. A failed evaluation keeps the previous version intact.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -318,7 +318,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "only the studio and safety read the confidential reference; a changed supplier dossier asks for a check in each market",
         "expected": "Store roles see release status only. A changed supplier dossier opens impact checks for affected markets.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -333,7 +333,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a new carton needs a packaging review and old cost stays",
         "expected": "A carton substitution triggers packaging review. Cost scenarios leave historical batch cost unchanged.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -348,7 +348,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a lot with a missing document is unavailable to every path",
         "expected": "A missing release document quarantines the lot across POS, online and sample assembly.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -363,7 +363,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "an Indonesia-only distributor cannot supply Malaysia",
         "expected": "A distributor approved only for Indonesia cannot supply Malaysian listings.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -378,7 +378,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R026 a purchase order the supplier will not finish is closed and leaves reorder advice; R026 an open purchase order gets a new version, with minimums and delivery days, and keeps its receipts; R026 purchase orders made before versions existed are copied into the history; closing a short order races cleanly with a late carton and stays with its seller; a short delivery stays open and a repeated invoice is one case; a new version never loses a carton that arrives at the same moment and stays with its seller; a purchase order has minimums, a schedule and versions",
         "expected": "Short delivery keeps an outstanding balance. Duplicate supplier invoices create one review case.",
         "observed": "7 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -393,7 +393,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "suspicious stock stays apart and nothing claims authenticity",
         "expected": "Suspicious stock stays segregated even if its barcode matches. No automatic authenticity claim is published.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -408,7 +408,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R028 goods are owed to, and go back to, a supplier that exists; R028 consignment terms set what is owed, survive a settlement and limit returns to the supplier; a return after settlement adjusts and keeps the paid statement; terms of one seller never apply to another, and an unapproved agreement changes nothing; consignment terms are recorded",
         "expected": "A return after a supplier settlement creates an adjustment linked to its statement without changing paid history.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -423,7 +423,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "only a current approval for the right country releases",
         "expected": "An expired or unknown review removes the affected ID offer. MY evidence alone cannot release it.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -438,7 +438,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "only a current approval for the right country releases; an unverified halal state is never presented as halal",
         "expected": "An amended partner pack stays pending until checked against its local file. No unverified halal badge is shown.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -453,7 +453,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a therapeutic claim is refused wherever it is written; a duration claim without support is refused",
         "expected": "A therapeutic or unsupported duration claim is rejected across translations, landing pages and feeds.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -468,7 +468,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R032 a suspended dossier also stops packing goods that were already picked; R032 suspending the current dossier stops sales even when an older one was approved; R032 a sales hold must name something that exists; a replaced dossier leaves no gap in sales and cannot keep them open afterwards; a suspended dossier stops fulfilment and keeps delisting open; pickup is refused once the product approval is suspended; evidence that ends in a month is listed for renewal",
         "expected": "A suspended document blocks new fulfilment immediately and keeps external delisting open until verified.",
         "observed": "7 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -483,7 +483,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R033 a partly damaged carton adds up to the units received; receipt splits add up",
         "expected": "A partially damaged carton creates saleable and quarantine quantities that sum to receipt units.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -498,7 +498,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R034 twelve sent and eleven received leaves one exception, written off once; R034 units promised to a channel cannot be given away, opened or moved out; R034 a lot recalled in the meantime stays recalled; receipt splits add up; a short transfer opens an exception and conserves units",
         "expected": "Sending twelve units and receiving eleven creates a transit exception. Stock cannot appear twice.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -513,7 +513,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a held lot is skipped and competing picks stay above zero; units inside the expiry buffer are not offered anywhere",
         "expected": "A nearer but held batch is skipped. A competing pick cannot drive the eligible balance below zero.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -528,7 +528,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R036 one incoming delivery is not counted for two stores; R036 a recount replaces only the waiting count of the same person; R036 a matching count needs nobody, a recount replaces the waiting one but cannot hide a shortage, and the sheet hides quantities; R036 a count shortage changes nothing until approved and is written off once; R036 a missing unit that turns up goes back without a gap in the books; a sheet names lots of one place, gives no quantity and stays with its seller; a count changes stock only after another person agrees, and a second count cannot hide a loss; a count waits for approval and reorder ignores blocked stock",
         "expected": "An unapproved variance leaves stock unchanged. A purchase suggestion excludes recalled stock and testers.",
         "observed": "11 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -543,7 +543,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R037 an own set is three vials reserved together, and is not sold when one is missing; R037 a set assembled while its vial is being recalled is recalled too; no kit from two vials, and a recall names its kits",
         "expected": "A three-vial kit cannot be assembled with two available vials. One recalled component identifies every affected kit.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -558,7 +558,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a repeated giveaway uses one vial and is not a sale",
         "expected": "Paid sample sales and giveaways use separate movements. Repeat submission consumes one vial.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -573,10 +573,10 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
-        "test": "opening a tester takes one sealed unit",
+        "revision": "e844a81",
+        "test": "R039 an adviser sees, is reminded of and closes the testers of their own outlet only; opening a tester takes one sealed unit",
         "expected": "The original sealed SKU loses a unit and the tester never appears as available online.",
-        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
         "market": "ID and MY, synthetic",
         "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
@@ -588,7 +588,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R040 a credit pays for one Rona bottle once, never a partner bottle or a vial; R040 a discovery credit works at the counter in small letters, once; one redemption wins and a partner bottle does not qualify; returning the kit ends its credit",
         "expected": "Two tabs compete. One redemption wins. A partner bottle or a returned kit cannot generate a second benefit.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -603,7 +603,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R041 a price cannot end before it starts; no Malaysian price, no Malaysian item, and no browser price; fractions and unsafe numbers are refused; a price near cost waits for a second person",
         "expected": "A missing Malaysia price hides the item. Browser currency conversion never creates a sale price.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 4 of 4. Made-up data only.",
@@ -618,7 +618,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R042 input order does not change a promotion and codes ignore case; promotion order does not matter and discounts stay within the line",
         "expected": "Reversing input order leaves totals unchanged. A line never receives more than its eligible value.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -633,7 +633,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "an unapproved tax rate stops sales and old receipts keep theirs",
         "expected": "An unapproved new rate prevents affected sales. Issued receipts preserve their original rule snapshot.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -648,7 +648,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "an unknown platform fee is not shown as profit",
         "expected": "An unknown platform fee is labelled estimated or missing. No false profit is shown as settled.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -663,7 +663,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R045 skipping every question ranks nothing; R045 one disliked note outweighs a full match; skipping every question still shows the catalogue; a disliked note lowers a scent; no allergy assurance in any language",
         "expected": "Skip every question and browse normally. Disliked notes lower rank and no allergy assurance is generated.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -678,7 +678,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "removing a saved scent or the permission cancels its reminder; the public catalogue holds nothing internal or hidden",
         "expected": "A tester never appears as a purchase option. Removing a saved scent revokes its reminders.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -693,7 +693,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R047 only a buyer reviews, a person publishes it, and the words are never edited; R047 a parcel on its way cannot be reviewed until it is delivered; R047 a promo code that changes nothing is refused with a reason; R047 lines that cannot be bought are flagged, not dropped; an old link to a withdrawn scent sells nothing; a review needs a received purchase, a reader and the right seller; reviews stand apart from claims",
         "expected": "A withdrawn scent cannot be purchased through an old link. Reviews remain clearly separated from claims.",
         "observed": "7 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -708,7 +708,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R048 local names for one smell find the same scent; R048 search forgives one slip but not nonsense; R048 a house not released in a country appears in no result, filter or choice; R048 size, budget and stock must hold for the same format; R048 filters survive the address bar and junk is ignored; the approved wording for jasmine reaches the shop in every language; the public catalogue holds nothing internal or hidden; an empty search offers filters that can be removed",
         "expected": "A no-result screen offers removable filters. Hidden or restricted variants never leak through facets or indexing.",
         "observed": "9 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -723,7 +723,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R049 the same order sent twice is one order, and a changed one is refused; R049 each country keeps its own bag; R049 a new quote lists exactly what changed; a price change after the quote needs a new review; each country keeps its own bag; a bag keeps its store after a reload",
         "expected": "Switching market keeps the old cart separate. Stale price or stock requires explicit review.",
         "observed": "6 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -738,7 +738,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R050 permission is per purpose and channel, and withdrawing clears what it allowed; many buyers at once never oversell or unbalance the books; the last bottle is sold once across the shop and the till; a retry gives the same order and a changed retry is refused",
         "expected": "Two shoppers request one bottle. Only one order can reserve it. Network retries return the prior authorised result.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -753,7 +753,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R051 paid, collected and shown: points and one credit, in both countries; no accepted lane means pickup only; a full store stops and the promise moves after the cutoff",
         "expected": "A mixed basket with a blocked carrier offers eligible pickup or a deliberate split. No silent substitution.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -768,7 +768,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R052 a returned kit cancels its unused credit and reverses its points; R052 one line ships, the other is cancelled, and the money adds up to nothing left over; R052 units inside a labelled parcel stay with the order; R052 an unpaid order is not cut down, and cancelling every unit closes a paid one; R052 order keys stay for this visit unless the customer agrees, and are forgotten on request; late money waits for review and is not captured twice; an order that is never paid frees its bottle",
         "expected": "A delayed payment for an expired hold enters review. No second capture or silent stock shortage.",
         "observed": "7 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -783,7 +783,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R053 product barcodes and lot labels are read from a picture; R053 a poor picture still reads, or reads nothing; R053 a till cannot give out more cash than it holds, and managers see only their own till differences; R053 a 12-digit UPC and the same number with a leading zero are one product; a tester scan offers a sample and never becomes a sale; another cashier cannot use someone's shift; R053 a cashier scans two products with the camera and each showing counts once; R053 a handheld scanner keeps every code while the server is slow",
         "expected": "A stale login cannot resume a second cashier’s shift. A tester scan prompts a sample action.",
         "observed": "9 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -798,7 +798,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R054 a suspended basket can be dropped only from its own shift; the last bottle is sold once across the shop and the till; units reserved for the counter are not for sale online; R054 prices show per product, the basket survives another screen and change stays on screen; a sale that loses its connection gives no receipt",
         "expected": "The last bottle cannot be sold online after POS reserves it. Offline drafts have no completed receipt.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -813,7 +813,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R055 only plain characters can be drawn as bars; R055 one return pairs with one exchange sale; R055 two returns cannot both claim the one unit sold from a lot; R055 a return received in the meantime is not reported as refused; a reprint moves nothing and one unit is refunded once; an exchange cannot return the same unit again; R055 the receipt fits 80 mm and 58 mm rolls, prints alone and its bars read back",
         "expected": "A repeated print changes no tender or stock. Staff cannot refund twice against one unit.",
         "observed": "7 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -828,7 +828,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R056 a cash refund cannot slip in between the count and the seal; a cash difference needs a supervisor and later changes are dated",
         "expected": "An unresolved variance requires supervisor review. Late reconciliation posts a dated adjustment.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -843,7 +843,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a screenshot is not payment and a provider confirmation needs its reference",
         "expected": "An uploaded screenshot alone cannot mark paid. A cashier can record provider confirmation with traceable reference.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -858,7 +858,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R058 money that arrives after an order expired can be sent back; R058 paying twice does not trap an order that is fully paid; R058 matching a payment to the right order frees the wrong one; R058 a payment matched in the meantime is not deleted; equal transfers are not matched by amount and an unknown result blocks another charge",
         "expected": "Two equal transfers on the same day never auto-match by amount alone. Unknown results block another charge.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -873,7 +873,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R059 returns of one line never add up to more than was paid, and give back all its tax; partial refunds together stay within the payment and wait for the provider",
         "expected": "Concurrent partial refunds cannot exceed captured funds. Provider timeout stays pending.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -888,7 +888,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a bank line with an unexplained fee stays open and matches once",
         "expected": "An apparent gross match with a missing fee remains open until explained. Posting a replay changes nothing.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -903,7 +903,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R061 a parcel cannot go over the limits its carrier accepted; no accepted lane means pickup only; pickup is refused once the lot is held; pickup is refused once the product approval is suspended",
         "expected": "An alcohol-based perfume on an unverified air lane has no shipping option. Collection still checks product release.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -918,7 +918,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R062 goods in a labelled parcel cannot be cancelled or swapped away; a wrong size or held lot stops packing and a swap needs a new scan; a suspended product is not handed to a carrier; a delivery parcel needs its documents; R062 a warehouse worker picks with a handheld scanner and never touches the field",
         "expected": "A held lot or wrong volume blocks label generation. A replacement requires a new scan.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -933,7 +933,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a pickup code works once and packed is not collected",
         "expected": "A reused code cannot release a second order. An uncollected order cannot be recognised as collected.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -948,7 +948,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a label is not dispatch and tracking shows no address; a suspended product is not handed to a carrier; a failed delivery and a claim stay visible",
         "expected": "A created label never counts as dispatch. Return routes are assessed independently from outward routes.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 4 of 4. Made-up data only.",
@@ -963,7 +963,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R065 setting up a shop always names one step, in the order it has to be done; R065 R084 a shop shows its own history and a statement its own lines; R065 R066 a file order on hold stays visible until the same file succeeds; R065 revoking one shop pauses only that shop, and another market or shop cannot authorise it; revoked or expired access pauses one shop and keeps its stock reserved; a grant for another store or country is refused",
         "expected": "A revoked shop is paused independently. No shared credential can authorise the wrong store.",
         "observed": "6 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -978,7 +978,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R065 R066 a file order on hold stays visible until the same file succeeds; R066 one bad row holds its whole order, and replaying a file moves nothing; one bad row holds its whole order and a replay moves nothing; a malformed row with an unreadable order number does not hide; a full seller file stays inside the request limits",
         "expected": "A malformed row cannot partly reserve an order. Replaying an accepted file has zero extra movements.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -993,7 +993,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R067 a disconnected shop keeps its exposure and the last unit is never promised twice; revoked or expired access pauses one shop and keeps its stock reserved; allocations stay inside free stock and a cut waits for proof; safety units are left out of every allocation",
         "expected": "A disconnected shop keeps its old exposure reserved. Never allocate the same remaining unit to two channels.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1008,7 +1008,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R068 and R072 a lost answer is read back and never sent twice; a refusal waits for a person; R068 a right taken away between the request and the send stops it; R068 and R072 returns: read once, no buyer details, opened by a person, and never twice; R068 a timeout reads back before writing again; a stale event cannot reopen a cancelled line; R068 a vendor that does not answer leaves the cursor and says so; a timeout is unknown and is read back before another write; an old event cannot reopen a cancelled line and a reordered page adds nothing",
         "expected": "A vendor timeout shows unknown and triggers read-back. Replaying a stale event cannot reopen a cancelled line.",
         "observed": "7 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1023,7 +1023,7 @@
     "state": "blocked",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed; R069 a token is renewed once before it ends; a refused renewal pauses the shop; R069 nothing can be packed, labelled, priced or read back until its own right is approved; R069 without app credentials live modes are refused by name, files still work, and expiry stops one shop; revoked or expired access pauses one shop and keeps its stock reserved; without verified access files work and API mode does not",
         "expected": "Unverified regional API access leaves file rehearsal available. Expired access stops only that shop.",
         "observed": "6 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1038,7 +1038,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R070 and R074 a price needs a second person, is read back, and stays away from a promotion; R070 a wrong size, a missing size and a locked price all wait for review; R070 Shopee: exact sen, a price refused inside a success answer, a name, and returns without buyer details; a different size or a locked price waits for review",
         "expected": "A similar display name cannot select the wrong bottle size. A locked promotional price enters review.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1053,7 +1053,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R071 an order polled and notified reserves once; a forged notification stores nothing; R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person; an order both polled and notified reserves once; cancelling one item frees one unit and that item cannot be packed; a cancellation of 1 unit in a line of 3 does not free all 3",
         "expected": "An order both polled and notified reserves once. An accepted cancellation releases only the outstanding quantity.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1068,7 +1068,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R072 and R075 packing: the shop is read first, arranged once, and a late tracking number is picked up; R068 and R072 a lost answer is read back and never sent twice; a refusal waits for a person; R072 two senders at once arrange one package; R068 and R072 returns: read once, no buyer details, opened by a person, and never twice; R072 a shop that cannot be trusted never reads as working, and the worst problem comes first; R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue; R072 Shopee: package, pickup times, arranging with the named fields only, and the already shipped refusal; R072 Shopee: a split order, other goods and a cancelled order never reach arranging",
         "expected": "An unknown label outcome triggers a status check. Net income excludes platform-financed subsidy double counting.",
         "observed": "14 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1083,7 +1083,7 @@
     "state": "blocked",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed; R073 a grant for the other country fails the connection test; R073 people outside the packing roles and the other country see and change nothing; a grant for another store or country is refused",
         "expected": "An Indonesian seller credential is rejected against a Malaysian store even if SKUs are identical.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1098,7 +1098,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R070 and R074 a price needs a second person, is read back, and stays away from a promotion; R074 an older price or quantity never overwrites a newer one; R074 only the unconfirmed item is sent again; R074 Lazada: price markup, no name change, and a cancellation is not a return; only the failed item is retried and other stock is untouched",
         "expected": "A partially accepted feed retries only unconfirmed items after read-back. An invalid category does not clear stock elsewhere.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1113,7 +1113,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R072 and R075 packing: the shop is read first, arranged once, and a late tracking number is picked up; R075 and R083 a cancelled order, a cancelled package and an unclear package are not arranged; R075 the label reaches the packer once per request and is stored nowhere; R075 orders to ship today, late orders and orders without a time are counted per shop; R075 cancelling one of two items keeps the other reserved; R075 Lazada: carrier choice, pack, one failed item is not success, ready to ship and label; cancelling one item frees one unit and that item cannot be packed; ID: a lost packing answer is checked and not repeated, and the label has one door",
         "expected": "Cancelling one of two order items retains the sibling reservation and its parcel provenance.",
         "observed": "9 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1128,7 +1128,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R076, R084 and R085 late charges, split payment and restatement; late charges and restatements are dated differences posted once",
         "expected": "A charge posted after payout becomes a linked adjustment with its own settlement date.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1143,7 +1143,7 @@
     "state": "blocked",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R077 and R079 an unnamed storefront is held; the two storefronts stay separate; R077 TikTok Shop and Tokopedia: time slots, handover, label address, and seller shipping stays manual; R077 TikTok Shop: price with its currency, name, and only goods that come back open a return; a grant for another store or country is refused; an order without a certain origin is held",
         "expected": "An unresolved origin is held for review. An Indonesian grant cannot silently service a Malaysian account.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1158,7 +1158,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R078 a proven old order number reserves once; an unproven one waits; a proven alias joins one order and an uncertain one waits",
         "expected": "A legacy export and unified event for the same verified line create one reservation. Uncertain aliases never auto-merge.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1173,7 +1173,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R077 and R079 an unnamed storefront is held; the two storefronts stay separate; Tokopedia and TikTok stay apart and unknown attribution says so",
         "expected": "A shared backend does not collapse separate Tokopedia and TikTok reports. Missing attribution remains unknown.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1188,7 +1188,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R080 mirrored storefronts share one slice, and a disagreement stops both until it is closed; an order without a certain origin is held; a shared pool is spent and written once; a conflict about one order stops stock writes to both shops",
         "expected": "A mirrored listing consumes one budget slice. A status conflict stops both affected writes pending comparison.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1203,7 +1203,7 @@
     "state": "blocked",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point; without verified access files work and API mode does not; Blibli stays in Indonesia",
         "expected": "An unregistered client cannot use API mode. Malaysia mappings for Blibli are rejected by default.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1218,7 +1218,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point; R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person; a Blibli order needs a known pickup point",
         "expected": "A missing pickup-point match sends the line to review and never deducts the nearest branch by guesswork.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1233,7 +1233,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R075 and R083 a cancelled order, a cancelled package and an unclear package are not arranged; R083 a repeated page in another order adds no picks, and a cancelled line cannot be picked; R083 Blibli: package, own-carrier number, label, and orders that could share a package wait; an old event cannot reopen a cancelled line and a reordered page adds nothing; cancelling one item frees one unit and that item cannot be packed",
         "expected": "A retried page with reordered items creates no extra picks. A late cancelled line cannot be packed.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1248,7 +1248,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R076, R084 and R085 late charges, split payment and restatement; R065 R084 a shop shows its own history and a statement its own lines; an order closes when both statements agree and may still wait for cash",
         "expected": "One order paid in two statements closes only after both amounts reconcile.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1263,7 +1263,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R076, R084 and R085 late charges, split payment and restatement; late charges and restatements are dated differences posted once",
         "expected": "A restated statement supersedes its predecessor by recorded difference. Reimporting either creates no duplicate payable.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1278,7 +1278,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue; a subsidy already inside gross and an unknown line are not income; the published bridge gives 335,000 and one rupiah stays visible",
         "expected": "A net mismatch of one sen or rupiah remains visible. Unknown adjustment type cannot be classified as revenue.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1293,7 +1293,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R087 a cleared order can still wait for cash; an order closes when both statements agree and may still wait for cash; a dispute after closing links to its period",
         "expected": "A cleared order can still have unsettled cash. A reopened dispute links to the original period.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1308,7 +1308,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R088 margin by store, house, cohort and SKU; a return changes the cohort, not the sale; rupiah and ringgit are never added; a sealed month and an old sale do not move",
         "expected": "IDR and MYR remain separate. Returns update the attributed cohort without rewriting the original sale.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1323,7 +1323,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R089 releasing a held lot never puts an opened return back on sale; an opened bottle cannot be restocked and a platform refund moves nothing",
         "expected": "An opened bottle goes to quarantine. A platform refund does not automatically restock it.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1338,7 +1338,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "health notes stay with safety and a report without identifiers is still opened",
         "expected": "A marketing user cannot access health notes. Incomplete identifiers create an investigation without a medical diagnosis.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1353,7 +1353,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R091 a recall reaches samples given away and returns still open, and the stock can be destroyed; R091 a tester of a recalled lot can still be closed without a second cost; a recall reaches kits, open orders and transfers, and closes only when complete",
         "expected": "A component recall blocks an assembled kit, an open pick and a pending transfer. Count unreachable recipients.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1368,7 +1368,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a recall reaches kits, open orders and transfers, and closes only when complete",
         "expected": "A campaign cannot close while unlocated lots or mandatory actions lack an accountable decision.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1383,7 +1383,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R093 erasing a person covers every profile merged into theirs; a shared phone number joins nobody and a guest needs no account",
         "expected": "Two households sharing one mobile number never inherit one another’s history.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1398,7 +1398,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "permission is per channel, and withdrawal and unapproved campaigns stop sending; a withdrawal covers another profile made with the same address; a campaign waits for its start date",
         "expected": "An SMS opt-in cannot authorise email. A withdrawn customer leaves marketing before an export is generated.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1413,7 +1413,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "an adviser who changes store loses the old cases at once",
         "expected": "Changing store access immediately removes the prior adviser’s ability to open attachments.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1428,7 +1428,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R096 erasing a profile takes its reviews down; R096 erasing a profile removes its delivery address, and waits for a parcel still to be sent; a restored copy keeps later refunds and withdrawals and sends nothing; erasing a profile keeps the receipt and drops the contact; erasing a profile also removes the name kept beside the order; erasing a customer also removes the delivery address; a customer reads their data and asks for a correction",
         "expected": "Deleting a marketing profile does not erase a required tax record. A restored copy does not reactivate consent.",
         "observed": "7 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1443,7 +1443,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R097 points expire oldest first, once, and only when the owner set a term; R097 questions open a care record, stop at five, and erasure is asked for once; R097 points follow a member into the merged profile, both ways; spent points are balanced once and never cross countries; points expire once and only at the seller that set a limit",
         "expected": "A return after redemption creates one balancing entry. Country switching never converts points to cash.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1458,7 +1458,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "one kit converts once and a refund reverses it",
         "expected": "Two bottles from one kit count as one converted kit. A refunded qualifying purchase reverses its conversion.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1473,7 +1473,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R099 the recipient gives the address, the sender never sees it, and packing waits for it; R099 a gift code opens only its own order; R099 the gift page shows the gift and nothing about money or the buyer; R099 nothing is sold, used or shown until finance and the owner have both signed; R099 the money is owed when sold and becomes revenue only with a sale; R099 two tills cannot spend the same value twice; R099 a returned item puts its value back on the same gift, even after it ended; R099 unused value goes back the way it was paid, once, with a second person",
         "expected": "The recipient cannot see tender details. A sender cannot enrol a recipient in marketing.",
         "observed": "17 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1488,7 +1488,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R100 a reminder can be snoozed, and is skipped for withdrawn scents and people who opted out; no reminder goes out for withdrawn scents or people who said no; no reminder is prepared at two in the morning",
         "expected": "No message is prepared for withdrawn products, opted-out users or restricted marketplace buyers.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1503,7 +1503,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R101 a visit is booked once per key, never over capacity, and cancelling frees it; two guests, one place, and a cancellation frees one",
         "expected": "Two guests competing for the last slot cannot both confirm it. Cancellation frees exactly one slot.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1518,7 +1518,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "refill is off by default, and refuses foreign bottles, wrong lots and silent variances",
         "expected": "A third-party sealed resale bottle or uncertain identity is rejected. Offer an approved replacement option.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1533,7 +1533,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "refill is off by default, and refuses foreign bottles, wrong lots and silent variances; nobody can mark a refill ready without the finishing checks",
         "expected": "A mismatched source lot prevents collection. Quantity variances require investigation and remain traceable.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1548,7 +1548,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R104 a printed label keeps its text while reprints and spoiled labels add up; a label needs supported characters, review and a visible warning; R104 a personal label is previewed, approved by someone else, printed alone and printed again",
         "expected": "Unsupported characters and unreviewed changes block printing. Mandatory warnings survive personalisation.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1563,7 +1563,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R105 an expired authorisation blocks a new order and keeps existing obligations; R105 reserved parcels count against the credit limit; delivery proof belongs to a sent parcel of the same seller and holds no address; expired rights and quotes, bad addresses and old lists; reserving nothing extra once the goods are held by an approved product only",
         "expected": "An expired authorisation blocks a new wholesale order while preserving existing obligations.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1578,7 +1578,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R106 an expired quote needs repricing and old artwork approval does not carry over; R106 accepted terms cannot be edited after goods are reserved; R106 a quote shows its tax, and reservations, dispatch and invoices follow its tier prices; two people reserving at once get the price of all units together, inside the credit limit; giving units back never leaves an account above its credit limit unseen; expired rights and quotes, bad addresses and old lists; an expired quote and artwork for another edition are refused; a quote shows tax and holds tier prices",
         "expected": "Expired quotes require repricing. A customer approval for old artwork cannot authorise a new edition.",
         "observed": "8 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1593,7 +1593,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R107 a late approval must move the promise and unlicensed imagery is refused; unlicensed imagery and a late promise are not approved",
         "expected": "Late approval moves the promise date visibly. Unlicensed imagery cannot enter the print queue.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1608,7 +1608,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R108 one bad address holds only its own parcel, and expired manifests lose their addresses; expired rights and quotes, bad addresses and old lists; an address list expires even if the parcel never left; one bad address waits alone when partial release is agreed",
         "expected": "One invalid address holds that parcel only when the contract permits partial release. Delete expired manifests.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1623,7 +1623,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R109 a settlement clears the receivable without a second sale; settlement is not a sale and unbalanced journals fail",
         "expected": "A settlement moves a receivable into bank and fee accounts without recording the sale again.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1638,7 +1638,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R110 a rejected filing keeps its reference and is corrected by a new record; R110 one-buyer tax files follow the official layout, name what is missing and freeze when filed; R110 a month file holds each handover once and leaves out what has its own document; R110 a month or a sale is declared once, also when two people approve at the same moment; R110 the tax allowance follows the rounded lines of a receipt; ID: a receipt with two products is one receipt in the month file, and the file adds up to the books; MY: a receipt with two products is one receipt in the month file, and the file adds up to the books; ID: a sale already declared in a month file cannot be declared again on its own without a warning",
         "expected": "Export is pending until acknowledged. A rejected submission retains its correction chain and original reference.",
         "observed": "10 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1653,7 +1653,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R111 every report figure drills to its lines, hides cost by role and never divides by zero; rupiah and ringgit are never added; an empty rate says unavailable and marketing sees no cost; a store manager sees the figures of their own store only",
         "expected": "Every chart drills to permitted lines. Zero denominator displays unavailable. A currency filter cannot aggregate mixed units.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1668,7 +1668,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R112 close, seal and correct a month; a dispute after closing links to its period; a sealed month and an old sale do not move; open questions keep a month open",
         "expected": "A backdated return produces a controlled adjustment. Changing a cost assumption cannot restate a sealed report.",
         "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1683,7 +1683,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "drafts and embargoes are not public and a correction replaces the text",
         "expected": "A draft or embargoed item is invisible to search and static public builds. A correction removes obsolete copy.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1698,7 +1698,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "expired creator work opens a takedown",
         "expected": "Expired creative is withdrawn from owned channels and enters a verified third-party takedown queue.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
@@ -1713,7 +1713,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R115 a campaign reports its margin after returns and says when attribution is missing; a campaign carries the cost of goods that came back unsellable, and stays with its seller; permission is per channel, and withdrawal and unapproved campaigns stop sending; tracking carries nothing personal; a campaign result is margin after returns",
         "expected": "A blocked campaign does not send. No buyer address or sensitive segment appears in public tracking parameters.",
         "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
@@ -1728,7 +1728,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "a new channel is off and a passed file gives it no powers",
         "expected": "A new adapter starts disabled. Passing the import test alone cannot enable stock writes or customer messaging.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1743,7 +1743,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R117 every source row gets one verdict and a repeat has no effect; every onboarding row has one outcome and a repeat changes nothing",
         "expected": "Every source row is accepted, quarantined or explicitly excluded. A repeat has no effect.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1758,7 +1758,7 @@
     "state": "building",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R118 a cashier finishes a practice shift only when every task is done; a cashier finishes a practice shift and escalates without admin rights; a new cashier can practise in all three languages",
         "expected": "A new cashier can complete a mock pickup and escalate a blocked refund without an administrator role.",
         "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1773,7 +1773,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "R119 a failed check stops promotion and a passed gate switches no seller route on; a gate with a failed smoke test is not approved and enables no route",
         "expected": "A passing storefront build cannot enable a stalled seller route. Failed smoke tests halt promotion.",
         "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
@@ -1788,7 +1788,7 @@
     "state": "verified",
     "evidence": [
       {
-        "revision": "256f72f",
+        "revision": "e844a81",
         "test": "one paused channel leaves the others inside their confirmed stock",
         "expected": "A detected drift can suspend a single channel while the remaining stores continue only within confirmed allocations.",
         "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
