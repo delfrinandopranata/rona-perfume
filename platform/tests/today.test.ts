@@ -1,0 +1,65 @@
+// The start page: each role sees the work it can finish, counted for its own outlets, with a link that opens for it.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { open } from './rig.ts'
+import { registry } from '../server/bus.ts'
+import '../server/index.ts'
+import { kinds } from '../server/kinds.ts'
+import { jobs } from '../server/today.ts'
+import { readdirSync } from 'node:fs'
+
+const DAY = 86400000, find = (list: any[], id: string, kind?: string) => list.find(x => x.id === id && x.kind === kind)
+
+test('a paid order moves through the list as it is picked, and only at its own outlet', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, work = async (who: string) => (await t.view('ID', who, 'console')).work, was = find(await work('warehouse'), 'pick')?.n ?? 0
+    const { o } = await t.web('ID', [{ sku: w.sku.S01, qty: 1 }]); assert.equal(find(await work('warehouse'), 'pick')?.n ?? 0, was, 'an unpaid order is not work yet')
+    await t.pay('ID', o.id, 389000); const now = find(await work('warehouse'), 'pick'); assert.equal(now.n, was + 1); assert.equal(now.href, '/staff/dispatch')
+    assert.equal(find(await work('cashier2'), 'pick'), undefined, 'the other store has nothing to pick'); assert.equal(find(await work('finance'), 'pick'), undefined)
+    await t.pick('ID', o.id); assert.equal(find(await work('warehouse'), 'pick')?.n ?? 0, was)
+  } finally { await t.close() }
+})
+test('work that needs a second person is listed for that person and not for the one who did it', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, work = async (who: string) => (await t.view('ID', who, 'console')).work
+    await t.do('ID', 'finance', 'tender.record', { kind: 'transfer', amount: 5000, reference: 'LOOSE-1', location: w.store, evidence: 'provider_confirmed' }); assert.equal(find(await work('finance'), 'payment'), undefined)
+    const s = await t.sale('ID', w.sku.S02); await t.do('ID', 'cashier', 'shift.close', { shift: s.shift, counted: 0 })
+    assert.equal(find(await work('cashier'), 'shift'), undefined); assert.equal(find(await work('manager'), 'shift').n, 1); assert.equal(find(await work('finance'), 'shift').href, '/staff/shifts')
+    const was = find(await work('warehouse'), 'issue') ?? { n: 0, late: 0 }; await t.do('ID', 'manager', 'doc.save', { kind: 'issue', data: { topic: 'Broken shelf', due: '2026-12-01' } })
+    const i = find(await work('warehouse'), 'issue'); assert.deepEqual([i.n, i.late], [was.n + 1, was.late + 1]); assert.equal((await work('warehouse'))[0].late > 0, true, 'late work comes first')
+  } finally { await t.close() }
+})
+test('an open till from an earlier day, a late return and a record to review are named', async () => {
+  const t = await open()
+  try {
+    const w = t.w.MY, work = async (who: string) => (await t.view('MY', who, 'console')).work, s = await t.sale('MY', w.sku.S02), line = (await t.view('MY', 'cashier', 'order', { id: s.id })).lines[0].id
+    assert.equal(find(await work('cashier'), 'till'), undefined); await t.do('MY', 'cashier', 'rma.open', { order: s.id, line, qty: 1, reason: 'Changed mind', seal: 'sealed' })
+    assert.equal(find(await work('cashier'), 'rma').late, 0); t.now += 20 * DAY
+    const late = await work('cashier'); assert.equal(find(late, 'till').late, 1); assert.equal(find(late, 'rma').late, 1)
+    const d = await t.do('MY', 'studio', 'doc.save', { kind: 'lotfile', subject: w.lot.S01, data: { batch: 'B', quality: 'pass', retention_sample: 'S', packaging_copy: 'P', documents: ['x'] } }); await t.do('MY', 'studio', 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Ready' })
+    assert.equal(find(await work('safety'), 'review', 'lotfile').href, '/staff/records/lotfile'); assert.equal(find(await work('studio'), 'review', 'lotfile'), undefined)
+  } finally { await t.close() }
+})
+test('every role in both markets gets a list, and every link opens for the role that sees it', async () => {
+  const t = await open(), web = import.meta.dirname + '/../web/src/staff/', routes: any[] = []
+  for (const a of readdirSync(web, { withFileTypes: true })) if (a.isDirectory()) try { routes.push(...(await import(web + a.name + '/routes.ts')).routes) } catch (e: any) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e }
+  assert(routes.length > 30)
+  const acts: Record<string, string> = { recall: 'recall.resolve', oversell: 'oversell.resolve', held: 'order.unhold', pick: 'pick.confirm', pack: 'parcel.pack', parcel: 'parcel.update', till: 'shift.close', payment: 'tender.match', refund: 'refund.confirm', visit: 'booking.attend', rma: 'rma.receive', inspect: 'rma.close', arrive: 'lot.receive', overdue: 'po.save', transfer: 'transfer.receive', lot: 'lot.release', count: 'count.approve', tester: 'tester.close', shift: 'shift.approve', bank: 'variance.explain', shop: 'connection.retry', trade: 'trade.dispatch' }
+  for (const j of jobs) {
+    const r = routes.find(r => r.path === j.href.split('?')[0].replace(/records\/.*/, 'records/:kind')); assert(r, j.href); if (r.roles) assert.deepEqual(j.who.filter(x => !r.roles.includes(x)), [], j.id + ' leads to a closed screen')
+    if (j.id === 'approval' || j.id === 'renew') continue
+    const may = acts[j.id] ? registry[acts[j.id]].roles : kinds[j.id].write; assert.deepEqual(j.who.filter(x => !may.includes(x)), [], j.id + ' is shown to someone who cannot finish it')
+  }
+  try { for (const m of ['ID', 'MY'] as const) for (const who of Object.keys(t.w[m].who)) { const { work } = await t.view(m, who, 'console'); assert(Array.isArray(work)); for (const x of work) assert(x.n > 0 && x.late <= x.n && x.href.startsWith('/staff'), `${who} ${x.id}`) } } finally { await t.close() }
+})
+test('the start page reads open work through indexes, not whole tables', async () => {
+  const t = await open()
+  try {
+    for (const j of jobs) if (j.from) {
+      const plan = await t.db.all(`EXPLAIN QUERY PLAN SELECT count(*) n FROM ${j.from}${j.from.includes('?8') ? '' : ' AND ?8 IS NOT NULL'}`, t.w.ID.entity, t.now, 'p', 's', 'n', '2026-12-10', null, '[]')
+      const scans = plan.map(x => x.detail as string).filter(d => /^SCAN/.test(d) && !/VIRTUAL TABLE|CONSTANT ROW|\bq\b/.test(d)); assert.deepEqual(scans.filter(d => !/^SCAN (r|p)\b.*/.test(d) || !['recall', 'arrive', 'overdue'].includes(j.id)), [], j.id)
+    }
+  } finally { await t.close() }
+})

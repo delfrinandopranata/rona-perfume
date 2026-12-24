@@ -1,0 +1,69 @@
+// The start page: what needs doing now, for the roles this person holds. Each entry leads to the screen where it is done.
+// Only work this person can finish is listed. Counts cover their outlets and leave out what a second person must decide.
+import { DAY, localDay } from './core.ts'
+import type { Row } from './core.ts'
+import type { Ctx, Role } from './bus.ts'
+import { kinds } from './kinds.ts'
+
+export interface Task { id: string; n: number; /** How many of them are past their time. */ late: number; /** When the oldest one began. */ since: number | null; href: string; kind?: string }
+interface Job {
+  id: string; href: string
+  /** Who can finish it. Never wider than the command or the screen behind the link. */
+  who: Role[]
+  /** The outlet column. Left out where the work belongs to the whole company. */
+  place?: string
+  /** SQL after FROM. ?1 company, ?2 now, ?3 person, ?4 staff, ?5 name, ?6 today, ?7 outlets. */
+  from: string; late?: string; since?: string
+}
+const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier']
+const mine = "json_extract(d.data,'$.owner')", past = "json_extract(d.data,'$.due')<?6"
+const scheduled = (by: string) => `po p WHERE p.entity=?1 AND p.state='open' AND EXISTS(SELECT 1 FROM po_line l WHERE l.po=p.id AND l.received<(SELECT sum(json_extract(j.value,'$.units')) FROM json_each(l.schedule) j WHERE json_extract(j.value,'$.day')${by}?6))`
+const held = "EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='held')"
+
+/** In the order they should be done when nothing is late. */
+export const jobs: Job[] = [
+  { id: 'recall', href: '/staff/recalls', who: ['safety'], from: "recall r CROSS JOIN recall_item i ON i.recall=r.id AND i.state='open' WHERE r.entity=?1 AND r.state='open'", late: '1', since: 'r.at' },
+  { id: 'adverse', href: '/staff/recalls?part=adverse', who: ['safety'], from: "doc d WHERE d.entity=?1 AND d.kind='adverse' AND d.state<>'closed'", late: past },
+  { id: 'oversell', href: '/staff/channels?tab=exceptions', who: ['manager', 'channels'], place: 'v.location', from: "oversell v WHERE v.entity=?1 AND v.state='open'", late: '1', since: 'v.at' },
+  { id: 'held', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: "orders o WHERE o.entity=?1 AND o.state='held'", since: 'o.at' },
+  { id: 'pick', href: '/staff/dispatch', who: ['warehouse', 'cashier', 'manager', 'adviser'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND ${held}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2 OR o.expires<?2', since: 'o.at' },
+  { id: 'pack', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND o.fulfil IN ('delivery','marketplace') AND NOT ${held} AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='picked' AND h.parcel IS NULL)`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2', since: 'o.at' },
+  { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: "parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND p.state IN ('label_unknown','failed','claim')", since: 'p.at' },
+  { id: 'till', href: '/staff/till', who: ['cashier', 'manager'], from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff=?4 AND s.day<?6", late: '1', since: 's.opened' },
+  { id: 'approval', href: '/staff/approvals', who: [], from: '' },
+  { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3", since: 't.at' },
+  { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
+  { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts BETWEEN ?2-${DAY} AND ?2+${DAY / 2}`, late: 's.starts<?2-3600000' },
+  { id: 'care', href: '/staff/care', who: ['care', 'manager', 'adviser'], place: "json_extract(d.data,'$.location')", from: `doc d WHERE d.entity=?1 AND d.kind='care' AND d.state<>'closed' AND COALESCE(${mine},'') IN ('',?4)`, late: past },
+  { id: 'rma', href: '/staff/returns', who: ['cashier', 'manager', 'warehouse'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='requested'", late: 'r.due<?2', since: 'r.at' },
+  { id: 'inspect', href: '/staff/returns', who: ['manager', 'safety'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received'", late: 'r.due<?2', since: 'r.at' },
+  { id: 'arrive', href: '/staff/receive', who: ['warehouse', 'manager'], from: scheduled('<=') },
+  { id: 'overdue', href: '/staff/partners', who: ['buyer'], from: scheduled('<'), late: '1' },
+  { id: 'transfer', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.to_loc', from: "transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent'" },
+  { id: 'lot', href: '/staff/lots', who: ['safety'], from: "lot l WHERE l.entity=?1 AND l.state='quarantine'", since: 'l.received_at' },
+  { id: 'count', href: '/staff/transfers?part=counts', who: ['manager', 'finance'], place: 'x.location', from: "stock_count x WHERE x.entity=?1 AND x.state='open' AND x.person<>?3", since: 'x.at' },
+  { id: 'tester', href: '/staff/transfers?part=testers', who: ['manager'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND x.check_at<?2", late: '1' },
+  { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND s.staff<>?4", since: 's.closed' },
+  { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },
+  { id: 'shop', href: '/staff/channels?tab=exceptions', who: ['channels'], from: `(SELECT max(last_try,COALESCE(last_ok,0)) at FROM connection WHERE entity=?1 AND (last_error<>'' OR mode='paused')
+    UNION ALL SELECT i.at FROM connection n CROSS JOIN inbox i ON i.connection=n.id AND i.state IN ('new','review') WHERE n.entity=?1 AND i.state='review'
+    UNION ALL SELECT at FROM outbox WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
+    UNION ALL SELECT NULL FROM listing WHERE entity=?1 AND state='review') q WHERE 1`, since: 'q.at' },
+  { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
+  { id: 'takedown', href: '/staff/records/takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },
+  { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY}`, late: 'd.expires<?2' },
+  { id: 'issue', href: '/staff/operations', who: ['manager', 'finance', 'warehouse', 'channels', 'buyer', 'safety', 'owner', 'admin'], from: `doc d WHERE d.entity=?1 AND d.kind='issue' AND d.state<>'closed' AND COALESCE(${mine},'') IN ('',?5)`, late: past },
+  { id: 'routine', href: '/staff/operations?tab=routines', who: ['manager', 'channels', 'finance', 'admin', 'owner'], from: "doc d WHERE d.entity=?1 AND d.kind='routine' AND d.state<>'closed' AND COALESCE(julianday(?6)-julianday(json_extract(d.data,'$.last_done'))>CASE json_extract(d.data,'$.cadence') WHEN 'daily' THEN 1 WHEN 'weekly' THEN 7 ELSE 31 END,1)", late: '1' }
+]
+/** `asked` are the requests waiting for this person's decision. */
+export async function todo(c: Ctx, asked: Row[]): Promise<Task[]> {
+  const today = localDay(c.actor.market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
+  const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && k.reviewed.length && k.flow.review).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
+  const res = await c.db.batch([
+    c.db.q("SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (SELECT value FROM json_each(?2)) AND state='review' AND editor<>?3 GROUP BY kind", c.entity, JSON.stringify(reviews), c.actor.person),
+    ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])
+  const [papers, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
+  if (asked.length) found.set('approval', { n: asked.length, late: 0, since: Math.min(...asked.map(a => a.created)) })
+  const list: Task[] = [...jobs.flatMap(j => { const r = found.get(j.id); return r?.n ? [{ id: j.id, n: r.n, late: r.late, since: r.since, href: j.href }] : [] }), ...papers.map(r => ({ id: 'review', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind }))]
+  return [...list.filter(x => x.late), ...list.filter(x => !x.late)]
+}

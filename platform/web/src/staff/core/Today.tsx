@@ -1,17 +1,34 @@
+import { ChevronRight } from 'lucide-react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
-import { t, useLang } from '../../lib/lang.ts'
-import { Page, Ready, Section, State, Table, cn } from '../../ui/index.tsx'
+import { has, t, useLang } from '../../lib/lang.ts'
+import { Link } from '../../lib/router.tsx'
+import { Badge, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
+import { shopName } from '../channels/parts.tsx'
 import { useMe } from '../me.ts'
+import { useChoices } from '../parts/index.tsx'
+import { channel } from '../products/Variant.tsx'
 
+/** One kind of work: how many, what it is, how old, and the way there. The whole row is the link. */
+function Work({ items, title }: { items: Row[]; title: string }) {
+  const me = useMe(), name = (x: Row) => x.id !== 'review' ? t('todo.' + x.id) : t('td.review', { kind: has('kind.' + x.kind) ? t('kind.' + x.kind) : me.kinds.find(k => k.kind === x.kind)?.title ?? x.kind })
+  return <section className="grid gap-2"><h2 className="text-base font-bold">{title}</h2><ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{items.map(x => <li key={x.id + (x.kind ?? '')}>
+    <Link href={x.href} className="grid min-h-16 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 -outline-offset-4 hover:bg-wash"><span className="text-2xl font-bold text-wine tabular-nums">{num(x.n)}</span>
+      <span className="grid gap-1"><span className="font-bold">{name(x)}</span>{(x.late > 0 || x.since) && <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-soft">{x.late > 0 && <Badge tone="bad">{t('td.late', { n: num(x.late) })}</Badge>}{x.since && t('td.oldest', { at: dateTime(x.since) })}</span>}</span><ChevronRight className="size-5 text-soft" aria-hidden /></Link></li>)}</ul></section>
+}
+function Holds({ rows }: { rows: Row[] }) {
+  const pick = useChoices(), what = (r: Row) => r.target === 'sales' ? t('mf.allsales') : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? r.target
+  return <Table caption={t('td.holds')} rows={rows} id={r => r.scope + r.target + r.channel} cols={[{ head: t('f.scope'), cell: r => t('v.scope.' + r.scope) }, { head: t('f.subject'), cell: what }, { head: t('f.channel'), cell: r => channel(r.channel) }]} />
+}
 export default function Today() {
   useLang(); const me = useMe(), d = useView('console', {}, 60)
   return <Page title={t('nav.today')} lead={t('td.lead')}><Ready of={d}>{c => {
-    const facts: [string, string | number, boolean, string?][] = [['td.waiting', num(c.orders.waiting ?? 0), c.orders.waiting > 0, c.orders.oldest ? t('td.oldest', { at: dateTime(c.orders.oldest) }) : undefined], ['td.held', num(c.orders.held ?? 0), c.orders.held > 0], ['td.available', num(c.stock.available ?? 0), false], ['td.blocked', num(c.stock.blocked ?? 0), c.stock.blocked > 0]]
-    if (c.oversell !== null) facts.push(['td.oversell', num(c.oversell), c.oversell > 0]); facts.push(['td.approvals', num(c.approvals), c.approvals > 0]); if (c.deposits !== null) facts.push(['td.deposits', money(c.deposits, me.currency), false])
-    return <><dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-surface md:grid-cols-4">{facts.map(([k, v, hot, sub]) => <div key={k} className="grid content-start gap-1 p-4 outline outline-line"><dt className="text-sm text-soft">{t(k)}</dt><dd className={cn('text-2xl font-bold tabular-nums', hot && 'text-wine')}>{v}{sub && <span className="block text-xs font-normal text-soft">{sub}</span>}</dd></div>)}</dl>
-      {c.holds.length > 0 && <Section title={t('td.holds')}><Table caption={t('td.holds')} rows={c.holds as Row[]} id={r => r.scope + r.target + r.channel} cols={[{ head: t('f.kind'), cell: r => r.scope }, { head: t('f.subject'), cell: r => r.target }, { head: t('f.channels'), cell: r => r.channel }]} /></Section>}
-      {c.channels.length > 0 && <Section title={t('td.channels')}><Table caption={t('td.channels')} rows={c.channels as Row[]} id={r => r.id} cols={[{ head: t('td.channels'), cell: r => r.route }, { head: t('td.shop'), cell: r => r.shop }, { head: t('td.mode'), cell: r => <State of={r.mode} /> }, { head: t('td.last'), cell: r => r.last_ok ? dateTime(r.last_ok) : t('td.never') }]} /></Section>}</>
+    const work = c.work as Row[], late = work.filter(x => x.late > 0), next = work.filter(x => !x.late), facts: [string, string][] = [['td.available', num(c.stock.available ?? 0)], ['td.blocked', num(c.stock.blocked ?? 0)]]
+    if (c.deposits !== null) facts.push(['td.deposits', money(c.deposits, me.currency)])
+    return <>{late.length > 0 && <Work title={t('td.first')} items={late} />}{next.length > 0 && <Work title={t('td.next')} items={next} />}{!work.length && <Notice tone="good" title={t('td.clear')}>{t('td.clear.at', { at: dateTime(d.at) })}</Notice>}
+      <Section title={t('td.now')}><dl className="flex flex-wrap gap-x-10 gap-y-3">{facts.map(([k, v]) => <div key={k}><dt className="text-sm text-soft">{t(k)}</dt><dd className="text-xl font-bold tabular-nums">{v}</dd></div>)}</dl></Section>
+      {c.holds.length > 0 && <Section title={t('td.holds')}><Holds rows={c.holds} /></Section>}
+      {c.channels.length > 0 && <Section title={t('td.channels')}><ul className="divide-y divide-line text-sm">{(c.channels as Row[]).map(r => <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5"><span className="font-bold">{shopName(r)}</span><span className="flex flex-wrap items-center gap-2 text-soft"><State of={r.mode} />{t('td.last')}: {r.last_ok ? dateTime(r.last_ok) : t('td.never')}</span></li>)}</ul></Section>}</>
   }}</Ready></Page>
 }
