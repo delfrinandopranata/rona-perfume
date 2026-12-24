@@ -43,15 +43,14 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   // For the smoke test and an uptime check: names the build that is answering and shows that it reaches its database.
   if (path === '/api/v1/health' && get) { const r = await new Db(env.DB).one('SELECT version,at FROM release ORDER BY id DESC LIMIT 1'); return reply({ ok: true, version: env.VERSION ?? 'local', recorded: r?.version ?? null, since: r?.at ?? null }) }
   if (path.startsWith('/api/v1/shop/')) {
-    const act = path.slice(13), m = url.searchParams.get('market') ?? '', mode = await currentMode(env, now)
+    const act = path.slice(13), m = url.searchParams.get('market') ?? ''
     if (get) {
-      if (act === 'catalogue') return reply({ ...(await pub.catalogue(env, m, now)), checkout: !['PRESERVE', 'BLOCK'].includes(mode) })
+      if (act === 'catalogue') return reply(await pub.catalogue(env, m, now))
       if (act === 'journal') return reply(await pub.journal(env, m, now))
       if (act === 'slots') return reply(await pub.slots(env, m, now))
       throw new Fail('NOT_FOUND', 404)
     }
     const b = await body(req)
-    if (act === 'quote' || act === 'order' || act === 'book') need(!['PRESERVE', 'BLOCK'].includes(mode), 'CHECKOUT_PAUSED', 503)
     if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') return reply(await pub.submit(env, b, ip, now)); if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now))
     if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b)) }
     if (act === 'book') return reply(await pub.book(env, b, ip, now)); if (act === 'unbook') return reply(await pub.unbook(env, b)); if (act === 'profile') { await auth.throttle(new Db(env.DB), 'profile:' + ip, 60, 600000, now); return reply(await pub.profile(env, b, now)) }
@@ -66,7 +65,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (act === 'logout') { await auth.logout(env, actor); return reply({ ok: true }, 200, { 'set-cookie': setCookie('', 0), 'clear-site-data': '"cache", "storage"' }) }
   const b = await body(req)
   if (act === 'step-up') return reply(await auth.stepUp(env, actor, b.code, now))
-  if (act === 'import-apply') { need(!['PAUSE_BULK', 'PRESERVE', 'BLOCK'].includes(await currentMode(env, now)), 'BULK_PAUSED', 503); return reply(await applyImport(env, actor, String(b.id), now)) }
+  if (act === 'import-apply') { need(!['PAUSE_BULK', 'PRESERVE', 'BLOCK'].includes(await currentMode(env, now, actor.entity)), 'BULK_PAUSED', 503); return reply(await applyImport(env, actor, String(b.id), now)) }
   if (act.startsWith('do/')) {
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
     if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
