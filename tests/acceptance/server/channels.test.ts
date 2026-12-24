@@ -1,7 +1,8 @@
 // M17 to M22
 import { assert, check, http, load, full, refusal, refused } from '../lib/platform.ts'
 import type { Rig, Row } from '../lib/platform.ts'
-import { transports, Timeout } from '../../../platform/server/adapters.ts'
+import { fake, live, off } from '../lib/vendor.ts'
+import { transports } from '../../../platform/server/adapters.ts'
 import type { ExtOrder } from '../../../platform/server/adapters.ts'
 import { dispatch, pull, sweep } from '../../../platform/server/jobs.ts'
 import { DAY } from '../../../platform/server/core.ts'
@@ -15,15 +16,6 @@ const alloc = (r: Rig, route: string, target: number) => r.do('ID', 'channels', 
 const pool = (r: Rig, route: string) => 'pool_' + r.w.ID.conn[route === 'tiktok-id' ? 'tokopedia-id' : route]
 const exposure = async (r: Rig, route: string) => (await r.db.one('SELECT exposure n FROM allocation WHERE slice=?', pool(r, route)))?.n ?? 0
 const queued = (r: Rig) => r.db.all("SELECT * FROM outbox WHERE op='publishAllocation' AND receipt<>'superseded' ORDER BY at") as Promise<Row[]>
-/** A stand-in seller account. Its state lives in this test only and it never leaves the process. */
-function fake(o: Row = {}) { const v: Row = { shop: 'alpha', market: 'ID', stock: {} as Row, writes: 0, orders: [] as ExtOrder[], ...o }
-  return Object.assign(v, { api: { verify: async () => ({ shop: v.shop, market: v.market, expires: v.expires, operations: ['order_read', 'stock'] }), page: async () => ({ orders: v.orders, cursor: 'c', more: false }), getOrder: async (_c: string, e: string) => v.orders.find((x: ExtOrder) => x.ext === e), publishAllocation: async (_c: string, item: string, _v: string, qty: number) => { v.writes++; if (v.applies !== false) v.stock[item] = qty; if (v.fail?.(item)) throw new Timeout(); return { receipt: 'r' } }, readAllocation: async (_c: string, item: string) => v.stock[item] ?? 0, verifyEvent: async (_c: string, raw: string, h: Headers) => h.get('x-sign') === 'good' ? JSON.parse(raw) : null } as any }) }
-async function live(r: Rig, route: string, f: Row) {
-  const provider = route.startsWith('tokopedia') || route.startsWith('tiktok') ? 'tiktok' : route.split('-')[0], id = r.w.ID.conn[route]; f.expires ??= r.now + 90 * DAY; transports[provider] = f.api
-  if (!(await r.db.one("SELECT 1 FROM doc WHERE kind='contract' AND subject=?", provider))) await r.approve('ID', 'channels', 'owner', 'contract', provider, { provider, market: 'ID', integration: 'own_seller', document: 'Synthetic', version: '1', captured: '2026-12-01', operations: ['order_read', 'stock'], expires: '2027-06-01' })
-  await r.do('ID', 'channels', 'connection.test', { id }); for (const to of ['read', 'shadow']) await r.do('ID', 'channels', 'connection.mode', { id, to, ops: ['order_read'], reason: 'x' }); await r.dual('ID', 'channels', 'owner', 'connection.mode', { id, to: 'limited', ops: ['order_read', 'stock'], reason: 'x' })
-}
-const off = () => { for (const k of Object.keys(transports)) delete transports[k] }
 const o1 = (e: string, lines: Row[] = [{}], origin = 'shopee'): ExtOrder => ({ ext: e, origin, currency: 'IDR', lines: lines.map((l, i) => ({ line: String(i + 1), item: 'I1', variation: '', units: 1, amount: 389000, revision: 1, status: 'new', pickup: '', attribution: '', deadline: null, ...l })) as any })
 const guarded = (ids: string, what: string, f: (r: Rig) => Promise<void>) => check(ids, what, async r => { try { await f(r) } finally { off() } })
 
