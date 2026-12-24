@@ -26,7 +26,7 @@ define({
     async run(c, i) {
       const x = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state<>'erased'", i.id, c.entity)
       if (x.contact_hash) c.add('INSERT INTO suppression(entity,contact_hash,reason,at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', c.entity, x.contact_hash, 'erased', c.now)
-      c.add("UPDATE orders SET gift=json_remove(gift,'$.name','$.recipient','$.message') WHERE customer=? AND entity=?", i.id, c.entity)
+      c.add("UPDATE orders SET gift=json_remove(gift,'$.name','$.to','$.recipient','$.message') WHERE customer=? AND entity=?", i.id, c.entity)
       c.add("UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id=?", i.id)
       for (const p of ['marketing', 'reminder', 'journal', 'attribution']) c.add("INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,?,?,channel,'withdrawn','erasure',?,? FROM (SELECT DISTINCT channel FROM consent WHERE customer=? AND purpose=?)", c.entity, i.id, p, x.lang, c.now, i.id, p)
       c.add("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=?", i.id)
