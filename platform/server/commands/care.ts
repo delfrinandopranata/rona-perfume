@@ -62,7 +62,7 @@ define({
   },
 
   'slot.save': { roles: ['manager', 'adviser'], place: i => i.location, input: { location: id, service: oneOf('consultation', 'refill'), starts: time, langs: s(20), operator: id, capacity: int(1, 50) }, async run(c, i) { await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await c.db.must('OPERATOR', "SELECT 1 FROM staff WHERE id=? AND entity=? AND state='active'", i.operator, c.entity); if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, i.starts, i.location, c.actor.market), 'REFILL_NOT_APPROVED'); const x = newId('sl'); c.add('INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,?,?,?,?,?)', x, c.entity, i.location, i.service, i.starts, i.langs, i.operator, i.capacity); return { id: x } } },
-  'booking.attend': { roles: ['adviser', 'manager'], input: { id }, async run(c, i) { await c.db.must('BOOKING', "SELECT 1 FROM booking WHERE id=? AND entity=? AND state='confirmed'", i.id, c.entity); c.add("UPDATE booking SET state='attended' WHERE id=?", i.id) } },
+  'booking.attend': { roles: ['adviser', 'manager'], input: { id }, async run(c, i) { const b = await c.db.must('BOOKING', "SELECT s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager'); c.add("UPDATE booking SET state='attended' WHERE id=?", i.id) } },
   'refill.finish': {
     roles: ['adviser', 'manager'], input: { job: id, rev: int(), location: id, pass: bool, reason: s() }, place: i => i.location,
     async run(c, i) {
