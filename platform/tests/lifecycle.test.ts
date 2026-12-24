@@ -43,6 +43,12 @@ test('R052 an unpaid order is not cut down, and cancelling every unit closes a p
   assert.equal((await cut(1)).state, 'open'); assert.equal((await cut(1)).state, 'cancelled')
 })
 
+test('R032 a suspended dossier also stops packing goods that were already picked', async () => {
+  const w = t.w.ID, o = await deliver([{ sku: w.sku.S03, qty: 1 }]), h = (await t.db.one('SELECT * FROM hold WHERE order_id=?', o.id))!
+  await t.do('ID', 'safety', 'doc.move', { id: w.doc['dossier.S03'], rev: 1, to: 'suspended', reason: 'Withdrawn' })
+  await refuses(t.do('ID', 'warehouse', 'parcel.pack', { order: o.id, holds: [h.id], lane }), 'DOSSIER_BLOCKED')
+})
+
 test('R055 one return pairs with one exchange sale', async () => {
   const w = t.w.ID, sale = await t.sale('ID', w.sku.S01), line = (await t.db.one('SELECT id FROM order_line WHERE order_id=?', sale.id))!.id
   const r = await t.do('ID', 'cashier', 'rma.open', { order: sale.id, line, qty: 1, reason: 'Other scent', seal: 'sealed' })
