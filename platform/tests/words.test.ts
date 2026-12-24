@@ -5,9 +5,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { registry } from '../server/bus.ts'
 import '../server/index.ts'
-import { refusals } from '../web/src/staff/refusals.ts'
 
-const staff = join(import.meta.dirname, '../web/src/staff'), packs: [string, Record<string, string[]>][] = [['refusals', refusals as any]]
+const staff = join(import.meta.dirname, '../web/src/staff'), packs: [string, Record<string, string[]>][] = [['refusals', (await import(join(staff, 'refusals.ts'))).refusals]]
 for (const area of readdirSync(staff)) { const f = join(staff, area, 'lang.ts'); if (existsSync(f)) packs.push([area, (await import(f)).words]) }
 test('R010 every staff word has Indonesian, Malay and English', () => {
   const bad = packs.flatMap(([area, p]) => Object.entries(p).filter(([, v]) => v.length !== 3 || v.some(x => !x?.trim())).map(([k]) => `${area} ${k}`)); assert.deepEqual(bad, [])
