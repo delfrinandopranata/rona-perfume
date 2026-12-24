@@ -4,7 +4,7 @@ import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { priceQuote } from '../policy.ts'
-import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, placeOrder, post } from '../books.ts'
+import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, placeOrder, post, returnable } from '../books.ts'
 import { openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
@@ -300,16 +300,20 @@ define({
     async run(c, i) {
       const r = await c.db.must('RETURN', "SELECT * FROM rma WHERE id=? AND entity=? AND state='received'", i.id, c.entity), l = await lotOf(c, r.lot), d = await c.day(i.location), cost = l.unit_cost * r.qty
       if (i.disposition === 'restock') { need(r.seal === 'sealed', 'OPENED_BOTTLE'); need(l.state === 'released', 'LOT_HELD') }
-      if (i.disposition === 'supplier') need(l.ownership !== 'own', 'OWNERSHIP')
+      if (i.disposition === 'supplier') { need(l.ownership !== 'own', 'OWNERSHIP'); returnable(c, l) }
       c.guard('RETURN_LOCATION', "EXISTS(SELECT 1 FROM movement WHERE entity=? AND ref=? AND reason='return' AND to_loc=?)", c.entity, r.id, i.location)
       c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='received')", r.id); c.add("UPDATE rma SET state='closed',disposition=? WHERE id=?", i.disposition, r.id)
       move(c, r.lot, r.qty, [i.location, l.state === 'recalled' ? 'recall' : 'quarantine'], [i.location, i.disposition === 'restock' ? 'available' : i.disposition === 'dispose' ? 'disposed' : 'supplier_return'], 'return ' + i.disposition, r.id)
       if (l.ownership === 'consignment') {
         if (i.disposition === 'dispose') return
         // Paid supplier history stays as it was. The correction points at the statement it adjusts.
-        const src = await c.db.one('SELECT i.* FROM consign_item i JOIN hold h ON h.id=i.ref WHERE h.line=? AND h.lot=?', r.line, r.lot)
-        c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,adjusts,at) VALUES(?,?,?,?,?,?,?)', r.id, c.entity, l.supplier, l.id, -cost, src?.statement ?? null, c.now)
-        post(c, d, 'return:' + r.id, 'Consignment return', [['payable:consignment', cost], ['cogs', -cost]])
+        const src = (await c.db.one('SELECT max(i.statement) statement,sum(h.qty) qty,sum(i.amount) amount,sum(i.gross) gross FROM consign_item i JOIN hold h ON h.id=i.ref WHERE h.line=? AND h.lot=?', r.line, r.lot))!
+        // Only what this sale left owing is taken back, in shares that add up however many returns it takes.
+        const BACK = "(SELECT COALESCE(sum(qty),0) FROM rma WHERE line=? AND lot=? AND id<>? AND state='closed' AND disposition<>'dispose')", before = (await c.db.one(`SELECT ${BACK} n`, r.line, r.lot, r.id))!.n
+        const back = (n: number) => Math.floor(n * (before + r.qty) / src.qty) - Math.floor(n * before / src.qty), amount = back(src.amount), gross = back(src.gross)
+        c.guard('RETURN', BACK + '=?', r.line, r.lot, r.id, before)
+        c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,gross,commission,adjusts,at) VALUES(?,?,?,?,?,?,?,?,?)', r.id, c.entity, l.supplier, l.id, -amount, -gross, src.gross ? amount - gross : 0, src.statement, c.now)
+        post(c, d, 'return:' + r.id, 'Consignment return', [['payable:consignment', amount], ['cogs', -amount]])
       } else if (i.disposition === 'restock') post(c, d, 'return:' + r.id, 'Return to stock', [['inventory', cost], ['cogs', -cost]])
       else if (i.disposition === 'supplier') post(c, d, 'return:' + r.id, 'Return to supplier', [['payable:supplier', cost], ['cogs', -cost]])
     }
@@ -317,7 +321,7 @@ define({
   'rma.refuse': { roles: ['manager'], input: { id, reason: s() }, async run(c, i) { const r = await c.db.must('RETURN', "SELECT o.location FROM rma x JOIN orders o ON o.id=x.order_id WHERE x.id=? AND x.entity=? AND x.state='requested'", i.id, c.entity); c.at(r.location, 'manager'); c.add("UPDATE rma SET state='refused' WHERE id=? AND state='requested'", i.id) } },
   'consign.settle': {
     roles: ['finance'], dual: () => ['finance', 'owner'], input: { supplier: id, day, expect: int(-10000000000) },
-    async run(c, i) { const n = (await c.db.one('SELECT COALESCE(sum(amount),0) n FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL', c.entity, i.supplier))!.n; need(n === i.expect && n !== 0, 'AMOUNT_CHANGED', 409, { amount: n }); const st = newId('cs'); c.add("INSERT INTO consign_statement(id,entity,supplier,amount,state,day,at) VALUES(?,?,?,?,'paid',?,?)", st, c.entity, i.supplier, n, i.day, c.now); c.guard('AMOUNT_CHANGED', '(SELECT sum(amount) FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL)=?', c.entity, i.supplier, n); c.add('UPDATE consign_item SET statement=? WHERE entity=? AND supplier=? AND statement IS NULL', st, c.entity, i.supplier); post(c, i.day, 'consign:' + st, 'Consignment settlement', [['payable:consignment', n], ['bank', -n]]); return { id: st, amount: n } }
+    async run(c, i) { const { n, gross, commission } = (await c.db.one('SELECT COALESCE(sum(amount),0) n,COALESCE(sum(gross),0) gross,COALESCE(sum(commission),0) commission FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL', c.entity, i.supplier))!; need(n === i.expect && n !== 0, 'AMOUNT_CHANGED', 409, { amount: n }); const st = newId('cs'); c.add("INSERT INTO consign_statement(id,entity,supplier,amount,gross,commission,state,day,at) VALUES(?,?,?,?,?,?,'paid',?,?)", st, c.entity, i.supplier, n, gross, commission, i.day, c.now); c.guard('AMOUNT_CHANGED', '(SELECT sum(amount) FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL)=?', c.entity, i.supplier, n); c.add('UPDATE consign_item SET statement=? WHERE entity=? AND supplier=? AND statement IS NULL', st, c.entity, i.supplier); post(c, i.day, 'consign:' + st, 'Consignment settlement', [['payable:consignment', n], ['bank', -n]]); return { id: st, amount: n, gross, commission } }
   },
 
   'recall.open': {
