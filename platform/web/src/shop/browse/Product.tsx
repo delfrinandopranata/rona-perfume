@@ -4,6 +4,7 @@ import { Link } from '../../lib/router.tsx'
 import { Button, Facts, Section } from '../../ui/index.tsx'
 import { useShop } from '../context.tsx'
 import { isKey, s } from '../lang.ts'
+import { ReviewList } from './ReviewList.tsx'
 import { isSet, level } from '../lib/catalogue.ts'
 import { AddButton, Head, PerMl, Stock, StorePick, Vial, kindName, strengthName } from '../parts.tsx'
 
@@ -28,7 +29,7 @@ export function Product() {
       <Section title={s('warnings')}><p>{copy.warning}</p></Section>
       <Section title={s('details')}><Facts items={[[s('f_family'), s(`fam_${scent.family}`)], [s('intensity'), strengthName(scent.intensity)], [s('concentration'), scent.concentration], ...(isKey(occ) ? [[s('occasion'), s(occ)] as [string, string]] : []), ...(scent.perfumer ? [[s('perfumer'), scent.perfumer] as [string, string]] : [])]} /></Section>
       {scent.claims.length > 0 && <Section title={s('claims')}><ul className="grid gap-1">{scent.claims.map((c, i) => <li key={i}>{c[l]}</li>)}</ul></Section>}
-      <Section title={s('reviews')}><p className="text-soft">{s('reviews_none')}</p></Section>
+      <Section title={s('reviews')}><ReviewList slug={scent.slug} /></Section>
     </div>
   </div>
 }

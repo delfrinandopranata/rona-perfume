@@ -12,6 +12,13 @@ export function setQty(b: Baskets, market: Market, sku: string, qty: number): Ba
     : lines.length >= maxLines ? lines : [...lines, { sku, qty: n }]
   return { ...b, [market]: next }
 }
+/** Three vials the customer chose as one set. A set lasts only while the bag still holds its vials. */
+export type Sets = Record<Market, string[][]>
+export const noSets = (): Sets => ({ ID: [], MY: [] })
+export function fit(lines: Line[], sets: string[][]): string[][] {
+  const left = new Map(lines.map(l => [l.sku, l.qty]))
+  return sets.filter(x => { const need = new Map<string, number>(); for (const k of x) need.set(k, (need.get(k) ?? 0) + 1); if ([...need].some(([k, n]) => (left.get(k) ?? 0) < n)) return false; for (const [k, n] of need) left.set(k, left.get(k)! - n); return true })
+}
 export const count = (lines: Line[]): number => lines.reduce((n, l) => n + l.qty, 0)
 /** Lines that cannot be bought at this store now. They stay in the bag until the customer decides. */
 export const stale = (all: Scent[], lines: Line[], store: string): string[] =>
