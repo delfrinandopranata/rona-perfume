@@ -25,21 +25,26 @@ export interface Quote {
 }
 export type ContactKind = 'email' | 'whatsapp' | 'sms'
 export interface Credit { value: number; state: 'granted' | 'redeemed' | 'void' | 'expired'; expires: number; code: string | null }
+export interface Review { state: 'review' | 'approved' | 'rejected' | 'retired'; rating: number; text: string }
+export interface Reviews { count: number; average: number | null; items: { rating: number; text: string; lang: Lang; at: number }[] }
+export interface Slot { id: string; service: 'consultation' | 'refill'; starts: number; langs: string; store: string; tz: string; free: number }
+export interface Visit { state: 'confirmed' | 'cancelled' | 'attended'; service: Slot['service']; starts: number; store: string; tz: string; market: Market }
 export interface Order {
+  sets: string[][]; gift: { recipient: string; wrap: boolean } | null; gift_code: string | null; gift_address: 'waiting' | 'given' | null
   number: string; market: Market; seller: string; store: string; state: 'open' | 'held' | 'cancelled' | 'expired' | 'done'
   pay: 'unpaid' | 'part' | 'paid' | 'review' | 'external'; fulfil: 'pickup' | 'delivery'; total: number; tax: number; fee: number; currency: string
   day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
-  lines: { name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
+  lines: { slug: string; reviewable: boolean; review: Review | null; name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
   parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]
 }
 export type Purpose = 'marketing' | 'reminder' | 'journal' | 'attribution'
 export interface Profile {
   name: string; seller: string; market: Market; contact_kind: ContactKind; points: number
-  wallet: { pending: number; earned: number; spent: number; reversed: number; expired: number; entries: { delta: number; kind: 'earned' | 'spent' | 'reversed' | 'expired'; at: number }[] }
+  wallet: { pending: number; earned: number; spent: number; reversed: number; expired: number; next: { n: number; at: number } | null; entries: { delta: number; kind: 'earned' | 'spent' | 'reversed' | 'expired'; at: number }[] }
   credits: Credit[]
   consents: { purpose: Purpose; channel: ContactKind | 'none'; state: 'granted' | 'withdrawn'; at: number }[]
   saved: { scent: string; slug: string; name: string; note: string; remind_at: number | null }[]
   requests: { topic: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number }[]
 }
 export interface Article { slug: string; type: string; title: Text; body: Text; correction: string | null; updated: number }
-export interface GiftView { store: string; message: string; recipient: string; ready: boolean; items: { name: string; qty: number }[] }
+export interface GiftView { store: string; message: string; recipient: string; ready: boolean; fulfil: 'pickup' | 'delivery'; address: 'waiting' | 'given' | null; open: boolean; state: 'preparing' | 'sent' | 'delivered' | 'closed'; items: { name: string; qty: number }[] }

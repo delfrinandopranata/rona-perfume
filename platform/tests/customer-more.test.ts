@@ -1,0 +1,86 @@
+// Gift addresses, buyer reviews, own sample sets, points expiry, reminders and store visits.
+import test, { afterEach, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { iso, open, refuses } from './rig.ts'
+import type { Rig } from './rig.ts'
+import * as pub from '../server/public.ts'
+import { sweep } from '../server/jobs.ts'
+import { handle } from '../server/index.ts'
+import { secret as token, sha } from '../server/core.ts'
+import type { Row } from '../server/core.ts'
+
+let t: Rig; const DAY = 86400000, who = { contact: 'buyer@example.test', contact_kind: 'email', name: 'Example buyer' }, home = 'Example lane 9, Jakarta 10000'
+beforeEach(async () => { t = await open() }); afterEach(() => t.close())
+const me = (secret: string, action: string, x: Row = {}) => pub.profile(t.env, { secret, action, ...x }, t.now) as Promise<Row>, see = (secret: string) => pub.lookup(t.env, { secret }, '1.2.3.4', t.now) as Promise<Row>
+const kit = (m: 'ID' | 'MY') => [{ sku: t.w[m].sku.D01!, qty: 1 }], gift = (code: string, x: Row = {}) => pub.giftView(t.env, { code, ...x }, t.now) as Promise<Row>
+async function collect(m: 'ID' | 'MY', w: Row) { await t.pay(m, w.o.id, w.q.total); await t.pick(m, w.o.id); await t.do(m, 'cashier', 'order.collect', { code: (await see(w.secret)).pickup }) }
+const lane = () => t.approve('ID', 'warehouse', 'safety', 'lane', 'example-road', { carrier: 'Example', service: 'Road', direction: 'outward', mode: 'road', from: 'Jakarta', to: 'Jakarta', max_ml: 100, max_units: 9, fee: 18000, classification: 'Fictional', contract: 'EXAMPLE', accepted: true, promise_days: 3, expires: iso(t.now + 200 * DAY) })
+
+test('R099 the recipient gives the address, the sender never sees it, and packing waits for it', async () => {
+  const id = await lane(), extra = { fulfil: 'delivery', lane: id }; await refuses(t.web('ID', kit('ID'), extra, who), 'ADDRESS')
+  const w = await t.web('ID', kit('ID'), extra, { ...who, gift: { wrap: true, message: 'Salam', recipient: 'Friend', ask_address: true } }), o = await see(w.secret); assert.equal(o.gift_address, 'waiting'); assert(o.gift_code)
+  await t.pay('ID', w.o.id, w.q.total); await t.pick('ID', w.o.id); const holds = (await t.db.all("SELECT id FROM hold WHERE order_id=?", w.o.id)).map(h => h.id), pack = () => t.do('ID', 'warehouse', 'parcel.pack', { order: w.o.id, holds, lane: id }); await refuses(pack(), 'ADDRESS_WAITING')
+  const before = await gift(o.gift_code); assert.equal(before.address, 'waiting'); assert.equal(before.open, true); assert(!JSON.stringify(before).includes(String(w.q.total)) && !JSON.stringify(before).includes(who.name))
+  const people = (await t.db.one('SELECT (SELECT count(*) FROM customer) c,(SELECT count(*) FROM consent) s'))!, after = await gift(o.gift_code.toLowerCase(), { address: home, name: 'Example friend' }); assert.equal(after.address, 'given'); assert(!JSON.stringify(after).includes(home))
+  assert.deepEqual(await t.db.one('SELECT (SELECT count(*) FROM customer) c,(SELECT count(*) FROM consent) s'), people, 'the recipient joins nothing')
+  assert(!JSON.stringify(await see(w.secret)).includes('Example lane')); assert(!JSON.stringify(await t.db.all('SELECT gift FROM orders')).includes('Example lane'))
+  assert.deepEqual(await pub.deliveryAddress(t.env, t.w.ID.entity, w.o.id), { address: home, name: 'Example friend' }); await pack(); await refuses(gift(o.gift_code, { address: 'Another street 12345' }), 'ADDRESS_CLOSED')
+})
+test('R099 a gift code opens only its own order', async () => {
+  const id = await lane(), send = () => t.web('ID', kit('ID'), { fulfil: 'delivery', lane: id }, { gift: { wrap: false, ask_address: true } }), a = (await see((await send()).secret)).gift_code as string, b = (await see((await send()).secret)).gift_code as string
+  const mix = a.slice(0, -12) + b.slice(-12); assert.notEqual(mix, a); await refuses(gift(mix), 'ORDER'); await refuses(gift('ID-R-999999-ABCDEFABCDEF'), 'ORDER'); await refuses(gift(a.replace('ID-', 'MY-')), 'ORDER')
+  const plain = await t.web('ID', kit('ID'), { fulfil: 'delivery', lane: id }, { address: home }); assert.equal((await see(plain.secret)).gift_code, null)
+})
+test('a delivery address is read by the store that packs it, on the record and never in the log', async () => {
+  const id = await lane(), w = await t.web('ID', kit('ID'), { fulfil: 'delivery', lane: id }, { ...who, address: home }), as = async (m: 'ID' | 'MY', person: string) => { const k = token(32); await t.db.batch([t.db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(k), t.w[m].who[person].staff, t.now, t.now + 3600000, t.now, t.now)])
+    const r = await handle(new Request('http://x/api/v1/staff/do/order.address', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://x', 'x-rona': '1', 'idempotency-key': token(16), cookie: '__Host-rona=' + k }, body: JSON.stringify({ order: w.o.id }) }), t.env, t.now); return r.json() as Promise<Row> }
+  assert.deepEqual(await as('ID', 'warehouse'), { address: home, name: who.name })
+  for (const [m, p] of [['ID', 'marketing'], ['MY', 'warehouse']] as const) { const r = await as(m, p).catch(e => ({ code: e.code })) as Row; assert(!r.address && r.code, `${m} ${p}`) }
+  for (const table of ['audit', 'idem']) assert(!JSON.stringify(await t.db.all(`SELECT * FROM ${table}`)).includes('Example lane'), table); assert.equal((await t.db.one("SELECT count(*) n FROM audit WHERE op='order.address' AND object=?", w.o.id))!.n, 1)
+})
+test('R047 only a buyer reviews, a person publishes it, and the words are never edited', async () => {
+  const w = await t.web('MY', [{ sku: t.w.MY.sku.S01!, qty: 1 }], {}, who), send = (x: Row = {}) => pub.review(t.env, { secret: w.secret, slug: 'pagi', rating: 4, text: 'Bright pomelo, then quiet tea.', lang: 2, ...x }, '1.1.1.1', t.now) as Promise<Row>, shown = () => pub.reviews(t.env, 'MY', 'pagi') as Promise<Row>
+  await refuses(send(), 'NOT_BOUGHT'); await collect('MY', w); await refuses(send({ slug: 'sela' }), 'NOT_BOUGHT'); await refuses(send({ text: 'Write to me@example.test please' }), 'REVIEW_CONTACT'); await refuses(send({ text: 'It cures headaches, truly' }), 'REVIEW_CLAIM'); await refuses(send({ rating: 6 }), 'INPUT')
+  await send(); assert.equal((await shown()).count, 0, 'nothing appears unread'); const d = (await t.db.one("SELECT * FROM doc WHERE kind='review'"))!
+  await refuses(t.do('MY', 'marketing', 'doc.save', { id: d.id, kind: 'review', subject: d.subject, rev: 1, data: JSON.parse(d.data) }), 'FORBIDDEN'); await refuses(t.do('MY', 'cashier', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Read' }), 'FORBIDDEN')
+  await t.do('MY', 'marketing', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Read' }); const r = await shown(); assert.equal(r.count, 1); assert.equal(r.average, 4); assert.deepEqual(Object.keys(r.items[0]).sort(), ['at', 'lang', 'rating', 'text']); assert.equal((await pub.reviews(t.env, 'ID', 'pagi')).count, 0, 'countries stay apart')
+  await send({ text: 'Changed my mind about it.', rating: 2 }); assert.equal((await shown()).count, 0, 'a change is read again'); assert.equal((await t.db.one("SELECT count(*) n FROM doc WHERE kind='review'"))!.n, 1)
+  await t.do('MY', 'marketing', 'doc.move', { id: d.id, rev: 2, to: 'approved', reason: 'Read' }); assert.equal((await shown()).average, 2); await pub.review(t.env, { secret: w.secret, slug: 'pagi' }, '1.1.1.1', t.now); assert.equal((await shown()).count, 0); assert(!JSON.stringify([await t.db.all("SELECT data FROM doc WHERE kind='review'"), await t.db.all('SELECT data FROM doc_rev WHERE id=?', d.id)]).includes('Changed my mind'))
+})
+test('R047 a parcel on its way cannot be reviewed until it is delivered', async () => {
+  const id = await lane(), w = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }], { fulfil: 'delivery', lane: id }, { ...who, address: home }), send = () => pub.review(t.env, { secret: w.secret, slug: 'pagi', rating: 4, text: 'Bright pomelo, then quiet tea.' }, '1.1.1.1', t.now), can = async () => (await see(w.secret)).lines[0].reviewable
+  await t.pay('ID', w.o.id, w.q.total); await t.pick('ID', w.o.id); const p = await t.do('ID', 'warehouse', 'parcel.pack', { order: w.o.id, holds: (await t.db.all('SELECT id FROM hold WHERE order_id=?', w.o.id)).map(h => h.id), lane: id }), to = (state: string) => t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: state, tracking: 'TRACK-1', evidence: 'Example' })
+  await to('labelled'); await to('accepted'); assert.equal(await can(), false); await refuses(send(), 'NOT_BOUGHT'); await to('delivered'); assert.equal(await can(), true); await send()
+})
+test('R096 erasing a profile takes its reviews down', async () => {
+  const w = await t.web('MY', [{ sku: t.w.MY.sku.S01!, qty: 1 }], {}, who); await collect('MY', w); await pub.review(t.env, { secret: w.secret, slug: 'pagi', rating: 5, text: 'Bright pomelo, then quiet tea.' }, '1.1.1.1', t.now); const d = (await t.db.one("SELECT * FROM doc WHERE kind='review'"))!; await t.do('MY', 'marketing', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Read' })
+  await t.do('MY', 'care', 'customer.erase', { id: (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer, basis: 'Request' }); assert.equal((await pub.reviews(t.env, 'MY', 'pagi')).count, 0); assert(!JSON.stringify([await t.db.all('SELECT data FROM doc'), await t.db.all('SELECT data FROM doc_rev')]).includes('quiet tea'))
+})
+test('R037 an own set is three vials reserved together, and is not sold when one is missing', async () => {
+  const { V01, V02, S01 } = t.w.ID.sku as Record<string, string>, lines = [{ sku: V01, qty: 1 }, { sku: V02, qty: 2 }], sets = [[V01, V02, V02]], w = await t.web('ID', lines, { sets }, who); assert.deepEqual((await see(w.secret)).sets, [['Pagi', 'Sela', 'Sela']])
+  assert.equal((await t.db.one("SELECT sum(qty) n FROM hold WHERE order_id=? AND state='held'", w.o.id))!.n, 3); assert.deepEqual(JSON.parse((await t.db.one('SELECT gift FROM orders WHERE id=?', w.o.id))!.gift).sets, sets)
+  await refuses(t.web('ID', lines, { sets: [[V01, V01, V02]] }), 'SET'); await refuses(t.web('ID', lines, { sets: [[V01, V02]] }), 'INPUT'); await refuses(t.web('ID', [{ sku: V01, qty: 2 }, { sku: S01, qty: 1 }], { sets: [[V01, V01, S01]] }), 'SET')
+  const left = await t.free(V02); await t.db.batch([t.db.q("INSERT INTO setting(entity,key,value) VALUES(?,'safety_units',?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", t.w.ID.entity, String(left - 1))]); await refuses(t.web('ID', lines, { sets }), 'SHORT')
+  await collect('ID', w); assert.equal((await see(w.secret)).credits.length, 0, 'single vials give no credit')
+})
+test('R097 points expire oldest first, once, and only when the owner set a term', async () => {
+  const w = await t.web('ID', kit('ID'), {}, who); await collect('ID', w); const c = (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer, start = t.now, n = (await me(w.secret, 'view')).points as number
+  const later = (at: number) => { t.now = at; return sweep(t.env, at) }, wallet = async () => (await me(w.secret, 'view')).wallet as Row; assert(n > 5)
+  await later(start + 400 * DAY); assert.equal((await wallet()).expired, 0); assert.equal((await wallet()).next, null)
+  t.now = start; await t.db.batch([t.db.q("INSERT INTO setting(entity,key,value) VALUES(?,'points_days','365')", t.w.ID.entity), t.db.q("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,-2,'spent','x',?),(?,?,7,'earned','y',?)", t.w.ID.entity, c, start + DAY, t.w.ID.entity, c, start + 100 * DAY)])
+  assert.deepEqual((await wallet()).next, { n: n - 2, at: start + 365 * DAY }); await later(start + 364 * DAY); assert.equal((await wallet()).expired, 0)
+  await later(start + 366 * DAY); await later(start + 366 * DAY + 60000); await later(start + 367 * DAY); assert.equal((await wallet()).expired, -(n - 2)); assert.equal((await me(w.secret, 'view')).points, 7); await later(start + 466 * DAY); assert.equal((await me(w.secret, 'view')).points, 0)
+})
+test('R100 a reminder can be snoozed, and is skipped for withdrawn scents and people who opted out', async () => {
+  const { secret } = await t.web('ID', kit('ID'), {}, who), on = (purpose: string, channel: string, grant = true) => me(secret, 'consent', { purpose, channel, grant }), ask = async () => { await t.db.batch([t.db.q('UPDATE session SET expires=?,seen=?,step_up=?', t.now + 3600000, t.now, t.now)]); const r = await t.do('ID', 'marketing', 'reminder.prepare', { channel: 'email' }); return [r.ready, r.skipped, r.sent] }
+  await on('journal', 'none'); await on('reminder', 'email'); const first = t.now; await me(secret, 'save', { slug: 'pagi', note: 'Bright', remind_days: 30 }); assert.deepEqual(await ask(), [0, 0, 0]); t.now = first + 31 * DAY; assert.deepEqual(await ask(), [1, 0, 0])
+  const p = await me(secret, 'save', { slug: 'pagi', note: 'Bright', remind_days: 14 }); assert.equal(p.saved[0].remind_at, t.now + 14 * DAY); assert.equal(p.saved[0].note, 'Bright'); assert.deepEqual(await ask(), [0, 0, 0]); t.now += 15 * DAY; assert.deepEqual(await ask(), [1, 0, 0])
+  await t.db.batch([t.db.q("UPDATE scent SET state='withdrawn' WHERE id=?", t.w.ID.scent.pagi)]).catch(async () => t.db.batch([t.db.q("UPDATE sku SET state='retired' WHERE scent=?", t.w.ID.scent.pagi)])); assert.deepEqual(await ask(), [0, 1, 0])
+  await on('reminder', 'email', false); assert.deepEqual(await ask(), [0, 0, 0])
+})
+test('R101 a visit is booked once per key, never over capacity, and cancelling frees it', async () => {
+  const [slot] = (await pub.slots(t.env, 'MY', t.now)).items as Row[], book = (secret: string, x: Row = { slot: slot!.id, name: 'Example' }) => pub.book(t.env, { secret, ...x }, '1.1.1.1', t.now) as Promise<Row>, a = 'a'.repeat(40), b = 'b'.repeat(40)
+  await refuses(book(a, {}), 'BOOKING'); const race = await Promise.allSettled([book(a), book(b)]); assert.equal(race.filter(r => r.status === 'fulfilled').length, 1); const [won, lost] = race[0]!.status === 'fulfilled' ? [a, b] : [b, a]; await refuses(book(lost), 'SLOT_FULL')
+  assert.equal((await book(won)).replay, true); const v = await book(won, {}); assert.equal(v.state, 'confirmed'); assert.equal(v.starts, slot!.starts); assert(!JSON.stringify(v).includes('Example"')); assert.equal((await pub.slots(t.env, 'MY', t.now)).items.length, 0)
+  await pub.unbook(t.env, { secret: won }); await pub.unbook(t.env, { secret: won }); assert.equal((await pub.slots(t.env, 'MY', t.now)).items[0]!.free, 1); assert.equal((await book(lost)).state, 'confirmed')
+})

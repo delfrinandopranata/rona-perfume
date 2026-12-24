@@ -1,10 +1,10 @@
 import type { Line, Market } from './types.ts'
-import { emptyBaskets, maxLines, maxQty } from './basket.ts'
-import type { Baskets } from './basket.ts'
+import { emptyBaskets, maxLines, maxQty, noSets } from './basket.ts'
+import type { Baskets, Sets } from './basket.ts'
 
 // What stays on the device: product codes, saved product names and, only if the customer agrees, order keys.
 export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1' }
+const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1' }
 const read = (s: Store, k: string): unknown => { try { return JSON.parse(s.getItem(k) ?? 'null') } catch { return null } }
 const write = (s: Store, k: string, v: unknown) => { try { v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)) } catch { /* private mode: this visit only */ } }
 
@@ -18,6 +18,8 @@ export function loadBaskets(s: Store): Baskets {
   return raw ? { ID: clean(raw.ID), MY: clean(raw.MY) } : emptyBaskets()
 }
 export const saveBaskets = (s: Store, b: Baskets) => write(s, names.bag, b.ID.length + b.MY.length ? b : null)
+export function loadSets(s: Store): Sets { const raw = read(s, names.sets) as Record<string, unknown> | null, clean = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string[] => Array.isArray(x) && x.length === 3 && x.every(k => typeof k === 'string' && k.length < 80)).slice(0, 20); return raw ? { ID: clean(raw.ID), MY: clean(raw.MY) } : noSets() }
+export const saveSets = (s: Store, v: Sets) => write(s, names.sets, v.ID.length + v.MY.length ? v : null)
 export const loadList = (s: Store): string[] => { const v = read(s, names.list); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)).slice(0, 30) : [] }
 export const saveList = (s: Store, l: string[]) => write(s, names.list, l.length ? l : null)
 
@@ -29,13 +31,15 @@ export const showKey = (k: string): string => k.match(/.{1,5}/g)!.join('-')
 export const readKey = (typed: string): string | null => { const k = typed.toUpperCase().replace(/[^A-Z0-9]/g, ''); return k.length === 40 && [...k].every(c => alphabet.includes(c)) ? k : null }
 export interface Held { key: string; market: Market; at: number }
 const held = (v: unknown): Held[] => (Array.isArray(v) ? v : []).filter(h => typeof h?.key === 'string' && readKey(h.key) && (h.market === 'ID' || h.market === 'MY') && Number.isSafeInteger(h.at)).slice(0, 30)
-export const loadKeys = (visit: Store, kept: Store): Held[] => {
-  const all = [...held(read(visit, names.keys)), ...held(read(kept, names.keys))]
+/** Orders and store visits each have their own keys. */
+export type Ring = 'keys' | 'visits'
+export const loadKeys = (visit: Store, kept: Store, ring: Ring = 'keys'): Held[] => {
+  const all = [...held(read(visit, names[ring])), ...held(read(kept, names[ring]))]
   return all.filter((h, i) => all.findIndex(x => x.key === h.key) === i).sort((a, b) => b.at - a.at)
 }
-export function addKey(visit: Store, kept: Store, h: Held, keep: boolean) {
+export function addKey(visit: Store, kept: Store, h: Held, keep: boolean, ring: Ring = 'keys') {
   const to = keep ? kept : visit
-  write(to, names.keys, [h, ...held(read(to, names.keys)).filter(x => x.key !== h.key)])
+  write(to, names[ring], [h, ...held(read(to, names[ring])).filter(x => x.key !== h.key)])
 }
 /** An order that was sent but not yet answered. Only its key is kept, never the form. */
 export interface Pending { key: string; market: Market }
