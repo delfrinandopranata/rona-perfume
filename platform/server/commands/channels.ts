@@ -6,7 +6,7 @@ import type { Actor } from '../bus.ts'
 import { operations, routes, transport } from '../adapters.ts'
 import { callback } from '../grants.ts'
 import type { ExtLine, ExtOrder } from '../adapters.ts'
-import { bump, order, placeOrder, post, release } from '../books.ts'
+import { bump, placeOrder, post, release } from '../books.ts'
 import type { QuoteLine } from '../policy.ts'
 import { openIssue, variance } from './shared.ts'
 
@@ -23,6 +23,12 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
   need(!al || al.state === 'verified', 'ALIAS_REVIEW')
   const ext = al?.canonical ?? o.ext
   const seen = await c.db.all('SELECT * FROM ext_line WHERE entity=? AND namespace=? AND shop=? AND ext_order=?', c.entity, conn.namespace, conn.shop, ext)
+  // Everything the lines need is read once, so a long order costs as many database calls as a short one.
+  const many = (sql: string, keys: (string | null)[], ...rest: any[]) => c.db.all(sql, ...rest, JSON.stringify([...new Set(keys)]))
+  const ends = o.lines.some(l => l.status === 'cancelled') ? seen : [], byId = (rows: Row[]) => new Map(rows.map(x => [x.id as string, x]))
+  const booked = byId(ends.length ? await many('SELECT * FROM order_line WHERE entity=? AND id IN (SELECT value FROM json_each(?))', ends.map(x => x.line), c.entity) : []), placedBefore = byId(ends.length ? await many('SELECT * FROM orders WHERE entity=? AND id IN (SELECT value FROM json_each(?))', ends.map(x => x.order_id), c.entity) : [])
+  const listings = new Map((await many('SELECT * FROM listing WHERE connection=? AND item IN (SELECT value FROM json_each(?))', o.lines.map(l => l.item), conn.id)).map(x => [x.item + '\n' + x.variation, x]))
+  const drop = new Map<string, Map<string, number>>()
   const fresh: (ExtLine & { sku: string; fp: string })[] = []; let duplicates = 0, cancelled = 0, stale = 0; const gone = new Set<string>(), touched = new Map<string, { ro: Row; sent: boolean }>()
   for (const l of o.lines) {
     const fp = JSON.stringify([conn.origin, l.item, l.variation, l.units, l.amount, o.currency]), was = seen.find(x => x.ext_line === l.line)
@@ -31,10 +37,13 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
       if (l.revision < was.revision || (was.state === 'cancelled' && l.status === 'new')) { stale++; continue }
       if (l.status === 'cancelled') {
         if (was.state === 'cancelled') { duplicates++; continue }
-        const rl = await c.db.must('LINE', 'SELECT * FROM order_line WHERE id=?', was.line), ro = await order(c, was.order_id), left = rl.qty - rl.cancelled - rl.fulfilled
+        const rl = booked.get(was.line), ro = placedBefore.get(was.order_id); need(rl && ro, 'LINE', 404)
+        // Zero units means the whole line. Another quantity does not say which units are meant, so a person decides.
+        need(!l.units || l.units === rl.qty, 'PARTIAL_CANCEL', 409, { line: l.line })
+        const left = rl.qty - rl.cancelled - rl.fulfilled
         c.guard('STALE', "EXISTS(SELECT 1 FROM ext_line WHERE order_id=? AND line=? AND state='accepted')", was.order_id, was.line)
         c.add("UPDATE ext_line SET state='cancelled',revision=? WHERE line=?", l.revision, was.line)
-        if (left) await release(c, ro, new Map([[rl.id, left]]), 'marketplace cancel')
+        if (left) drop.set(ro.id, (drop.get(ro.id) ?? new Map()).set(rl.id, left))
         if (rl.fulfilled) await openIssue(c, 'Cancelled after dispatch', 'extcancel:' + was.line)
         gone.add(rl.id); touched.set(ro.id, { ro, sent: !!rl.fulfilled || !!touched.get(ro.id)?.sent })
         cancelled++; continue
@@ -43,21 +52,24 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
       duplicates++; continue
     }
     if (l.status === 'cancelled') { stale++; continue }
-    const g = await c.db.one('SELECT * FROM listing WHERE connection=? AND item=? AND variation=?', conn.id, l.item, l.variation)
+    const g = listings.get(l.item + '\n' + l.variation)
     if (!g || g.state !== 'mapped' || !g.sku) throw new Fail('UNMAPPED', 409, { listing: l.item })
-    if (conn.provider === 'blibli' && (!g.pickup_point || (l.pickup && l.pickup !== g.pickup_point))) throw new Fail('PICKUP_POINT', 409, { listing: l.item })
+    if (conn.provider === 'blibli' && (!l.pickup || l.pickup !== g.pickup_point)) throw new Fail('PICKUP_POINT', 409, { listing: l.item })
     fresh.push({ ...l, sku: g.sku, fp })
   }
   // The order itself changes once, however many of its lines were cancelled together.
   for (const { ro, sent } of touched.values()) {
+    const units = drop.get(ro.id); if (units) await release(c, ro, units, 'marketplace cancel')
     const rest = await c.db.one('SELECT sum(qty-cancelled) n FROM order_line WHERE order_id=? AND id NOT IN (SELECT value FROM json_each(?))', ro.id, JSON.stringify([...gone]))
     bump(c, ro, !rest?.n && !sent ? { state: 'cancelled' } : {})
   }
   if (!fresh.length) return { duplicates, cancelled, stale, accepted: 0, id: null as string | null }
   const day = await c.day(conn.location), lines: QuoteLine[] = []
+  const skus = byId(await many('SELECT k.*,s.name,h.kind hk FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=? AND k.id IN (SELECT value FROM json_each(?))', fresh.map(l => l.sku), c.entity)), rules = new Map<string, Row>()
+  for (const x of await many("SELECT id,rev,data,json_extract(data,'$.tax_class') cls FROM doc WHERE entity=? AND kind='tax' AND state='approved' AND json_extract(data,'$.starts')<=? AND json_extract(data,'$.tax_class') IN (SELECT value FROM json_each(?)) ORDER BY json_extract(data,'$.starts')", [...skus.values()].map(k => k.tax_class), c.entity, day)) rules.set(x.cls, x)
   for (const l of fresh) {
-    const k = await c.db.must('SKU', 'SELECT k.*,s.name,h.kind hk FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.id=? AND k.entity=?', l.sku, c.entity)
-    const r = await c.db.one("SELECT id,rev,data FROM doc WHERE entity=? AND kind='tax' AND state='approved' AND json_extract(data,'$.tax_class')=? AND json_extract(data,'$.starts')<=? ORDER BY json_extract(data,'$.starts') DESC LIMIT 1", c.entity, k.tax_class, day); need(r, 'TAX_REVIEW')
+    const k = skus.get(l.sku); need(k, 'SKU', 404)
+    const r = rules.get(k.tax_class); need(r, 'TAX_REVIEW')
     // Marketplace prices are what the buyer paid, so tax is always the included part.
     const net = l.units * l.amount, rate = JSON.parse(r.data).rate_bp
     need(Number.isSafeInteger(net * 10000), 'MONEY')
@@ -181,7 +193,7 @@ define({
       const judged = rows.map(r => {
         if (r.error) return { ...r, verdict: r.error }; const x = r.body!, l = x.line, k = x.ext + '/' + l.line, fp = JSON.stringify([conn.origin, l.item, l.variation, l.units, l.amount, x.currency])
         if (x.route !== conn.route || x.shop !== conn.shop) return { ...r, verdict: 'WRONG_SHOP' }; if (x.currency !== c.actor.currency) return { ...r, verdict: 'CURRENCY' }
-        const m = maps.get(l.item + '/' + l.variation); if (!m || m.state !== 'mapped') return { ...r, verdict: 'UNMAPPED' }; if (conn.provider === 'blibli' && l.pickup && l.pickup !== m.pickup_point) return { ...r, verdict: 'PICKUP_POINT' }
+        const m = maps.get(l.item + '/' + l.variation); if (!m || m.state !== 'mapped') return { ...r, verdict: 'UNMAPPED' }; if (conn.provider === 'blibli' && (!l.pickup || l.pickup !== m.pickup_point)) return { ...r, verdict: 'PICKUP_POINT' }
         const was = seen.get(k); if (l.status === 'cancelled') return { ...r, verdict: 'cancel' }; if ((was && was.fingerprint !== fp) || (local.has(k) && local.get(k) !== fp)) return { ...r, verdict: 'CONFLICT' }; if (was || local.has(k)) return { ...r, verdict: 'duplicate' }; local.set(k, fp); return { ...r, verdict: 'new' }
       })
       c.add("INSERT INTO import_batch(id,entity,connection,kind,digest,state,rows,person,at) VALUES(?,?,?,'orders',?,'staged',?,?,?)", b, c.entity, conn.id, digest, rows.length, c.actor.person, c.now)

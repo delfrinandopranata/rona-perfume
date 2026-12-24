@@ -21,7 +21,7 @@ export function orders(content: Row[]): ExtOrder[] {
     if (o.itemStatus === 'C') continue // Paid, but still in Blibli's own fraud check.
     const cancelled = ['X', 'OS'].includes(o.itemStatus) || o.quantity === 0; if (!cancelled && !running.has(o.itemStatus)) at.hold ||= 'STATUS_UNKNOWN'; if (o.itemStatus === 'PF') at.hold ||= 'PARTIAL_CANCEL'; if (i.flag?.fulfilledByBlibli) at.hold ||= 'PLATFORM_WAREHOUSE'
     // Blibli gives no revision number. Cancelled is final, so it always outranks new.
-    if (!at.lines.some(l => l.line === String(o.itemId))) at.lines.push({ line: plain(o.itemId), item: plain(i.product.blibliSku), variation: '', units: o.quantity, amount: minor(i.product.finalPrice, 'IDR'), revision: cancelled ? 2 : 1, status: cancelled ? 'cancelled' : 'new', pickup: i.pickupPoint?.code ?? '', attribution: 'unknown', deadline: o.autoCancelTimestamp || null })
+    if (!at.lines.some(l => l.line === String(o.itemId))) at.lines.push({ line: plain(o.itemId), item: plain(i.product.blibliSku), variation: '', units: cancelled ? 0 : o.quantity, amount: minor(i.product.finalPrice, 'IDR'), revision: cancelled ? 2 : 1, status: cancelled ? 'cancelled' : 'new', pickup: i.pickupPoint?.code ?? '', attribution: 'unknown', deadline: o.autoCancelTimestamp || null })
   }
   return [...out.values()].filter(o => o.lines.length)
 }
