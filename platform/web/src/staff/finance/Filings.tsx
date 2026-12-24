@@ -3,13 +3,13 @@ import { useState } from 'react'
 import { layouts, layoutsOf, monthly, taxCodes } from '../../../../server/layouts.ts'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { dateTime } from '../../lib/format.ts'
+import { dateTime, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { go } from '../../lib/router.tsx'
 import type { Picks, Shapes } from '../../ui/form.tsx'
 import { Notice, Page, Ready, State, Tab, Table, Tabs } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
-import { Edit, Files, word } from '../office/parts.tsx'
+import { Edit, Files, Focus, word } from '../office/parts.tsx'
 import { monthName } from './accounts.ts'
 
 const answers = ['corrects', 'acknowledgement', 'rejection'], buyer = ['name', 'tin', 'id_type', 'id', 'branch', 'sst', 'address', 'city', 'postcode', 'state', 'country', 'phone', 'email'].map(x => 'buyer_' + x)
@@ -33,7 +33,7 @@ export default function Filings() {
   const picks = { order: list.map(o => ({ value: o.id, label: o.number })), parcel: ((trade.data?.parcels ?? []) as Row[]).filter(p => ['sent', 'purged'].includes(p.state)).map(p => ({ value: p.id, label: `T-${p.id.slice(-8).toUpperCase()} · ${p.name} × ${p.qty}` })) }
   return <Page title={t('nav.filings')} lead={t('fl.lead')} action={tab === 'docs' && <div className="flex flex-wrap gap-2"><Edit {...filingForm(me.market, true)} label={t('fl.new.month')} size="md" after={open} /><Edit {...filingForm(me.market, false, picks)} label={t('fl.new')} look="primary" size="md" after={open} /></div>}>
     <Tabs label={t('nav.filings')} value={tab} onChange={setTab} items={[{ id: 'docs', label: t('fl.tab.docs') }, ...(me.kinds.some(k => k.kind === 'tax_profile') ? [{ id: 'seller', label: t('fl.tab.seller') }] : [])]}>
-      <Tab value="docs"><Notice>{t('fl.manual')}</Notice><Ready of={d} empty={x => !x.items.length && t('none')}>{x => <Table caption={t('nav.filings')} rows={x.items as Row[]} id={r => r.id} onOpen={r => go('/staff/filings/' + encodeURIComponent(r.id))} cols={[{ head: t('f.template'), cell: r => word('template', r.data.template) }, { head: t('of.status'), cell: r => <State of={r.state} /> }, { head: t('f.order'), cell: r => r.data.month ? monthName(r.data.month) : (r.data.order ? numbers.get(r.data.order) ?? r.data.order : r.data.parcel ? 'T-' + r.data.parcel.slice(-8).toUpperCase() : '–') }, { head: t('f.reference'), cell: r => r.data.acknowledgement || '–' }, { head: t('rc.updated'), cell: r => dateTime(r.updated) }]} />}</Ready></Tab>
+      <Tab value="docs" className="grid gap-5"><Notice>{t('fl.manual')}</Notice><Ready of={d} empty={x => !x.items.length && t('none')}>{x => { const n = (...s: string[]) => (x.items as Row[]).filter(r => s.includes(r.state)).length, fixed = new Set((x.items as Row[]).map(r => r.data.corrects)), refused = (x.items as Row[]).filter(r => r.state === 'rejected' && !fixed.has(r.id)).length; return <div className="grid gap-5"><Focus label={t('fl.todo')} value={num(n('draft', 'approved') + refused)} facts={[{ label: t('fl.refused'), value: num(refused), hot: refused > 0 }, { label: t('fl.answer'), value: num(n('pending')) }, { label: t('fl.done'), value: num(n('acknowledged')) }]} /><Table caption={t('nav.filings')} rows={x.items as Row[]} id={r => r.id} onOpen={r => go('/staff/filings/' + encodeURIComponent(r.id))} cols={[{ head: t('f.template'), cell: r => word('template', r.data.template) }, { head: t('of.status'), cell: r => <State of={r.state} /> }, { head: t('f.order'), cell: r => r.data.month ? monthName(r.data.month) : (r.data.order ? numbers.get(r.data.order) ?? r.data.order : r.data.parcel ? 'T-' + r.data.parcel.slice(-8).toUpperCase() : '–') }, { head: t('f.reference'), cell: r => r.data.acknowledgement || '–' }, { head: t('rc.updated'), cell: r => dateTime(r.updated) }]} /></div> }}</Ready></Tab>
       <Tab value="seller"><Files kind="tax_profile" title={r => r.data.legal_name} label={t('fl.seller.new')} lead={t('fl.seller.lead')} picks={{ state_code: states }} hints={ID ? { branch_id: t('fl.branch.hint') } : undefined} change={s => Object.fromEntries(Object.entries(s).filter(([k]) => !(ID ? ['reg_no', 'sst_no', 'msic', 'activity', 'state_code'] : ['branch_id']).includes(k)))} /></Tab>
     </Tabs></Page>
 }
