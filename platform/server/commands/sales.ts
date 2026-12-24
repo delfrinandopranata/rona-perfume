@@ -4,7 +4,7 @@ import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { priceQuote } from '../policy.ts'
-import { bump, closeOrder, fulfil, move, order, placeOrder, post } from '../books.ts'
+import { bump, closeOrder, fulfil, memberOf, move, order, placeOrder, post } from '../books.ts'
 import { openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
@@ -38,9 +38,13 @@ async function unblock(c: Ctx, orderId: string | null, tenderId: string) {
 const noParcel = (c: Ctx, where: string, arg: string) => c.guard('PARCEL_OPEN', `NOT EXISTS(SELECT 1 FROM hold h JOIN parcel p ON p.id=h.parcel WHERE ${where} AND h.state IN ('held','picked') AND p.state IN ('packed','label_unknown','labelled'))`, arg)
 const basketLines = list(obj({ sku: id, qty: int(1, 99) }), 30, 1)
 
-/** Resolve a scan. A tester, a held code or an unknown code never becomes a sale line. */
-export async function resolveScan(c: Ctx, code: string) {
-  const rows = await c.db.all("SELECT a.state,k.* FROM alias a JOIN sku k ON k.id=a.target WHERE a.entity=? AND a.kind='barcode' AND a.value=? AND a.state<>'retired'", c.entity, code)
+/** Resolve scans in one read. A tester, a held code or an unknown code never becomes a sale line. */
+export async function scanner(c: Ctx, codes: string[]) {
+  const rows = await c.db.all("SELECT a.value,a.state,k.* FROM alias a JOIN sku k ON k.id=a.target WHERE a.entity=? AND a.kind='barcode' AND a.value IN (SELECT value FROM json_each(?)) AND a.state<>'retired'", c.entity, JSON.stringify(codes))
+  return (code: string) => oneScan(rows.filter(r => r.value === code))
+}
+export const resolveScan = async (c: Ctx, code: string) => (await scanner(c, [code]))(code)
+function oneScan(rows: Row[]) {
   need(rows.length, 'SCAN_UNKNOWN', 404); need(rows.length === 1 && rows[0].state === 'active', 'SCAN_REVIEW')
   need(rows[0].kind !== 'tester', 'SCAN_TESTER', 409, { action: 'sample' }); need(['bottle', 'partner', 'vial', 'kit'].includes(rows[0].kind), 'KIND_NOT_SELLABLE')
   return rows[0]
@@ -87,7 +91,7 @@ define({
       need(!i.discount || i.reason, 'REASON', 400)
       if (i.exchange) await c.db.must('RETURN', "SELECT 1 FROM rma WHERE id=? AND entity=? AND state<>'refused'", i.exchange, c.entity)
       if (i.customer) await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity)
-      const benefit = i.credit ? await c.db.must('CREDIT', "SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", c.entity, await sha(i.credit), c.now) : null
+      const benefit = i.credit ? await c.db.must('CREDIT', "SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", c.entity, await sha(i.credit.trim().toUpperCase()), c.now) : null
       const d = await c.day(sh.location)
       const q = await priceQuote(c.db, { entity: c.entity, market: c.actor.market, currency: c.actor.currency, location: sh.location, channel: 'pos', lines: i.lines as any, benefit, counterDiscount: i.discount, now: c.now, day: d })
       need(q.total === i.expect, 'PRICE_CHANGED', 409, { total: q.total }); need(i.tenders.reduce((a: number, t: Row) => a + t.amount, 0) === q.total, 'TENDER_TOTAL', 400)
@@ -182,9 +186,10 @@ define({
       const o = await order(c, i.order); c.at(o.location, 'warehouse', 'cashier', 'manager', 'adviser'); need(o.state === 'open', 'ORDER_HELD'); need(['paid', 'external', 'unpaid', 'part'].includes(o.pay), 'PAYMENT_UNRESOLVED')
       const holds = await c.db.all("SELECT h.*,l.code,l.state ls,x.sku FROM hold h JOIN lot l ON l.id=h.lot JOIN order_line x ON x.id=h.line WHERE h.order_id=? AND h.state='held'", o.id)
       need(holds.length, 'NOTHING_RESERVED')
+      const scan = await scanner(c, i.items.map((x: Row) => x.barcode))
       for (const it of i.items) {
         const h = holds.find(x => x.id === it.hold); need(h, 'PICK_CHANGED')
-        need(h.ls === 'released', 'LOT_HELD'); need(it.lot_code === h.code, 'WRONG_LOT'); need((await resolveScan(c, it.barcode)).id === h.sku, 'WRONG_PACK'); need(it.seal_ok && it.leak_ok, 'PACK_CONDITION')
+        need(h.ls === 'released', 'LOT_HELD'); need(it.lot_code === h.code, 'WRONG_LOT'); need(scan(it.barcode).id === h.sku, 'WRONG_PACK'); need(it.seal_ok && it.leak_ok, 'PACK_CONDITION')
         c.guard('PICK_CHANGED', "EXISTS(SELECT 1 FROM hold WHERE id=? AND state='held' AND lot=? AND qty=?)", h.id, h.lot, h.qty); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", h.lot)
         move(c, h.lot, h.qty, [h.location, 'reserved'], [h.location, 'picked'], 'pick', o.id); c.add("UPDATE hold SET state='picked' WHERE id=?", h.id)
       }
@@ -261,7 +266,7 @@ define({
       const units = await c.db.all("SELECT * FROM benefit WHERE source_line=? AND state IN ('granted','redeemed') ORDER BY state,unit_no LIMIT ?", l.id, r.qty)
       for (const b of units) if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', r.order_id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order)
       const o = await order(c, r.order_id)
-      if (o.customer) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,customer,-(delta*?/?),'reversed',?,? FROM points WHERE kind='earned' AND ref=? AND delta*?/?>0", r.value, Math.max(1, o.total), r.id, c.now, o.id, r.value, Math.max(1, o.total))
+      if (o.customer) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?,-(delta*?/?),'reversed',?,? FROM points WHERE kind='earned' AND ref=? AND delta*?/?>0", await memberOf(c, o.customer), r.value, Math.max(1, o.total), r.id, c.now, o.id, r.value, Math.max(1, o.total))
     }
   },
   'rma.close': {

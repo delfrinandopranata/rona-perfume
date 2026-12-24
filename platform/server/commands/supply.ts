@@ -98,7 +98,7 @@ define({
   'price.set': {
     roles: ['finance', 'owner', 'manager'], input: { sku: id, location: opt(id, '*'), channel: opt(id, '*'), amount: int(1), starts: opt(time), ends: opt(time), reason: s() }, place: i => i.location,
     async dual(c, i) { const m = await c.db.one("SELECT max(unit_cost) m FROM lot WHERE entity=? AND sku=? AND state<>'rejected'", c.entity, i.sku); return m?.m && i.amount * 10 < m.m * 11 ? ['owner', 'finance'] : null },
-    async run(c, i) { await skuOf(c, i.sku); if (i.location !== '*') await c.location(i.location); const p = newId('pr'); c.object = i.sku; c.add("INSERT INTO price VALUES(?,?,?,?,?,?,?,?,?,'approved')", p, c.entity, i.sku, i.location, i.channel, i.amount, c.actor.currency, i.starts ?? c.now, i.ends ?? null); return { id: p } }
+    async run(c, i) { await skuOf(c, i.sku); need(!i.ends || i.ends > (i.starts ?? c.now), 'PERIOD', 400); if (i.location !== '*') await c.location(i.location); const p = newId('pr'); c.object = i.sku; c.add("INSERT INTO price VALUES(?,?,?,?,?,?,?,?,?,'approved')", p, c.entity, i.sku, i.location, i.channel, i.amount, c.actor.currency, i.starts ?? c.now, i.ends ?? null); return { id: p } }
   },
   'price.retire': { roles: ['finance', 'owner', 'manager'], input: { id, reason: s() }, async run(c, i) { const p = await c.db.must('PRICE', 'SELECT location FROM price WHERE id=? AND entity=?', i.id, c.entity); c.at(p.location, 'finance', 'owner', 'manager'); c.add("UPDATE price SET state='retired',ends=? WHERE id=?", c.now, i.id) } },
 
