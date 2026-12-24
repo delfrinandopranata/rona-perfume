@@ -1,5 +1,5 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
-import { DAY } from './core.ts'
+import { DAY, ground } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 
@@ -51,7 +51,7 @@ export const storeViews: Record<string, View> = {
   },
   lot: {
     roles: all, async run(c, p) {
-      const f = within(c, all, 's.location'), { unit_cost, ...l } = await c.db.must('LOT', 'SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?', p.id, c.entity), deep = c.has(...traceRoles)
+      const f = within(c, all, 's.location'), { unit_cost, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles)
       const [stock, movements, contains, inside, orders] = await Promise.all([
         c.db.all(`SELECT s.location,n.name place,s.bucket,s.qty FROM stock s JOIN location n ON n.id=s.location WHERE s.entity=? AND s.lot=? AND s.qty>0 AND ${f.sql} ORDER BY n.name,s.bucket`, c.entity, p.id, f.arg),
         deep ? c.db.all('SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? ORDER BY m.seq DESC LIMIT 100', c.entity, p.id) : [],
@@ -67,7 +67,7 @@ export const storeViews: Record<string, View> = {
       const f = within(c, sampleRoles, 'n.id'), money = c.has(...costRoles), since = new Date(c.now - 28 * DAY).toISOString().slice(0, 10)
       const [kits, parts, places, free, given] = await Promise.all([
         c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind='kit' AND k.state='active' ORDER BY k.code LIMIT 60", c.entity),
-        c.db.all('SELECT r.kit,r.edition,r.component,r.units,k.code,s.name FROM recipe r JOIN sku k ON k.id=r.component JOIN scent s ON s.id=k.scent WHERE r.entity=?1 AND r.edition=(SELECT max(edition) FROM recipe q WHERE q.entity=r.entity AND q.kit=r.kit) ORDER BY k.code', c.entity),
+        c.db.all(`SELECT r.kit,r.edition,r.component,r.units,k.code,s.name,${ground('s')} FROM recipe r JOIN sku k ON k.id=r.component JOIN scent s ON s.id=k.scent WHERE r.entity=?1 AND r.edition=(SELECT max(edition) FROM recipe q WHERE q.entity=r.entity AND q.kit=r.kit) ORDER BY k.code`, c.entity),
         c.db.all(`SELECT n.id,n.name FROM location n WHERE n.entity=? AND n.state='active' AND ${f.sql} ORDER BY n.name`, c.entity, f.arg),
         c.db.all("SELECT f.location,f.sku,f.qty FROM free_stock f JOIN sku k ON k.id=f.sku WHERE f.entity=? AND k.kind IN ('vial','packaging')", c.entity),
         c.db.all('SELECT e.day,e.campaign,k.code,s.name,count(*) units,sum(e.cost) cost FROM sample_event e JOIN lot l ON l.id=e.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE e.entity=? AND e.day>=? GROUP BY e.day,e.campaign,k.id ORDER BY e.day DESC LIMIT 100', c.entity, since)])
@@ -99,7 +99,7 @@ export const storeViews: Record<string, View> = {
     roles: countRoles, async run(c, p) {
       if (!p.location) return { items: [] }
       c.at(p.location, ...countRoles)
-      const rows = await c.db.all("SELECT l.id,l.code,l.expiry,k.id sku,k.code sku_code,k.kind,k.volume_ul,n.name,(SELECT json_group_array(value) FROM alias a WHERE a.entity=l.entity AND a.kind='barcode' AND a.state='active' AND a.target=k.id) codes FROM stock s JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 ORDER BY n.name,k.volume_ul,l.code LIMIT 400", c.entity, p.location)
+      const rows = await c.db.all(`SELECT l.id,l.code,l.expiry,k.id sku,k.code sku_code,k.kind,k.volume_ul,n.name,${ground('n')},(SELECT json_group_array(value) FROM alias a WHERE a.entity=l.entity AND a.kind='barcode' AND a.state='active' AND a.target=k.id) codes FROM stock s JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 ORDER BY n.name,k.volume_ul,l.code LIMIT 400`, c.entity, p.location)
       return { items: rows.map(r => ({ ...r, codes: JSON.parse(r.codes) })) }
     }
   },

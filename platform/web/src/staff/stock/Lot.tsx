@@ -7,12 +7,12 @@ import type { Params } from '../../lib/router.tsx'
 import { Facts, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
 import { Records } from '../core/Records.tsx'
 import { useMe } from '../me.ts'
-import { Act, Parts, Row2, To, one, partOf, ref, useChoices, volume, whole, why } from '../parts/index.tsx'
+import { Act, Dyed, Parts, Row2, To, one, partOf, ref, useChoices, volume, whole, why } from '../parts/index.tsx'
 
 const leaves: Record<string, string[]> = { available: ['quarantine', 'damaged', 'disposed', 'supplier_return'], quarantine: ['damaged', 'disposed', 'supplier_return'], damaged: ['quarantine', 'disposed', 'supplier_return'], exception: ['quarantine', 'damaged', 'disposed'], recall: ['disposed', 'supplier_return'] }
 export default function Lot({ params }: { params: Params }) {
   useLang(); const me = useMe(), part = partOf(useUrl()), d = useView('lot', { id: params.id }), pick = useChoices(), base = '/staff/lots/' + params.id, reads = (k: string) => me.kinds.some(x => x.kind === k)
-  return <Ready of={d}>{x => { const file = x.ownership === 'own' ? 'lotfile' : 'authenticity', live = (x.stock as Row[]).filter(s => !['sold', 'consumed', 'disposed', 'supplier_return'].includes(s.bucket)), gone = (x.stock as Row[]).filter(s => !live.includes(s)); return <Page title={x.code} lead={<><To href={'/staff/variants/' + x.sku}>{x.name} {volume(x.volume_ul)}</To> · {t('v.ownership.' + x.ownership)}</>} action={<Row2><State of={x.state} />
+  return <Ready of={d}>{x => { const file = x.ownership === 'own' ? 'lotfile' : 'authenticity', live = (x.stock as Row[]).filter(s => !['sold', 'consumed', 'disposed', 'supplier_return'].includes(s.bucket)), gone = (x.stock as Row[]).filter(s => !live.includes(s)); return <Page title={x.code} lead={<><Dyed field={x.field}><To href={'/staff/variants/' + x.sku}>{x.name} {volume(x.volume_ul)}</To></Dyed> · {t('v.ownership.' + x.ownership)}</>} action={<Row2><State of={x.state} />
     {['quarantine', 'held'].includes(x.state) && <><Act op="lot.release" label={t('lot.release')} look="primary" shapes={why} fixed={{ id: x.id }} about={t('lot.release.what', { file: t('kind.' + file) })} done={d.reload} /><Act op="lot.reject" label={t('lot.reject')} look="danger" shapes={why} fixed={{ id: x.id }} warn={t('lot.reject.what')} done={d.reload} /></>}
     {['quarantine', 'released'].includes(x.state) && <Act op="lot.hold" label={t('lot.hold')} look="danger" shapes={why} fixed={{ id: x.id }} warn={t('lot.hold.what')} done={d.reload} />}
     {x.state !== 'recalled' && <Act op="recall.open" label={t('rcl.open')} look="danger" shapes={why} fixed={{ lot: x.id }} warn={t('rcl.open.what')} done={r => me.grants.some(g => ['safety', 'owner', 'manager'].includes(g.role)) ? go('/staff/recalls/' + r.id) : d.reload()} />}</Row2>}>

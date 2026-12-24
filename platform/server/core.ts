@@ -69,7 +69,7 @@ export function translate(e: unknown): Error {
   const m = String((e as Error)?.message ?? e)
   const guard = /bad JSON path: '([A-Z_0-9]+)'/.exec(m)
   if (guard) return new Fail(guard[1])
-  const raised = /\b(APPEND_ONLY|STOCK|WHOLE_UNITS|CURRENCY|MARKET|OVERPAID|REFUND_CEILING|RETURN_CEILING|PERIOD_CLOSED)\b/.exec(m)
+  const raised = /\b(APPEND_ONLY|STOCK|WHOLE_UNITS|CURRENCY|MARKET|OVERPAID|REFUND_CEILING|RETURN_CEILING|GIFT_BALANCE|PERIOD_CLOSED)\b/.exec(m)
   if (raised) return new Fail(raised[1])
   if (/UNIQUE constraint/.test(m)) return new Fail(/staff\.handle|connection\.route/.test(m) ? 'TAKEN' : 'DUPLICATE')
   if (/CHECK constraint/.test(m)) return new Fail('INVARIANT')
@@ -81,6 +81,8 @@ export function translate(e: unknown): Error {
 export function localDay(tz: string, at: number) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 }
+/** SQL for the colour ground of a scent row: its family for our own brand, `house` for a partner's. */
+export const ground = (scent: string) => `CASE (SELECT kind FROM house WHERE id=${scent}.house) WHEN 'own' THEN ${scent}.family ELSE 'house' END field`
 export const DAY = 86400000
 /** Round-half-up share of an integer amount. rate is basis points. */
 export const bp = (amount: number, rate: number) => { const v = Math.floor((amount * rate + 5000) / 10000); need(Number.isSafeInteger(amount * rate), 'MONEY'); return v }

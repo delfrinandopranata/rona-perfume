@@ -12,11 +12,28 @@
   --font-sans: 'DM Sans', system-ui, sans-serif; --font-display: 'Cormorant Garamond', Georgia, serif;
   --radius-md: 4px; --radius-lg: 6px;
 }
+/* A colour ground and what is legible on it. `data-field` names a scent family; without one the page is paper. */
+:root, [data-field=paper] { --field: var(--color-paper); --on: var(--color-ink); --word: var(--color-wine); --btn: var(--color-wine); --btn-on: var(--color-paper); --ring: var(--color-focus) }
+[data-field=house] { --field: var(--color-wash); --on: var(--color-ink); --word: var(--color-wine); --btn: var(--color-wine); --btn-on: var(--color-paper); --ring: var(--color-focus) }
+[data-field=fresh] { --field: #e6c65c; --on: #3a0f17; --word: #581923; --btn: #581923; --btn-on: #fbf7f0; --ring: #3a0f17 }
+[data-field=floral] { --field: #dba79a; --on: #3a0f17; --word: #581923; --btn: #581923; --btn-on: #fbf7f0; --ring: #3a0f17 }
+[data-field=amber] { --field: #d08a3e; --on: #2e0b11; --word: #43121a; --btn: #43121a; --btn-on: #fbf7f0; --ring: #2e0b11 }
+[data-field=woody] { --field: #3f1210; --on: #fbf7f0; --word: #e9b27a; --btn: #fbf7f0; --btn-on: #43121a; --ring: #fbf7f0 }
+[data-field=mixed] { --field: #581923; --on: #fbf7f0; --word: #e0a69b; --btn: #fbf7f0; --btn-on: #43121a; --ring: #fbf7f0 }
+@theme inline { --ease-pour: cubic-bezier(.22, 1, .36, 1) }
+@keyframes wipe-next { from { clip-path: inset(0 0 0 100%) } to { clip-path: inset(0) } }
+@keyframes wipe-back { from { clip-path: inset(0 100% 0 0) } to { clip-path: inset(0) } }
+@keyframes carry-next { from { transform: translateX(38%) rotate(7deg) } }
+@keyframes carry-back { from { transform: translateX(-38%) rotate(-7deg) } }
+@keyframes set-down { from { transform: translateY(-7%) rotate(-3deg) } }
+@utility bleed { width: 100vw; margin-inline: calc(50% - 50vw) }
+
 @layer base {
   html { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-text-size-adjust: 100% }
+  html:has([data-buy]) { scroll-padding-bottom: 5rem }
   body { min-height: 100dvh }
   h1, h2, h3, b, strong, th { font-weight: 700 }
-  :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px }
+  :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
   dialog::backdrop { background: rgb(48 38 33 / .45) }
   body:has(dialog[open]) { overflow: hidden }
   table { font-variant-numeric: tabular-nums }

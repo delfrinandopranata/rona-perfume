@@ -5,7 +5,7 @@ import { date, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Button, Field, Input, Notice, Ready, Select, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
-import { skuName, useChoices } from '../parts/index.tsx'
+import { Dyed, skuName, useChoices } from '../parts/index.tsx'
 import { ScanBox } from '../store/ScanBox.tsx'
 
 const saved = (place: string): Record<string, string> => { try { return JSON.parse(sessionStorage.getItem('rona.count.' + place) ?? '{}') } catch { return {} } }
@@ -30,6 +30,6 @@ function Rows({ place, lots, done }: { place: string; lots: Row[]; done: () => v
   }
   const note = said && <Notice tone={said.tone}>{said.text}</Notice>
   return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); if (filled.length && !busy) send() }}><ScanBox raw many note={note} onCode={scanned} onProblem={text => say({ tone: 'bad', text })} /><div aria-live="polite">{note}</div>
-    <ul className="border-t border-line">{lots.map(l => <li key={l.id} className="flex items-center justify-between gap-3 border-b border-line py-2"><label htmlFor={'n' + l.id} className="min-w-0"><b>{skuName(l)}</b><br /><span className="text-sm text-soft">{l.code}{l.expiry ? ` · ${date(l.expiry)}` : ''}</span></label><Input id={'n' + l.id} className="w-24 shrink-0 text-right tabular-nums" inputMode="numeric" autoComplete="off" value={n[l.id] ?? ''} onChange={e => set({ ...n, [l.id]: e.target.value.replace(/\D/g, '').slice(0, 6) })} /></li>)}</ul>
+    <ul className="border-t border-line">{lots.map(l => <li key={l.id} className="flex items-center justify-between gap-3 border-b border-line py-2"><label htmlFor={'n' + l.id} className="min-w-0"><Dyed field={l.field}><b>{skuName(l)}</b></Dyed><br /><span className="text-sm text-soft">{l.code}{l.expiry ? ` · ${date(l.expiry)}` : ''}</span></label><Input id={'n' + l.id} className="w-24 shrink-0 text-right tabular-nums" inputMode="numeric" autoComplete="off" value={n[l.id] ?? ''} onChange={e => set({ ...n, [l.id]: e.target.value.replace(/\D/g, '').slice(0, 6) })} /></li>)}</ul>
     <div className="sticky bottom-0 bg-paper py-3"><Button type="submit" busy={busy} disabled={!filled.length}>{t('cs.send', { n: num(filled.length) })}</Button></div></form>
 }

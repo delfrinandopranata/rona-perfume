@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useLayoutEffect } from 'react'
 import { ApiError } from '../lib/api.ts'
 import { problem } from '../ui/index.tsx'
 import type { Baskets } from './lib/basket.ts'
@@ -14,9 +14,12 @@ export interface Shop {
   list: string[]; toggle: (slug: string) => void
   keys: Held[]; hold: (key: string, market: Market, keep: boolean) => void; forgetAll: () => void
   to: (page?: Page, slug?: string, query?: string) => string
+  setField: (field: string) => void
 }
 export const ShopContext = createContext<Shop | null>(null)
 export const useShop = (): Shop => useContext(ShopContext)!
+/** Lets a page that opens on a colour carry it up through the header. */
+export function useField(field: string) { const { setField } = useShop(); useLayoutEffect(() => { setField(field); return () => setField('') }, [field]) }
 /** Customer wording for a refusal, falling back to the shared one. */
 export function explain(e: ApiError): string {
   const k = 'e_' + (e.status >= 500 && e.code !== 'CHECKOUT_PAUSED' ? 'UNAVAILABLE' : e.code)
