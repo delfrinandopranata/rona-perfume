@@ -10,11 +10,12 @@ import type { Picks, Shapes } from '../../ui/form.tsx'
 import { Notice, Page, Ready, State, Tab, Table, Tabs } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { Edit, Files, word } from '../office/parts.tsx'
+import { monthName } from './accounts.ts'
 
 const answers = ['corrects', 'acknowledgement', 'rejection'], buyer = ['name', 'tin', 'id_type', 'id', 'branch', 'sst', 'address', 'city', 'postcode', 'state', 'country', 'phone', 'email'].map(x => 'buyer_' + x)
 /** State codes published by LHDN. The names are the same in every language. */
-const states = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Pulau Pinang', 'Perak', 'Perlis', 'Selangor', 'Terengganu', 'Sabah', 'Sarawak', 'WP Kuala Lumpur', 'WP Labuan', 'WP Putrajaya'].map((label, i) => ({ value: String(i + 1).padStart(2, '0'), label }))
-const months = () => { const d = new Date(); return Array.from({ length: 12 }, (_, i) => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth() - i - 1, 1)).toISOString().slice(0, 7); return { value: x, label: x } }) }
+export const states = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Pulau Pinang', 'Perak', 'Perlis', 'Selangor', 'Terengganu', 'Sabah', 'Sarawak', 'WP Kuala Lumpur', 'WP Labuan', 'WP Putrajaya'].map((label, i) => ({ value: String(i + 1).padStart(2, '0'), label }))
+const months = () => { const d = new Date(); return Array.from({ length: 12 }, (_, i) => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth() - i - 1, 1)).toISOString().slice(0, 7); return { value: x, label: monthName(x) } }) }
 /** Only the fields this market's template uses. The answer fields are filled by recording the result. */
 export function filingForm(market: string, month: boolean, picks: Picks = {}) {
   const ID = market === 'ID', main = layoutsOf(market).find(x => monthly(x) === month)!
@@ -32,7 +33,7 @@ export default function Filings() {
   const picks = { order: list.map(o => ({ value: o.id, label: o.number })), parcel: ((trade.data?.parcels ?? []) as Row[]).filter(p => ['sent', 'purged'].includes(p.state)).map(p => ({ value: p.id, label: `T-${p.id.slice(-8).toUpperCase()} · ${p.name} × ${p.qty}` })) }
   return <Page title={t('nav.filings')} lead={t('fl.lead')} action={tab === 'docs' && <div className="flex flex-wrap gap-2"><Edit {...filingForm(me.market, true)} label={t('fl.new.month')} size="md" after={open} /><Edit {...filingForm(me.market, false, picks)} label={t('fl.new')} look="primary" size="md" after={open} /></div>}>
     <Tabs label={t('nav.filings')} value={tab} onChange={setTab} items={[{ id: 'docs', label: t('fl.tab.docs') }, ...(me.kinds.some(k => k.kind === 'tax_profile') ? [{ id: 'seller', label: t('fl.tab.seller') }] : [])]}>
-      <Tab value="docs"><Notice>{t('fl.manual')}</Notice><Ready of={d} empty={x => !x.items.length && t('none')}>{x => <Table caption={t('nav.filings')} rows={x.items as Row[]} id={r => r.id} onOpen={r => go('/staff/filings/' + encodeURIComponent(r.id))} cols={[{ head: t('f.template'), cell: r => word('template', r.data.template) }, { head: t('of.status'), cell: r => <State of={r.state} /> }, { head: t('f.order'), cell: r => r.data.month || (r.data.order ? numbers.get(r.data.order) ?? r.data.order : r.data.parcel ? 'T-' + r.data.parcel.slice(-8).toUpperCase() : '–') }, { head: t('f.reference'), cell: r => r.data.acknowledgement || '–' }, { head: t('rc.updated'), cell: r => dateTime(r.updated) }]} />}</Ready></Tab>
+      <Tab value="docs"><Notice>{t('fl.manual')}</Notice><Ready of={d} empty={x => !x.items.length && t('none')}>{x => <Table caption={t('nav.filings')} rows={x.items as Row[]} id={r => r.id} onOpen={r => go('/staff/filings/' + encodeURIComponent(r.id))} cols={[{ head: t('f.template'), cell: r => word('template', r.data.template) }, { head: t('of.status'), cell: r => <State of={r.state} /> }, { head: t('f.order'), cell: r => r.data.month ? monthName(r.data.month) : (r.data.order ? numbers.get(r.data.order) ?? r.data.order : r.data.parcel ? 'T-' + r.data.parcel.slice(-8).toUpperCase() : '–') }, { head: t('f.reference'), cell: r => r.data.acknowledgement || '–' }, { head: t('rc.updated'), cell: r => dateTime(r.updated) }]} />}</Ready></Tab>
       <Tab value="seller"><Files kind="tax_profile" title={r => r.data.legal_name} label={t('fl.seller.new')} lead={t('fl.seller.lead')} picks={{ state_code: states }} hints={ID ? { branch_id: t('fl.branch.hint') } : undefined} change={s => Object.fromEntries(Object.entries(s).filter(([k]) => !(ID ? ['reg_no', 'sst_no', 'msic', 'activity', 'state_code'] : ['branch_id']).includes(k)))} /></Tab>
     </Tabs></Page>
 }
