@@ -1,0 +1,20 @@
+import { useView } from '../../lib/api.ts'
+import type { Row } from '../../lib/api.ts'
+import { dateTime, num } from '../../lib/format.ts'
+import { t, useLang } from '../../lib/lang.ts'
+import { useUrl } from '../../lib/router.tsx'
+import { Badge, Notice, Page, Ready, State, Table } from '../../ui/index.tsx'
+import { Records } from '../core/Records.tsx'
+import { useMe } from '../me.ts'
+import { Figures, Parts, To, partOf } from '../parts/index.tsx'
+import { channel } from '../products/Variant.tsx'
+import { ParcelAct } from './Order.tsx'
+
+const step = (o: Row) => o.state === 'held' ? 'held' : o.to_pick > 0 ? 'pick' : ['delivery', 'marketplace'].includes(o.fulfil) ? o.picked > 0 ? 'pack' : 'sent' : 'collect'
+export default function Dispatch() {
+  useLang(); const me = useMe(), part = partOf(useUrl()), d = useView('dispatch', {}, 60), lanes = me.kinds.some(k => k.kind === 'lane'), number = (r: Row) => <To href={'/staff/orders/' + (r.order_id ?? r.id)}>{r.number}</To>
+  return <Page title={t('nav.dispatch')} lead={t('dp.lead')}><Parts base="/staff/dispatch" on={part} label={t('nav.dispatch')} items={[{ id: '', label: t('dp.work') }, { id: 'parcels', label: t('pa.title'), n: d.data?.parcels.length }, ...(lanes ? [{ id: 'lanes', label: t('kind.lane') }] : [])]} />
+    {part === 'lanes' && lanes ? <><Notice>{t('dp.lanes')}</Notice><Records kind="lane" /></> : <Ready of={d}>{x => { const rows = (x.orders as Row[]).map((o): Row => ({ ...o, step: step(o) })).filter(o => o.step !== 'sent'), n = (s: string) => rows.filter(o => o.step === s).length; return part === 'parcels'
+      ? x.parcels.length ? <><Notice>{t('dp.label')}</Notice><Table caption={t('pa.title')} rows={x.parcels as Row[]} id={r => r.id} cols={[{ head: t('f.number'), cell: number }, { head: t('f.carrier'), cell: r => r.carrier ?? channel(r.origin) }, { head: t('f.tracking'), cell: r => r.tracking ?? '–' }, { head: 'Status', cell: r => <Badge tone={['failed', 'claim', 'label_unknown'].includes(r.state) ? 'warn' : 'plain'}>{t('parcel.' + r.state)}</Badge> }, { head: t('f.at'), cell: r => dateTime(r.at) }, { head: '', cell: r => <ParcelAct p={r} done={d.reload} /> }]} /></> : <p className="text-soft">{t('dp.noparcels')}</p>
+      : <><Figures items={[[t('dp.pick'), n('pick'), n('pick') > 0], [t('dp.pack'), n('pack'), n('pack') > 0], [t('dp.collect'), n('collect')], [t('dp.held'), n('held'), n('held') > 0]]} />{rows.length ? <Table caption={t('dp.work')} rows={rows} id={r => r.id} cols={[{ head: t('f.number'), cell: number }, { head: t('dp.next'), cell: r => <Badge tone={r.step === 'held' ? 'bad' : r.step === 'collect' ? 'good' : 'warn'}>{t('dp.' + r.step)}</Badge> }, { head: t('f.channel'), cell: r => channel(r.origin) }, { head: t('or.how'), cell: r => t('fulfil.' + r.fulfil) }, { head: t('dp.left'), cell: r => num(r.to_pick || r.picked), num: true }, { head: t('nav.payments'), cell: r => <State of={r.pay} /> }, { head: t('or.deadline'), cell: r => { const at = r.deadline ?? r.expires; return at ? <span className={at < x.now ? 'font-bold text-bad' : ''}>{dateTime(at)}</span> : '–' } }]} /> : <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{t('dp.none')}</p>}</> }}</Ready>}</Page>
+}

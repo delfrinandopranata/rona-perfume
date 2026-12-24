@@ -1,0 +1,105 @@
+// Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
+import { DAY } from './core.ts'
+import type { Row } from './core.ts'
+import type { Ctx, Role } from './bus.ts'
+
+type View = { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
+const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
+const costRoles: Role[] = ['finance', 'owner', 'buyer', 'studio'], sellable = "('bottle','partner','vial','kit')"
+/** Outlet filter for a view's roles, as SQL plus its one JSON parameter. */
+const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return p === null ? { sql: '(1=1 OR ?=0)', arg: '' } : { sql: `${col} IN (SELECT value FROM json_each(?))`, arg: JSON.stringify(p) } }
+const dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
+
+export const storeViews: Record<string, View> = {
+  scent: {
+    roles: all, async run(c, p) {
+      const x = await c.db.must('SCENT', 'SELECT s.*,h.name house_name,h.kind house_kind FROM scent s JOIN house h ON h.id=s.house WHERE s.id=? AND s.entity=?', p.id, c.entity)
+      return { ...x, copy: await c.db.all('SELECT lang,opening,heart,drydown,story,warning,synonyms FROM scent_copy WHERE scent=? ORDER BY lang', x.id), skus: await c.db.all('SELECT id,code,kind,volume_ul,edition,state FROM sku WHERE scent=? AND entity=? ORDER BY kind,volume_ul', x.id, c.entity) }
+    }
+  },
+  /** Every sellable variant with the prices in force or planned. A variant with none is hidden from sale. */
+  prices: {
+    roles: ['finance', 'owner', 'manager', 'marketing', 'buyer', 'channels'], async run(c) {
+      const [skus, rows] = await Promise.all([
+        c.db.all(`SELECT k.id,k.code,k.kind,k.volume_ul,s.name,h.name house FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=? AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT 200`, c.entity),
+        c.db.all("SELECT id,sku,location,channel,amount,currency,starts,ends FROM price WHERE entity=? AND state='approved' AND (ends IS NULL OR ends>?) ORDER BY starts DESC LIMIT 1000", c.entity, c.now)])
+      return { now: c.now, items: skus.map((k): Row => { const mine = rows.filter(r => r.sku === k.id); return { ...k, prices: mine, live: mine.some(r => r.starts <= c.now) } }) }
+    }
+  },
+  /** Market evidence per sellable variant, with what runs out soon. */
+  compliance: {
+    roles: ['safety', 'studio', 'buyer', 'owner', 'manager', 'marketing'], async run(c) {
+      const items = await c.db.all(`SELECT k.id,k.code,k.kind,k.volume_ul,s.name,s.state scent_state,h.name house,h.kind house_kind,d.id dossier,d.state,d.expires,p.state supplier_state,p.expires supplier_expires
+        FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house
+        LEFT JOIN doc d ON d.id=(SELECT id FROM doc WHERE entity=k.entity AND kind=?2 AND subject=k.id ORDER BY (state='approved') DESC,updated DESC LIMIT 1)
+        LEFT JOIN doc p ON h.kind='partner' AND p.id=(SELECT id FROM doc WHERE entity=k.entity AND kind='supplier' AND subject=h.id ORDER BY (state='approved') DESC,updated DESC LIMIT 1)
+        WHERE k.entity=?1 AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT 200`, c.entity, 'dossier.' + c.actor.market)
+      return { soon: c.now + 60 * DAY, now: c.now, items, renewals: await c.db.all("SELECT id,kind,subject,state,expires FROM doc WHERE entity=? AND kind IN ('dossier.ID','dossier.MY','claim','media','supplier','lane','refill') AND state='approved' AND expires<? ORDER BY expires LIMIT 60", c.entity, c.now + 60 * DAY), holds: await c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 100', c.entity) }
+    }
+  },
+  purchasing: {
+    roles: buyRoles, async run(c) {
+      const money = c.has(...costRoles)
+      const [orders, lines, suppliers, invoices, owed] = await Promise.all([
+        c.db.all('SELECT id,number,supplier,state,currency,terms FROM po WHERE entity=? ORDER BY number DESC LIMIT 60', c.entity),
+        c.db.all('SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,k.code,k.volume_ul,s.name FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.entity=? ORDER BY p.number DESC LIMIT 400', c.entity),
+        c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 100", c.entity),
+        money ? c.db.all('SELECT i.po,i.number,i.amount,i.supplier FROM supplier_invoice i WHERE i.entity=? LIMIT 200', c.entity) : [],
+        money ? c.db.all('SELECT i.supplier,sum(i.amount) amount,sum(i.adjusts IS NOT NULL) adjustments FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) : []])
+      return { now: c.now, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id) })), suppliers, consignment: owed, money }
+    }
+  },
+  lot: {
+    roles: all, async run(c, p) {
+      const f = within(c, all, 's.location'), { unit_cost, ...l } = await c.db.must('LOT', 'SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?', p.id, c.entity), deep = c.has(...traceRoles)
+      const [stock, movements, contains, inside, orders] = await Promise.all([
+        c.db.all(`SELECT s.location,n.name place,s.bucket,s.qty FROM stock s JOIN location n ON n.id=s.location WHERE s.entity=? AND s.lot=? AND s.qty>0 AND ${f.sql} ORDER BY n.name,s.bucket`, c.entity, p.id, f.arg),
+        deep ? c.db.all('SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? ORDER BY m.seq DESC LIMIT 100', c.entity, p.id) : [],
+        deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.child WHERE x.parent=? AND l.entity=?', p.id, c.entity) : [],
+        deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.parent WHERE x.child=? AND l.entity=?', p.id, c.entity) : [],
+        deep ? c.db.all('SELECT o.id,o.number,o.channel,h.qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? ORDER BY o.at DESC LIMIT 100', c.entity, p.id) : []])
+      return { ...l, ...(c.has(...costRoles) ? { unit_cost } : {}), stock, movements, contains, inside, orders, deep }
+    }
+  },
+  /** Kits, what can be assembled where, and the sample giveaways of the last 28 days. */
+  discovery: {
+    roles: sampleRoles, async run(c) {
+      const f = within(c, sampleRoles, 'n.id'), money = c.has(...costRoles), since = new Date(c.now - 28 * DAY).toISOString().slice(0, 10)
+      const [kits, parts, places, free, given] = await Promise.all([
+        c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind='kit' AND k.state='active' ORDER BY k.code LIMIT 60", c.entity),
+        c.db.all('SELECT r.kit,r.edition,r.component,r.units,k.code,s.name FROM recipe r JOIN sku k ON k.id=r.component JOIN scent s ON s.id=k.scent WHERE r.entity=?1 AND r.edition=(SELECT max(edition) FROM recipe q WHERE q.entity=r.entity AND q.kit=r.kit) ORDER BY k.code', c.entity),
+        c.db.all(`SELECT n.id,n.name FROM location n WHERE n.entity=? AND n.state='active' AND ${f.sql} ORDER BY n.name`, c.entity, f.arg),
+        c.db.all("SELECT f.location,f.sku,f.qty FROM free_stock f JOIN sku k ON k.id=f.sku WHERE f.entity=? AND k.kind IN ('vial','packaging')", c.entity),
+        c.db.all('SELECT e.day,e.campaign,k.code,s.name,count(*) units,sum(e.cost) cost FROM sample_event e JOIN lot l ON l.id=e.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE e.entity=? AND e.day>=? GROUP BY e.day,e.campaign,k.id ORDER BY e.day DESC LIMIT 100', c.entity, since)])
+      return {
+        places, vials: await c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind IN ('vial','packaging') AND k.state='active' ORDER BY k.code", c.entity),
+        kits: kits.map((k): Row => { const need = parts.filter(x => x.kit === k.id); return { ...k, recipe: need, edition: need[0]?.edition ?? null, possible: places.map(n => ({ location: n.id, name: n.name, units: need.length ? Math.min(...need.map(x => Math.floor((free.find(q => q.location === n.id && q.sku === x.component)?.qty ?? 0) / x.units))) : 0 })) } }),
+        given: given.map(({ cost, ...g }) => ({ ...g, ...(money ? { cost } : {}) }))
+      }
+    }
+  },
+  dispatch: {
+    roles: dispatchRoles, async run(c) {
+      const f = within(c, dispatchRoles, 'o.location')
+      const [orders, parcels, lanes] = await Promise.all([
+        c.db.all(`SELECT o.id,o.number,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY o.at LIMIT 100`, c.entity, f.arg),
+        c.db.all(`SELECT p.id,p.order_id,p.state,p.tracking,p.at,o.number,o.origin,json_extract(d.data,'$.carrier') carrier FROM parcel p JOIN orders o ON o.id=p.order_id LEFT JOIN doc d ON d.id=p.lane WHERE p.entity=? AND p.state NOT IN ('cancelled','delivered') AND ${f.sql} ORDER BY p.at LIMIT 100`, c.entity, f.arg),
+        c.db.all("SELECT id,expires,json_extract(data,'$.carrier') carrier,json_extract(data,'$.service') service,json_extract(data,'$.mode') mode,json_extract(data,'$.from') origin,json_extract(data,'$.to') destination FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' LIMIT 60", c.entity, c.now)])
+      return { now: c.now, orders, parcels, lanes }
+    }
+  },
+  returns: {
+    roles: returnRoles, async run(c) {
+      const f = within(c, returnRoles, 'o.location')
+      return { now: c.now, items: await c.db.all(`SELECT r.id,r.qty,r.reason,r.seal,r.state,r.disposition,r.value,r.due,r.at,r.lot,r.line,o.id order_id,o.number,o.origin,o.currency,o.location,k.code,k.volume_ul,s.name,l.code lot_code,(SELECT json_group_array(json_object('lot',t.id,'code',t.code)) FROM (SELECT DISTINCT t.id,t.code FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=r.line AND h.state='done') t) sold FROM rma r JOIN orders o ON o.id=r.order_id JOIN order_line x ON x.id=r.line JOIN sku k ON k.id=x.sku JOIN scent s ON s.id=k.scent LEFT JOIN lot l ON l.id=r.lot WHERE r.entity=? AND ${f.sql} ORDER BY CASE r.state WHEN 'requested' THEN 0 WHEN 'received' THEN 1 ELSE 2 END,r.due LIMIT 100`, c.entity, f.arg).then(rows => rows.map(r => ({ ...r, sold: JSON.parse(r.sold) }))) }
+    }
+  },
+  shifts: {
+    roles: shiftRoles, async run(c) {
+      const f = within(c, shiftRoles, 's.location')
+      return { items: await c.db.all(`SELECT s.id,s.state,s.day,s.float_amount,s.counted,s.expected,s.note,s.opened,s.closed,t.name till,n.name store,p.name cashier,(s.staff=?) mine,COALESCE((SELECT sum(amount) FROM cash_move m WHERE m.shift=s.id AND m.kind='late_adjust'),0) adjusted FROM shift s JOIN till t ON t.id=s.till JOIN location n ON n.id=s.location JOIN staff p ON p.id=s.staff WHERE s.entity=? AND ${f.sql} ORDER BY s.opened DESC LIMIT 60`, c.actor.staff, c.entity, f.arg) }
+    }
+  },
+  /** Who can run a visit. Names only. */
+  operators: { roles: ['adviser', 'manager', 'care'], run: async c => ({ items: await c.db.all("SELECT DISTINCT t.id,t.name FROM staff t JOIN staff_grant g ON g.staff=t.id WHERE t.entity=? AND t.state='active' AND g.role IN ('adviser','manager') ORDER BY t.name", c.entity) }) }
+}
