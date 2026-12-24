@@ -50,11 +50,11 @@ Put app keys only in Cloudflare Worker secrets, with `npx wrangler secret put NA
 
 ## Then, for every shop
 
-1. Marketplace shops shows which of the steps are done and which keys are missing.
+1. Marketplace shops shows one next step per shop. The names of missing keys are under For your technical contact.
 2. The owner approves the contract evidence: which vendor document applies, its date and the allowed operations.
-3. Test the connection. The shop and country have to match.
-4. Start reading, then compare. Reading reserves nothing.
+3. Press Check the shop now. The shop and country have to match.
+4. Press Read orders directly, then Compare with files. Reading reserves nothing.
 5. The owner approves the limited mode. Only then do orders reserve stock and quantities reach the shop.
-6. Packing, labels, prices, names and reading returns are separate permissions. Name each one in the contract evidence, then tick it when changing the mode. Start with one order, one parcel and one item, and compare it with the seller centre.
+6. Packing, labels, prices, names and reading returns are separate permissions. Name each one in the contract evidence, then tick it when changing how the shop runs. Start with one order, one parcel and one item, and compare it with the seller centre.
 
 Until then every shop works with files.
