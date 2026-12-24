@@ -1,0 +1,962 @@
+[
+  {
+    "id": "R001",
+    "module": "M01",
+    "wave": 0,
+    "title": "Market assignment",
+    "build": "Bind every store to its seller of record, domestic market, currency, approved warehouses and IANA zone. Support Jakarta, Makassar, Jayapura and Kuala Lumpur.",
+    "accept": "A Bali sale after local midnight belongs to the correct store day. A Malaysian store cannot draw Indonesian stock."
+  },
+  {
+    "id": "R002",
+    "module": "M01",
+    "wave": 0,
+    "title": "Launch switches",
+    "build": "Version capabilities by market, item, channel and date. Show owner, reason, evidence and next review for a hold.",
+    "accept": "Withdraw MY partner listings while an ID Rona listing stays visible. Reject direct API checkout of the held variant."
+  },
+  {
+    "id": "R003",
+    "module": "M01",
+    "wave": 0,
+    "title": "Identity of record",
+    "build": "Assign opaque internal identifiers and preserve supplier, merchant, barcode and external aliases as strings.",
+    "accept": "Leading zeroes survive round trip. A reused supplier code creates a review instead of merging two lots."
+  },
+  {
+    "id": "R004",
+    "module": "M01",
+    "wave": 0,
+    "title": "Operations console",
+    "build": "Show last confirmed stock, unprocessed orders, product holds and outstanding deposits scoped to a selected entity.",
+    "accept": "An empty connection reports unknown coverage. A cashier sees only their outlet."
+  },
+  {
+    "id": "R005",
+    "module": "M02",
+    "wave": 0,
+    "title": "Staff enrolment",
+    "build": "Implement invitations, strong MFA, secure session expiry, single-use recovery and revocation across tills.",
+    "accept": "A recovered account loses its old sessions and must enrol a new factor before changing payment details."
+  },
+  {
+    "id": "R006",
+    "module": "M02",
+    "wave": 0,
+    "title": "Least privilege",
+    "build": "Scope cashier, adviser, warehouse, purchaser, finance, safety, admin and support roles to entity, store, field and action.",
+    "accept": "Finance can see landed cost but a picker cannot. A suspended shop loses API and export access immediately."
+  },
+  {
+    "id": "R007",
+    "module": "M02",
+    "wave": 0,
+    "title": "Dual control",
+    "build": "Bind approvals to exact versions, amounts and human identities for refunds, publishing and large adjustments.",
+    "accept": "A second login belonging to the requester cannot authorise their own refund. An edit invalidates signatures."
+  },
+  {
+    "id": "R008",
+    "module": "M02",
+    "wave": 0,
+    "title": "Audit trail",
+    "build": "Write who, when, scope, reason, revision and correlation alongside commands. Redact private fields, restrict downloads and checkpoint digests.",
+    "accept": "A failed audit write rolls back the change. A manager can reconstruct a reversal without seeing a token."
+  },
+  {
+    "id": "R009",
+    "module": "M03",
+    "wave": 0,
+    "title": "Responsive shell",
+    "build": "Build separate customer, POS and back-office navigation with a shared shadcn/ui-style component library and design tokens.",
+    "accept": "At 320 px width every primary action is reachable. Desktop keyboard shortcuts have labelled touch alternatives."
+  },
+  {
+    "id": "R010",
+    "module": "M03",
+    "wave": 0,
+    "title": "Three languages",
+    "build": "Ship Indonesian, Bahasa Melayu and English for app, receipts, errors, order status and consent. Scope translations by market.",
+    "accept": "A customer can read English in Indonesia without converting IDR to MYR. Missing mandatory copy blocks publication."
+  },
+  {
+    "id": "R011",
+    "module": "M03",
+    "wave": 0,
+    "title": "Accessible transactions",
+    "build": "Provide focus management, error summaries, announced cart updates, labelled inputs, reduced motion and contrast checks.",
+    "accept": "Complete a return by keyboard and repeat a checkout with screen reader and zoom. Focus returns to the initiating control."
+  },
+  {
+    "id": "R012",
+    "module": "M03",
+    "wave": 0,
+    "title": "Installable web app",
+    "build": "Offer Home Screen setup, stale-version notice and static-only caching. Mark private or changing information unavailable on outage.",
+    "accept": "After sign-out and flight mode no customer, till, account or previous API response is readable."
+  },
+  {
+    "id": "R013",
+    "module": "M04",
+    "wave": 0,
+    "title": "Account inventory",
+    "build": "Verify Workers Free, D1 Free, approved bindings and inherited usage before publishing. Record plan drift and deny unknown billing.",
+    "accept": "Adding a paid binding, a trial or an unclassified third-party call blocks release before deploy."
+  },
+  {
+    "id": "R014",
+    "module": "M04",
+    "wave": 0,
+    "title": "Degradation",
+    "build": "Meter request, row, CPU and storage pressure. Slow reindexing and polling before suspending writes and external advertising.",
+    "accept": "At simulated quota loss the site stops checkout, exposes a stale-stock notice and opens the independent stop-sale checklist."
+  },
+  {
+    "id": "R015",
+    "module": "M04",
+    "wave": 0,
+    "title": "Recovery copy",
+    "build": "Define protected portable exports, key custody and restoration to an isolated D1 target with all sends off.",
+    "accept": "Restore sample orders and replay a later refund and deletion. Balances, consent and stock reconcile before reopening."
+  },
+  {
+    "id": "R016",
+    "module": "M04",
+    "wave": 0,
+    "title": "Safe rollout",
+    "build": "Pin builds, run expand-then-contract migrations, record the active version and rehearse rollback against a forward-compatible schema.",
+    "accept": "An older Worker reads the additive schema. A destructive downgrade never runs automatically."
+  },
+  {
+    "id": "R017",
+    "module": "M05",
+    "wave": 1,
+    "title": "Scent profile",
+    "build": "Describe opening, heart and dry-down notes, scent family, intensity scale, perfumer credit and supporting copy by language.",
+    "accept": "Searching for jasmine finds the approved description. A note is never displayed as an ingredient declaration."
+  },
+  {
+    "id": "R018",
+    "module": "M05",
+    "wave": 1,
+    "title": "Sellable variants",
+    "build": "Separate bottle size, concentration, tester, discovery vial, sealed partner unit, refill and packaging edition with a versioned GTIN map.",
+    "accept": "Scanning a 2 ml tester cannot sell a 50 ml bottle. Duplicate active barcodes block both mappings until reviewed."
+  },
+  {
+    "id": "R019",
+    "module": "M05",
+    "wave": 1,
+    "title": "Business model",
+    "build": "Record own-brand, purchased resale or consignment by lot. Keep Rona manufacturing evidence and partner proof distinct.",
+    "accept": "A consigned unit sells against its owner and payable. A reseller role cannot access confidential Rona specifications."
+  },
+  {
+    "id": "R020",
+    "module": "M05",
+    "wave": 1,
+    "title": "Media and rights",
+    "build": "Maintain rights owner, expiry, permitted countries and channels, alt text, rendition and reviewer for every image and claim.",
+    "accept": "Expired supplier imagery leaves search, cached builds and outbound feeds. A safe fallback appears pending republish."
+  },
+  {
+    "id": "R021",
+    "module": "M06",
+    "wave": 1,
+    "title": "Development brief",
+    "build": "Track intended audience, format, cost target, outsourced manufacturer, checkpoints and internal scent evaluations.",
+    "accept": "Only a reviewed version can be proposed for production. A failed evaluation keeps the previous version intact."
+  },
+  {
+    "id": "R022",
+    "module": "M06",
+    "wave": 1,
+    "title": "Confidential specifications",
+    "build": "Keep commercially sensitive formulations outside public assets and Git. Record restricted revision references, documents and supplier safety evidence.",
+    "accept": "Store roles see release status only. A changed supplier dossier opens impact checks for affected markets."
+  },
+  {
+    "id": "R023",
+    "module": "M06",
+    "wave": 1,
+    "title": "Components and costing",
+    "build": "Version bottle, atomizer, carton, label and finished fill requirements, component yield and landed cost allocation.",
+    "accept": "A carton substitution triggers packaging review. Cost scenarios leave historical batch cost unchanged."
+  },
+  {
+    "id": "R024",
+    "module": "M06",
+    "wave": 1,
+    "title": "Release dossier",
+    "build": "Link approved manufacturer batch, quality disposition, sample retention, packaging copy and product-specific supporting documents.",
+    "accept": "A missing release document quarantines the lot across POS, online and sample assembly."
+  },
+  {
+    "id": "R025",
+    "module": "M07",
+    "wave": 1,
+    "title": "Supplier qualification",
+    "build": "Record legal seller, authorised territories, invoices, verified contacts, permitted channels and rights to use product copy.",
+    "accept": "A distributor approved only for Indonesia cannot supply Malaysian listings."
+  },
+  {
+    "id": "R026",
+    "module": "M07",
+    "wave": 1,
+    "title": "Purchase orders",
+    "build": "Version ordered variants, currency, negotiated terms, minimum quantities and partial receipt schedules.",
+    "accept": "Short delivery keeps an outstanding balance. Duplicate supplier invoices create one review case."
+  },
+  {
+    "id": "R027",
+    "module": "M07",
+    "wave": 1,
+    "title": "Authenticity review",
+    "build": "Compare sealed packaging, lot evidence, expiry, provenance and exceptions at receipt. Record a reviewer decision.",
+    "accept": "Suspicious stock stays segregated even if its barcode matches. No automatic authenticity claim is published."
+  },
+  {
+    "id": "R028",
+    "module": "M07",
+    "wave": 1,
+    "title": "Consignment",
+    "build": "Track title, commission basis, return window and supplier statement separately from outright purchases.",
+    "accept": "A return after a supplier settlement creates an adjustment linked to its statement without changing paid history."
+  },
+  {
+    "id": "R029",
+    "module": "M08",
+    "wave": 1,
+    "title": "Indonesia dossier",
+    "build": "Capture responsible business, BPOM evidence, precise pack scope, artwork, claims and current halal applicability decision for each relevant release.",
+    "accept": "An expired or unknown review removes the affected ID offer. MY evidence alone cannot release it."
+  },
+  {
+    "id": "R030",
+    "module": "M08",
+    "wave": 1,
+    "title": "Malaysia dossier",
+    "build": "Capture CNH, notification status, PIF custody, local label, claim review and accountable contact for approved variants.",
+    "accept": "An amended partner pack stays pending until checked against its local file. No unverified halal badge is shown."
+  },
+  {
+    "id": "R031",
+    "module": "M08",
+    "wave": 1,
+    "title": "Claims workflow",
+    "build": "Require primary support for origin, comparative, environmental, ethical, performance and sensitive marketing claims.",
+    "accept": "A therapeutic or unsupported duration claim is rejected across translations, landing pages and feeds."
+  },
+  {
+    "id": "R032",
+    "module": "M08",
+    "wave": 1,
+    "title": "Renewals and holds",
+    "build": "Schedule evidence refreshes with escalation, record supersession and create emergency withdrawal commands for all destinations.",
+    "accept": "A suspended document blocks new fulfilment immediately and keeps external delisting open until verified."
+  },
+  {
+    "id": "R033",
+    "module": "M09",
+    "wave": 1,
+    "title": "Receiving",
+    "build": "Scan purchase line, location, ownership, batch, expiry evidence where relevant, damages and discrepancies. Separate received from released.",
+    "accept": "A partially damaged carton creates saleable and quarantine quantities that sum to receipt units."
+  },
+  {
+    "id": "R034",
+    "module": "M09",
+    "wave": 1,
+    "title": "Movement ledger",
+    "build": "Append immutable transfers between available, reserved, in transit, damaged, tester, consumed and recall states.",
+    "accept": "Sending twelve units and receiving eleven creates a transit exception. Stock cannot appear twice."
+  },
+  {
+    "id": "R035",
+    "module": "M09",
+    "wave": 1,
+    "title": "Picking rules",
+    "build": "Select earliest suitable approved lot when life dates apply, then oldest receipt. Support hold, expiry buffer and traceable override.",
+    "accept": "A nearer but held batch is skipped. A competing pick cannot drive the eligible balance below zero."
+  },
+  {
+    "id": "R036",
+    "module": "M09",
+    "wave": 1,
+    "title": "Counts and reorder",
+    "build": "Run blind counts, variance approval and purchase suggestions by store using lead time, confirmed arrivals and non-promotional demand.",
+    "accept": "An unapproved variance leaves stock unchanged. A purchase suggestion excludes recalled stock and testers."
+  },
+  {
+    "id": "R037",
+    "module": "M10",
+    "wave": 1,
+    "title": "Kit building",
+    "build": "Define fixed or customer-composed sets, sample SKU limits, packaging cost, constituent approvals and component lot links.",
+    "accept": "A three-vial kit cannot be assembled with two available vials. One recalled component identifies every affected kit."
+  },
+  {
+    "id": "R038",
+    "module": "M10",
+    "wave": 1,
+    "title": "Sample bar",
+    "build": "Log assigned free samples to an order or anonymous consultation, cap per-customer offers when lawful and track campaign cost.",
+    "accept": "Paid sample sales and giveaways use separate movements. Repeat submission consumes one vial."
+  },
+  {
+    "id": "R039",
+    "module": "M10",
+    "wave": 1,
+    "title": "Tester lifecycle",
+    "build": "Convert a saleable unit into a store tester with opening date, location, check date and disposal outcome.",
+    "accept": "The original sealed SKU loses a unit and the tester never appears as available online."
+  },
+  {
+    "id": "R040",
+    "module": "M10",
+    "wave": 1,
+    "title": "Discovery credit",
+    "build": "Grant a single-use credit after qualifying fulfilment with allowed house, pack, market, currency, expiry and return treatment.",
+    "accept": "Two tabs compete. One redemption wins. A partner bottle or a returned kit cannot generate a second benefit."
+  },
+  {
+    "id": "R041",
+    "module": "M11",
+    "wave": 1,
+    "title": "Market prices",
+    "build": "Set explicit whole-rupiah and sen amounts by store, channel and period. Require a price floor review when appropriate.",
+    "accept": "A missing Malaysia price hides the item. Browser currency conversion never creates a sale price."
+  },
+  {
+    "id": "R042",
+    "module": "M11",
+    "wave": 1,
+    "title": "Promotion engine",
+    "build": "Evaluate stackability, minimum basket, exclusions, funded amounts, rounding and discovery credit in deterministic order.",
+    "accept": "Reversing input order leaves totals unchanged. A line never receives more than its eligible value."
+  },
+  {
+    "id": "R043",
+    "module": "M11",
+    "wave": 1,
+    "title": "Tax review",
+    "build": "Keep dated entity and product tax rules, inclusion mode, rounding, reviewer and invoice treatment separate from display locale.",
+    "accept": "An unapproved new rate prevents affected sales. Issued receipts preserve their original rule snapshot."
+  },
+  {
+    "id": "R044",
+    "module": "M11",
+    "wave": 1,
+    "title": "Profit preview",
+    "build": "Show contribution after landed cost, promotion funding, packaging, shipping subsidy, commission and return allowance.",
+    "accept": "An unknown platform fee is labelled estimated or missing. No false profit is shown as settled."
+  },
+  {
+    "id": "R045",
+    "module": "M12",
+    "wave": 2,
+    "title": "Discovery quiz",
+    "build": "Ask optional non-sensitive preferences such as brightness, warmth, family and occasion. Explain recommendations using approved notes.",
+    "accept": "Skip every question and browse normally. Disliked notes lower rank and no allergy assurance is generated."
+  },
+  {
+    "id": "R046",
+    "module": "M12",
+    "wave": 2,
+    "title": "Comparison and journal",
+    "build": "Compare format, price per ml, scent evolution and sampling options. Offer private wear notes only with opt-in.",
+    "accept": "A tester never appears as a purchase option. Removing a saved scent revokes its reminders."
+  },
+  {
+    "id": "R047",
+    "module": "M12",
+    "wave": 2,
+    "title": "Product detail",
+    "build": "Show house, provenance category, approved media, available formats, transparent volume, price, stock confidence and market-specific warnings.",
+    "accept": "A withdrawn scent cannot be purchased through an old link. Reviews remain clearly separated from claims."
+  },
+  {
+    "id": "R048",
+    "module": "M12",
+    "wave": 2,
+    "title": "Search and discovery",
+    "build": "Support local synonyms, tolerable misspellings, availability, intensity and budget filters, clean URLs and locale-aware metadata.",
+    "accept": "A no-result screen offers removable filters. Hidden or restricted variants never leak through facets or indexing."
+  },
+  {
+    "id": "R049",
+    "module": "M13",
+    "wave": 2,
+    "title": "Market basket",
+    "build": "Preserve separate carts, validate pack, market and fulfilment compatibility and show an expiring, server-priced quote.",
+    "accept": "Switching market keeps the old cart separate. Stale price or stock requires explicit review."
+  },
+  {
+    "id": "R050",
+    "module": "M13",
+    "wave": 2,
+    "title": "Place order",
+    "build": "Atomically validate sellable lots, reserve inventory, freeze price and tax, write order, receipt reference and dispatch intent.",
+    "accept": "Two shoppers request one bottle. Only one order can reserve it. Network retries return the prior authorised result."
+  },
+  {
+    "id": "R051",
+    "module": "M13",
+    "wave": 2,
+    "title": "Fulfilment choices",
+    "build": "Offer collection, approved delivery and gift options with branch capacity, cutoff and promise window.",
+    "accept": "A mixed basket with a blocked carrier offers eligible pickup or a deliberate split. No silent substitution."
+  },
+  {
+    "id": "R052",
+    "module": "M13",
+    "wave": 2,
+    "title": "Lifecycle",
+    "build": "Track item-level allocation, payment, cancellation, split shipment, expiry and unknown external outcomes independently.",
+    "accept": "A delayed payment for an expired hold enters review. No second capture or silent stock shortage."
+  },
+  {
+    "id": "R053",
+    "module": "M14",
+    "wave": 2,
+    "title": "Open and scan",
+    "build": "Start an assigned till with counted float. Support camera or keyboard-wedge scan, manual lookup and accessible basket editing.",
+    "accept": "A stale login cannot resume a second cashier’s shift. A tester scan prompts a sample action."
+  },
+  {
+    "id": "R054",
+    "module": "M14",
+    "wave": 2,
+    "title": "Counter sale",
+    "build": "Reuse stock and tax services. Allow split tender, authorised discount and a suspended basket with visible expiry.",
+    "accept": "The last bottle cannot be sold online after POS reserves it. Offline drafts have no completed receipt."
+  },
+  {
+    "id": "R055",
+    "module": "M14",
+    "wave": 2,
+    "title": "Receipts and exchange",
+    "build": "Issue a unique printable receipt, redact reprints, look up returns and pair any exchange with a linked new sale.",
+    "accept": "A repeated print changes no tender or stock. Staff cannot refund twice against one unit."
+  },
+  {
+    "id": "R056",
+    "module": "M14",
+    "wave": 2,
+    "title": "Shift closing",
+    "build": "Compare expected cash with blind count, record drops and paid-outs, explain variances and seal the shift.",
+    "accept": "An unresolved variance requires supervisor review. Late reconciliation posts a dated adjustment."
+  },
+  {
+    "id": "R057",
+    "module": "M15",
+    "wave": 2,
+    "title": "Local payment routes",
+    "build": "Model cash, bank transfer, Indonesian QRIS and Malaysian DuitNow QR under approved merchants. Gate automated acquirers separately.",
+    "accept": "An uploaded screenshot alone cannot mark paid. A cashier can record provider confirmation with traceable reference."
+  },
+  {
+    "id": "R058",
+    "module": "M15",
+    "wave": 2,
+    "title": "Payment matching",
+    "build": "Match amount, entity, currency, provider reference and order. Isolate partial, late, duplicate or unidentified receipts.",
+    "accept": "Two equal transfers on the same day never auto-match by amount alone. Unknown results block another charge."
+  },
+  {
+    "id": "R059",
+    "module": "M15",
+    "wave": 2,
+    "title": "Refund processing",
+    "build": "Require original payment allocation, refundable ceiling, distinct approver and provider confirmation or documented cash reversal.",
+    "accept": "Concurrent partial refunds cannot exceed captured funds. Provider timeout stays pending."
+  },
+  {
+    "id": "R060",
+    "module": "M15",
+    "wave": 2,
+    "title": "Reconciliation",
+    "build": "Compare tender events, merchant fees, settlement batches and bank entries with variance ownership.",
+    "accept": "An apparent gross match with a missing fee remains open until explained. Posting a replay changes nothing."
+  },
+  {
+    "id": "R061",
+    "module": "M16",
+    "wave": 2,
+    "title": "Lane eligibility",
+    "build": "Store product classification evidence, carrier contract, service, quantity, origin, destination, transport mode and acceptance dates.",
+    "accept": "An alcohol-based perfume on an unverified air lane has no shipping option. Collection still checks product release."
+  },
+  {
+    "id": "R062",
+    "module": "M16",
+    "wave": 2,
+    "title": "Pick and pack",
+    "build": "Scan order, exact lot and pack, check seal and leakage, record required approved shipping documentation and packing review.",
+    "accept": "A held lot or wrong volume blocks label generation. A replacement requires a new scan."
+  },
+  {
+    "id": "R063",
+    "module": "M16",
+    "wave": 2,
+    "title": "Collection",
+    "build": "Verify pickup recipient and single-use handover token with accessible manual alternative and documented exception.",
+    "accept": "A reused code cannot release a second order. An uncollected order cannot be recognised as collected."
+  },
+  {
+    "id": "R064",
+    "module": "M16",
+    "wave": 2,
+    "title": "Tracking and claims",
+    "build": "Record carrier acceptance, tracking updates, failed delivery and leak or loss claim without exposing customer addresses.",
+    "accept": "A created label never counts as dispatch. Return routes are assessed independently from outward routes."
+  },
+  {
+    "id": "R065",
+    "module": "M17",
+    "wave": 3,
+    "title": "Connections",
+    "build": "Register each seller entity, store, market, authorised API family, expiry, allowed operations and read-only mode. Require a connection test.",
+    "accept": "A revoked shop is paused independently. No shared credential can authorise the wrong store."
+  },
+  {
+    "id": "R066",
+    "module": "M17",
+    "wave": 3,
+    "title": "Canonical import",
+    "build": "Import approved exports into a restricted staging area. Preview column mapping, currency, duplicates, missing SKU, changed payload and proposed reservations.",
+    "accept": "A malformed row cannot partly reserve an order. Replaying an accepted file has zero extra movements."
+  },
+  {
+    "id": "R067",
+    "module": "M17",
+    "wave": 3,
+    "title": "Shared allocation",
+    "build": "Partition verified available stock across POS, web and external promises with safety reserve, per-shop cap and confirmed reductions before reallocation.",
+    "accept": "A disconnected shop keeps its old exposure reserved. Never allocate the same remaining unit to two channels."
+  },
+  {
+    "id": "R068",
+    "module": "M17",
+    "wave": 3,
+    "title": "Sync supervision",
+    "build": "Show cursor, event age, delayed notifications, held orders, unresolved returns and last confirmed external state. Provide scoped retry and kill switch.",
+    "accept": "A vendor timeout shows unknown and triggers read-back. Replaying a stale event cannot reopen a cancelled line."
+  },
+  {
+    "id": "R069",
+    "module": "M18",
+    "wave": 3,
+    "title": "Seller access",
+    "build": "Record separate ID and MY app eligibility and shop grants. Verify current Open Platform contract, callbacks, scopes and test shop for each.",
+    "accept": "Unverified regional API access leaves file rehearsal available. Expired access stops only that shop."
+  },
+  {
+    "id": "R070",
+    "module": "M18",
+    "wave": 3,
+    "title": "Catalogue alignment",
+    "build": "Map store item and variation identifiers to Rona SKU and approved imagery. Review bundle and campaign stock ownership before updates.",
+    "accept": "A similar display name cannot select the wrong bottle size. A locked promotional price enters review."
+  },
+  {
+    "id": "R071",
+    "module": "M18",
+    "wave": 3,
+    "title": "Order intake",
+    "build": "Process authorised line changes and fulfilment deadlines. Reconcile notifications against overlapping detail pulls where supported.",
+    "accept": "An order both polled and notified reserves once. An accepted cancellation releases only the outstanding quantity."
+  },
+  {
+    "id": "R072",
+    "module": "M18",
+    "wave": 3,
+    "title": "Shipment and earnings",
+    "build": "Map supported package actions, carrier requirements, returns, voucher funding, shipping adjustments and payout lines.",
+    "accept": "An unknown label outcome triggers a status check. Net income excludes platform-financed subsidy double counting."
+  },
+  {
+    "id": "R073",
+    "module": "M19",
+    "wave": 3,
+    "title": "Regional credentials",
+    "build": "Verify venture and seller against approved auth flow. Store token expiry, supported methods and renewal ownership per shop.",
+    "accept": "An Indonesian seller credential is rejected against a Malaysian store even if SKUs are identical."
+  },
+  {
+    "id": "R074",
+    "module": "M19",
+    "wave": 3,
+    "title": "Offer mapping",
+    "build": "Associate seller SKU, marketplace variant, category attributes, price and quantity policy. Stage diffs and capture each item outcome.",
+    "accept": "A partially accepted feed retries only unconfirmed items after read-back. An invalid category does not clear stock elsewhere."
+  },
+  {
+    "id": "R075",
+    "module": "M19",
+    "wave": 3,
+    "title": "Item-level fulfilment",
+    "build": "Represent order items and packages separately, with cancellation, packing, handover and sanctioned reprint operations.",
+    "accept": "Cancelling one of two order items retains the sibling reservation and its parcel provenance."
+  },
+  {
+    "id": "R076",
+    "module": "M19",
+    "wave": 3,
+    "title": "Finance import",
+    "build": "Link statement lines, marketplace discounts, fees, failed delivery charges and returns to original item and period.",
+    "accept": "A charge posted after payout becomes a linked adjustment with its own settlement date."
+  },
+  {
+    "id": "R077",
+    "module": "M20",
+    "wave": 3,
+    "title": "Connection discovery",
+    "build": "Confirm the Indonesian seller’s actual integration path, partner eligibility, shop context, cutover and origin fields. Handle TikTok Shop MY separately.",
+    "accept": "An unresolved origin is held for review. An Indonesian grant cannot silently service a Malaysian account."
+  },
+  {
+    "id": "R078",
+    "module": "M20",
+    "wave": 3,
+    "title": "Migration reconciliation",
+    "build": "Build approved aliases for legacy IDs and current order lines. Compare open orders, returns, balances and disputed items before switching writers.",
+    "accept": "A legacy export and unified event for the same verified line create one reservation. Uncertain aliases never auto-merge."
+  },
+  {
+    "id": "R079",
+    "module": "M20",
+    "wave": 3,
+    "title": "Storefront reporting",
+    "build": "Preserve actual storefront, creator attribution, affiliate campaign, sample sponsorship and conversion destination where available and permitted.",
+    "accept": "A shared backend does not collapse separate Tokopedia and TikTok reports. Missing attribution remains unknown."
+  },
+  {
+    "id": "R080",
+    "module": "M20",
+    "wave": 3,
+    "title": "Unified stock",
+    "build": "Identify provider-managed shared pools. Publish once per actual pool and reconcile cancellations, fees, returns and payout references.",
+    "accept": "A mirrored listing consumes one budget slice. A status conflict stops both affected writes pending comparison."
+  },
+  {
+    "id": "R081",
+    "module": "M21",
+    "wave": 3,
+    "title": "Registration",
+    "build": "Confirm own seller or enabler integration route and credential custody. Verify current approved operations before requesting data.",
+    "accept": "An unregistered client cannot use API mode. Malaysia mappings for Blibli are rejected by default."
+  },
+  {
+    "id": "R082",
+    "module": "M21",
+    "wave": 3,
+    "title": "Pickup point mapping",
+    "build": "Bind approved product, item and merchant SKU identifiers to warehouse and pickup point. Review multi-location inventory scope.",
+    "accept": "A missing pickup-point match sends the line to review and never deducts the nearest branch by guesswork."
+  },
+  {
+    "id": "R083",
+    "module": "M21",
+    "wave": 3,
+    "title": "Order revisions",
+    "build": "Capture order list coverage and detail, current deadlines and handover references. Treat cancellation as a verified source transition.",
+    "accept": "A retried page with reordered items creates no extra picks. A late cancelled line cannot be packed."
+  },
+  {
+    "id": "R084",
+    "module": "M21",
+    "wave": 3,
+    "title": "Settlement review",
+    "build": "Associate approved statement sources with commission, shipping and return corrections. Track disputed amounts through resolution.",
+    "accept": "One order paid in two statements closes only after both amounts reconcile."
+  },
+  {
+    "id": "R085",
+    "module": "M22",
+    "wave": 3,
+    "title": "Import statements",
+    "build": "Hash and deduplicate permitted payout files per seller and revision. Preserve external identifiers and original currency.",
+    "accept": "A restated statement supersedes its predecessor by recorded difference. Reimporting either creates no duplicate payable."
+  },
+  {
+    "id": "R086",
+    "module": "M22",
+    "wave": 3,
+    "title": "Gross-to-net bridge",
+    "build": "Allocate item gross, seller discount, platform reimbursement, customer shipping, commission, affiliate fees, tax, returns and reserves.",
+    "accept": "A net mismatch of one sen or rupiah remains visible. Unknown adjustment type cannot be classified as revenue."
+  },
+  {
+    "id": "R087",
+    "module": "M22",
+    "wave": 3,
+    "title": "Bank clearance",
+    "build": "Match one-to-many bank deposits and payouts. Record timing differences, held funds and dispute evidence with due dates.",
+    "accept": "A cleared order can still have unsettled cash. A reopened dispute links to the original period."
+  },
+  {
+    "id": "R088",
+    "module": "M22",
+    "wave": 3,
+    "title": "Contribution analysis",
+    "build": "Compare realised margin by store, house, sample cohort and SKU using frozen cost basis and separately disclosed estimates.",
+    "accept": "IDR and MYR remain separate. Returns update the attributed cohort without rewriting the original sale."
+  },
+  {
+    "id": "R089",
+    "module": "M23",
+    "wave": 4,
+    "title": "Return triage",
+    "build": "Record reason, channel case window, original line, seal, evidence minimisation and refund authority. Apply local consumer review.",
+    "accept": "An opened bottle goes to quarantine. A platform refund does not automatically restock it."
+  },
+  {
+    "id": "R090",
+    "module": "M23",
+    "wave": 4,
+    "title": "Adverse reports",
+    "build": "Provide restricted escalation for a reported reaction with minimum necessary information, lot reference and qualified reviewer.",
+    "accept": "A marketing user cannot access health notes. Incomplete identifiers create an investigation without a medical diagnosis."
+  },
+  {
+    "id": "R091",
+    "module": "M23",
+    "wave": 4,
+    "title": "Recall execution",
+    "build": "Trace affected lots to vials, kits, orders, stores and channel listings. Stop sale, track takedowns and authorised outreach.",
+    "accept": "A component recall blocks an assembled kit, an open pick and a pending transfer. Count unreachable recipients."
+  },
+  {
+    "id": "R092",
+    "module": "M23",
+    "wave": 4,
+    "title": "Final disposition",
+    "build": "Reconcile affected quantity, retained evidence, destroyed or returned units, compensations and preventive action.",
+    "accept": "A campaign cannot close while unlocated lots or mandatory actions lack an accountable decision."
+  },
+  {
+    "id": "R093",
+    "module": "M24",
+    "wave": 4,
+    "title": "Customer profiles",
+    "build": "Keep guest checkout available. Merge identities only on verified evidence, preserving original receipts and permissions.",
+    "accept": "Two households sharing one mobile number never inherit one another’s history."
+  },
+  {
+    "id": "R094",
+    "module": "M24",
+    "wave": 4,
+    "title": "Privacy choices",
+    "build": "Version permissions by purpose, entity, channel, country and language. Record withdrawal and suppress pending sends.",
+    "accept": "An SMS opt-in cannot authorise email. A withdrawn customer leaves marketing before an export is generated."
+  },
+  {
+    "id": "R095",
+    "module": "M24",
+    "wave": 4,
+    "title": "Care inbox",
+    "build": "Unify permitted inquiries and issue references with private notes, response due times and assigned ownership.",
+    "accept": "Changing store access immediately removes the prior adviser’s ability to open attachments."
+  },
+  {
+    "id": "R096",
+    "module": "M24",
+    "wave": 4,
+    "title": "Data rights",
+    "build": "Support verified access, correction, retention review and erasure with financial holds and post-restore suppression.",
+    "accept": "Deleting a marketing profile does not erase a required tax record. A restored copy does not reactivate consent."
+  },
+  {
+    "id": "R097",
+    "module": "M25",
+    "wave": 4,
+    "title": "Membership wallet",
+    "build": "Separate earned, pending, spent, reversed and expired benefits. Attribute liability to the correct entity.",
+    "accept": "A return after redemption creates one balancing entry. Country switching never converts points to cash."
+  },
+  {
+    "id": "R098",
+    "module": "M25",
+    "wave": 4,
+    "title": "Sample conversion",
+    "build": "Link an eligible sampler to a later bottle using a consented identifier or redemption token and declared attribution window.",
+    "accept": "Two bottles from one kit count as one converted kit. A refunded qualifying purchase reverses its conversion."
+  },
+  {
+    "id": "R099",
+    "module": "M25",
+    "wave": 4,
+    "title": "Gifting",
+    "build": "Support gift wrap, limited message, recipient-side delivery details, redacted receipt and separately approved digital value products.",
+    "accept": "The recipient cannot see tender details. A sender cannot enrol a recipient in marketing."
+  },
+  {
+    "id": "R100",
+    "module": "M25",
+    "wave": 4,
+    "title": "Replenishment",
+    "build": "Offer customer-selected reminder timing with snooze, opt-out, quiet hours and verified supply checks.",
+    "accept": "No message is prepared for withdrawn products, opted-out users or restricted marketplace buyers."
+  },
+  {
+    "id": "R101",
+    "module": "M26",
+    "wave": 4,
+    "title": "Booking",
+    "build": "Offer consultation or refill slots by trained operator, outlet capacity, language and service eligibility.",
+    "accept": "Two guests competing for the last slot cannot both confirm it. Cancellation frees exactly one slot."
+  },
+  {
+    "id": "R102",
+    "module": "M26",
+    "wave": 4,
+    "title": "Refill eligibility",
+    "build": "Keep disabled until territory, manufacturer, format, product safety and process approvals exist. Check same scent, size, condition and ownership policy.",
+    "accept": "A third-party sealed resale bottle or uncertain identity is rejected. Offer an approved replacement option."
+  },
+  {
+    "id": "R103",
+    "module": "M26",
+    "wave": 4,
+    "title": "Custody and yield",
+    "build": "Record bottle intake, authorised service provider, source lot, measured quantity, loss, inspection and release evidence.",
+    "accept": "A mismatched source lot prevents collection. Quantity variances require investigation and remain traceable."
+  },
+  {
+    "id": "R104",
+    "module": "M26",
+    "wave": 4,
+    "title": "Personalisation",
+    "build": "Capture approved label text, preview and confirmation without covering required information. Track reprint and waste.",
+    "accept": "Unsupported characters and unreviewed changes block printing. Mandatory warnings survive personalisation."
+  },
+  {
+    "id": "R105",
+    "module": "M27",
+    "wave": 4,
+    "title": "Trade qualification",
+    "build": "Record reseller territories, wholesale rights, credit status, delivery addresses and account contacts.",
+    "accept": "An expired authorisation blocks a new wholesale order while preserving existing obligations."
+  },
+  {
+    "id": "R106",
+    "module": "M27",
+    "wave": 4,
+    "title": "Quoting",
+    "build": "Version minimum quantities, tier prices, tax, deposits, lead time, sample allowance and gift artwork.",
+    "accept": "Expired quotes require repricing. A customer approval for old artwork cannot authorise a new edition."
+  },
+  {
+    "id": "R107",
+    "module": "M27",
+    "wave": 4,
+    "title": "Seasonal campaigns",
+    "build": "Plan Lebaran and Hari Raya gift sets, event dates, delivery cutoffs, packaging capacity and fallback collection.",
+    "accept": "Late approval moves the promise date visibly. Unlicensed imagery cannot enter the print queue."
+  },
+  {
+    "id": "R108",
+    "module": "M27",
+    "wave": 4,
+    "title": "Bulk dispatch",
+    "build": "Reserve grant-approved lots and allocate per recipient. Restrict address manifests and evidence of delivery.",
+    "accept": "One invalid address holds that parcel only when the contract permits partial release. Delete expired manifests."
+  },
+  {
+    "id": "R109",
+    "module": "M28",
+    "wave": 4,
+    "title": "Double entry",
+    "build": "Use balanced per-entity journals in integer currency units. Separate deposits, receivables, consignment payables, discounts and COGS.",
+    "accept": "A settlement moves a receivable into bank and fee accounts without recording the sale again."
+  },
+  {
+    "id": "R110",
+    "module": "M28",
+    "wave": 4,
+    "title": "Local filings",
+    "build": "Version document templates, applicable Coretax and MyInvois procedures, required party fields and review status.",
+    "accept": "Export is pending until acknowledged. A rejected submission retains its correction chain and original reference."
+  },
+  {
+    "id": "R111",
+    "module": "M28",
+    "wave": 4,
+    "title": "Performance dashboard",
+    "build": "Show sales, refunds, contribution, slow stock, tester cost, stockouts, sample conversion, ageing and payout delays with coverage.",
+    "accept": "Every chart drills to permitted lines. Zero denominator displays unavailable. A currency filter cannot aggregate mixed units."
+  },
+  {
+    "id": "R112",
+    "module": "M28",
+    "wave": 4,
+    "title": "Close and reopen",
+    "build": "Reconcile physical, tender, payout, tax, supplier and gift balances. Lock the period and require evidence for corrections.",
+    "accept": "A backdated return produces a controlled adjustment. Changing a cost assumption cannot restate a sealed report."
+  },
+  {
+    "id": "R113",
+    "module": "M29",
+    "wave": 5,
+    "title": "Rona journal",
+    "build": "Publish ingredient stories, scent education, launches, retail updates and safety notices with locale, expiry and correction history.",
+    "accept": "A draft or embargoed item is invisible to search and static public builds. A correction removes obsolete copy."
+  },
+  {
+    "id": "R114",
+    "module": "M29",
+    "wave": 5,
+    "title": "Creator programme",
+    "build": "Track approved content rights, gifting, usage periods, disclosure review and permitted affiliate attribution.",
+    "accept": "Expired creative is withdrawn from owned channels and enters a verified third-party takedown queue."
+  },
+  {
+    "id": "R115",
+    "module": "M29",
+    "wave": 5,
+    "title": "Campaign measurement",
+    "build": "Define eligible audiences, exclusions, budget ownership, opt-out rules, holdout and return-adjusted margin.",
+    "accept": "A blocked campaign does not send. No buyer address or sensitive segment appears in public tracking parameters."
+  },
+  {
+    "id": "R116",
+    "module": "M29",
+    "wave": 5,
+    "title": "New channels",
+    "build": "Use the adapter contract for other approved channels such as ZALORA, other approved partner exports, direct messaging orders or a future retail partner.",
+    "accept": "A new adapter starts disabled. Passing the import test alone cannot enable stock writes or customer messaging."
+  },
+  {
+    "id": "R117",
+    "module": "M30",
+    "wave": 5,
+    "title": "Data onboarding",
+    "build": "Map product sheets, supplier rights, opening balances and pending orders through typed validation and a trial import.",
+    "accept": "Every source row is accepted, quarantined or explicitly excluded. A repeat has no effect."
+  },
+  {
+    "id": "R118",
+    "module": "M30",
+    "wave": 5,
+    "title": "Staff enablement",
+    "build": "Provide role-specific practice shifts, common mistakes, activation checklist and handover drills in all three languages.",
+    "accept": "A new cashier can complete a mock pickup and escalate a blocked refund without an administrator role."
+  },
+  {
+    "id": "R119",
+    "module": "M30",
+    "wave": 5,
+    "title": "Release control",
+    "build": "Run automated checks, accessible journeys, gross-to-net reconciliation, load tests and restore drills per affected market.",
+    "accept": "A passing storefront build cannot enable a stalled seller route. Failed smoke tests halt promotion."
+  },
+  {
+    "id": "R120",
+    "module": "M30",
+    "wave": 5,
+    "title": "Post-launch operations",
+    "build": "Schedule daily channel comparison, weekly eligibility and payout review, monthly recovery and incident reviews with escalation owners.",
+    "accept": "A detected drift can suspend a single channel while the remaining stores continue only within confirmed allocations."
+  }
+]

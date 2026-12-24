@@ -1,0 +1,602 @@
+{
+  "R001": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R002": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R003": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R004": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R005": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R006": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R007": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R008": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R009": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R010": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R011": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R012": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R013": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R014": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R015": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R016": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R017": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R018": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R019": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R020": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R021": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R022": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R023": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R024": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R025": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R026": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R027": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R028": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R029": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R030": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R031": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R032": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R033": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R034": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R035": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R036": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R037": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R038": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R039": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R040": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R041": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R042": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R043": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R044": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R045": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R046": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R047": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R048": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R049": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R050": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R051": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R052": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R053": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R054": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R055": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R056": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R057": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R058": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R059": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R060": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R061": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R062": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R063": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R064": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R065": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R066": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R067": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R068": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R069": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R070": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R071": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R072": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R073": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R074": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R075": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R076": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R077": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R078": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R079": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R080": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R081": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R082": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R083": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R084": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R085": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R086": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R087": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R088": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R089": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R090": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R091": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R092": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R093": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R094": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R095": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R096": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R097": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R098": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R099": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R100": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R101": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R102": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R103": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R104": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R105": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R106": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R107": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R108": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R109": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R110": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R111": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R112": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R113": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R114": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R115": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R116": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R117": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R118": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R119": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  },
+  "R120": {
+    "state": "specified",
+    "evidence": [],
+    "blocker": ""
+  }
+}

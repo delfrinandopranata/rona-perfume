@@ -1,0 +1,14 @@
+{
+  "as_of":"2026-12-25",
+  "profile":"cloudflare_free_synthetic",
+  "spend_ceiling_usd":0,
+  "workers_plan":"free",
+  "allowed":["Workers Free","Workers Static Assets","D1 Free"],
+  "blocked":["R2","paid Workers","external AI","paid messaging","paid observability","live seller credentials","paid builds"],
+  "publish_real_orders":false,
+  "outbound_vendor_calls":false,
+  "limits":{"requests":100000,"rows_read":5000000,"rows_written":100000,"peak_db_mb":500,"account_mb":5000,"cpu_ms":10},
+  "warn":0.6,"pause_bulk":0.75,"preserve":0.9,
+  "example":{"requests":12000,"rows_read":840000,"rows_written":18500,"peak_db_mb":96,"account_mb":130,"cpu_ms":5},
+  "heavy":{"requests":63000,"rows_read":3850000,"rows_written":105000,"peak_db_mb":457,"account_mb":780,"cpu_ms":12}
+}

@@ -1,0 +1,10 @@
+route,shop,order,line,listing,units,unit_amount,currency
+shopee-id,alpha,0001,1,I1,1,389000,IDR
+lazada-id,alpha,0001,1,I2,1,389000,IDR
+tokopedia-id,alpha,0002,1,I3,1,389000,IDR
+tokopedia-id,alpha,0002,1,I3,1,389000,IDR
+tiktok-id,alpha,0003,1,I4,1,389000,IDR
+blibli-id,alpha,0001,1,I5,1,389000,IDR
+shopee-my,beta,0001,1,M1,1,11900,MYR
+lazada-my,beta,0001,1,M2,1,11900,MYR
+tiktok-my,beta,0002,1,M4,1,11900,MYR

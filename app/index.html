@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rona • Studio</title><meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#581923">
+<link rel="icon" href="./assets/mark.svg"><link rel="apple-touch-icon" href="./assets/icon-192.png">
+<link rel="manifest" href="./manifest.webmanifest"><link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<div class="note" id="note"></div>
+<header><a class="brand" href="./">RONA</a><div class="tools">
+<select id="market" aria-label="Market"><option value="ID">Indonesia · IDR</option><option value="MY">Malaysia · MYR</option></select>
+<select id="lang" aria-label="Language"><option value="0">Indonesia</option><option value="1">Melayu</option><option value="2">English</option></select>
+<button id="bag"></button></div></header>
+<main>
+<section class="editorial"><div><p class="kicker" id="kicker"></p><h1 id="headline"></h1><p id="detail"></p><a href="#shop" class="cta" id="explore"></a></div><img src="assets/rona-campaign.png" width="1536" height="1024" alt="Rona"></section>
+<section id="shop"><div class="row"><h2 id="collection"></h2><span id="stock" role="status"></span></div>
+<nav id="filters" aria-label="Filter"></nav><div id="grid"></div></section>
+<section class="desk"><div class="row"><h2 id="deskTitle"></h2><button id="reset"></button></div>
+<p id="deskText"></p><div id="inputs"></div><p id="result" aria-live="polite"></p></section>
+</main>
+<dialog id="drawer"><div class="row"><h2 id="cartTitle"></h2><button id="close">×</button></div><p id="empty"></p><div id="lines"></div><p id="amount"></p><p id="safe"></p><button id="clear"></button></dialog>
+<footer><span>RONA</span><span id="footer"></span></footer>
+<script type="module" src="./studio.mjs"></script></body></html>

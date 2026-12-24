@@ -1,0 +1,370 @@
+[
+  {
+    "id": "M01",
+    "wave": 0,
+    "title": "Operating entities and markets",
+    "owner": "Owner",
+    "depends": [],
+    "screen": "Organisation → Markets",
+    "records": "Entity, location, warehouse, market rule"
+  },
+  {
+    "id": "M02",
+    "wave": 0,
+    "title": "Identity, access and evidence",
+    "owner": "Security lead",
+    "depends": [
+      "M01"
+    ],
+    "screen": "Settings → Access",
+    "records": "Actor, role, grant, review, event"
+  },
+  {
+    "id": "M03",
+    "wave": 0,
+    "title": "Design, language and accessibility",
+    "owner": "Design lead",
+    "depends": [
+      "M01"
+    ],
+    "screen": "Shell → Language and accessibility",
+    "records": "Locale pack, theme, component, translation approval"
+  },
+  {
+    "id": "M04",
+    "wave": 0,
+    "title": "Free hosting and operational continuity",
+    "owner": "Technical lead",
+    "depends": [
+      "M01",
+      "M02"
+    ],
+    "screen": "Operations → Capacity",
+    "records": "Quota sample, migration, backup manifest, feature flag"
+  },
+  {
+    "id": "M05",
+    "wave": 1,
+    "title": "Fragrance master and variants",
+    "owner": "Merchandiser",
+    "depends": [
+      "M01",
+      "M03"
+    ],
+    "screen": "Catalogue → Fragrances",
+    "records": "House, scent, concentration, pack, SKU"
+  },
+  {
+    "id": "M06",
+    "wave": 1,
+    "title": "Rona product development",
+    "owner": "Product lead",
+    "depends": [
+      "M05",
+      "M02"
+    ],
+    "screen": "Studio → Product releases",
+    "records": "Brief, revision, manufacturer, release dossier"
+  },
+  {
+    "id": "M07",
+    "wave": 1,
+    "title": "Partner brands and sourcing",
+    "owner": "Buyer",
+    "depends": [
+      "M05",
+      "M02"
+    ],
+    "screen": "Buying → Partners",
+    "records": "Vendor, authorisation, purchase order, authenticity case"
+  },
+  {
+    "id": "M08",
+    "wave": 1,
+    "title": "Product compliance and release",
+    "owner": "Market compliance reviewer",
+    "depends": [
+      "M06",
+      "M07"
+    ],
+    "screen": "Safety → Market files",
+    "records": "Notification, responsible entity, approved label, claim"
+  },
+  {
+    "id": "M09",
+    "wave": 1,
+    "title": "Batch inventory and replenishment",
+    "owner": "Stock controller",
+    "depends": [
+      "M05",
+      "M08"
+    ],
+    "screen": "Inventory → Lots",
+    "records": "Receipt, lot, bin, movement, hold"
+  },
+  {
+    "id": "M10",
+    "wave": 1,
+    "title": "Samples, testers and discovery sets",
+    "owner": "Retail lead",
+    "depends": [
+      "M09"
+    ],
+    "screen": "Discovery → Kits",
+    "records": "Kit recipe, vial lot, assembly, tester movement"
+  },
+  {
+    "id": "M11",
+    "wave": 1,
+    "title": "Price books, campaigns and tax",
+    "owner": "Finance lead",
+    "depends": [
+      "M05",
+      "M08"
+    ],
+    "screen": "Commercial → Price books",
+    "records": "Price edition, discount rule, tax decision, amount"
+  },
+  {
+    "id": "M12",
+    "wave": 2,
+    "title": "Storefront and scent discovery",
+    "owner": "Ecommerce lead",
+    "depends": [
+      "M03",
+      "M05",
+      "M08",
+      "M11"
+    ],
+    "screen": "Shop → Collection",
+    "records": "Preference, shortlist, content block, product page"
+  },
+  {
+    "id": "M13",
+    "wave": 2,
+    "title": "Checkout and shared order management",
+    "owner": "Commerce manager",
+    "depends": [
+      "M09",
+      "M11",
+      "M12"
+    ],
+    "screen": "Sales → Orders",
+    "records": "Basket, quote, reservation, order, order line"
+  },
+  {
+    "id": "M14",
+    "wave": 2,
+    "title": "Store POS and shift control",
+    "owner": "Store manager",
+    "depends": [
+      "M09",
+      "M11",
+      "M13"
+    ],
+    "screen": "Till → Current shift",
+    "records": "Till, shift, tender, receipt, cash movement"
+  },
+  {
+    "id": "M15",
+    "wave": 2,
+    "title": "Payments and verification",
+    "owner": "Treasury",
+    "depends": [
+      "M13"
+    ],
+    "screen": "Finance → Tender desk",
+    "records": "Payment intent, tender, evidence, settlement"
+  },
+  {
+    "id": "M16",
+    "wave": 2,
+    "title": "Packing, collection and shipping",
+    "owner": "Fulfilment lead",
+    "depends": [
+      "M08",
+      "M13",
+      "M15"
+    ],
+    "screen": "Dispatch → Parcels",
+    "records": "Lane, carrier acceptance, parcel, handover"
+  },
+  {
+    "id": "M17",
+    "wave": 3,
+    "title": "Marketplace control centre",
+    "owner": "Marketplace lead",
+    "depends": [
+      "M09",
+      "M13",
+      "M15",
+      "M16"
+    ],
+    "screen": "Channels → Connections",
+    "records": "Connection, grant, listing map, event, cursor"
+  },
+  {
+    "id": "M18",
+    "wave": 3,
+    "title": "Shopee connector",
+    "owner": "Shopee operator",
+    "depends": [
+      "M17"
+    ],
+    "screen": "Channels → Shopee",
+    "records": "Shop grant, item mapping, order line, settlement row"
+  },
+  {
+    "id": "M19",
+    "wave": 3,
+    "title": "Lazada connector",
+    "owner": "Lazada operator",
+    "depends": [
+      "M17"
+    ],
+    "screen": "Channels → Lazada",
+    "records": "Venture, seller grant, item, package, payout"
+  },
+  {
+    "id": "M20",
+    "wave": 3,
+    "title": "Tokopedia and TikTok Shop",
+    "owner": "Indonesia channel lead",
+    "depends": [
+      "M17"
+    ],
+    "screen": "Channels → Seller center",
+    "records": "Provider account, order alias, storefront origin, migration cutoff"
+  },
+  {
+    "id": "M21",
+    "wave": 3,
+    "title": "Blibli connector",
+    "owner": "Indonesia marketplace lead",
+    "depends": [
+      "M17"
+    ],
+    "screen": "Channels → Blibli",
+    "records": "Seller code, API client, pickup point, order revision"
+  },
+  {
+    "id": "M22",
+    "wave": 3,
+    "title": "Marketplace payouts and margin",
+    "owner": "Controller",
+    "depends": [
+      "M18",
+      "M19",
+      "M20",
+      "M21"
+    ],
+    "screen": "Finance → Settlement bridge",
+    "records": "Statement, fee, adjustment, bank match"
+  },
+  {
+    "id": "M23",
+    "wave": 4,
+    "title": "Returns, complaints and safety",
+    "owner": "Safety lead",
+    "depends": [
+      "M09",
+      "M13",
+      "M16",
+      "M17"
+    ],
+    "screen": "Care → Cases",
+    "records": "RMA, complaint, quarantine, recall campaign"
+  },
+  {
+    "id": "M24",
+    "wave": 4,
+    "title": "Customer relationships and consent",
+    "owner": "Client care lead",
+    "depends": [
+      "M02",
+      "M13",
+      "M23"
+    ],
+    "screen": "Customers → Profiles",
+    "records": "Customer, contact purpose, journal, suppression"
+  },
+  {
+    "id": "M25",
+    "wave": 4,
+    "title": "Loyalty, gifting and replenishment",
+    "owner": "Retention lead",
+    "depends": [
+      "M10",
+      "M24"
+    ],
+    "screen": "Membership → Benefits",
+    "records": "Points ledger, reward, gift instruction, reminder"
+  },
+  {
+    "id": "M26",
+    "wave": 4,
+    "title": "Refill and boutique appointments",
+    "owner": "Boutique manager",
+    "depends": [
+      "M08",
+      "M09",
+      "M24"
+    ],
+    "screen": "Services → Visits",
+    "records": "Appointment, eligibility check, return bottle, service record"
+  },
+  {
+    "id": "M27",
+    "wave": 4,
+    "title": "Wholesale and corporate orders",
+    "owner": "B2B lead",
+    "depends": [
+      "M07",
+      "M11",
+      "M16"
+    ],
+    "screen": "Trade → Accounts",
+    "records": "Business account, quotation, allocation, invoice"
+  },
+  {
+    "id": "M28",
+    "wave": 4,
+    "title": "Finance, accounting and reporting",
+    "owner": "Finance director",
+    "depends": [
+      "M15",
+      "M22",
+      "M23"
+    ],
+    "screen": "Reports → Close",
+    "records": "Journal, accounting period, tax packet, report"
+  },
+  {
+    "id": "M29",
+    "wave": 5,
+    "title": "Content, community and expansion",
+    "owner": "Brand lead",
+    "depends": [
+      "M05",
+      "M08",
+      "M24"
+    ],
+    "screen": "Studio → Publishing",
+    "records": "Article, claim review, creator rights, channel manifest"
+  },
+  {
+    "id": "M30",
+    "wave": 5,
+    "title": "Administration, migration and launch",
+    "owner": "Operations director",
+    "depends": [
+      "M04",
+      "M22",
+      "M23",
+      "M28",
+      "M29"
+    ],
+    "screen": "Operations → Launch",
+    "records": "Migration batch, support task, runbook, sign-off"
+  }
+]
