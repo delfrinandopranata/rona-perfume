@@ -41,6 +41,8 @@ export const unreachable = page => page.evaluate(() => [...document.querySelecto
   // A label is part of the target of its checkbox or radio button.
   const r = (/^(checkbox|radio)$/.test(e.type) && e.labels?.[0] || e).getBoundingClientRect()
   if (!r.width || !r.height || e.closest('[inert],[hidden]')) return false
+  // Something inside a strip that scrolls sideways can be reached by swiping or by keyboard.
+  for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth && p.getBoundingClientRect().right <= innerWidth + 1) return e.tagName !== 'A' && r.height < 24
   return r.left < -1 || r.right > innerWidth + 1 || (e.tagName !== 'A' && (r.width < 24 || r.height < 24))
 }).map(e => e.outerHTML.slice(0, 120)))
 
