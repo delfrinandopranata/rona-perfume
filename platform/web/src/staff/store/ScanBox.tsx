@@ -9,13 +9,13 @@ import { WedgeReader, readScan } from './scan.ts'
 
 type Detector = { detect: (v: HTMLVideoElement) => Promise<{ rawValue: string }[]> }
 const Reader = (globalThis as unknown as { BarcodeDetector?: new (o: { formats: string[] }) => Detector }).BarcodeDetector
-/** Checks the code, then asks the server what it is. `raw` hands the code back without asking. */
-export function ScanBox({ onFound, onCode, onProblem, label, raw, busy: held }: { onFound?: (sku: Row) => void; onCode?: (code: string) => void; onProblem: (text: string, code?: string) => void; label?: string; raw?: boolean; busy?: boolean }) {
+/** Checks the code, then asks the server what it is. A bad check digit is a misread only if nobody registered that code. `raw` hands the code back without asking. */
+export function ScanBox({ onFound, onCode, onProblem, label, raw, busy: held }: { onFound?: (sku: Row, code: string) => void; onCode?: (code: string) => void; onProblem: (text: string, code?: string) => void; label?: string; raw?: boolean; busy?: boolean }) {
   useLang(); const [v, set] = useState(''), [busy, setBusy] = useState(false), [cam, setCam] = useState(false), box = useRef<HTMLInputElement>(null), go = useRef<(c: string) => void>(() => {})
   go.current = async text => {
-    const r = readScan(text); if (!r.ok) { onProblem(t('scan.' + r.reason)); box.current?.select(); return }
-    set(''); if (raw) { onCode?.(r.code); return }
-    setBusy(true); try { onFound?.(await staff.view('scan', { code: r.code })) } catch (e) { const x = e instanceof ApiError ? e : new ApiError('UNAVAILABLE', 500); onProblem(problem(x), x.code) } setBusy(false); box.current?.focus()
+    const r = readScan(text), odd = !r.ok && r.reason === 'CHECK_DIGIT', code = r.ok ? r.code : text.trim(); if (!r.ok && !odd) { onProblem(t('scan.' + r.reason)); box.current?.select(); return }
+    set(''); if (raw) { onCode?.(code); return }
+    setBusy(true); try { onFound?.(await staff.view('scan', { code }), code) } catch (e) { const x = e instanceof ApiError ? e : new ApiError('UNAVAILABLE', 500); onProblem(odd && x.code === 'SCAN_UNKNOWN' ? t('scan.CHECK_DIGIT') : problem(x), x.code) } setBusy(false); box.current?.focus()
   }
   // A scan made while focus is on a button still counts. Keys typed into a field are left alone.
   useEffect(() => { const w = new WedgeReader(), f = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || document.querySelector('dialog[open]')) return; const code = w.key(e.key, e.timeStamp); if (code) { e.preventDefault(); go.current(code) } }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true) }, [])

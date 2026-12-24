@@ -320,123 +320,822 @@
     "blocker": ""
   },
   "R065": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: revoked or expired access pauses one shop and keeps its stock reserved",
+        "expected": "revoked or expired access pauses one shop and keeps its stock reserved",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a grant for another store or country is refused",
+        "expected": "a grant for another store or country is refused",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R065 R084 a shop shows its own history and a statement its own lines",
+        "expected": "R065 R084 a shop shows its own history and a statement its own lines",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R065 R066 a file order on hold stays visible until the same file succeeds",
+        "expected": "R065 R066 a file order on hold stays visible until the same file succeeds",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R065 revoking one shop pauses only that shop, and another market or shop cannot authorise it",
+        "expected": "R065 revoking one shop pauses only that shop, and another market or shop cannot authorise it",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R066": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: one bad row holds its whole order and a replay moves nothing",
+        "expected": "one bad row holds its whole order and a replay moves nothing",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a malformed row with an unreadable order number does not hide",
+        "expected": "a malformed row with an unreadable order number does not hide",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a full seller file stays inside the request limits",
+        "expected": "a full seller file stays inside the request limits",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R065 R066 a file order on hold stays visible until the same file succeeds",
+        "expected": "R065 R066 a file order on hold stays visible until the same file succeeds",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R066 one bad row holds its whole order, and replaying a file moves nothing",
+        "expected": "R066 one bad row holds its whole order, and replaying a file moves nothing",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R067": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: revoked or expired access pauses one shop and keeps its stock reserved",
+        "expected": "revoked or expired access pauses one shop and keeps its stock reserved",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: allocations stay inside free stock and a cut waits for proof",
+        "expected": "allocations stay inside free stock and a cut waits for proof",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: safety units are left out of every allocation",
+        "expected": "safety units are left out of every allocation",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R067 a disconnected shop keeps its exposure and the last unit is never promised twice",
+        "expected": "R067 a disconnected shop keeps its exposure and the last unit is never promised twice",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R068": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a timeout is unknown and is read back before another write",
+        "expected": "a timeout is unknown and is read back before another write",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: an old event cannot reopen a cancelled line and a reordered page adds nothing",
+        "expected": "an old event cannot reopen a cancelled line and a reordered page adds nothing",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R068 a timeout reads back before writing again; a stale event cannot reopen a cancelled line",
+        "expected": "R068 a timeout reads back before writing again; a stale event cannot reopen a cancelled line",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R068 a vendor that does not answer leaves the cursor and says so",
+        "expected": "R068 a vendor that does not answer leaves the cursor and says so",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R069": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
+    "state": "blocked",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: revoked or expired access pauses one shop and keeps its stock reserved",
+        "expected": "revoked or expired access pauses one shop and keeps its stock reserved",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: without verified access files work and API mode does not",
+        "expected": "without verified access files work and API mode does not",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed",
+        "expected": "R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R069 a token is renewed once before it ends; a refused renewal pauses the shop",
+        "expected": "R069 a token is renewed once before it ends; a refused renewal pauses the shop",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R069 without app credentials live modes are refused by name, files still work, and expiry stops one shop",
+        "expected": "R069 without app credentials live modes are refused by name, files still work, and expiry stops one shop",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No Shopee app or seller grant exists for either country. Next: the owner follows docs/commerce/SELLER_ACCESS.md, then runs the connection test per shop."
   },
   "R070": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a different size or a locked price waits for review",
+        "expected": "a different size or a locked price waits for review",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R070 a wrong size, a missing size and a locked price all wait for review",
+        "expected": "R070 a wrong size, a missing size and a locked price all wait for review",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R071": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: an order both polled and notified reserves once",
+        "expected": "an order both polled and notified reserves once",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: cancelling one item frees one unit and that item cannot be packed",
+        "expected": "cancelling one item frees one unit and that item cannot be packed",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a cancellation of 1 unit in a line of 3 does not free all 3",
+        "expected": "a cancellation of 1 unit in a line of 3 does not free all 3",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R071 an order polled and notified reserves once; a forged notification stores nothing",
+        "expected": "R071 an order polled and notified reserves once; a forged notification stores nothing",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person",
+        "expected": "R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R072": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: an unknown label is checked before another label exists",
+        "expected": "an unknown label is checked before another label exists",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a subsidy already inside gross and an unknown line are not income",
+        "expected": "a subsidy already inside gross and an unknown line are not income",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue",
+        "expected": "R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R073": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
+    "state": "blocked",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a grant for another store or country is refused",
+        "expected": "a grant for another store or country is refused",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed",
+        "expected": "R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R073 a grant for the other country fails the connection test",
+        "expected": "R073 a grant for the other country fails the connection test",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No Lazada app or seller grant exists for either country. Next: the owner follows docs/commerce/SELLER_ACCESS.md, then runs the connection test per shop."
   },
   "R074": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: only the failed item is retried and other stock is untouched",
+        "expected": "only the failed item is retried and other stock is untouched",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R074 only the unconfirmed item is sent again",
+        "expected": "R074 only the unconfirmed item is sent again",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R075": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: cancelling one item frees one unit and that item cannot be packed",
+        "expected": "cancelling one item frees one unit and that item cannot be packed",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R075 cancelling one of two items keeps the other reserved",
+        "expected": "R075 cancelling one of two items keeps the other reserved",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R076": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: late charges and restatements are dated differences posted once",
+        "expected": "late charges and restatements are dated differences posted once",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R076, R084 and R085 late charges, split payment and restatement",
+        "expected": "R076, R084 and R085 late charges, split payment and restatement",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R077": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
+    "state": "blocked",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a grant for another store or country is refused",
+        "expected": "a grant for another store or country is refused",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: an order without a certain origin is held",
+        "expected": "an order without a certain origin is held",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R077 and R079 an unnamed storefront is held; the two storefronts stay separate",
+        "expected": "R077 and R079 an unnamed storefront is held; the two storefronts stay separate",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No TikTok Shop / Tokopedia app or seller grant exists for either country. Next: the owner follows docs/commerce/SELLER_ACCESS.md, then runs the connection test per shop."
   },
   "R078": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a proven alias joins one order and an uncertain one waits",
+        "expected": "a proven alias joins one order and an uncertain one waits",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R078 a proven old order number reserves once; an unproven one waits",
+        "expected": "R078 a proven old order number reserves once; an unproven one waits",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R079": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: Tokopedia and TikTok stay apart and unknown attribution says so",
+        "expected": "Tokopedia and TikTok stay apart and unknown attribution says so",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R077 and R079 an unnamed storefront is held; the two storefronts stay separate",
+        "expected": "R077 and R079 an unnamed storefront is held; the two storefronts stay separate",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R080": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: an order without a certain origin is held",
+        "expected": "an order without a certain origin is held",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a shared pool is spent and written once",
+        "expected": "a shared pool is spent and written once",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a conflict about one order stops stock writes to both shops",
+        "expected": "a conflict about one order stops stock writes to both shops",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R080 mirrored storefronts share one slice, and a disagreement stops both until it is closed",
+        "expected": "R080 mirrored storefronts share one slice, and a disagreement stops both until it is closed",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R081": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
+    "state": "blocked",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: without verified access files work and API mode does not",
+        "expected": "without verified access files work and API mode does not",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: Blibli stays in Indonesia",
+        "expected": "Blibli stays in Indonesia",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point",
+        "expected": "R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No Blibli API client or seller key exists. Next: the owner follows docs/commerce/SELLER_ACCESS.md, then runs the connection test per shop."
   },
   "R082": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a Blibli order needs a known pickup point",
+        "expected": "a Blibli order needs a known pickup point",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point",
+        "expected": "R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person",
+        "expected": "R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R083": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: an old event cannot reopen a cancelled line and a reordered page adds nothing",
+        "expected": "an old event cannot reopen a cancelled line and a reordered page adds nothing",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: cancelling one item frees one unit and that item cannot be packed",
+        "expected": "cancelling one item frees one unit and that item cannot be packed",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R083 a repeated page in another order adds no picks, and a cancelled line cannot be picked",
+        "expected": "R083 a repeated page in another order adds no picks, and a cancelled line cannot be picked",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R084": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: an order closes when both statements agree and may still wait for cash",
+        "expected": "an order closes when both statements agree and may still wait for cash",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R076, R084 and R085 late charges, split payment and restatement",
+        "expected": "R076, R084 and R085 late charges, split payment and restatement",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R065 R084 a shop shows its own history and a statement its own lines",
+        "expected": "R065 R084 a shop shows its own history and a statement its own lines",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R085": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: late charges and restatements are dated differences posted once",
+        "expected": "late charges and restatements are dated differences posted once",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R076, R084 and R085 late charges, split payment and restatement",
+        "expected": "R076, R084 and R085 late charges, split payment and restatement",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R086": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a subsidy already inside gross and an unknown line are not income",
+        "expected": "a subsidy already inside gross and an unknown line are not income",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: the published bridge gives 335,000 and one rupiah stays visible",
+        "expected": "the published bridge gives 335,000 and one rupiah stays visible",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue",
+        "expected": "R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R087": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: an order closes when both statements agree and may still wait for cash",
+        "expected": "an order closes when both statements agree and may still wait for cash",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: a dispute after closing links to its period",
+        "expected": "a dispute after closing links to its period",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R087 a cleared order can still wait for cash",
+        "expected": "R087 a cleared order can still wait for cash",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R088": {
-    "state": "specified",
-    "evidence": [],
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "f47175e",
+        "test": "tests/acceptance/server/channels.test.ts: rupiah and ringgit are never added",
+        "expected": "rupiah and ringgit are never added",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      },
+      {
+        "revision": "f47175e",
+        "test": "platform/tests: R088 margin by store, house, cohort and SKU; a return changes the cohort, not the sale",
+        "expected": "R088 margin by store, house, cohort and SKU; a return changes the cohort, not the sale",
+        "observed": "Passed with made-up vendor answers. No live vendor call.",
+        "market": "ID and MY seed",
+        "reviewer": "Claude",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R089": {

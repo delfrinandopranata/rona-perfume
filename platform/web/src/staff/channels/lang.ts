@@ -1,5 +1,4 @@
 import type { Pack } from '../../lib/lang.ts'
-
 export const words: Pack = {
   'nav.shops': ['Toko marketplace', 'Kedai marketplace', 'Marketplace shops'],
   'nav.settlement': ['Pembayaran marketplace', 'Bayaran marketplace', 'Marketplace payouts'],
@@ -178,6 +177,8 @@ export const words: Pack = {
   'ch.ex.oversell': ['Stok kurang untuk pesanan', 'Stok kurang untuk pesanan', 'Not enough stock for an order'],
   'ch.next.compare': ['Bandingkan pesanan di pusat penjual, tulis hasilnya, lalu tutup perbandingan.', 'Bandingkan pesanan di pusat penjual, tulis hasilnya, kemudian tutup perbandingan.', 'Compare the order in the seller centre, write down the result, then close the comparison.'],
   'ch.next.held': ['Perbaiki penyebabnya, lalu coba lagi.', 'Betulkan puncanya, kemudian cuba lagi.', 'Fix the cause, then try again.'],
+  'ch.next.heldfile': ['Perbaiki penyebabnya, lalu masukkan berkasnya lagi.', 'Betulkan puncanya, kemudian masukkan failnya semula.', 'Fix the cause, then bring the file in again.'],
+  'ch.unconnected': ['belum terhubung', 'belum bersambung', 'not connected'],
   'ch.next.wait': ['Tunggu pengecekan berikutnya. Jika berulang, uji koneksi.', 'Tunggu semakan seterusnya. Jika berulang, uji sambungan.', 'Wait for the next check. If it repeats, test the connection.'],
   'ch.next.reconnect': ['Stok yang dijanjikan tetap disisihkan. Periksa izin penjual, lalu jalankan lagi.', 'Stok yang dijanjikan kekal diketepikan. Semak kebenaran penjual, kemudian jalankan semula.', 'Promised stock stays set aside. Check seller access, then start it again.'],
   'ch.next.confirm': ['Lihat jumlah di pusat penjual, lalu catat jumlah yang benar-benar ada di sana.', 'Lihat jumlah di pusat penjual, kemudian catat jumlah sebenar di sana.', 'Look at the quantity in the seller centre, then record what is really there.'],
@@ -276,7 +277,6 @@ export const words: Pack = {
   'err.MONEY': ['Ada jumlah uang yang tidak pas dalam rupiah atau sen.', 'Ada jumlah wang yang tidak tepat dalam sen atau rupiah.', 'An amount does not fit whole rupiah or sen.'],
   'err.FORMAT': ['Berkas terlalu besar atau memakai tanda kutip.', 'Fail terlalu besar atau menggunakan tanda petik.', 'The file is too large or uses quotation marks.'],
   'err.ROWS': ['Berkas harus berisi 1 sampai 250 baris.', 'Fail mesti mengandungi 1 hingga 250 baris.', 'The file needs 1 to 250 rows.'],
-  'err.OVER_MATCHED': ['Jumlah ini melebihi sisa pembayaran.', 'Jumlah ini melebihi baki bayaran.', 'That is more than is left on the payout.'],
   'err.OBSERVED': ['Isi jumlah yang terlihat di toko.', 'Isi jumlah yang dilihat di kedai.', 'Give the quantity you see in the shop.'],
   'st.lead': ['Yang dibayar marketplace, dibandingkan dengan pesanan dan bank. Selisih satu rupiah pun tetap terlihat.', 'Yang dibayar marketplace, dibandingkan dengan pesanan dan bank. Beza satu sen pun tetap kelihatan.', 'What marketplaces paid, compared with the orders and the bank. Even one sen or rupiah stays visible.'],
   'st.read': ['Baca dari marketplace', 'Baca daripada marketplace', 'Read from the marketplace'],
@@ -359,7 +359,7 @@ export const words: Pack = {
   'ch.kind.unclassified': ['Tidak dijelaskan marketplace', 'Tidak dijelaskan marketplace', 'Not explained by the marketplace'],
   'ch.kind.unknown': ['Belum dikenal ({code})', 'Belum dikenali ({code})', 'Not known yet ({code})'],
   'mg.lead': ['Penjualan dikurangi pajak, retur, harga pokok lot yang terjual, dan biaya yang sudah dibukukan.', 'Jualan ditolak cukai, pemulangan, kos lot yang dijual dan yuran yang sudah dibukukan.', 'Sales less tax, returns, the cost of the lots sold, and fees already booked.'],
-  'mg.none': ['Tidak ada penjualan di rentang ini.', 'Tiada jualan dalam julat ini.', 'No sales in this range.'],
+  'mg.none': ['Belum ada pesanan yang diserahkan di rentang ini.', 'Belum ada pesanan yang diserahkan dalam julat ini.', 'Nothing was handed over in this range.'],
   'mg.partial': ['Biaya belum lengkap', 'Yuran belum lengkap', 'Fees are not complete'],
   'mg.partial.body': ['{n} unit marketplace belum punya laporan pembayaran, jadi marginnya masih perkiraan.', '{n} unit marketplace belum ada penyata bayaran, jadi marginnya masih anggaran.', '{n} marketplace units have no payout statement yet, so their margin is an estimate.'],
   'mg.cut': ['Hanya 1.500 baris terbaru yang dihitung. Persempit tanggalnya.', 'Hanya 1,500 baris terkini dikira. Kecilkan julat tarikh.', 'Only the latest 1,500 lines are counted. Narrow the dates.'],

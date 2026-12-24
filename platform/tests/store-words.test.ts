@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
 import { kinds } from '../server/kinds.ts'
 
@@ -7,7 +7,9 @@ const src = import.meta.dirname + '/../web/src/', read = (p: string) => readFile
 // Loaded by address, so the server's type check does not pull in browser code.
 const pack = async (area: string) => (await import(`../web/src/staff/${area}/lang.ts`)).words as Record<string, [string, string, string]>
 const core = await pack('core'), packs = { parts: await pack('parts'), products: await pack('products'), stock: await pack('stock'), store: await pack('store'), service: await pack('service') }, base = [...read('words.ts').matchAll(/(?:'([^']+)'|\b(\w+)): \[/g)].map(m => m[1] ?? m[2])
-const known = new Set([...base, ...Object.keys(core), ...Object.values(packs).flatMap(p => Object.keys(p))])
+// Words are shared by every staff area, so a screen may use one that another area defines.
+const shared = Object.keys((await import(src + 'staff/refusals.ts')).refusals); for (const a of readdirSync(src + 'staff')) if (existsSync(`${src}staff/${a}/lang.ts`)) shared.push(...Object.keys(await pack(a)))
+const known = new Set([...base, ...shared, ...Object.keys(core), ...Object.values(packs).flatMap(p => Object.keys(p))])
 const files = Object.keys(packs).flatMap(a => readdirSync(`${src}staff/${a}`).filter(f => /\.tsx?$/.test(f) && f !== 'lang.ts').map(f => [`${a}/${f}`, read(`staff/${a}/${f}`)] as const))
 
 test('every word has three languages with the same blanks, and one meaning', () => {

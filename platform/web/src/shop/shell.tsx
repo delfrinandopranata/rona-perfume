@@ -9,7 +9,7 @@ import { ShopContext, explain } from './context.tsx'
 import type { Shop } from './context.tsx'
 import { s } from './lang.ts'
 import { Head } from './parts.tsx'
-import { count, emptyBaskets, setQty } from './lib/basket.ts'
+import { count, emptyBaskets, fit, noSets, setQty } from './lib/basket.ts'
 import { bestStore, group } from './lib/catalogue.ts'
 import * as device from './lib/device.ts'
 import { alternates, href, indexable, parse } from './lib/route.ts'
@@ -27,9 +27,10 @@ import { Gift } from './order/Gift.tsx'
 import { Orders } from './order/Orders.tsx'
 import { Journal } from './journal/Journal.tsx'
 import { Member } from './member/Member.tsx'
+import { Visit } from './member/Visit.tsx'
 
-const screens: Record<Page, () => React.ReactNode> = { '': Home, collection: Collection, scent: Product, finder: Finder, compare: Compare, sets: Sets, bag: Bag, checkout: Checkout, order: Orders, member: Member, journal: Journal, gift: Gift }
-const titles: Record<Exclude<Page, '' | 'scent'>, Parameters<typeof s>[0]> = { collection: 'col_t', finder: 'quiz_t', compare: 'cmp_t', sets: 'sets_t', bag: 'bag_t', checkout: 'co_t', order: 'or_t', member: 'me_t', journal: 'jr_t', gift: 'gf_t' }
+const screens: Record<Page, () => React.ReactNode> = { '': Home, collection: Collection, scent: Product, finder: Finder, compare: Compare, sets: Sets, bag: Bag, checkout: Checkout, order: Orders, member: Member, journal: Journal, gift: Gift, visit: Visit }
+const titles: Record<Exclude<Page, '' | 'scent'>, Parameters<typeof s>[0]> = { collection: 'col_t', finder: 'quiz_t', compare: 'cmp_t', sets: 'sets_t', bag: 'bag_t', checkout: 'co_t', order: 'or_t', member: 'me_t', journal: 'jr_t', gift: 'gf_t', visit: 'vi_t' }
 const kept = window.localStorage, visit = window.sessionStorage
 
 function meta(name: string, value: string) { let m = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`); if (!m) { m = document.createElement('meta'); m.name = name; document.head.append(m) } m.content = value }
@@ -53,9 +54,9 @@ export default function ShopShell() {
   useEffect(() => { if (path === '/') go(href({ market: 'ID', lang: current }), true) }, [path])
   useEffect(() => { if (route && path !== '/' && route.lang !== current) setLang(route.lang) }, [route?.lang, path])
   const cat = useLoad<Catalogue>(() => shop.get('catalogue', market) as Promise<Catalogue>, [market])
-  const [bags, setBags] = useState(() => device.loadBaskets(kept)), [list, setList] = useState(() => device.loadList(kept)), [keys, setKeys] = useState(() => device.loadKeys(visit, kept)), [stores, setStores] = useState<Partial<Record<Market, string>>>({})
+  const [bags, setBags] = useState(() => device.loadBaskets(kept)), [groups, setGroups] = useState(() => device.loadSets(kept)), [list, setList] = useState(() => device.loadList(kept)), [keys, setKeys] = useState(() => device.loadKeys(visit, kept)), [stores, setStores] = useState<Partial<Record<Market, string>>>({})
   const [said, say] = useState({ text: '', n: 0 }), timer = useRef(0)
-  useEffect(() => device.saveBaskets(kept, bags), [bags]); useEffect(() => device.saveList(kept, list), [list])
+  useEffect(() => device.saveBaskets(kept, bags), [bags]); useEffect(() => device.saveSets(kept, { ID: fit(bags.ID, groups.ID), MY: fit(bags.MY, groups.MY) }), [bags, groups]); useEffect(() => device.saveList(kept, list), [list])
   const data = cat.data?.market === market ? cat.data : null, scents = useMemo(() => (data ? group(data.items) : []), [data])
   const announce = useCallback((text: string) => { clearTimeout(timer.current); say(x => ({ text, n: x.n + 1 })); timer.current = window.setTimeout(() => say(x => ({ ...x, text: '' })), 8000) }, [])
   useEffect(() => announce(''), [path])
@@ -65,10 +66,10 @@ export default function ShopShell() {
   const store = stores[market] ?? (data ? bestStore(data) : ''), Screen = route ? screens[route.page] : null
   const value: Shop | null = data && route ? {
     route, market, currency: data.currency, cat: data, scents, reload: cat.reload, store, storeName: data.stores.find(x => x.id === store)?.name ?? '', setStore: id => setStores(x => ({ ...x, [market]: id })),
-    bags, setQty: (sku, qty) => setBags(b => setQty(b, market, sku, qty)), clearBag: () => setBags(b => ({ ...b, [market]: [] })), say: announce,
+    bags, setQty: (sku, qty) => setBags(b => setQty(b, market, sku, qty)), clearBag: () => setBags(b => ({ ...b, [market]: [] })), say: announce, sets: fit(bags[market], groups[market]), setSets: v => setGroups(g => ({ ...g, [market]: v })),
     list, toggle: slug => setList(l => (l.includes(slug) ? l.filter(x => x !== slug) : [...l, slug])), to,
     keys, hold: (key, m, keep) => { device.addKey(visit, kept, { key, market: m, at: Date.now() }, keep); setKeys(device.loadKeys(visit, kept)) },
-    forgetAll: () => { device.forget(visit, kept); setBags(emptyBaskets()); setList([]); setKeys([]) },
+    forgetAll: () => { device.forget(visit, kept); setBags(emptyBaskets()); setGroups(noSets()); setList([]); setKeys([]) },
   } : null
   const nav: [Page, string][] = [['collection', s('nav_collection')], ['sets', s('nav_sets')], ['finder', s('nav_finder')], ['journal', s('nav_journal')]]
   const swap = (m: Market, l: Lang) => { setLang(l); go(route ? href({ market: m, lang: l }, route.page, route.slug, m === market ? route.query : '') : href({ market: m, lang: l }), true) }
@@ -92,7 +93,7 @@ export default function ShopShell() {
     </main>
     <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">{said.text && <p key={said.n} className="pointer-events-auto flex items-center gap-4 rounded-md bg-ink px-4 py-2 text-sm text-paper shadow-lg">{said.text}<Link href={to('bag')} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{s('view_bag')}</Link></p>}</div>
     <footer className="bg-wash"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:px-8"><div className="grid content-start gap-1 text-sm">{data && <p className="font-bold">{s('sold_by', { x: data.seller })}</p>}<p className="text-soft">{s('impression')}</p></div>
-      <nav aria-label={s('nav_foot')} className="flex flex-wrap gap-x-6">{([['order', s('nav_order')], ['member', s('nav_member')], ['gift', s('nav_gift')], ['compare', s('nav_compare')]] as [Page, string][]).map(([p, name]) => <Link key={p} href={to(p)} className="inline-flex min-h-11 items-center text-sm font-bold text-wine underline-offset-4 hover:underline">{name}</Link>)}</nav></div></footer>
+      <nav aria-label={s('nav_foot')} className="flex flex-wrap gap-x-6">{([['order', s('nav_order')], ['member', s('nav_member')], ['gift', s('nav_gift')], ['visit', s('nav_visit')], ['compare', s('nav_compare')]] as [Page, string][]).map(([p, name]) => <Link key={p} href={to(p)} className="inline-flex min-h-11 items-center text-sm font-bold text-wine underline-offset-4 hover:underline">{name}</Link>)}</nav></div></footer>
   </>
 }
 export const Missing = ({ to }: { to: Shop['to'] }) => <Head title={s('missing_t')} lead={s('missing_b')}><Button asChild className="justify-self-start"><Link href={to('collection')}>{s('see_collection')}</Link></Button></Head>

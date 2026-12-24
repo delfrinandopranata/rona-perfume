@@ -32,5 +32,5 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 
 ## Blocked outside this repository
 
-- Live marketplace calls: no partner app credentials or seller grants, and the vendor documentation sites are not reachable from the build environment.
+- Live marketplace calls: no partner app credentials or seller grants exist. `docs/commerce/SELLER_ACCESS.md` lists what the owner supplies. The build environment cannot reach the vendor sites, so their pages were read in a normal browser. `docs/commerce/VENDOR_APIS.md` has the facts, and Shopee's signature is unproven until a sandbox or live call succeeds.
 - Cloudflare deployment: the account plan could not be read, and the kit stops deployment until it is confirmed Free.

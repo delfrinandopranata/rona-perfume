@@ -6,6 +6,8 @@ import type { Row } from '../server/core.ts'
 import { sweep } from '../server/jobs.ts'
 import { T0, iso, open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
+import { readFileSync, readdirSync } from 'node:fs'
+import { registry } from '../server/bus.ts'
 
 const markets = ['ID', 'MY'] as const, street = 'Jalan Contoh 1, Kota Contoh'
 let t: Rig
@@ -176,4 +178,10 @@ test('launch, code, picker, audit and capacity reads show what is held and stay 
     const log = await r.view('ID', 'owner', 'audit'); assert.ok(log.items[0].name); assert.ok(log.unsealed > 0); assert.equal(log.seal, null); assert.ok((await r.view('ID', 'owner', 'audit', { before: String(log.items[1].seq) })).items.every((x: Row) => x.seq < log.items[1].seq))
     const cap = await r.view('ID', 'manager', 'capacity'); assert.equal(cap.mode, 'AUTO'); assert.equal(cap.measured, 'NORMAL'); await refuses(r.view('ID', 'cashier', 'capacity'), 'FORBIDDEN')
   } finally { await r.close() }
+})
+test('every audited command has a plain name in three languages', async () => {
+  // A computed path keeps the browser code out of the server type check.
+  const at = (p: string) => new URL(p, import.meta.url).pathname, { actWords } = await import(at('../web/src/staff/office/acts.ts')), files = readdirSync(at('../server'), { recursive: true }).map(String).filter(f => f.endsWith('.ts')).map(f => readFileSync(at('../server/' + f), 'utf8')).join('\n')
+  const ops = new Set([...Object.keys(registry), ...[...files.matchAll(/(?:'(?:system|customer)',|t!?\.person, |note\()'([a-z]+\.[a-z_]+)'/g)].map(m => m[1])]); assert.ok(ops.size > 90)
+  assert.deepEqual([...ops].filter(op => actWords['did.' + op]?.length !== 3), [])
 })

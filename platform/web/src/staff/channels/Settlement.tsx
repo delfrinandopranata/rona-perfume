@@ -10,7 +10,7 @@ import { useMe } from '../me.ts'
 import { originName, shopName } from './parts.tsx'
 
 const kindName = (k: string) => has('ch.kind.' + k) ? t('ch.kind.' + k) : t('ch.kind.unknown', { code: k })
-const today = () => new Date().toISOString().slice(0, 10), back = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10)
+const back = (n: number) => new Date(Date.now() - n * 86400000).toLocaleDateString('sv'), today = () => back(0)
 export default function Settlement() {
   useLang(); const me = useMe(), d = useView('settlements'), ch = useView('channels'), [tab, setTab] = useState('statements'), [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState<'' | 'api' | 'file' | 'bank'>(''), [match, setMatch] = useState<Row | null>(null), [gap, setGap] = useState<Row | null>(null), may = (o: string) => me.can.includes(o), cash = (n: number) => money(n, me.currency), conns = (ch.data?.connections ?? []) as Row[], ready = conns.filter(c => ['read', 'shadow', 'limited', 'monitored'].includes(c.mode) && c.ops.includes('statement'))
   return <Page title={t('nav.settlement')} lead={t('st.lead')} action={may('statement.import') && <div className="flex flex-wrap gap-2">{ready.length > 0 && <Button onClick={() => setAdd('api')}>{t('st.read')}</Button>}<Button look="plain" onClick={() => setAdd('file')}>{t('st.file')}</Button></div>}><Ready of={d}>{x => {
