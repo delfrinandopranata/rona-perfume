@@ -9,6 +9,7 @@ import { storeViews } from './store-views.ts'
 import { resolveScan } from './commands/sales.ts'
 import { priceQuote } from './policy.ts'
 import { office } from './office.ts'
+import { channelViews } from './channel-views.ts'
 
 export type View = { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 export const back: Role[] = ['owner', 'admin', 'manager', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -77,7 +78,7 @@ export const views: Record<string, View> = {
     }
   },
   tenders: { roles: ['finance', 'owner', 'manager'], run: async c => ({ review: await c.db.all("SELECT * FROM tender WHERE entity=? AND state='review' AND note<>'returned' ORDER BY at LIMIT 60", c.entity), refunds: await c.db.all("SELECT r.*,o.number,t.kind FROM refund r JOIN orders o ON o.id=r.order_id JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending'", c.entity), unbanked: await c.db.all("SELECT t.id,t.kind,t.amount,t.reference,t.day FROM tender t WHERE t.entity=? AND t.state='confirmed' AND t.kind<>'cash' AND COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='tender' AND target=t.id),0)<t.amount ORDER BY t.at LIMIT 80", c.entity) }) },
-  channels: { roles: ['channels', 'owner', 'manager', 'finance'], run: async c => ({ connections: (await c.db.all('SELECT * FROM connection WHERE entity=? ORDER BY route', c.entity)).map(x => ({ ...x, ops: JSON.parse(x.ops), coverage: x.last_ok ? 'known' : 'unknown', age: x.last_ok ? c.now - x.last_ok : null })), allocations: await c.db.all('SELECT a.*,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 200', c.entity), listings: await c.db.all('SELECT * FROM listing WHERE entity=? ORDER BY state DESC LIMIT 100', c.entity), outbox: await c.db.all("SELECT * FROM outbox WHERE entity=? AND state<>'confirmed' AND receipt<>'superseded' ORDER BY at DESC LIMIT 60", c.entity), oversell: await c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), batches: await c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity), returns: await c.db.all("SELECT r.id,r.state,r.due,o.number,o.origin FROM rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=? AND o.pay='external' AND r.state IN ('requested','received')", c.entity) }) },
+  ...channelViews,
   batch: { roles: ['channels', 'owner', 'finance'], async run(c, p) { const b = await c.db.must('IMPORT', 'SELECT * FROM import_batch WHERE id=? AND entity=?', p.id, c.entity); return { ...b, items: (await c.db.all('SELECT * FROM import_row WHERE batch=? ORDER BY n', b.id)).map(r => ({ ...r, body: JSON.parse(r.body) })) } } },
   settlements: {
     roles: ['finance', 'owner', 'channels'], async run(c) {
