@@ -16,13 +16,13 @@ export function checkConfig(c: Record<string, any>) { return Object.entries(c).f
 /** The official marketplace addresses, read from each vendor's own pages (docs/commerce/VENDOR_APIS.md). Calling them costs nothing. Only server/vendors/ may name them. */
 export const hosts = ['partner.shopeemobile.com', 'openplatform.sandbox.test-stable.shopee.sg', 'open.shopee.com', 'open.sandbox.test-stable.shopee.com', 'api.lazada.co.id', 'api.lazada.com.my', 'auth.lazada.com', 'open-api.tiktokglobalshop.com', 'auth.tiktok-shops.com', 'services.tiktokshop.com', 'api.blibli.com']
 export function checkSource(name: string, text: string) {
-  const vendor = name.startsWith('server/vendors/'), out: string[] = []; for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) if (!vendor || !hosts.includes(m[1].toLowerCase())) out.push(`${name}: calls or names unapproved host ${m[1]}`)
-  if (name !== 'server/vendors/shared.ts' && /\bfetch\(/.test(text.replace(/async fetch\(|\bnet\.fetch\(/g, ''))) out.push(`${name}: outbound fetch needs an approved host`)
+  const vendor = /^(platform\/)?server\/vendors\//.test(name), out: string[] = []; for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) if (!vendor || !hosts.includes(m[1].toLowerCase())) out.push(`${name}: calls or names unapproved host ${m[1]}`)
+  if (!name.endsWith('server/vendors/shared.ts') && /\bfetch\(/.test(text.replace(/async fetch\(|\bnet\.fetch\(/g, ''))) out.push(`${name}: outbound fetch needs an approved host`)
   if (/-----BEGIN|AKIA[0-9A-Z]{16}|gh[pousr]_\w{30}|sk-[\w-]{30}/.test(text)) out.push(`${name}: looks like a credential`)
   if (/INSERT INTO \w+ (?:VALUES|SELECT)/.test(text)) out.push(`${name}: insert without a column list breaks when a column is added`)
   return out
 }
-export function checkMigration(name: string, sql: string) { return /\b(DROP (TABLE|COLUMN)|RENAME (TO|COLUMN))\b/i.test(sql) ? [`${name}: destructive change needs its own reviewed contract release`] : [] }
+export function checkMigration(name: string, sql: string) { return /\b(DROP\s+(TABLE|COLUMN|INDEX)|RENAME\s+(TO|COLUMN)|DELETE\s+FROM)\b/i.test(sql.replace(/--.*/g, '')) ? [`${name}: destructive change needs its own reviewed contract release`] : [] }
 export function checkPlan(p: any, now: number) { return !p ? ['No proof of the account plan. Billing is unknown, so nothing is deployed.'] : p.workers_plan !== 'free' ? ['The account is not on Workers Free.'] : !(now - Date.parse(p.checked_at) < 7 * 86400000) ? ['The plan proof is older than 7 days.'] : [] }
 export const parse = (t: string) => JSON.parse(t.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*/g, (_, s) => s ?? ''))
 const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p] })

@@ -34,7 +34,7 @@ test('spending policy is zero and live calls are off', () => {
 
 test('production source calls no unclassified host', () => {
   // Official seller API hosts may appear as adapter definitions. Any other host needs a decision first.
-  const approved = [/(^|\.)shopeemobile\.com$/, /(^|\.)shopee\.(com|co\.id|com\.my)$/, /(^|\.)lazada\.(com|co\.id|com\.my)$/, /(^|\.)tiktokshop\.com$/, /(^|\.)tiktokglobalshop\.com$/, /(^|\.)tiktok-shops\.com$/, /(^|\.)blibli\.com$/, /(^|\.)tokopedia\.(com|net)$/, /(^|\.)w3\.org$/, /(^|\.)schema\.org$/, /(^|\.)(example|invalid|test|localhost)(\.com)?$/, /^127\.0\.0\.1$/]
+  const approved = [/(^|\.)shopeemobile\.com$/, /(^|\.)shopee\.(com|sg|co\.id|com\.my)$/, /(^|\.)lazada\.(com|co\.id|com\.my)$/, /(^|\.)tiktokshop\.com$/, /(^|\.)tiktokglobalshop\.com$/, /(^|\.)tiktok-shops\.com$/, /(^|\.)blibli\.com$/, /(^|\.)tokopedia\.(com|net)$/, /(^|\.)w3\.org$/, /(^|\.)schema\.org$/, /(^|\.)(example|invalid|test|localhost)(\.com)?$/, /^127\.0\.0\.1$/]
   const unknown = new Set()
   for (const f of files('src', 'web', 'app', 'packages', 'platform/server', 'platform/web').filter(f => /\.(m?[jt]sx?|html|css)$/.test(f) && !/\.test\./.test(f))) {
     for (const [, host] of read(f).matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)) if (!approved.some(re => re.test(host))) unknown.add(`${f}: ${host}`)

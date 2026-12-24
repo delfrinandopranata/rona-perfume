@@ -1,505 +1,1019 @@
 {
   "R001": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R001 a late Bali sale belongs to the local store day, and stock never crosses the border; a sale after local midnight lands on the store day; a Malaysian store cannot draw Indonesian stock; market, currency and time zone must agree",
+        "expected": "A Bali sale after local midnight belongs to the correct store day. A Malaysian store cannot draw Indonesian stock.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R002": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R002 holding a partner house in Malaysia leaves Indonesia alone and blocks direct checkout; withdrawing the Malaysian partner leaves Indonesia selling; a hold shows owner, reason, evidence and review date",
+        "expected": "Withdraw MY partner listings while an ID Rona listing stays visible. Reject direct API checkout of the held variant.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R003": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R003 identifiers stay text and a reused supplier code is reviewed, not merged; leading zeroes survive; a reused supplier code opens a review and keeps two lots",
+        "expected": "Leading zeroes survive round trip. A reused supplier code creates a review instead of merging two lots.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R004": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R004 an unread channel reports unknown coverage and a cashier sees one outlet; a connection with no data says unknown; a cashier sees only their outlet; a cashier does not see approvals raised at another outlet",
+        "expected": "An empty connection reports unknown coverage. A cashier sees only their outlet.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R005": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R005 enrolment, sign-in, replayed codes, recovery and a fresh factor before payment details; R005 guessing is slowed down; R005 a stranger who knows a name cannot lock its owner out, and an administrator cannot suspend an owner; R005 a store manager cannot approve counts or set prices outside their store; recovery ends sessions, works once and needs a new factor; idle, expired and signed-out sessions are refused; R005 a new cashier enrols with an authenticator, signs in, and a used code is refused",
+        "expected": "A recovered account loses its old sessions and must enrol a new factor before changing payment details.",
+        "observed": "7 tests passed, 0 failed. Independent checks passed: 4 of 4. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R006": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R006 cost is hidden from a picker and every command checks its role; R006 suspending an entity ends every session and closes its shop at once; finance sees landed cost and a picker sees none anywhere; a suspended shop loses reads, writes and exports at once; a manager of one store cannot act on another store",
+        "expected": "Finance can see landed cost but a picker cannot. A suspended shop loses API and export access immediately.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R007": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R007 one person with two logins cannot approve themselves, and an edit clears the review; nobody approves their own refund, and an approval is used once; an edit after signing cancels the signature; a manager of another store cannot approve this store; an exchange cannot return the same unit again",
+        "expected": "A second login belonging to the requester cannot authorise their own refund. An edit invalidates signatures.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R008": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R008 a failed audit write undoes the change, and entries cannot be edited; no audit row means no change; a manager can follow a reversal without private fields; free text in a reason does not carry a contact into the audit log; audit rows are permanent",
+        "expected": "A failed audit write rolls back the change. A manager can reconstruct a reversal without seeing a token.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R009": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R010": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R011": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R012": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R013": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R014": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R015": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R016": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R017": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R018": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R019": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R020": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R021": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R022": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R023": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R024": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R025": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R026": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R027": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R028": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R029": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R030": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R031": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R032": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R033": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R034": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R035": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R036": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R037": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R038": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R039": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R040": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R041": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R042": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R043": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R044": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R045": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R046": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R047": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R048": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R049": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R050": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R051": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R052": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R053": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R054": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R055": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R056": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R057": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R058": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R059": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R060": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R061": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R062": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R063": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R064": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
-  },
-  "R065": {
     "state": "building",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: revoked or expired access pauses one shop and keeps its stock reserved",
-        "expected": "revoked or expired access pauses one shop and keeps its stock reserved",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R009 R011 a phone reaches the menu by keyboard and focus comes back to the button that opened it; every shop page works at 320 px: id/id; every shop page works at 320 px: my/ms; every shop page works at 320 px: id/en",
+        "expected": "At 320 px width every primary action is reachable. Desktop keyboard shortcuts have labelled touch alternatives.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 1 of 2 (open: R009.2). Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
-      },
+      }
+    ],
+    "blocker": ""
+  },
+  "R010": {
+    "state": "verified",
+    "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a grant for another store or country is refused",
-        "expected": "a grant for another store or country is refused",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R010 every staff word has Indonesian, Malay and English; R010 one key means one thing; a missing language stops publication; language never changes the currency; every platform wording has three languages with the same placeholders; every wording key used on a staff screen exists",
+        "expected": "A customer can read English in Indonesia without converting IDR to MYR. Missing mandatory copy blocks publication.",
+        "observed": "6 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
-      },
+      }
+    ],
+    "blocker": ""
+  },
+  "R011": {
+    "state": "building",
+    "evidence": [
       {
-        "revision": "f47175e",
-        "test": "platform/tests: R065 R084 a shop shows its own history and a statement its own lines",
-        "expected": "R065 R084 a shop shows its own history and a statement its own lines",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R009 R011 a phone reaches the menu by keyboard and focus comes back to the button that opened it; checkout by keyboard at 200% zoom, with named controls; adding to the bag and changing the amount is announced",
+        "expected": "Complete a return by keyboard and repeat a checkout with screen reader and zoom. Focus returns to the initiating control.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 4 (open: R011.1, R011.3). Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
-      },
+      }
+    ],
+    "blocker": "A person has to repeat checkout with a screen reader. Next: test the storefront with VoiceOver on an iPhone and TalkBack on an Android phone."
+  },
+  "R012": {
+    "state": "building",
+    "evidence": [
       {
-        "revision": "f47175e",
-        "test": "platform/tests: R065 R066 a file order on hold stays visible until the same file succeeds",
-        "expected": "R065 R066 a file order on hold stays visible until the same file succeeds",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "API replies are never stored; R012 R014 an outage says stock is unconfirmed, and nothing private stays after sign-out",
+        "expected": "After sign-out and flight mode no customer, till, account or previous API response is readable.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 2 (open: R012.1). Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
-      },
+      }
+    ],
+    "blocker": ""
+  },
+  "R013": {
+    "state": "failed",
+    "evidence": [
       {
-        "revision": "f47175e",
-        "test": "platform/tests: R065 revoking one shop pauses only that shop, and another market or shop cannot authorise it",
-        "expected": "R065 revoking one shop pauses only that shop, and another market or shop cannot authorise it",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R013 a larger basket does not use more database calls than a small one; R013 a paid binding, a trial, an unknown host or an unproven plan stops the release; a paid binding, a trial or an unknown host stops the release",
+        "expected": "Adding a paid binding, a trial or an unclassified third-party call blocks release before deploy.",
+        "observed": "3 tests passed, 1 failed. Independent checks passed: 0 of 1 (open: R013.1). Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R014": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R014 pressure slows bulk work, then stops checkout while reads continue; quota loss stops checkout and says so; background work waits before orders do; R012 R014 an outage says stock is unconfirmed, and nothing private stays after sign-out",
+        "expected": "At simulated quota loss the site stops checkout, exposes a stale-stock notice and opens the independent stop-sale checklist.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 3 (open: R014.2). Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R015": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R015 restore, carry a later refund and erasure, and reconcile before reopening; a restored copy keeps later refunds and withdrawals and sends nothing; an order placed and refunded after the copy is not lost; a copy needs its key, and a damaged one is refused",
+        "expected": "Restore sample orders and replay a later refund and deletion. Balances, consent and stock reconcile before reopening.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R016": {
+    "state": "failed",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R016 the current Worker keeps working on a database that already has the next additive migration; R016 the health check names the build that answers and the release on record",
+        "expected": "An older Worker reads the additive schema. A destructive downgrade never runs automatically.",
+        "observed": "2 tests passed, 2 failed. Independent checks passed: 0 of 2 (open: R016.1, R016.2). Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R017": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "the approved wording for jasmine reaches the shop in every language; scent notes are labelled as an impression, not ingredients",
+        "expected": "Searching for jasmine finds the approved description. A note is never displayed as an ingredient declaration.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R018": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a tester scan offers a sample and never becomes a sale; a duplicate barcode stops both products until review",
+        "expected": "Scanning a 2 ml tester cannot sell a 50 ml bottle. Duplicate active barcodes block both mappings until reviewed.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R019": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a consigned sale owes the owner; only the studio and safety read the confidential reference",
+        "expected": "A consigned unit sells against its owner and payable. A reseller role cannot access confidential Rona specifications.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R020": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "expired imagery disappears and a takedown opens",
+        "expected": "Expired supplier imagery leaves search, cached builds and outbound feeds. A safe fallback appears pending republish.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R021": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "only a passed evaluation is approved, and a failed one keeps the last version",
+        "expected": "Only a reviewed version can be proposed for production. A failed evaluation keeps the previous version intact.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R022": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "only the studio and safety read the confidential reference; a changed supplier dossier asks for a check in each market",
+        "expected": "Store roles see release status only. A changed supplier dossier opens impact checks for affected markets.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R023": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a new carton needs a packaging review and old cost stays",
+        "expected": "A carton substitution triggers packaging review. Cost scenarios leave historical batch cost unchanged.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R024": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a lot with a missing document is unavailable to every path",
+        "expected": "A missing release document quarantines the lot across POS, online and sample assembly.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R025": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "an Indonesia-only distributor cannot supply Malaysia",
+        "expected": "A distributor approved only for Indonesia cannot supply Malaysian listings.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R026": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a short delivery stays open and a repeated invoice is one case",
+        "expected": "Short delivery keeps an outstanding balance. Duplicate supplier invoices create one review case.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R027": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "suspicious stock stays apart and nothing claims authenticity",
+        "expected": "Suspicious stock stays segregated even if its barcode matches. No automatic authenticity claim is published.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R028": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a return after settlement adjusts and keeps the paid statement",
+        "expected": "A return after a supplier settlement creates an adjustment linked to its statement without changing paid history.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R029": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "only a current approval for the right country releases",
+        "expected": "An expired or unknown review removes the affected ID offer. MY evidence alone cannot release it.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No real BPOM notification has been entered. Next: the regulatory owner files each product dossier with its notification number."
+  },
+  "R030": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "only a current approval for the right country releases; an unverified halal state is never presented as halal",
+        "expected": "An amended partner pack stays pending until checked against its local file. No unverified halal badge is shown.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No real NPRA notification has been entered. Next: the Malaysian notification holder files each product dossier."
+  },
+  "R031": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a therapeutic claim is refused wherever it is written; a duration claim without support is refused",
+        "expected": "A therapeutic or unsupported duration claim is rejected across translations, landing pages and feeds.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R032": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R032 a suspended dossier also stops packing goods that were already picked; a suspended dossier stops fulfilment and keeps delisting open; pickup is refused once the product approval is suspended",
+        "expected": "A suspended document blocks new fulfilment immediately and keeps external delisting open until verified.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R033": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R033 a partly damaged carton adds up to the units received; receipt splits add up",
+        "expected": "A partially damaged carton creates saleable and quarantine quantities that sum to receipt units.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R034": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R034 twelve sent and eleven received leaves one exception, written off once; R034 units promised to a channel cannot be given away, opened or moved out; receipt splits add up; a short transfer opens an exception and conserves units",
+        "expected": "Sending twelve units and receiving eleven creates a transit exception. Stock cannot appear twice.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R035": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a held lot is skipped and competing picks stay above zero",
+        "expected": "A nearer but held batch is skipped. A competing pick cannot drive the eligible balance below zero.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R036": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R036 a count shortage changes nothing until approved and is written off once; R036 a missing unit that turns up goes back without a gap in the books; a count waits for approval and reorder ignores blocked stock",
+        "expected": "An unapproved variance leaves stock unchanged. A purchase suggestion excludes recalled stock and testers.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R037": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R037 an own set is three vials reserved together, and is not sold when one is missing; no kit from two vials, and a recall names its kits",
+        "expected": "A three-vial kit cannot be assembled with two available vials. One recalled component identifies every affected kit.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R038": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a repeated giveaway uses one vial and is not a sale",
+        "expected": "Paid sample sales and giveaways use separate movements. Repeat submission consumes one vial.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R039": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "opening a tester takes one sealed unit",
+        "expected": "The original sealed SKU loses a unit and the tester never appears as available online.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R040": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R040 a credit pays for one Rona bottle once, never a partner bottle or a vial; R040 a discovery credit works at the counter in small letters, once; one redemption wins and a partner bottle does not qualify; returning the kit ends its credit",
+        "expected": "Two tabs compete. One redemption wins. A partner bottle or a returned kit cannot generate a second benefit.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R041": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R041 a price cannot end before it starts; no Malaysian price, no Malaysian item, and no browser price; fractions and unsafe numbers are refused",
+        "expected": "A missing Malaysia price hides the item. Browser currency conversion never creates a sale price.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R042": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R042 input order does not change a promotion and codes ignore case; promotion order does not matter and discounts stay within the line",
+        "expected": "Reversing input order leaves totals unchanged. A line never receives more than its eligible value.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R043": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "an unapproved tax rate stops sales and old receipts keep theirs",
+        "expected": "An unapproved new rate prevents affected sales. Issued receipts preserve their original rule snapshot.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No tax adviser has approved the rates. Next: finance enters each rule with the written advice as evidence."
+  },
+  "R044": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "an unknown platform fee is not shown as profit",
+        "expected": "An unknown platform fee is labelled estimated or missing. No false profit is shown as settled.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "Marketplace and payment fees are samples. Next: finance enters the fees from the signed agreements."
+  },
+  "R045": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R045 skipping every question ranks nothing; R045 one disliked note outweighs a full match; skipping every question still shows the catalogue; a disliked note lowers a scent; no allergy assurance in any language",
+        "expected": "Skip every question and browse normally. Disliked notes lower rank and no allergy assurance is generated.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R046": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "removing a saved scent or the permission cancels its reminder; the public catalogue holds nothing internal or hidden",
+        "expected": "A tester never appears as a purchase option. Removing a saved scent revokes its reminders.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R047": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R047 only a buyer reviews, a person publishes it, and the words are never edited; R047 a parcel on its way cannot be reviewed until it is delivered; R047 a promo code that changes nothing is refused with a reason; R047 lines that cannot be bought are flagged, not dropped; an old link to a withdrawn scent sells nothing; reviews stand apart from claims",
+        "expected": "A withdrawn scent cannot be purchased through an old link. Reviews remain clearly separated from claims.",
+        "observed": "6 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R048": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R048 local names for one smell find the same scent; R048 search forgives one slip but not nonsense; R048 a house not released in a country appears in no result, filter or choice; R048 size, budget and stock must hold for the same format; R048 filters survive the address bar and junk is ignored; the approved wording for jasmine reaches the shop in every language; the public catalogue holds nothing internal or hidden; an empty search offers filters that can be removed",
+        "expected": "A no-result screen offers removable filters. Hidden or restricted variants never leak through facets or indexing.",
+        "observed": "9 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R049": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R049 the same order sent twice is one order, and a changed one is refused; R049 each country keeps its own bag; R049 a new quote lists exactly what changed; a price change after the quote needs a new review; each country keeps its own bag; a bag keeps its store after a reload",
+        "expected": "Switching market keeps the old cart separate. Stale price or stock requires explicit review.",
+        "observed": "6 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R050": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R050 permission is per purpose and channel, and withdrawing clears what it allowed; many buyers at once never oversell or unbalance the books; the last bottle is sold once across the shop and the till; a retry gives the same order and a changed retry is refused",
+        "expected": "Two shoppers request one bottle. Only one order can reserve it. Network retries return the prior authorised result.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R051": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R051 paid, collected and shown: points and one credit, in both countries; no accepted lane means pickup only",
+        "expected": "A mixed basket with a blocked carrier offers eligible pickup or a deliberate split. No silent substitution.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R052": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R052 a returned kit cancels its unused credit and reverses its points; R052 one line ships, the other is cancelled, and the money adds up to nothing left over; R052 units inside a labelled parcel stay with the order; R052 an unpaid order is not cut down, and cancelling every unit closes a paid one; R052 order keys stay for this visit unless the customer agrees, and are forgotten on request; late money waits for review and is not captured twice",
+        "expected": "A delayed payment for an expired hold enters review. No second capture or silent stock shortage.",
+        "observed": "6 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R053": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a tester scan offers a sample and never becomes a sale; another cashier cannot use someone's shift",
+        "expected": "A stale login cannot resume a second cashier’s shift. A tester scan prompts a sample action.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R054": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "the last bottle is sold once across the shop and the till; units reserved for the counter are not for sale online",
+        "expected": "The last bottle cannot be sold online after POS reserves it. Offline drafts have no completed receipt.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 2 (open: R054.2). Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R055": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R055 one return pairs with one exchange sale; R055 two returns cannot both claim the one unit sold from a lot; a reprint moves nothing and one unit is refunded once; an exchange cannot return the same unit again",
+        "expected": "A repeated print changes no tender or stock. Staff cannot refund twice against one unit.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "Not tried on a receipt printer. Next: print one sale and one exchange on the store printer."
+  },
+  "R056": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R056 a cash refund cannot slip in between the count and the seal; a cash difference needs a supervisor and later changes are dated",
+        "expected": "An unresolved variance requires supervisor review. Late reconciliation posts a dated adjustment.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R057": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a screenshot is not payment and a provider confirmation needs its reference",
+        "expected": "An uploaded screenshot alone cannot mark paid. A cashier can record provider confirmation with traceable reference.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No merchant account is connected. Next: finance enters the QRIS, DuitNow and bank details from the signed agreements."
+  },
+  "R058": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R058 money that arrives after an order expired can be sent back; R058 paying twice does not trap an order that is fully paid; R058 matching a payment to the right order frees the wrong one; equal transfers are not matched by amount and an unknown result blocks another charge",
+        "expected": "Two equal transfers on the same day never auto-match by amount alone. Unknown results block another charge.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R059": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "partial refunds together stay within the payment and wait for the provider",
+        "expected": "Concurrent partial refunds cannot exceed captured funds. Provider timeout stays pending.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R060": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a bank line with an unexplained fee stays open and matches once",
+        "expected": "An apparent gross match with a missing fee remains open until explained. Posting a replay changes nothing.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No real provider report has been reconciled. Next: import the first provider report after the merchant accounts open."
+  },
+  "R061": {
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "no accepted lane means pickup only; pickup is refused once the lot is held; pickup is refused once the product approval is suspended",
+        "expected": "An alcohol-based perfume on an unverified air lane has no shipping option. Collection still checks product release.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No carrier has confirmed that it accepts perfume. Next: get written acceptance for each lane and enter it as evidence."
+  },
+  "R062": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R062 goods in a labelled parcel cannot be cancelled or swapped away; a wrong size or held lot stops packing and a swap needs a new scan; a suspended product is not handed to a carrier",
+        "expected": "A held lot or wrong volume blocks label generation. A replacement requires a new scan.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R063": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a pickup code works once and packed is not collected",
+        "expected": "A reused code cannot release a second order. An uncollected order cannot be recognised as collected.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R064": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a label is not dispatch and tracking shows no address; a suspended product is not handed to a carrier",
+        "expected": "A created label never counts as dispatch. Return routes are assessed independently from outward routes.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": ""
+  },
+  "R065": {
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R065 R084 a shop shows its own history and a statement its own lines; R065 R066 a file order on hold stays visible until the same file succeeds; R065 revoking one shop pauses only that shop, and another market or shop cannot authorise it; revoked or expired access pauses one shop and keeps its stock reserved; a grant for another store or country is refused",
+        "expected": "A revoked shop is paused independently. No shared credential can authorise the wrong store.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R066": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: one bad row holds its whole order and a replay moves nothing",
-        "expected": "one bad row holds its whole order and a replay moves nothing",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a malformed row with an unreadable order number does not hide",
-        "expected": "a malformed row with an unreadable order number does not hide",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a full seller file stays inside the request limits",
-        "expected": "a full seller file stays inside the request limits",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R065 R066 a file order on hold stays visible until the same file succeeds",
-        "expected": "R065 R066 a file order on hold stays visible until the same file succeeds",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R066 one bad row holds its whole order, and replaying a file moves nothing",
-        "expected": "R066 one bad row holds its whole order, and replaying a file moves nothing",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R065 R066 a file order on hold stays visible until the same file succeeds; R066 one bad row holds its whole order, and replaying a file moves nothing; one bad row holds its whole order and a replay moves nothing; a malformed row with an unreadable order number does not hide; a full seller file stays inside the request limits",
+        "expected": "A malformed row cannot partly reserve an order. Replaying an accepted file has zero extra movements.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R067": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: revoked or expired access pauses one shop and keeps its stock reserved",
-        "expected": "revoked or expired access pauses one shop and keeps its stock reserved",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: allocations stay inside free stock and a cut waits for proof",
-        "expected": "allocations stay inside free stock and a cut waits for proof",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: safety units are left out of every allocation",
-        "expected": "safety units are left out of every allocation",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R067 a disconnected shop keeps its exposure and the last unit is never promised twice",
-        "expected": "R067 a disconnected shop keeps its exposure and the last unit is never promised twice",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R067 a disconnected shop keeps its exposure and the last unit is never promised twice; revoked or expired access pauses one shop and keeps its stock reserved; allocations stay inside free stock and a cut waits for proof; safety units are left out of every allocation",
+        "expected": "A disconnected shop keeps its old exposure reserved. Never allocate the same remaining unit to two channels.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R068": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a timeout is unknown and is read back before another write",
-        "expected": "a timeout is unknown and is read back before another write",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: an old event cannot reopen a cancelled line and a reordered page adds nothing",
-        "expected": "an old event cannot reopen a cancelled line and a reordered page adds nothing",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R068 a timeout reads back before writing again; a stale event cannot reopen a cancelled line",
-        "expected": "R068 a timeout reads back before writing again; a stale event cannot reopen a cancelled line",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R068 a vendor that does not answer leaves the cursor and says so",
-        "expected": "R068 a vendor that does not answer leaves the cursor and says so",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R068 a timeout reads back before writing again; a stale event cannot reopen a cancelled line; R068 a vendor that does not answer leaves the cursor and says so; a timeout is unknown and is read back before another write; an old event cannot reopen a cancelled line and a reordered page adds nothing",
+        "expected": "A vendor timeout shows unknown and triggers read-back. Replaying a stale event cannot reopen a cancelled line.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
@@ -509,156 +1023,57 @@
     "state": "blocked",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: revoked or expired access pauses one shop and keeps its stock reserved",
-        "expected": "revoked or expired access pauses one shop and keeps its stock reserved",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: without verified access files work and API mode does not",
-        "expected": "without verified access files work and API mode does not",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed",
-        "expected": "R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R069 a token is renewed once before it ends; a refused renewal pauses the shop",
-        "expected": "R069 a token is renewed once before it ends; a refused renewal pauses the shop",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R069 without app credentials live modes are refused by name, files still work, and expiry stops one shop",
-        "expected": "R069 without app credentials live modes are refused by name, files still work, and expiry stops one shop",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed; R069 a token is renewed once before it ends; a refused renewal pauses the shop; R069 without app credentials live modes are refused by name, files still work, and expiry stops one shop; revoked or expired access pauses one shop and keeps its stock reserved; without verified access files work and API mode does not",
+        "expected": "Unverified regional API access leaves file rehearsal available. Expired access stops only that shop.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": "No Shopee app or seller grant exists for either country. Next: the owner follows docs/commerce/SELLER_ACCESS.md, then runs the connection test per shop."
   },
   "R070": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a different size or a locked price waits for review",
-        "expected": "a different size or a locked price waits for review",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R070 a wrong size, a missing size and a locked price all wait for review",
-        "expected": "R070 a wrong size, a missing size and a locked price all wait for review",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R070 a wrong size, a missing size and a locked price all wait for review; a different size or a locked price waits for review",
+        "expected": "A similar display name cannot select the wrong bottle size. A locked promotional price enters review.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R071": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: an order both polled and notified reserves once",
-        "expected": "an order both polled and notified reserves once",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: cancelling one item frees one unit and that item cannot be packed",
-        "expected": "cancelling one item frees one unit and that item cannot be packed",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a cancellation of 1 unit in a line of 3 does not free all 3",
-        "expected": "a cancellation of 1 unit in a line of 3 does not free all 3",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R071 an order polled and notified reserves once; a forged notification stores nothing",
-        "expected": "R071 an order polled and notified reserves once; a forged notification stores nothing",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person",
-        "expected": "R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R071 an order polled and notified reserves once; a forged notification stores nothing; R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person; an order both polled and notified reserves once; cancelling one item frees one unit and that item cannot be packed; a cancellation of 1 unit in a line of 3 does not free all 3",
+        "expected": "An order both polled and notified reserves once. An accepted cancellation releases only the outstanding quantity.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R072": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: an unknown label is checked before another label exists",
-        "expected": "an unknown label is checked before another label exists",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a subsidy already inside gross and an unknown line are not income",
-        "expected": "a subsidy already inside gross and an unknown line are not income",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue",
-        "expected": "R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue; an unknown label is checked before another label exists; a subsidy already inside gross and an unknown line are not income",
+        "expected": "An unknown label outcome triggers a status check. Net income excludes platform-financed subsidy double counting.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
@@ -668,102 +1083,57 @@
     "state": "blocked",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a grant for another store or country is refused",
-        "expected": "a grant for another store or country is refused",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed",
-        "expected": "R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R073 a grant for the other country fails the connection test",
-        "expected": "R073 a grant for the other country fails the connection test",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R069 and R073 sign-in state works once, the wrong shop stores nothing, and tokens are sealed; R073 a grant for the other country fails the connection test; a grant for another store or country is refused",
+        "expected": "An Indonesian seller credential is rejected against a Malaysian store even if SKUs are identical.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": "No Lazada app or seller grant exists for either country. Next: the owner follows docs/commerce/SELLER_ACCESS.md, then runs the connection test per shop."
   },
   "R074": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: only the failed item is retried and other stock is untouched",
-        "expected": "only the failed item is retried and other stock is untouched",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R074 only the unconfirmed item is sent again",
-        "expected": "R074 only the unconfirmed item is sent again",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R074 only the unconfirmed item is sent again; only the failed item is retried and other stock is untouched",
+        "expected": "A partially accepted feed retries only unconfirmed items after read-back. An invalid category does not clear stock elsewhere.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R075": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: cancelling one item frees one unit and that item cannot be packed",
-        "expected": "cancelling one item frees one unit and that item cannot be packed",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R075 cancelling one of two items keeps the other reserved",
-        "expected": "R075 cancelling one of two items keeps the other reserved",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R075 cancelling one of two items keeps the other reserved; cancelling one item frees one unit and that item cannot be packed",
+        "expected": "Cancelling one of two order items retains the sibling reservation and its parcel provenance.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R076": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: late charges and restatements are dated differences posted once",
-        "expected": "late charges and restatements are dated differences posted once",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R076, R084 and R085 late charges, split payment and restatement",
-        "expected": "R076, R084 and R085 late charges, split payment and restatement",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R076, R084 and R085 late charges, split payment and restatement; late charges and restatements are dated differences posted once",
+        "expected": "A charge posted after payout becomes a linked adjustment with its own settlement date.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
@@ -773,120 +1143,57 @@
     "state": "blocked",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a grant for another store or country is refused",
-        "expected": "a grant for another store or country is refused",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: an order without a certain origin is held",
-        "expected": "an order without a certain origin is held",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R077 and R079 an unnamed storefront is held; the two storefronts stay separate",
-        "expected": "R077 and R079 an unnamed storefront is held; the two storefronts stay separate",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R077 and R079 an unnamed storefront is held; the two storefronts stay separate; a grant for another store or country is refused; an order without a certain origin is held",
+        "expected": "An unresolved origin is held for review. An Indonesian grant cannot silently service a Malaysian account.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": "No TikTok Shop / Tokopedia app or seller grant exists for either country. Next: the owner follows docs/commerce/SELLER_ACCESS.md, then runs the connection test per shop."
   },
   "R078": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a proven alias joins one order and an uncertain one waits",
-        "expected": "a proven alias joins one order and an uncertain one waits",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R078 a proven old order number reserves once; an unproven one waits",
-        "expected": "R078 a proven old order number reserves once; an unproven one waits",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R078 a proven old order number reserves once; an unproven one waits; a proven alias joins one order and an uncertain one waits",
+        "expected": "A legacy export and unified event for the same verified line create one reservation. Uncertain aliases never auto-merge.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R079": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: Tokopedia and TikTok stay apart and unknown attribution says so",
-        "expected": "Tokopedia and TikTok stay apart and unknown attribution says so",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R077 and R079 an unnamed storefront is held; the two storefronts stay separate",
-        "expected": "R077 and R079 an unnamed storefront is held; the two storefronts stay separate",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R077 and R079 an unnamed storefront is held; the two storefronts stay separate; Tokopedia and TikTok stay apart and unknown attribution says so",
+        "expected": "A shared backend does not collapse separate Tokopedia and TikTok reports. Missing attribution remains unknown.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R080": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: an order without a certain origin is held",
-        "expected": "an order without a certain origin is held",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a shared pool is spent and written once",
-        "expected": "a shared pool is spent and written once",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a conflict about one order stops stock writes to both shops",
-        "expected": "a conflict about one order stops stock writes to both shops",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R080 mirrored storefronts share one slice, and a disagreement stops both until it is closed",
-        "expected": "R080 mirrored storefronts share one slice, and a disagreement stops both until it is closed",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R080 mirrored storefronts share one slice, and a disagreement stops both until it is closed; an order without a certain origin is held; a shared pool is spent and written once; a conflict about one order stops stock writes to both shops",
+        "expected": "A mirrored listing consumes one budget slice. A status conflict stops both affected writes pending comparison.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
@@ -896,406 +1203,600 @@
     "state": "blocked",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: without verified access files work and API mode does not",
-        "expected": "without verified access files work and API mode does not",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: Blibli stays in Indonesia",
-        "expected": "Blibli stays in Indonesia",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point",
-        "expected": "R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point; without verified access files work and API mode does not; Blibli stays in Indonesia",
+        "expected": "An unregistered client cannot use API mode. Malaysia mappings for Blibli are rejected by default.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": "No Blibli API client or seller key exists. Next: the owner follows docs/commerce/SELLER_ACCESS.md, then runs the connection test per shop."
   },
   "R082": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a Blibli order needs a known pickup point",
-        "expected": "a Blibli order needs a known pickup point",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point",
-        "expected": "R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person",
-        "expected": "R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point; R071 R082 a cancellation of another quantity and a Blibli line without its pickup point wait for a person; a Blibli order needs a known pickup point",
+        "expected": "A missing pickup-point match sends the line to review and never deducts the nearest branch by guesswork.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R083": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: an old event cannot reopen a cancelled line and a reordered page adds nothing",
-        "expected": "an old event cannot reopen a cancelled line and a reordered page adds nothing",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: cancelling one item frees one unit and that item cannot be packed",
-        "expected": "cancelling one item frees one unit and that item cannot be packed",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R083 a repeated page in another order adds no picks, and a cancelled line cannot be picked",
-        "expected": "R083 a repeated page in another order adds no picks, and a cancelled line cannot be picked",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R083 a repeated page in another order adds no picks, and a cancelled line cannot be picked; an old event cannot reopen a cancelled line and a reordered page adds nothing; cancelling one item frees one unit and that item cannot be packed",
+        "expected": "A retried page with reordered items creates no extra picks. A late cancelled line cannot be packed.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R084": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: an order closes when both statements agree and may still wait for cash",
-        "expected": "an order closes when both statements agree and may still wait for cash",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R076, R084 and R085 late charges, split payment and restatement",
-        "expected": "R076, R084 and R085 late charges, split payment and restatement",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R065 R084 a shop shows its own history and a statement its own lines",
-        "expected": "R065 R084 a shop shows its own history and a statement its own lines",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R076, R084 and R085 late charges, split payment and restatement; R065 R084 a shop shows its own history and a statement its own lines; an order closes when both statements agree and may still wait for cash",
+        "expected": "One order paid in two statements closes only after both amounts reconcile.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R085": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: late charges and restatements are dated differences posted once",
-        "expected": "late charges and restatements are dated differences posted once",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R076, R084 and R085 late charges, split payment and restatement",
-        "expected": "R076, R084 and R085 late charges, split payment and restatement",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R076, R084 and R085 late charges, split payment and restatement; late charges and restatements are dated differences posted once",
+        "expected": "A restated statement supersedes its predecessor by recorded difference. Reimporting either creates no duplicate payable.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R086": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a subsidy already inside gross and an unknown line are not income",
-        "expected": "a subsidy already inside gross and an unknown line are not income",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: the published bridge gives 335,000 and one rupiah stays visible",
-        "expected": "the published bridge gives 335,000 and one rupiah stays visible",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue",
-        "expected": "R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue; a subsidy already inside gross and an unknown line are not income; the published bridge gives 335,000 and one rupiah stays visible",
+        "expected": "A net mismatch of one sen or rupiah remains visible. Unknown adjustment type cannot be classified as revenue.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R087": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: an order closes when both statements agree and may still wait for cash",
-        "expected": "an order closes when both statements agree and may still wait for cash",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: a dispute after closing links to its period",
-        "expected": "a dispute after closing links to its period",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R087 a cleared order can still wait for cash",
-        "expected": "R087 a cleared order can still wait for cash",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R087 a cleared order can still wait for cash; an order closes when both statements agree and may still wait for cash; a dispute after closing links to its period",
+        "expected": "A cleared order can still have unsettled cash. A reopened dispute links to the original period.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R088": {
-    "state": "building",
+    "state": "verified",
     "evidence": [
       {
-        "revision": "f47175e",
-        "test": "tests/acceptance/server/channels.test.ts: rupiah and ringgit are never added",
-        "expected": "rupiah and ringgit are never added",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
-        "date": "2026-12-24"
-      },
-      {
-        "revision": "f47175e",
-        "test": "platform/tests: R088 margin by store, house, cohort and SKU; a return changes the cohort, not the sale",
-        "expected": "R088 margin by store, house, cohort and SKU; a return changes the cohort, not the sale",
-        "observed": "Passed with made-up vendor answers. No live vendor call.",
-        "market": "ID and MY seed",
-        "reviewer": "Claude",
+        "revision": "d0baf2b",
+        "test": "R088 margin by store, house, cohort and SKU; a return changes the cohort, not the sale; rupiah and ringgit are never added; a sealed month and an old sale do not move",
+        "expected": "IDR and MYR remain separate. Returns update the attributed cohort without rewriting the original sale.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
         "date": "2026-12-24"
       }
     ],
     "blocker": ""
   },
   "R089": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R089 releasing a held lot never puts an opened return back on sale; an opened bottle cannot be restocked and a platform refund moves nothing",
+        "expected": "An opened bottle goes to quarantine. A platform refund does not automatically restock it.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R090": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "health notes stay with safety and a report without identifiers is still opened",
+        "expected": "A marketing user cannot access health notes. Incomplete identifiers create an investigation without a medical diagnosis.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R091": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R091 a recall reaches samples given away and returns still open, and the stock can be destroyed; R091 a tester of a recalled lot can still be closed without a second cost; a recall reaches kits, open orders and transfers, and closes only when complete",
+        "expected": "A component recall blocks an assembled kit, an open pick and a pending transfer. Count unreachable recipients.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R092": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a recall reaches kits, open orders and transfers, and closes only when complete",
+        "expected": "A campaign cannot close while unlocated lots or mandatory actions lack an accountable decision.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R093": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a shared phone number joins nobody and a guest needs no account",
+        "expected": "Two households sharing one mobile number never inherit one another’s history.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R094": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "permission is per channel, and withdrawal and unapproved campaigns stop sending; a withdrawal covers another profile made with the same address",
+        "expected": "An SMS opt-in cannot authorise email. A withdrawn customer leaves marketing before an export is generated.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R095": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "an adviser who changes store loses the old cases at once",
+        "expected": "Changing store access immediately removes the prior adviser’s ability to open attachments.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R096": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R096 erasing a profile takes its reviews down; a restored copy keeps later refunds and withdrawals and sends nothing; erasing a profile keeps the receipt and drops the contact; erasing a profile also removes the name kept beside the order",
+        "expected": "Deleting a marketing profile does not erase a required tax record. A restored copy does not reactivate consent.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R097": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R097 points expire oldest first, once, and only when the owner set a term; R097 questions open a care record, stop at five, and erasure is asked for once; R097 points follow a member into the merged profile, both ways; spent points are balanced once and never cross countries",
+        "expected": "A return after redemption creates one balancing entry. Country switching never converts points to cash.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R098": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "one kit converts once and a refund reverses it",
+        "expected": "Two bottles from one kit count as one converted kit. A refunded qualifying purchase reverses its conversion.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R099": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R099 the recipient gives the address, the sender never sees it, and packing waits for it; R099 a gift code opens only its own order; R099 the gift page shows the gift and nothing about money or the buyer; permission is per channel, and withdrawal and unapproved campaigns stop sending; the gift view has no money and no sender",
+        "expected": "The recipient cannot see tender details. A sender cannot enrol a recipient in marketing.",
+        "observed": "5 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R100": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R100 a reminder can be snoozed, and is skipped for withdrawn scents and people who opted out; no reminder goes out for withdrawn scents or people who said no",
+        "expected": "No message is prepared for withdrawn products, opted-out users or restricted marketplace buyers.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R101": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R101 a visit is booked once per key, never over capacity, and cancelling frees it; two guests, one place, and a cancellation frees one",
+        "expected": "Two guests competing for the last slot cannot both confirm it. Cancellation frees exactly one slot.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R102": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "refill is off by default, and refuses foreign bottles, wrong lots and silent variances",
+        "expected": "A third-party sealed resale bottle or uncertain identity is rejected. Offer an approved replacement option.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R103": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "refill is off by default, and refuses foreign bottles, wrong lots and silent variances; nobody can mark a refill ready without the finishing checks",
+        "expected": "A mismatched source lot prevents collection. Quantity variances require investigation and remain traceable.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No refill has been made at a counter. Next: one supervised refill with the measuring equipment in the store."
   },
   "R104": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a label needs supported characters, review and a visible warning",
+        "expected": "Unsupported characters and unreviewed changes block printing. Mandatory warnings survive personalisation.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R105": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R105 an expired authorisation blocks a new order and keeps existing obligations; R105 reserved parcels count against the credit limit; expired rights and quotes, bad addresses and old lists; reserving nothing extra once the goods are held by an approved product only",
+        "expected": "An expired authorisation blocks a new wholesale order while preserving existing obligations.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R106": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R106 an expired quote needs repricing and old artwork approval does not carry over; R106 accepted terms cannot be edited after goods are reserved; expired rights and quotes, bad addresses and old lists; an expired quote and artwork for another edition are refused",
+        "expected": "Expired quotes require repricing. A customer approval for old artwork cannot authorise a new edition.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R107": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R107 a late approval must move the promise and unlicensed imagery is refused; unlicensed imagery and a late promise are not approved",
+        "expected": "Late approval moves the promise date visibly. Unlicensed imagery cannot enter the print queue.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R108": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R108 one bad address holds only its own parcel, and expired manifests lose their addresses; expired rights and quotes, bad addresses and old lists; an address list expires even if the parcel never left; one bad address waits alone when partial release is agreed",
+        "expected": "One invalid address holds that parcel only when the contract permits partial release. Delete expired manifests.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R109": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R109 a settlement clears the receivable without a second sale; settlement is not a sale and unbalanced journals fail",
+        "expected": "A settlement moves a receivable into bank and fee accounts without recording the sale again.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R110": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R110 a rejected filing keeps its reference and is corrected by a new record; a filing waits for its acknowledgement and a rejection stays",
+        "expected": "Export is pending until acknowledged. A rejected submission retains its correction chain and original reference.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No tax portal has accepted an export. Next: finance checks the CoreTax and MyInvois templates against the current official ones."
   },
   "R111": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R111 every report figure drills to its lines, hides cost by role and never divides by zero; rupiah and ringgit are never added; an empty rate says unavailable and marketing sees no cost; a store manager sees the figures of their own store only",
+        "expected": "Every chart drills to permitted lines. Zero denominator displays unavailable. A currency filter cannot aggregate mixed units.",
+        "observed": "4 tests passed, 0 failed. Independent checks passed: 3 of 3. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R112": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R112 close, seal and correct a month; a dispute after closing links to its period; a sealed month and an old sale do not move",
+        "expected": "A backdated return produces a controlled adjustment. Changing a cost assumption cannot restate a sealed report.",
+        "observed": "3 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R113": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "drafts and embargoes are not public and a correction replaces the text",
+        "expected": "A draft or embargoed item is invisible to search and static public builds. A correction removes obsolete copy.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R114": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "expired creator work opens a takedown",
+        "expected": "Expired creative is withdrawn from owned channels and enters a verified third-party takedown queue.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R115": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "permission is per channel, and withdrawal and unapproved campaigns stop sending; tracking carries nothing personal",
+        "expected": "A blocked campaign does not send. No buyer address or sensitive segment appears in public tracking parameters.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R116": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "a new channel is off and a passed file gives it no powers",
+        "expected": "A new adapter starts disabled. Passing the import test alone cannot enable stock writes or customer messaging.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R117": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R117 every source row gets one verdict and a repeat has no effect; every onboarding row has one outcome and a repeat changes nothing",
+        "expected": "Every source row is accepted, quarantined or explicitly excluded. A repeat has no effect.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R118": {
-    "state": "specified",
-    "evidence": [],
-    "blocker": ""
+    "state": "building",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R118 a cashier finishes a practice shift only when every task is done; a cashier finishes a practice shift and escalates without admin rights",
+        "expected": "A new cashier can complete a mock pickup and escalate a blocked refund without an administrator role.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 1 of 2 (open: R118.2). Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
+    "blocker": "No new member of staff has done the practice. Next: one cashier in each country completes it without help."
   },
   "R119": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "R119 a failed check stops promotion and a passed gate switches no seller route on; a gate with a failed smoke test is not approved and enables no route",
+        "expected": "A passing storefront build cannot enable a stalled seller route. Failed smoke tests halt promotion.",
+        "observed": "2 tests passed, 0 failed. Independent checks passed: 2 of 2. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   },
   "R120": {
-    "state": "specified",
-    "evidence": [],
+    "state": "verified",
+    "evidence": [
+      {
+        "revision": "d0baf2b",
+        "test": "one paused channel leaves the others inside their confirmed stock",
+        "expected": "A detected drift can suspend a single channel while the remaining stores continue only within confirmed allocations.",
+        "observed": "1 tests passed, 0 failed. Independent checks passed: 1 of 1. Made-up data only.",
+        "market": "ID and MY, synthetic",
+        "reviewer": "Independent acceptance tests, written from the requirements by a separate Claude session",
+        "date": "2026-12-24"
+      }
+    ],
     "blocker": ""
   }
 }
