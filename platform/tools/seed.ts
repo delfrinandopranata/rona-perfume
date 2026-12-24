@@ -7,7 +7,7 @@ import type { Actor, Role } from '../server/bus.ts'
 
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
 let n = 0
-export const key = () => 'seed-' + String(++n).padStart(8, '0')
+export const key = () => 'seed-' + crypto.randomUUID()
 /** A signed-in staff member without the sign-in ceremony. For seeding and tests only. */
 export async function staff(env: Env, entity: string, handle: string, grants: [Role, string?][], now: number, person = newId('pe'), stepUp = now + 3600000): Promise<Actor> {
   const db = new Db(env.DB), id = newId('st'), hash = await sha(secret(8))
