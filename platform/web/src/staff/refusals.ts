@@ -35,7 +35,6 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   // What a reviewed record needs before it can move on
   AUTHENTICITY: ['Kemasan harus dinyatakan cocok sebelum disetujui.', 'Pembungkusan mesti dinyatakan sepadan sebelum diluluskan.', 'The packaging has to be marked as matching before approval.'],
   CARRIER_ACCEPTANCE: ['Kurir belum menyatakan menerima barang ini.', 'Kurier belum menyatakan menerima barang ini.', 'The carrier has not confirmed that it accepts these goods.'],
-  DOCUMENTS: ['Mutu harus lulus dan minimal satu dokumen dicantumkan.', 'Mutu mesti lulus dan sekurang-kurangnya satu dokumen disenaraikan.', 'Quality has to pass and at least one document has to be listed.'],
   EVALUATION: ['Uji aroma harus lulus dulu.', 'Ujian wangian mesti lulus dahulu.', 'The scent evaluation has to pass first.'],
   HALAL_EVIDENCE: ['Isi nomor sertifikat halal, atau pilih status lain.', 'Isi nombor sijil halal, atau pilih status lain.', 'Enter the halal certificate number, or choose another status.'],
   INTEGRATION_PATH: ['Cara integrasi resminya belum dipastikan.', 'Cara integrasi rasminya belum disahkan.', 'The official integration route is not confirmed yet.'],
