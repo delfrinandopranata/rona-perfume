@@ -26,7 +26,7 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
 /** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown. */
 async function expireContent(db: Db, now: number) {
   for (const d of await db.all("SELECT * FROM doc d WHERE kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id) LIMIT 2", now))
-    await db.batch([db.q("INSERT INTO doc VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,'system',NULL,?)", newId('dc'), d.entity, d.id, JSON.stringify({ where: d.kind === 'creator' ? 'Creator channels' : 'Marketplace and partner copies', item: d.id, verified: '', due: new Date(now + 7 * DAY).toISOString().slice(0, 10) }), now)])
+    await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,'system',NULL,?)", newId('dc'), d.entity, d.id, JSON.stringify({ where: d.kind === 'creator' ? 'Creator channels' : 'Marketplace and partner copies', item: d.id, verified: '', due: new Date(now + 7 * DAY).toISOString().slice(0, 10) }), now)])
 }
 export async function dispatch(env: Env, now: number) {
   const db = new Db(env.DB), at = { env, now }, lease = secret(8); let sent = 0, unknown = 0
@@ -70,7 +70,7 @@ export async function pull(env: Env, now: number) {
     try {
       const page = await t.page(x.id, x.cursor, { env, now }); let ok = true
       // Read and shadow modes compare only. Reservations start in limited mode.
-      if (['limited', 'monitored'].includes(x.mode)) for (const o of page.orders) { const c = await systemCtx(env, x.entity, now); try { await ingest(c, x, o); await db.batch(c.stmts); n++ } catch (e) { if (!(e instanceof Fail)) throw e; ok = false; const h = await systemCtx(env, x.entity, now); await stopWrites(h, x, e.code); await db.batch([...h.stmts, db.q("INSERT INTO inbox VALUES(?,?,'order',?,0,'review',?) ON CONFLICT(connection,event) DO UPDATE SET state='review',at=excluded.at", x.id, 'held:' + o.ext + ':' + e.code, o.ext, now)]) } }
+      if (['limited', 'monitored'].includes(x.mode)) for (const o of page.orders) { const c = await systemCtx(env, x.entity, now); try { await ingest(c, x, o); await db.batch(c.stmts); n++ } catch (e) { if (!(e instanceof Fail)) throw e; ok = false; const h = await systemCtx(env, x.entity, now); await stopWrites(h, x, e.code); await db.batch([...h.stmts, db.q("INSERT INTO inbox(connection,event,kind,ref,revision,state,at) VALUES(?,?,'order',?,0,'review',?) ON CONFLICT(connection,event) DO UPDATE SET state='review',at=excluded.at", x.id, 'held:' + o.ext + ':' + e.code, o.ext, now)]) } }
       // The cursor moves only after the whole page is stored or held for review.
       await db.batch([db.q("UPDATE connection SET cursor=?,last_ok=?,last_try=?,last_error=? WHERE id=?", page.cursor, now, now, ok ? '' : 'orders held', x.id)])
     } catch (e) { await db.batch([db.q('UPDATE connection SET last_try=?,last_error=? WHERE id=?', now, trouble(e), x.id)]) }

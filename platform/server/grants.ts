@@ -31,5 +31,5 @@ export async function store(at: At, id: string, raw: string, headers: Headers) {
   const db = new Db(at.env.DB), c = await db.one('SELECT provider,route FROM connection WHERE id=?', id), t = c && transports[c.provider]; if (!t?.verifyEvent || t.missing?.(at, routes[c!.route].market).length) return null
   const e = await t.verifyEvent(id, raw, headers, at); if (!e) return null
   if (e.kind === 'revoked') await db.batch([db.q("UPDATE connection SET grant_state='revoked',mode=CASE WHEN mode='disabled' THEN mode ELSE 'paused' END,ops='[]',version=version+1,last_error='revoked by seller' WHERE id=?", id)])
-  await db.batch([db.q('INSERT INTO inbox VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', id, e.event, e.kind, e.ext, e.revision, e.kind === 'order' ? 'new' : 'done', at.now)]); return e
+  await db.batch([db.q('INSERT INTO inbox(connection,event,kind,ref,revision,state,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING', id, e.event, e.kind, e.ext, e.revision, e.kind === 'order' ? 'new' : 'done', at.now)]); return e
 }
