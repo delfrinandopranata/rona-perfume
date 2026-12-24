@@ -46,6 +46,9 @@ if (!rows('SELECT count(*) n FROM entity')[0].n) {
 // 5. The application key is made here, sent once to the secret store and forgotten.
 const deployed = wrangler(['deploy', '-c', config]); if (!/APP_KEY/.test(wrangler(['secret', 'list', '-c', config]))) wrangler(['secret', 'put', 'APP_KEY', '-c', config], secret(32))
 const url = /https:\/\/rona-synthetic\.[\w.-]+\.workers\.dev/.exec(deployed)?.[0]; if (!url) { say('✗ No address in the deployment output'); process.exit(1) }
+let live = deployed; if (c.vars.ORIGIN !== url) { c.vars.ORIGIN = url; writeFileSync(config, JSON.stringify(c, null, 2)); live = wrangler(['deploy', '-c', config]) }
+const worker = /Version ID:\s*([\w-]+)/.exec(live)?.[1] ?? 'unknown'
+rows(`INSERT INTO release(version,worker,schema,replaced,at) SELECT ${quote(version)},${quote(worker)},(SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1),coalesce((SELECT worker FROM release ORDER BY id DESC LIMIT 1),''),${Date.now()}`)
 
 // 6. First owner per market. The invitation goes to a private file, never to the screen.
 const invites = join(proof, 'owner-invitations.txt')
@@ -53,6 +56,6 @@ if (!existsSync(invites)) { const lines: string[] = []; for (const h of ['id.own
 
 // 7. Look at it from outside.
 const bad: string[] = [], look = async (path: string, ok: (r: Response, t: string) => boolean) => { let last = ''; for (let i = 0; i < 6; i++) { const r = await fetch(url + path).catch(() => null), t = r ? await r.text() : ''; if (r && ok(r, t)) return; last = `${r?.status} ${t.slice(0, 80)}`; await new Promise(f => setTimeout(f, 3000)) } bad.push(path + ' → ' + last) }
-await look('/', (r, t) => r.ok && t.includes('id="root"') && !!r.headers.get('content-security-policy')); await look('/staff', r => r.ok); await look('/api/v1/staff/me', r => r.status === 401)
+await look('/', (r, t) => r.ok && t.includes('id="root"') && !!r.headers.get('content-security-policy')); await look('/staff', r => r.ok); await look('/api/v1/staff/me', r => r.status === 401); await look('/api/v1/health', (r, t) => r.ok && JSON.parse(t).version === version && JSON.parse(t).recorded === version)
 for (const m of ['ID', 'MY']) await look('/api/v1/shop/catalogue?market=' + m, (r, t) => r.ok && JSON.parse(t).items.length > 0 && JSON.parse(t).synthetic === true)
 say(bad.length ? '✗ Smoke test failed. Roll back with: npx wrangler rollback -c platform/wrangler.jsonc\n' + bad.join('\n') : `✓ ${url} answers in both markets (version ${version})\n  Owner invitations, valid for 2 days: ${invites}`); process.exit(bad.length ? 1 : 0)

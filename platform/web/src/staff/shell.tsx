@@ -1,7 +1,7 @@
 import { Menu } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { contact, hooks, post, staff } from '../lib/api.ts'
+import { contact, heard, hooks, post, staff } from '../lib/api.ts'
 import { dateTime } from '../lib/format.ts'
 import { langs, setLang, t, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
@@ -12,7 +12,10 @@ import { MeContext, holds } from './me.ts'
 import type { Me } from './me.ts'
 import { groups, routes } from './registry.ts'
 
-const screens = new Map(routes.map(r => [r.path, lazy(r.load)]))
+// A screen whose code can't be fetched is an outage, not a crash: say so and load it once the server answers.
+const Waiting = () => null
+const screen = (load: (typeof routes)[number]['load']) => lazy(() => load().catch(() => { heard(false); return { default: Waiting } }))
+const screens = new Map(routes.map(r => [r.path, screen(r.load)]))
 export const LangPicker = ({ className }: { className?: string }) => { const l = useLang(); return <Select aria-label={t('language')} className={cn('w-auto', className)} value={l} onChange={e => setLang(+e.target.value as Lang)}>{langs.map(x => <option key={x.code} value={x.lang} lang={x.code}>{x.name}</option>)}</Select> }
 
 function Link2Server() {
@@ -32,10 +35,15 @@ function StepUp() {
 class Catch extends Component<{ children: ReactNode }, { broken: boolean }> { state = { broken: false }; static getDerivedStateFromError() { return { broken: true } } render() { return this.state.broken ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={() => location.reload()}>{t('retry')}</Button>}>{t('err.server', { ref: 'UI' })}</Notice> : this.props.children } }
 
 export default function Shell() {
-  useLang(); const path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false)
+  useLang(); const path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false), [turn, again] = useState(0)
   const enter = () => { setDown(false); staff.view('me').then(setMe, e => e.code === 'SIGN_IN' ? setMe(null) : setDown(true)) }
   useEffect(() => { hooks.signedOut = () => setMe(null); enter() }, [])
   useEffect(() => setMenu(false), [path])
+  // Fetch the other screens while the connection is good, so an outage does not take them away.
+  useEffect(() => { if (me) { const h = setTimeout(() => { for (const r of routes) if (holds(me, r.roles)) r.load().catch(() => {}) }, 1500); return () => clearTimeout(h) } }, [me])
+  // Screens that failed to load get a second chance when contact returns.
+  const lost = useRef(false)
+  useEffect(() => { const f = () => { if (contact.failed) lost.current = true; else if (lost.current) { lost.current = false; for (const r of routes) screens.set(r.path, screen(r.load)); again(n => n + 1) } }; contact.subs.add(f); return () => { contact.subs.delete(f) } }, [])
   const mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles)) : [], [me])
   if (down) return <main className="mx-auto max-w-lg p-6"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={enter}>{t('retry')}</Button>}>{t('err.OFFLINE')}</Notice></main>
   if (me === undefined) return null
@@ -49,7 +57,7 @@ export default function Shell() {
       <header className="no-print sticky top-0 z-5 flex items-center justify-between border-b border-line bg-paper px-4 py-2 lg:hidden"><Link href="/staff" className="font-display text-2xl text-wine">Rona</Link><Button look="plain" onClick={() => setMenu(true)}><Menu className="size-5" aria-hidden />{t('nav.menu')}</Button></header>
       <aside className="no-print sticky top-0 hidden h-dvh content-between gap-6 overflow-y-auto border-r border-line bg-wash/60 p-4 lg:grid"><div className="grid gap-5"><Link href="/staff" className="px-3 font-display text-3xl text-wine">Rona</Link>{nav}</div>{who}</aside>
       <Dialog side open={menu} onClose={() => setMenu(false)} title={t('nav.menu')}>{nav}{who}</Dialog>
-      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Catch key={path}><Suspense fallback={null}>{View ? <View params={hit.p!} /> : <Notice tone="warn">{t('nav.missing')}</Notice>}</Suspense></Catch></main>
+      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Catch key={path + turn}><Suspense fallback={null}>{View ? <View params={hit.p!} /> : <Notice tone="warn">{t('nav.missing')}</Notice>}</Suspense></Catch></main>
     </div><StepUp />
   </MeContext.Provider>
 }

@@ -59,7 +59,7 @@ export function ScentRow({ scent, note, heading: H = 'h2' }: { scent: Scent; not
     <div className="grid min-w-0 content-start gap-3"><Vial scent={scent} lang={route.lang} />{note}</div>
     <div className="grid content-start gap-2 md:col-start-2 lg:col-start-3">
       <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="text-sm">{kindName(main)}</span><b className="text-lg tabular-nums">{money(main.price, currency)}</b></p>
-      <Stock item={main} /><div className="flex flex-wrap gap-2"><AddButton item={main} className="flex-1" />{!isSet(scent) && <Button look="plain" aria-pressed={on} aria-label={`${s(on ? 'shortlist_on' : 'shortlist_add')}: ${scent.name}`} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'nav_compare')}</Button>}</div>
+      <Stock item={main} /><div className="flex flex-wrap gap-2"><AddButton item={main} className="flex-1" />{!isSet(scent) && <Button look="plain" aria-pressed={on} aria-label={`${s(on ? 'shortlist_on' : 'nav_compare')}: ${scent.name}`} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'nav_compare')}</Button>}</div>
       {vial && vial !== main && <p className="text-sm text-soft">{kindName(vial)}, <span className="tabular-nums">{money(vial.price, currency)}</span></p>}
     </div>
   </article>

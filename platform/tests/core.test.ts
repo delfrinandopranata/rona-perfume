@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { base32, totp } from '../server/auth.ts'
 import { meter } from '../server/core.ts'
-import worker from '../server/index.ts'
+import worker, { handle } from '../server/index.ts'
 import { modeFor, resetUsage } from '../server/usage.ts'
 import * as pub from '../server/public.ts'
 import { staff } from '../tools/seed.ts'
@@ -126,6 +126,12 @@ test('No customer request or staff read comes near the 50 database calls the Fre
 test('R016 the current Worker keeps working on a database that already has the next additive migration', async () => {
   for (const x of await t.db.all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf%'")) await t.env.DB.exec(`ALTER TABLE "${x.name}" ADD COLUMN next_release TEXT`)
   const { o } = await t.web('MY', [{ sku: t.w.MY.sku.S02, qty: 1 }]); await t.pay('MY', o.id, 12900); await t.pick('MY', o.id); await t.do('MY', 'buyer', 'house.save', { name: 'Later', kind: 'partner' }); await t.sale('MY', t.w.MY.sku.V01); await t.balanced()
+})
+test('R016 the health check names the build that answers and the release on record', async () => {
+  const read = async () => (await handle(new Request('https://rona.test/api/v1/health'), { ...t.env, VERSION: 'abc1234' }, t.now)).json() as Promise<any>
+  assert.deepEqual(await read(), { ok: true, version: 'abc1234', recorded: null, since: null })
+  await t.env.DB.exec("INSERT INTO release(version,worker,schema,at) VALUES('abc1234','w1','0018_release.sql',5)"); assert.equal((await read()).recorded, 'abc1234')
+  await assert.rejects(t.env.DB.exec('DELETE FROM release'), /APPEND_ONLY/)
 })
 test('R006 suspending an entity ends every session and closes its shop at once', async () => {
   await t.do('MY', 'owner', 'entity.state', { state: 'suspended', reason: 'Ownership check' }); await refuses(t.do('MY', 'buyer', 'house.save', { name: 'After', kind: 'partner' }), 'SESSION')
