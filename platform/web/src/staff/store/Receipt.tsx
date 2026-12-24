@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
@@ -9,6 +9,7 @@ import { Button, Notice, Ready, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { useChoices, volume } from '../parts/index.tsx'
 import { bars } from './barcode.ts'
+import { WedgeReader } from './scan.ts'
 
 const mask = (r: string | null) => r ? '•••' + r.slice(-4) : ''
 /** The receipt number as Code 128, so a return starts with a scan. Whole units keep the bars sharp on a 203 dpi printer. */
@@ -19,6 +20,8 @@ function Bars({ of }: { of: string }) {
 /** The first print follows the sale. Every later print is recorded and marked as a copy. */
 export default function Receipt({ params }: { params: Params }) {
   useLang(); const me = useMe(), pick = useChoices(), url = new URLSearchParams(useUrl().split('?')[1] ?? ''), fresh = url.has('sale'), [change] = useState(() => Math.max(0, Math.floor(+(url.get('change') ?? 0)) || 0)), d = useView('order', { id: params.id }), log = useDo(), [copy, setCopy] = useState(!fresh), [sold] = useState(fresh)
+  // The next customer's first product, scanned while this receipt is still open, starts the next sale.
+  useEffect(() => { if (!sold) return; const w = new WedgeReader(), f = (e: KeyboardEvent) => { const code = w.key(e.key, e.timeStamp); if (code) { e.preventDefault(); go('/staff/till?scan=' + encodeURIComponent(code)) } }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true) }, [sold])
   const print = async () => { if (copy && !(await log.run('receipt.reprint', { id: params.id }))) return; window.print(); setCopy(true); if (fresh) go(`/staff/orders/${params.id}/receipt`, true) }
   return <Ready of={d}>{o => { const lines = o.lines as Row[], paid = (o.tenders as Row[]).filter(x => x.state === 'confirmed'), off = lines.reduce((a, l) => a + l.discount, 0); return <div className="grid justify-items-center gap-5">
     <div className="no-print grid w-full max-w-sm gap-3">{sold && <Notice tone="good" title={t('rc.sold')}>{o.number}</Notice>}{change > 0 && <p role="status" className="text-3xl font-bold tabular-nums">{t('pay.give', { amount: money(change, me.currency) })}</p>}{log.error && <Notice tone="bad">{problem(log.error)}</Notice>}<div className="flex flex-wrap gap-3"><Button busy={log.busy} onClick={print}>{t(copy ? 'rc.copy' : 'print')}</Button><Button look="plain" asChild><Link href="/staff/till">{t('rc.nextsale')}</Link></Button><Button look="quiet" asChild><Link href={'/staff/orders/' + o.id}>{t('rc.order')}</Link></Button></div></div>
