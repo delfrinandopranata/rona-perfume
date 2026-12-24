@@ -1,0 +1,168 @@
+// Trade, books, filings, reports and launch: acceptance criteria of M27, M28 and M30 plus the reads their screens use.
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { DAY } from '../server/core.ts'
+import type { Row } from '../server/core.ts'
+import { sweep } from '../server/jobs.ts'
+import { T0, iso, open, refuses } from './rig.ts'
+import type { Rig } from './rig.ts'
+
+const markets = ['ID', 'MY'] as const, street = 'Jalan Contoh 1, Kota Contoh'
+let t: Rig
+before(async () => { t = await open() }); after(() => t.close())
+async function account(r: Rig, m: 'ID' | 'MY', o: Row = {}) { return r.approve(m, 'buyer', 'finance', 'trade_account', '', { legal_name: 'Example Hotel', territories: [m], rights: 'Resale to hotel guests', credit_limit: 900000000, contact: 'Fictional', expires: iso(r.now + 200 * DAY), ...o }) }
+async function quote(r: Rig, m: 'ID' | 'MY', acc: string, o: Row = {}, accept = true) {
+  const id = await r.approve(m, 'buyer', 'finance', 'trade_quote', '', { account: acc, location: r.w[m].store, lines: [`${r.w[m].sku.S01}|6|${m === 'ID' ? 300000 : 9000}`], min_units: 5, deposit: 0, lead_days: 7, sample_allowance: 2, artwork: 'edition-1', partial: true, expires: iso(r.now + 20 * DAY), ...o })
+  if (accept) await r.do(m, 'buyer', 'trade.accept', { quote: id, rev: 1, artwork: o.artwork ?? 'edition-1', evidence: 'Signed proof' })
+  return id
+}
+const send = (r: Rig, m: 'ID' | 'MY', q: string, qtys: number[], address = street) => r.do(m, 'warehouse', 'trade.reserve', { quote: q, keep_days: 30, recipients: qtys.map(qty => ({ address, sku: r.w[m].sku.S01, qty })) })
+
+for (const m of markets) test(`${m}: trade order from deposit to dispatch keeps the ledger and stock in step`, async () => {
+  const r = await open(); try {
+    const unit = m === 'ID' ? 300000 : 9000, acc = await account(r, m), q = await quote(r, m, acc, { deposit: unit * 2 })
+    await refuses(send(r, m, q, [2]), 'DEPOSIT_DUE')
+    await r.do(m, 'finance', 'trade.payment', { quote: q, kind: 'transfer', amount: unit * 2, reference: 'TRADE-1' })
+    assert.equal(await r.account(m, 'deposits:trade:' + acc), -unit * 2)
+    await refuses(r.do(m, 'finance', 'trade.payment', { quote: q, kind: 'transfer', amount: unit, reference: 'TRADE-1' }), 'DUPLICATE')
+    const free = await r.free(r.w[m].sku.S01), before = await r.account(m, 'inventory')
+    assert.deepEqual(await send(r, m, q, [1, 2]), { held: 0, reserved: 2 }); assert.equal(await r.free(r.w[m].sku.S01), free - 3)
+    const parcels = (await r.view(m, 'warehouse', 'trade')).parcels as Row[], big = parcels.find(p => p.qty === 2)!, small = parcels.find(p => p.qty === 1)!
+    assert.deepEqual(await r.do(m, 'warehouse', 'trade.dispatch', { parcel: small.id, evidence: 'Signed' }), { id: small.id, invoiced: unit, deposit_used: unit })
+    await r.do(m, 'warehouse', 'trade.dispatch', { parcel: big.id, evidence: 'Signed' })
+    assert.equal(await r.account(m, 'deposits:trade:' + acc), 0); assert.equal(await r.account(m, 'receivable:trade:' + acc), unit)
+    const paid = await r.do(m, 'finance', 'trade.payment', { quote: q, kind: 'transfer', amount: unit + 50, reference: 'TRADE-2' })
+    assert.deepEqual([paid.cleared, paid.deposit], [unit, 50]); assert.ok(await r.account(m, 'inventory') < before)
+    const rep = (await r.view(m, 'finance', 'report')), line = rep.lines.find((l: Row) => l.channel === 'trade'); assert.equal(line.sales, unit * 3); assert.equal(line.units, 3)
+    const rows = (await r.view(m, 'finance', 'report.lines', { channel: 'trade', house: line.house })).items; assert.equal(rows.reduce((a: number, x: Row) => a + x.sales, 0), line.sales)
+    await r.balanced()
+  } finally { await r.close() }
+})
+test('R105 an expired authorisation blocks a new order and keeps existing obligations', async () => {
+  const r = await open(); try {
+    const acc = await account(r, 'ID', { expires: iso(r.now + 5 * DAY) }), q = await quote(r, 'ID', acc); await send(r, 'ID', q, [1])
+    r.now = T0 + 7 * DAY; await refuses(send(r, 'ID', q, [1]), 'TRADE_ACCOUNT')
+    const p = (await r.view('ID', 'warehouse', 'trade')).parcels[0]; assert.equal((await r.do('ID', 'warehouse', 'trade.dispatch', { parcel: p.id, evidence: 'Signed' })).invoiced, 300000)
+  } finally { await r.close() }
+})
+test('R105 reserved parcels count against the credit limit', async () => {
+  const acc = await account(t, 'ID', { credit_limit: 700000 }), q = await quote(t, 'ID', acc); await send(t, 'ID', q, [2])
+  await refuses(send(t, 'ID', q, [1]), 'CREDIT_LIMIT'); const a = (await t.view('ID', 'finance', 'trade')).accounts.find((x: Row) => x.id === acc); assert.equal(a.room, 100000); assert.equal(a.reserved, 600000)
+})
+test('R106 an expired quote needs repricing and old artwork approval does not carry over', async () => {
+  const r = await open(); try {
+    const acc = await account(r, 'MY'), q = await quote(r, 'MY', acc, { artwork: 'edition-2', artwork_ok: 'edition-1' }, false), same = await quote(r, 'MY', acc, { artwork_ok: 'edition-1' }, false)
+    await refuses(r.do('MY', 'buyer', 'trade.accept', { quote: q, rev: 1, artwork: 'edition-1', evidence: 'Old proof' }), 'ARTWORK_APPROVAL')
+    await refuses(r.do('MY', 'buyer', 'doc.move', { id: q, rev: 1, to: 'accepted', reason: 'Old proof' }), 'ARTWORK_APPROVAL')
+    r.now = T0 + 25 * DAY; await refuses(r.do('MY', 'buyer', 'trade.accept', { quote: q, rev: 1, artwork: 'edition-2', evidence: 'Proof' }), 'QUOTE_EXPIRED')
+    await refuses(r.do('MY', 'buyer', 'doc.move', { id: same, rev: 1, to: 'accepted', reason: 'Late' }), 'EXPIRED')
+  } finally { await r.close() }
+})
+test('R106 accepted terms cannot be edited after goods are reserved', async () => {
+  const q = await quote(t, 'MY', await account(t, 'MY')), d = await t.view('MY', 'buyer', 'doc', { id: q })
+  await refuses(t.do('MY', 'buyer', 'doc.save', { id: q, kind: 'trade_quote', rev: d.rev, data: { ...d.data, lines: [`${t.w.MY.sku.S01}|6|1`] } }), 'CLOSED')
+})
+test('R107 a late approval must move the promise and unlicensed imagery is refused', async () => {
+  const plan = { event: 'Hari Raya', event_day: iso(T0 + 60 * DAY), cutoff: iso(T0 - DAY), pack_capacity: 200, promise: iso(T0 - DAY), promise_note: 'As planned', imagery: t.w.ID.doc.media, fallback: 'Collect at Senopati' }
+  const go = async (data: Row) => { const d = await t.do('ID', 'marketing', 'doc.save', { kind: 'season', data }); await t.do('ID', 'marketing', 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Ready' }); return t.do('ID', 'owner', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Checked' }) }
+  await refuses(go(plan), 'PROMISE_NOT_UPDATED'); await refuses(go({ ...plan, cutoff: iso(T0 + DAY), imagery: 'unlicensed' }), 'IMAGERY')
+  assert.equal((await go({ ...plan, promise: iso(T0 + 9 * DAY), promise_note: 'Moved after late approval' })).state, 'approved')
+})
+test('R108 one bad address holds only its own parcel, and expired manifests lose their addresses', async () => {
+  const r = await open(); try {
+    const acc = await account(r, 'ID'), q = await quote(r, 'ID', acc), sku = r.w.ID.sku.S01, strict = await quote(r, 'ID', acc, { partial: false })
+    const mixed = (quote: string) => r.do('ID', 'warehouse', 'trade.reserve', { quote, keep_days: 10, recipients: [{ address: street, sku, qty: 1 }, { address: '', sku, qty: 2 }] })
+    await refuses(mixed(strict), 'ADDRESS'); assert.deepEqual(await mixed(q), { held: 1, reserved: 1 })
+    const held = (await r.view('ID', 'warehouse', 'trade')).parcels.find((p: Row) => p.state === 'held'), free = await r.free(sku)
+    await r.do('ID', 'warehouse', 'trade.readdress', { parcel: held.id, address: street + ' B', keep_days: 10 }); assert.equal(await r.free(sku), free - 2)
+    r.now = T0 + 11 * DAY; await sweep(r.env, r.now)
+    assert.equal((await r.db.one('SELECT count(*) n FROM trade_parcel WHERE recipient_enc IS NOT NULL'))!.n, 0)
+    await refuses(r.do('ID', 'warehouse', 'trade.dispatch', { parcel: held.id, evidence: 'Signed' }), 'ADDRESS_EXPIRED')
+    await r.do('ID', 'warehouse', 'trade.release', { parcel: held.id, reason: 'Order reduced' }); assert.equal(await r.free(sku), free)
+    assert.equal((await r.view('ID', 'warehouse', 'trade')).quotes.find((x: Row) => x.id === q).lines[0].reserved, 1); await r.balanced()
+  } finally { await r.close() }
+})
+test('trade addresses stay inside the outlet that ships them', async () => {
+  const q = await quote(t, 'ID', await account(t, 'ID')); await send(t, 'ID', q, [1])
+  const p = (await t.view('ID', 'warehouse', 'trade')).parcels.find((x: Row) => x.quote === q)
+  await refuses(t.do('MY', 'warehouse', 'trade.address', { parcel: p.id }), 'PARCEL'); await refuses(t.do('ID', 'finance', 'trade.address', { parcel: p.id }), 'FORBIDDEN')
+  assert.equal(JSON.stringify(await t.view('ID', 'warehouse', 'trade')).includes(street), false)
+})
+
+test('R109 a settlement clears the receivable without a second sale', async () => {
+  const revenue = await t.account('ID', 'revenue'); const s = await t.do('ID', 'finance', 'statement.import', { connection: t.w.ID.conn['shopee-id'], ext: 'PAY-1', day: iso(T0), declared: 90000, lines: [{ order: 'X-1', kind: 'item_gross', amount: 100000 }, { order: 'X-1', kind: 'commission', amount: -10000 }] })
+  assert.equal(s.net, 90000); assert.equal(await t.account('ID', 'revenue'), revenue); await t.balanced()
+})
+test('R110 a rejected filing keeps its reference and is corrected by a new record', async () => {
+  for (const m of markets) {
+    const sale = await t.sale(m, t.w[m].sku.S02), data = { template: m === 'ID' ? 'coretax' : 'myinvois', template_version: '2026-12', applicability: 'Synthetic', order: sale.id, party_fields: 'Example buyer' }
+    await refuses(t.do(m, 'finance', 'doc.save', { kind: 'filing', data: { ...data, template: m === 'ID' ? 'myinvois' : 'coretax' } }), 'MARKET')
+    const d = await t.do(m, 'finance', 'doc.save', { kind: 'filing', data }); await t.do(m, 'controller', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Checked' }); await t.do(m, 'finance', 'doc.move', { id: d.id, rev: 1, to: 'pending', reason: 'Sent by hand' })
+    assert.equal((await t.view(m, 'finance', 'filing', { id: d.id })).state, 'pending')
+    await refuses(t.do(m, 'finance', 'doc.save', { id: d.id, rev: 1, kind: 'filing', data }), 'CLOSED'); await refuses(t.do(m, 'finance', 'filing.result', { id: d.id, rev: 1, outcome: 'rejected', reference: 'REF-9' }), 'REASON')
+    await t.do(m, 'finance', 'filing.result', { id: d.id, rev: 1, outcome: 'rejected', reference: 'REF-9', reason: 'Buyer number missing' })
+    const fix = await t.do(m, 'finance', 'doc.save', { kind: 'filing', data: { ...data, corrects: d.id } }), v = await t.view(m, 'finance', 'filing', { id: fix.id })
+    assert.deepEqual(v.chain.map((x: Row) => [x.id, x.reference]), [[d.id, 'REF-9'], [fix.id, '']]); assert.equal(v.packet.original, d.id); assert.equal(v.packet.lines.length, 1)
+    await refuses(t.do(m, 'finance', 'doc.save', { kind: 'filing', data: { ...data, corrects: d.id } }), 'ALREADY_CORRECTED')
+  }
+})
+test('R111 every report figure drills to its lines, hides cost by role and never divides by zero', async () => {
+  const r = await open(); try {
+    const empty = await r.view('MY', 'finance', 'report'); assert.equal(empty.conversion.rate, null); assert.equal(empty.currency, 'MYR')
+    await r.sale('ID', r.w.ID.sku.S01, 2); await r.sale('ID', r.w.ID.sku.P01)
+    const rep = await r.view('ID', 'finance', 'report'); assert.equal(rep.lines.length, 2)
+    for (const l of rep.lines) { const rows = (await r.view('ID', 'finance', 'report.lines', { channel: l.channel, house: l.house })).items; for (const k of ['units', 'sales', 'tax', 'cost']) assert.equal(rows.reduce((a: number, x: Row) => a + x[k], 0), l[k], k) }
+    const shop = await r.view('ID', 'manager', 'report'); assert.equal(shop.scope, 'outlets'); assert.equal('cost' in shop.lines[0], false); assert.equal(shop.samplingCost, null); assert.equal('cost' in (await r.view('ID', 'manager', 'report.lines')).items[0], false)
+    assert.equal(rep.coverage.find((x: Row) => x.channel === 'blibli').last, null); assert.equal((await r.view('MY', 'finance', 'report')).lines.length, 0)
+    await refuses(r.view('ID', 'finance', 'report', { from: '2026-12-10', to: '2026-12-01' }), 'INPUT')
+  } finally { await r.close() }
+})
+test('a manager sees only their outlet in reports', async () => {
+  const r = await open(); try {
+    await r.sale('ID', r.w.ID.sku.S01); await r.db.batch([r.db.q('UPDATE orders SET location=? WHERE entity=?', r.w.ID.second!, r.w.ID.entity)])
+    assert.equal((await r.view('ID', 'manager', 'report')).lines.length, 0); assert.equal((await r.view('ID', 'manager', 'report.lines')).items.length, 0); assert.equal((await r.view('ID', 'finance', 'report')).lines.length, 1)
+  } finally { await r.close() }
+})
+test('R112 close, seal and correct a month', async () => {
+  const r = await open(); for (const a of Object.values(r.w.ID.who)) a.stepUp = T0 + 60 * DAY; try {
+    const close = { ym: '2026-12', stock_checked: true, tax_checked: true, supplier_checked: true, note: 'Checked' }
+    await refuses(r.do('ID', 'finance', 'period.close', close), 'MONTH_RUNNING'); const s = await r.sale('ID', r.w.ID.sku.S01); r.now = Date.parse('2027-01-03T03:00:00Z')
+    await refuses(r.do('ID', 'finance', 'period.close', close), 'SHIFT_OPEN'); assert.deepEqual((await r.view('ID', 'finance', 'books', { ym: '2026-12' })).blockers.map((b: Row) => b.code), ['SHIFT_OPEN'])
+    r.now = T0 + 3600000; await r.do('ID', 'cashier', 'shift.close', { shift: s.shift, counted: 389000 }); r.now = Date.parse('2027-01-03T03:00:00Z')
+    await refuses(r.do('ID', 'finance', 'period.close', { ...close, stock_checked: false }), 'CLOSE_CHECKS')
+    const ask = await r.do('ID', 'finance', 'period.close', close); await refuses(r.do('ID', 'finance', 'approval.decide', { id: ask.pending, accept: true, reason: 'Me' }), 'SELF_APPROVAL'); await r.do('ID', 'owner', 'approval.decide', { id: ask.pending, accept: true, reason: 'Checked' })
+    const sealed = await r.view('ID', 'finance', 'books', { ym: '2026-12' }); assert.ok(sealed.closed.digest); assert.equal(sealed.accounts.find((a: Row) => a.account === 'inventory').balance, sealed.at_report.stock_at_cost)
+    await refuses(r.do('ID', 'finance', 'period.close', close), 'PERIOD_CLOSED')
+    const adj = { day: '2026-12-20', lines: [{ account: 'write_off', amount: 5000 }, { account: 'inventory', amount: -5000 }], evidence: 'Count sheet', reason: 'Late count', original_ym: '2026-12' }
+    await refuses(r.do('ID', 'finance', 'journal.adjust', adj), 'PERIOD_CLOSED'); await refuses(r.do('ID', 'finance', 'journal.adjust', { ...adj, day: '2027-01-02', lines: [{ account: 'write_off', amount: 5000 }, { account: 'inventory', amount: -4000 }] }), 'UNBALANCED')
+    await refuses(r.do('ID', 'finance', 'journal.adjust', { ...adj, day: '2027-01-02', lines: [{ account: 'writeoff', amount: 5000 }, { account: 'inventory', amount: -5000 }] }), 'ACCOUNT')
+    await r.dual('ID', 'finance', 'controller', 'journal.adjust', { ...adj, day: '2027-01-02' }); await r.db.batch([r.db.q('UPDATE lot SET unit_cost=unit_cost+1 WHERE entity=?', r.w.ID.entity)])
+    const again = await r.view('ID', 'finance', 'books', { ym: '2026-12' }); assert.deepEqual(again.accounts, sealed.accounts); assert.deepEqual(again.at_report, sealed.at_report); assert.equal(again.adjustments.length, 1)
+    const led = await r.view('ID', 'finance', 'ledger', { account: 'write_off', ym: '2027-01' }); assert.equal(led.items[0].amount, 5000); assert.equal(led.items[0].original_ym, '2026-12'); await r.balanced()
+  } finally { await r.close() }
+})
+
+test('R117 every source row gets one verdict and a repeat has no effect', async () => {
+  const rows = [{ key: '001', sku: 'S01', lot: '0007', qty: 5, unit_cost: 1000 }, { key: '002', sku: 'NOPE', lot: 'A', qty: 1, unit_cost: 1 }, { key: '003', sku: 'S01', lot: 'B', qty: 0, unit_cost: 1 }, { key: '003', sku: 'S01', lot: 'B', qty: 3, unit_cost: 1 }, { key: '004', sku: 'S02', lot: 'C', qty: 1, unit_cost: 1 }, null]
+  const one = await t.do('ID', 'buyer', 'onboard.stage', { kind: 'opening', rows, exclude: [5] }); assert.deepEqual(one.totals, { accepted: 2, quarantined: 3, excluded: 1 })
+  const two = await t.do('ID', 'buyer', 'onboard.stage', { kind: 'opening', rows, exclude: [5] }); assert.deepEqual(two.totals, { repeat: 2, quarantined: 3, excluded: 1 })
+  const list = (await t.view('ID', 'buyer', 'onboarding', { batch: one.id })).items; assert.equal(list.length, rows.length); assert.equal(list[0].body.lot, '0007'); assert.equal((await t.view('MY', 'buyer', 'onboarding', { batch: one.id })).items.length, 0)
+  assert.equal((await t.view('ID', 'buyer', 'onboarding')).batches.reduce((a: number, b: Row) => a + b.accepted, 0), 2)
+})
+test('R118 a cashier finishes a practice shift only when every task is done', async () => {
+  const me = t.w.ID.who.cashier.staff, data = { staff: me, lang: 0, role: 'cashier', tasks: ['pickup', 'blocked_refund'], completed: ['pickup'], escalated: '' }, d = await t.do('ID', 'cashier', 'doc.save', { kind: 'training', data })
+  await refuses(t.do('ID', 'cashier', 'doc.move', { id: d.id, rev: 1, to: 'closed', reason: 'Done' }), 'TASKS_REMAIN'); await t.do('ID', 'cashier', 'doc.save', { id: d.id, rev: 1, kind: 'training', data: { ...data, completed: data.tasks, escalated: 'Manager' } })
+  assert.equal((await t.do('ID', 'cashier', 'doc.move', { id: d.id, rev: 2, to: 'closed', reason: 'Done' })).state, 'closed')
+})
+test('R119 a failed check stops promotion and a passed gate switches no seller route on', async () => {
+  const gate = { scope: 'storefront', market: 'ID', revision: 'abc123', smoke: 'fail', reconciliation: 'pass', restore: 'pass', access: 'pass', evidence: ['run 1'] }, ready = async (data: Row) => { const d = await t.do('ID', 'manager', 'doc.save', { kind: 'gate', data }); await t.do('ID', 'manager', 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Ready' }); return t.do('ID', 'owner', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Checked' }) }
+  await refuses(ready(gate), 'GATE'); await ready({ ...gate, smoke: 'pass' }); assert.ok((await t.view('ID', 'channels', 'channels')).connections.every((x: Row) => x.mode === 'fixture'))
+  await assert.rejects(t.do('ID', 'channels', 'connection.mode', { id: t.w.ID.conn['shopee-id'], to: 'read', ops: ['order_read'], reason: 'Gate passed' }))
+})
+test('care reads show an outlet only the customers it served, and never the contact', async () => {
+  const r = await open(); try {
+    const o = await r.web('ID', [{ sku: r.w.ID.sku.S01, qty: 1 }], {}, { name: 'Contoh', contact: 'contoh@example.com', contact_kind: 'email', marketing: true }).catch(e => e); assert.ok(o.o, String(o.code) + JSON.stringify(o.detail))
+    const c = (await r.view('ID', 'care', 'customers')).items[0], one = await r.view('ID', 'care', 'customer', { id: c.id }); assert.equal(one.consent[0].state, 'granted'); assert.equal(JSON.stringify(one).includes('contoh@'), false)
+    await r.db.batch([r.db.q('UPDATE orders SET location=? WHERE id=?', r.w.ID.second!, o.o.id)]); assert.equal((await r.view('ID', 'adviser', 'customers')).items.length, 0); await refuses(r.view('ID', 'adviser', 'customer', { id: c.id }), 'CUSTOMER'); await refuses(r.view('MY', 'care', 'customer', { id: c.id }), 'CUSTOMER')
+  } finally { await r.close() }
+})

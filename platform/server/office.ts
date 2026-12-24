@@ -1,0 +1,132 @@
+// Reads for trade, books, reports, customer care, membership and launch.
+import { need } from './core.ts'
+import type { Row } from './core.ts'
+import type { Ctx, Role } from './bus.ts'
+import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
+import { quoteLines, standing } from './commands/trade.ts'
+
+interface View { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
+const money: Role[] = ['finance', 'owner', 'buyer', 'studio'], reports: Role[] = ['finance', 'owner', 'manager', 'marketing'], carers: Role[] = ['care', 'adviser', 'manager']
+/** Limits a read to the outlets a role covers. The parameter is always bound, so positions never shift. */
+const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return { sql: `(? IS NULL OR ${col} IN (SELECT value FROM json_each(?)))`, args: p === null ? [null, '[]'] : ['x', JSON.stringify(p)] } }
+const isDay = (v?: string) => /^\d{4}-\d\d-\d\d$/.test(v ?? '')
+function span(c: Ctx, p: Record<string, string>) {
+  const to = isDay(p.to) ? p.to : marketDay(c), from = isDay(p.from) ? p.from : new Date(Date.parse(to) - 29 * 86400000).toISOString().slice(0, 10)
+  need(from <= to, 'INPUT', 400, { field: 'from' }); return { from, to }
+}
+/** A profile is visible to an outlet that served it. */
+const served = (c: Ctx) => { const w = within(c, carers, 'v.location'); return { sql: `(? IS NULL OR EXISTS(SELECT 1 FROM orders v WHERE v.customer=c.id AND v.location IN (SELECT value FROM json_each(?))))`, args: w.args } }
+
+const tradeSales = `SELECT h.name house,p.quote,p.id parcel,p.sku,s.name,k.code,p.qty,j.day,-sum(CASE WHEN l.account IN ('revenue:trade','tax_payable') THEN l.amount ELSE 0 END) sales,-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END) tax,sum(CASE WHEN l.account='cogs' THEN l.amount ELSE 0 END) cost
+ FROM trade_parcel p JOIN journal j ON j.entity=p.entity AND j.ref='trade:'||p.id JOIN journal_line l ON l.journal=j.id JOIN sku k ON k.id=p.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE p.entity=? AND j.day BETWEEN ? AND ? AND `
+const costOf = "(SELECT COALESCE(sum(q.qty*t.unit_cost),0) FROM hold q JOIN lot t ON t.id=q.lot WHERE q.line=l.id AND q.state='done')"
+
+export const office: Record<string, View> = {
+  trade: {
+    roles: ['manager', 'warehouse', 'buyer', 'finance', 'owner'], async run(c, p) {
+      const w = within(c, ['manager', 'warehouse', 'buyer', 'finance', 'owner'], 'p.location'), rich = c.has('buyer', 'finance', 'owner', 'manager')
+      const [parcels, quotes, accounts, skus] = await Promise.all([
+        c.db.all(`SELECT p.id,p.quote,p.sku,k.code,s.name,p.qty,p.state,p.problem,p.location,p.purge_at,p.recipient_enc IS NOT NULL addressed FROM trade_parcel p JOIN sku k ON k.id=p.sku JOIN scent s ON s.id=k.scent WHERE p.entity=? AND (?='' OR p.quote=?) AND ${w.sql} ORDER BY CASE p.state WHEN 'held' THEN 0 WHEN 'reserved' THEN 1 ELSE 2 END,p.purge_at DESC LIMIT 200`, c.entity, p.quote ?? '', p.quote ?? '', ...w.args),
+        c.db.all("SELECT * FROM doc WHERE entity=? AND kind='trade_quote' AND state<>'retired' ORDER BY updated DESC LIMIT 60", c.entity), c.db.all("SELECT * FROM doc WHERE entity=? AND kind='trade_account' AND state<>'retired' ORDER BY updated DESC LIMIT 60", c.entity),
+        c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind IN ('bottle','partner','vial','kit') AND k.state='active' ORDER BY s.name,k.code LIMIT 200", c.entity)])
+      const used = await c.db.all("SELECT quote,sku,sum(CASE WHEN state='held' THEN qty ELSE 0 END) held,sum(CASE WHEN state='reserved' THEN qty ELSE 0 END) reserved,sum(CASE WHEN state IN ('sent','purged') THEN qty ELSE 0 END) sent FROM trade_parcel p WHERE entity=? AND NOT (state='purged' AND problem='RELEASED') GROUP BY quote,sku", c.entity)
+      const paid = rich ? await c.db.all("SELECT substr(note,7) quote,sum(amount) n FROM tender WHERE entity=? AND note LIKE 'trade:%' AND state='confirmed' GROUP BY note", c.entity) : []
+      const names = new Map(accounts.map(a => [a.id, JSON.parse(a.data).legal_name])), label = new Map(skus.map(k => [k.id, k.name + ' · ' + k.code])), places = c.places('manager', 'warehouse', 'buyer', 'finance', 'owner')
+      return {
+        parcels, skus, accounts: rich ? await Promise.all(accounts.map(async a => { const j = JSON.parse(a.data), n = await standing(c, a.id); return { id: a.id, state: a.state, expired: !!a.expires && a.expires <= c.now, expires: a.expires, legal_name: j.legal_name, territories: j.territories, rights: j.rights, credit_limit: j.credit_limit, ...n, room: j.credit_limit + n.prepaid - n.owed - n.reserved } })) : [],
+        quotes: quotes.map(q => ({ q, j: JSON.parse(q.data) as Row })).filter(({ q, j }) => (rich || q.state === 'accepted') && (!places || places.includes(j.location))).map(({ q, j }) => ({
+          id: q.id, rev: q.rev, state: q.state, expires: q.expires, expired: !!q.expires && q.expires <= c.now, account: j.account, account_name: names.get(j.account) ?? j.account, location: j.location, partial: j.partial, lead_days: j.lead_days, min_units: j.min_units, sample_allowance: j.sample_allowance, artwork: j.artwork, artwork_ok: j.artwork_ok,
+          ...(rich ? { deposit: j.deposit, paid: paid.find(x => x.quote === q.id)?.n ?? 0, total: quoteLines(j).reduce((a, l) => a + l.qty * l.unit, 0) } : {}),
+          lines: quoteLines(j).map(l => { const u = used.find(x => x.quote === q.id && x.sku === l.sku); return { sku: l.sku, label: label.get(l.sku) ?? l.sku, qty: l.qty, held: u?.held ?? 0, reserved: u?.reserved ?? 0, sent: u?.sent ?? 0, ...(rich ? { unit: l.unit } : {}) } })
+        }))
+      }
+    }
+  },
+  report: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'o.location'), wp = within(c, reports, 'p.location'), ws = within(c, reports, 'q.location'), cost = c.has(...money), wide = c.places(...reports) === null
+      const [sales, back, trade, refunds, slow, tester, kits, ageing, outs, payout, statements, routes] = await Promise.all([
+        c.db.all(`SELECT o.origin channel,h.name house,count(DISTINCT o.id) orders,sum(l.fulfilled) units,sum(l.net*l.fulfilled/l.qty) sales,sum(l.tax*l.fulfilled/l.qty) tax,sum(${costOf}) cost FROM order_line l JOIN orders o ON o.id=l.order_id JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE o.entity=? AND o.day BETWEEN ? AND ? AND ${w.sql} GROUP BY 1,2 HAVING units>0 ORDER BY sales DESC`, c.entity, from, to, ...w.args),
+        c.db.all(`SELECT o.origin channel,h.name house,sum(r.amount) n FROM refund r JOIN orders o ON o.id=r.order_id JOIN rma x ON x.id=r.rma JOIN order_line l ON l.id=x.line JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE r.entity=? AND r.state='confirmed' AND r.day BETWEEN ? AND ? AND ${w.sql} GROUP BY 1,2`, c.entity, from, to, ...w.args),
+        c.db.all(`SELECT house,count(DISTINCT quote) orders,sum(qty) units,sum(sales) sales,sum(tax) tax,sum(cost) cost FROM (${tradeSales}${wp.sql} GROUP BY p.id) GROUP BY house`, c.entity, from, to, ...wp.args),
+        c.db.one(`SELECT COALESCE(sum(r.amount),0) n FROM refund r JOIN orders o ON o.id=r.order_id WHERE r.entity=? AND r.state='confirmed' AND r.day BETWEEN ? AND ? AND ${w.sql}`, c.entity, from, to, ...w.args),
+        c.db.all(`SELECT l.id,l.code lot,s.name,sum(q.qty) qty,CAST((?-l.received_at)/86400000 AS INTEGER) days,sum(q.qty)*l.unit_cost cost FROM stock q JOIN lot l ON l.id=q.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE q.entity=? AND q.bucket='available' AND q.qty>0 AND l.received_at<? AND ${ws.sql} GROUP BY l.id ORDER BY days DESC LIMIT 20`, c.now, c.entity, c.now - 60 * 86400000, ...ws.args),
+        c.db.one("SELECT COALESCE(sum(l.amount),0) n FROM journal_line l JOIN journal j ON j.id=l.journal WHERE j.entity=? AND l.account='sampling' AND j.day BETWEEN ? AND ?", c.entity, from, to),
+        // A kit converts once however many bottles follow, and a returned bottle reverses it.
+        c.db.one("SELECT (SELECT count(*) FROM benefit WHERE entity=?1 AND kind='discovery' AND state<>'void') delivered,(SELECT count(DISTINCT b.source_line||b.unit_no) FROM benefit b JOIN order_line l ON l.order_id=b.used_order WHERE b.entity=?1 AND b.kind='discovery' AND b.state='redeemed' AND l.fulfilled>l.returned AND l.discount>0) converted", c.entity),
+        c.db.all(`SELECT o.id,o.number,o.origin,o.total,o.state,CAST((?-o.at)/86400000 AS INTEGER) days FROM orders o WHERE o.entity=? AND o.state IN ('open','held') AND ${w.sql} ORDER BY o.at LIMIT 20`, c.now, c.entity, ...w.args),
+        c.db.one("SELECT count(*) n,sum(state='open') open FROM oversell WHERE entity=?", c.entity),
+        c.db.all("SELECT * FROM (SELECT s.id,s.ext,s.day,s.net-COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0) waiting,CAST(julianday(?)-julianday(s.day) AS INTEGER) days FROM statement s WHERE s.entity=? AND s.state='current') WHERE waiting>0 ORDER BY day LIMIT 40", marketDay(c), c.entity),
+        c.db.all("SELECT n.origin channel,max(s.day) last FROM statement s JOIN connection n ON n.id=s.connection WHERE s.entity=? AND s.state='current' GROUP BY 1", c.entity), c.db.all('SELECT origin channel,mode,last_ok FROM connection WHERE entity=? ORDER BY route', c.entity)])
+      const lines = [...sales, ...trade.map((x): Row => ({ ...x, channel: 'trade' }))].map(({ cost: k, ...r }): Row => { const returned = back.find(b => b.channel === r.channel && b.house === r.house)?.n ?? 0; return { ...r, returned, ...(cost ? { cost: k, contribution: r.sales - r.tax - k } : {}) } })
+      const channels = [...new Set([...routes.map(r => r.channel), ...lines.map(l => l.channel)])]
+      return {
+        currency: c.actor.currency, from, to, lines, refunds: refunds!.n, slow: slow.map(({ cost: k, ...r }) => ({ ...r, ...(cost ? { cost: k } : {}) })), samplingCost: cost ? tester!.n : null, conversion: { ...kits, rate: kits!.delivered ? kits!.converted / kits!.delivered : null }, ageing, stockouts: outs!.n, stockouts_open: outs!.open ?? 0, payoutsWaiting: wide ? payout : [],
+        coverage: channels.map(channel => { const own = !routes.some(r => r.channel === channel), r = routes.find(x => x.channel === channel); return { channel, source: own ? 'own' : r!.mode === 'fixture' || r!.mode === 'disabled' ? 'files' : 'connection', last: own ? c.now : r!.last_ok, fees_to: statements.find(x => x.channel === channel)?.last ?? null } }), scope: wide ? 'entity' : 'outlets'
+      }
+    }
+  },
+  // The rows behind one figure of the report, with the same dates and the same outlets.
+  'report.lines': {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), cost = c.has(...money), trim = ({ cost: k, ...r }: Row) => ({ ...r, ...(cost ? { cost: k } : {}) })
+      if (p.channel === 'trade') { const w = within(c, reports, 'p.location'); return { currency: c.actor.currency, items: (await c.db.all(`SELECT parcel id,quote number,day,code,name,qty units,sales,tax,cost FROM (${tradeSales}${w.sql} AND (?='' OR h.name=?) GROUP BY p.id) ORDER BY day DESC LIMIT 200`, c.entity, from, to, ...w.args, p.house ?? '', p.house ?? '')).map(trim) } }
+      const w = within(c, reports, 'o.location')
+      return { currency: c.actor.currency, items: (await c.db.all(`SELECT l.id,o.id order_id,o.number,o.day,k.code,s.name,l.fulfilled units,l.returned,l.net*l.fulfilled/l.qty sales,l.tax*l.fulfilled/l.qty tax,${costOf} cost FROM order_line l JOIN orders o ON o.id=l.order_id JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE o.entity=? AND o.day BETWEEN ? AND ? AND l.fulfilled>0 AND (?='' OR o.origin=?) AND (?='' OR h.name=?) AND ${w.sql} ORDER BY o.at DESC LIMIT 200`, c.entity, from, to, p.channel ?? '', p.channel ?? '', p.house ?? '', p.house ?? '', ...w.args)).map(trim) }
+    }
+  },
+  books: {
+    roles: ['finance', 'owner'], async run(c, p) {
+      const ym = isMonth(p.ym ?? '') ? p.ym : marketDay(c).slice(0, 7)
+      const [live, closed, entries, periods, blockers, accounts, adjustments] = await Promise.all([monthReport(c.db, c.entity, ym), c.db.one('SELECT ym,state,report,digest,at FROM period WHERE entity=? AND ym=?', c.entity, ym),
+        c.db.all('SELECT j.id,j.day,j.ref,j.memo,j.original_ym,(SELECT json_group_array(json_array(account,amount)) FROM journal_line WHERE journal=j.id) lines FROM journal j WHERE j.entity=? AND substr(j.day,1,7)=? ORDER BY j.at DESC,j.id LIMIT 60', c.entity, ym),
+        c.db.all('SELECT substr(j.day,1,7) ym,count(*) journals,(SELECT state FROM period p WHERE p.entity=j.entity AND p.ym=substr(j.day,1,7)) state FROM journal j WHERE j.entity=? GROUP BY 1 ORDER BY 1 DESC LIMIT 24', c.entity), closeBlockers(c, ym), accountsOf(c.db, c.entity),
+        c.db.all('SELECT id,day,memo FROM journal WHERE entity=? AND original_ym=? ORDER BY day LIMIT 60', c.entity, ym)])
+      // A closed month is always read from its sealed text.
+      const sealed = closed ? JSON.parse(closed.report) : null
+      return { ...(sealed ?? live), closed: closed && { ym, digest: closed.digest, at: closed.at }, blockers: closed ? [] : blockers, ledger_stock: live.accounts.find(a => a.account === 'inventory')?.balance ?? 0, entries: entries.map(e => ({ ...e, lines: JSON.parse(e.lines) })), periods, chart: accounts, adjustments, today: marketDay(c) }
+    }
+  },
+  ledger: {
+    roles: ['finance', 'owner'], async run(c, p) {
+      need(p.account, 'INPUT', 400, { field: 'account' }); const ym = isMonth(p.ym ?? '') ? p.ym : marketDay(c).slice(0, 7)
+      const [opening, items] = await Promise.all([c.db.one('SELECT COALESCE(sum(l.amount),0) n FROM journal_line l JOIN journal j ON j.id=l.journal WHERE j.entity=? AND l.account=? AND substr(j.day,1,7)<?', c.entity, p.account, ym), c.db.all('SELECT j.id,j.day,j.ref,j.memo,j.original_ym,sum(l.amount) amount FROM journal_line l JOIN journal j ON j.id=l.journal WHERE j.entity=? AND l.account=? AND substr(j.day,1,7)=? GROUP BY j.id ORDER BY j.day,j.at LIMIT 300', c.entity, p.account, ym)])
+      return { account: p.account, ym, opening: opening!.n, items }
+    }
+  },
+  /** The packet a person files by hand. It never says that anything was submitted. */
+  filing: {
+    roles: ['finance', 'owner'], async run(c, p) {
+      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='filing'", p.id, c.entity), j = JSON.parse(d.data), all = await c.db.all("SELECT id,state,updated,json_extract(data,'$.corrects') corrects,json_extract(data,'$.acknowledgement') reference,json_extract(data,'$.rejection') rejection FROM doc WHERE entity=? AND kind='filing' ORDER BY updated", c.entity)
+      const chain = [all.find(x => x.id === d.id)!]; for (let x = chain[0]; x?.corrects && chain.length < 20;) { x = all.find(y => y.id === x.corrects)!; if (x) chain.unshift(x) } for (let x: Row | undefined = chain.at(-1); x && chain.length < 20;) { x = all.find(y => y.corrects === x!.id); if (x) chain.push(x) }
+      const o = j.order ? await c.db.one('SELECT id,number,day,currency,total,tax,fee,state FROM orders WHERE id=? AND entity=?', j.order, c.entity) : null
+      return { id: d.id, rev: d.rev, state: d.state, chain, packet: { template: j.template, template_version: j.template_version, seller: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, party_fields: j.party_fields, applicability: j.applicability, original: j.corrects ?? null, document: o, lines: o ? (await c.db.all('SELECT snapshot,qty,cancelled,unit,discount,net,tax FROM order_line WHERE order_id=? ORDER BY id', o.id)).map(({ snapshot, ...l }) => { const s = JSON.parse(snapshot); return { code: s.code, name: s.name, tax_rule: s.taxRule, ...l } }) : [] } }
+    }
+  },
+  customers: {
+    roles: carers, run: async (c, p) => { const f = served(c); return { items: await c.db.all(`SELECT c.id,c.name,c.contact_kind,c.verified,c.state,c.merged_into,c.at,(SELECT count(*) FROM orders o WHERE o.customer=c.id) orders,COALESCE((SELECT sum(delta) FROM points p WHERE p.customer=c.id),0) points FROM customer c WHERE c.entity=? AND c.state<>'erased' AND (c.name LIKE ? OR c.id=?) AND ${f.sql} ORDER BY c.at DESC LIMIT 80`, c.entity, '%' + (p.q ?? '').replace(/[%_]/g, '') + '%', p.q ?? '', ...f.args) } }
+  },
+  /** One profile. The contact itself is never shown, only its kind. */
+  customer: {
+    roles: carers, async run(c, p) {
+      const f = served(c), x = await c.db.must('CUSTOMER', `SELECT c.id,c.name,c.contact_kind,c.verified,c.lang,c.state,c.merged_into,c.at,EXISTS(SELECT 1 FROM suppression s WHERE s.entity=c.entity AND s.contact_hash=c.contact_hash) suppressed FROM customer c WHERE c.id=? AND c.entity=? AND ${f.sql}`, p.id, c.entity, ...f.args), w = within(c, carers, 'o.location')
+      const [orders, consent, points, benefits] = await Promise.all([c.db.all(`SELECT o.id,o.number,o.day,o.total,o.currency,o.state FROM orders o WHERE o.entity=? AND o.customer=? AND ${w.sql} ORDER BY o.at DESC LIMIT 40`, c.entity, x.id, ...w.args), c.db.all('SELECT seq,purpose,channel,state,policy,lang,at FROM consent WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 60', c.entity, x.id),
+        c.db.all('SELECT seq,delta,kind,ref,at FROM points WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 60', c.entity, x.id), c.db.all('SELECT id,kind,value,currency,state,expires FROM benefit WHERE entity=? AND customer=? ORDER BY expires DESC LIMIT 40', c.entity, x.id)])
+      return { ...x, orders, consent, points, benefits, balance: points.length < 60 ? points.reduce((a, r) => a + r.delta, 0) : (await c.db.one('SELECT sum(delta) n FROM points WHERE entity=? AND customer=?', c.entity, x.id))!.n }
+    }
+  },
+  membership: {
+    roles: ['care', 'manager', 'marketing', 'finance', 'owner'], async run(c) {
+      const [points, benefits, rules, events] = await Promise.all([c.db.all('SELECT kind,sum(delta) n,count(*) entries FROM points WHERE entity=? GROUP BY kind', c.entity), c.db.all('SELECT kind,state,count(*) n,sum(value) value FROM benefit WHERE entity=? GROUP BY kind,state', c.entity),
+        c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('discovery_value','points_unit','reward_points','reward_value')", c.entity), c.db.all('SELECT e.seq,e.kind,e.at,b.kind benefit,b.value,o.number FROM benefit_event e JOIN benefit b ON b.id=e.benefit LEFT JOIN orders o ON o.id=e.order_id WHERE b.entity=? ORDER BY e.seq DESC LIMIT 40', c.entity)])
+      const rule = Object.fromEntries(rules.map(r => [r.key, +r.value])), balance = points.reduce((a, r) => a + r.n, 0)
+      return { points, benefits, rules: rule, balance, liability: { benefits: benefits.filter(b => b.state === 'granted').reduce((a, b) => a + b.value, 0), points: rule.reward_points ? Math.floor(balance * rule.reward_value / rule.reward_points) : null }, events }
+    }
+  },
+  onboarding: {
+    roles: ['buyer', 'admin', 'finance', 'owner'], async run(c, p) {
+      if (p.batch) return { items: (await c.db.all('SELECT n,kind,key,body,verdict,reason FROM onboarding_row WHERE batch=? AND entity=? ORDER BY n', p.batch, c.entity)).map(r => ({ ...r, body: r.body.length < 2000 ? JSON.parse(r.body) : r.body })) }
+      return { batches: await c.db.all("SELECT r.batch id,r.kind,count(*) source,sum(verdict='accepted') accepted,sum(verdict='quarantined') quarantined,sum(verdict='excluded') excluded,sum(verdict='repeat') repeated,(SELECT max(at) FROM audit a WHERE a.entity=r.entity AND a.object=r.batch) at FROM onboarding_row r WHERE r.entity=? GROUP BY r.batch ORDER BY at DESC LIMIT 40", c.entity) }
+    }
+  }
+}

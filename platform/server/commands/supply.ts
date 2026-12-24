@@ -6,7 +6,7 @@ import type { Ctx, Role } from '../bus.ts'
 import { kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, post } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
-import { openIssue } from './shared.ts'
+import { filingOk, openIssue } from './shared.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
 const skuOf = (c: Ctx, sku: string) => c.db.must('SKU', 'SELECT k.*,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, c.entity)
@@ -109,6 +109,7 @@ define({
       const data = obj(k.fields)(i.data, 'data'), expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
       const p = k.check?.(data, k.first); need(!p, p!, 409)
+      if (i.kind === 'filing') await filingOk(c, data, i.id)
       if (!i.id) {
         const d = newId('dc'); c.object = d; c.revision = 1
         c.add('INSERT INTO doc VALUES(?,?,?,?,?,1,NULL,?,?,?,NULL,?)', d, c.entity, i.kind, i.subject, k.first, body, expires, c.actor.person, c.now)
@@ -116,7 +117,7 @@ define({
         return { id: d, rev: 1, state: k.first }
       }
       const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=? AND kind=?', i.id, c.entity, i.kind)
-      need(d.rev === i.rev, 'STALE'); need(!['retired', 'acknowledged', 'printed'].includes(d.state) && !(d.kind === 'filing' && d.state === 'rejected'), 'CLOSED')
+      need(d.rev === i.rev, 'STALE'); need(!['retired', 'acknowledged', 'printed'].includes(d.state) && !k.locked?.includes(d.state), 'CLOSED')
       const caseLike = !k.reviewed.length, state = caseLike ? d.state : k.first
       c.revision = d.rev + 1; await impact(c, d, d.state, state)
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=?)', d.id, d.rev)
@@ -133,7 +134,7 @@ define({
       need(c.has(...who), 'FORBIDDEN', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
       const data = JSON.parse(d.data), p = k.check?.(data, i.to); need(!p, p!, 409)
-      need(!reviewed || !d.expires || d.expires > c.now, 'EXPIRED')
+      need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')
       if (d.kind === 'season' && reviewed && data.cutoff < new Date(c.now).toISOString().slice(0, 10)) {
         need(data.promise > data.cutoff && /moved|digeser|dipindah/i.test(data.promise_note), 'PROMISE_NOT_UPDATED')
       }

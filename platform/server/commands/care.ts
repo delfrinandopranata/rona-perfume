@@ -1,10 +1,9 @@
-// Customers, benefits, services, trade, books and launch administration.
-import { DAY, bool, day, id, int, list, need, newId, obj, oneOf, opt, s, seal, time, sha, unseal } from '../core.ts'
-import type { Row } from '../core.ts'
+// Customers, benefits, services and the audit seal.
+import { DAY, bool, id, int, need, newId, oneOf, s, time, sha } from '../core.ts'
 import { define } from '../bus.ts'
 import { creditCode, move, post } from '../books.ts'
-import { pickLots, released } from '../policy.ts'
-import { openIssue, variance } from './shared.ts'
+import { released } from '../policy.ts'
+import { openIssue } from './shared.ts'
 import { lotOf } from './supply.ts'
 
 const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.purpose=? AND q.channel=? ORDER BY seq DESC LIMIT 1)='granted' AND NOT EXISTS(SELECT 1 FROM suppression x WHERE x.entity=c.entity AND x.contact_hash=c.contact_hash)"
@@ -77,68 +76,5 @@ define({
     }
   },
 
-  'trade.reserve': {
-    roles: ['manager', 'warehouse'], input: { quote: id, recipients: list(obj({ address: s(400, 0), sku: id, qty: int(1, 10000) }), 100, 1), keep_days: int(1, 90) },
-    async run(c, i) {
-      const q = await c.db.must('QUOTE', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='trade_quote' AND state='accepted'", i.quote, c.entity), j = JSON.parse(q.data); need(q.expires > c.now, 'QUOTE_EXPIRED')
-      const a = await c.db.must('TRADE_ACCOUNT', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='trade_account' AND state='approved' AND expires>?", j.account, c.entity, c.now), aj = JSON.parse(a.data); need(aj.territories.includes(c.actor.market), 'TERRITORY')
-      const allowed = new Map<string, number>(j.lines.map((l: string) => [l.split('|')[0], +l.split('|')[1]])), price = new Map<string, number>(j.lines.map((l: string) => [l.split('|')[0], +l.split('|')[2]])), want = new Map<string, number>()
-      const bad = i.recipients.filter((r: Row) => r.address.trim().length < 12); need(!bad.length || j.partial, 'ADDRESS', 409, { bad: bad.length })
-      for (const r of i.recipients) want.set(r.sku, (want.get(r.sku) ?? 0) + r.qty); const earlier = new Map((await c.db.all('SELECT sku,sum(qty) n FROM trade_parcel WHERE quote=? GROUP BY sku', q.id)).map(x => [x.sku, x.n]))
-      for (const [k, n] of want) need((earlier.get(k) ?? 0) + n <= (allowed.get(k) ?? 0), 'OVER_QUOTE', 409, { sku: k })
-      const value = [...want].reduce((x, [k, n]) => x + n * price.get(k)!, 0), owed = (await c.db.one("SELECT COALESCE(sum(l.amount),0) n FROM journal_line l JOIN journal j ON j.id=l.journal WHERE j.entity=? AND l.account=?", c.entity, 'receivable:trade:' + a.id))!.n; need(owed + value <= aj.credit_limit, 'CREDIT_LIMIT')
-      const used = new Map<string, number>()
-      for (const r of i.recipients) {
-        const p = newId('tp'), ok = r.address.trim().length >= 12; let lot: string | null = null
-        need(await released(c.db, r.sku, c.entity, 'trade', c.actor.market, c.now), 'NOT_RELEASED')
-        if (ok) { const rows = await c.db.all("SELECT s.lot,s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, j.location, r.sku, c.now + 30 * DAY); const f = rows.find(x => x.qty - (used.get(x.lot) ?? 0) >= r.qty); need(f, 'SHORT', 409, { sku: r.sku }); lot = f.lot; used.set(f.lot, (used.get(f.lot) ?? 0) + r.qty); move(c, f.lot, r.qty, [j.location, 'available'], [j.location, 'reserved'], 'trade', p) }
-        c.add('INSERT INTO trade_parcel VALUES(?,?,?,?,?,?,?,?,?,?,?)', p, c.entity, q.id, await seal(c.env, 'address', r.address), r.sku, r.qty, ok ? 'reserved' : 'held', ok ? '' : 'ADDRESS', lot, j.location, c.now + i.keep_days * DAY)
-      }
-      for (const k of want.keys()) c.guard('ALLOCATED', 'COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3),0)', c.entity, j.location, k)
-      c.object = q.id; return { held: bad.length, reserved: i.recipients.length - bad.length }
-    }
-  },
-  'trade.dispatch': {
-    roles: ['warehouse', 'manager'], input: { parcel: id, evidence: s(200) },
-    async run(c, i) {
-      const p = await c.db.must('PARCEL', "SELECT * FROM trade_parcel WHERE id=? AND entity=? AND state='reserved'", i.parcel, c.entity), q = JSON.parse((await c.db.must('QUOTE', 'SELECT data FROM doc WHERE id=?', p.quote)).data), l = await lotOf(c, p.lot), unit = +q.lines.find((x: string) => x.startsWith(p.sku + '|')).split('|')[2], value = unit * p.qty, d = await c.day(p.location)
-      const k = await c.db.must('SKU', 'SELECT tax_class FROM sku WHERE id=?', p.sku), t = await c.db.one("SELECT data FROM doc WHERE entity=? AND kind='tax' AND state='approved' AND json_extract(data,'$.tax_class')=? AND json_extract(data,'$.starts')<=? ORDER BY json_extract(data,'$.starts') DESC LIMIT 1", c.entity, k.tax_class, d); need(t, 'TAX_REVIEW'); const rate = JSON.parse(t.data).rate_bp, tax = value - Math.round(value * 10000 / (10000 + rate))
-      c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); c.guard('PARCEL', "EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND state='reserved')", p.id); move(c, l.id, p.qty, [p.location, 'reserved'], [p.location, 'sold'], 'trade', p.id); c.add("UPDATE trade_parcel SET state='sent' WHERE id=?", p.id)
-      const cost = l.unit_cost * p.qty; if (l.ownership === 'consignment') c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,at) VALUES(?,?,?,?,?,?)', p.id, c.entity, l.supplier, l.id, cost, c.now)
-      post(c, d, 'trade:' + p.id, 'Trade dispatch', [['receivable:trade:' + q.account, value], ['revenue:trade', tax - value], ['tax_payable', -tax], ['cogs', cost], [l.ownership === 'consignment' ? 'payable:consignment' : 'inventory', -cost]])
-    }
-  },
-  'trade.address': { roles: ['manager', 'warehouse'], input: { parcel: id }, async run(c, i) { const p = await c.db.must('PARCEL', "SELECT * FROM trade_parcel WHERE id=? AND entity=? AND state IN ('held','reserved') AND purge_at>?", i.parcel, c.entity, c.now); void p; c.object = i.parcel } },
-
-  'journal.adjust': {
-    roles: ['finance'], dual: () => ['finance', 'owner'], step: true, input: { day, original_ym: opt(s(7)), lines: list(obj({ account: s(80), amount: int(-10000000000) }), 20, 2), evidence: s(300), reason: s() },
-    async run(c, i) { const x = newId('ad'); post(c, i.day, 'adjust:' + x, i.reason + ' · ' + i.evidence, i.lines.map((l: Row) => [l.account, l.amount]), { original: i.original_ym }); c.object = x; return { id: x } }
-  },
-  'period.close': {
-    roles: ['finance'], dual: () => ['owner', 'finance'], step: true, input: { ym: s(7, 7), stock_checked: bool, tax_checked: bool, supplier_checked: bool, note: s(300) },
-    async run(c, i) {
-      need(/^\d{4}-(0[1-9]|1[0-2])$/.test(i.ym), 'INPUT', 400); need(i.stock_checked && i.tax_checked && i.supplier_checked, 'CLOSE_CHECKS'); const rep = await monthReport(c.db, c.entity, i.ym)
-      c.guard('OPEN_VARIANCE', "NOT EXISTS(SELECT 1 FROM variance WHERE entity=? AND state='open' AND strftime('%Y-%m',at/1000,'unixepoch')<=?)", c.entity, i.ym); c.guard('SHIFT_OPEN', "NOT EXISTS(SELECT 1 FROM shift WHERE entity=? AND state<>'sealed' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('REFUND_PENDING', "NOT EXISTS(SELECT 1 FROM refund WHERE entity=? AND state='pending' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('PAYMENT_UNRESOLVED', "NOT EXISTS(SELECT 1 FROM tender WHERE entity=? AND state='review' AND note<>'returned' AND substr(day,1,7)<=?)", c.entity, i.ym)
-      c.guard('BOOKS_MOVED', "(SELECT count(*) FROM journal WHERE entity=? AND substr(day,1,7)=?)=?", c.entity, i.ym, rep.journals)
-      const text = JSON.stringify(rep); c.object = i.ym; c.add("INSERT INTO period VALUES(?,?,'closed',?,?,?)", c.entity, i.ym, text, await sha(text), c.now); return { digest: await sha(text) }
-    }
-  },
-  'onboard.stage': {
-    roles: ['buyer', 'admin', 'finance'], input: { kind: oneOf('product', 'supplier', 'opening', 'order'), rows: list(v => v, 200, 1), exclude: opt(list(int(), 200), []) },
-    async run(c, i) {
-      const shapes: Record<string, any> = { product: obj({ key: id, house: s(80), name: s(80), kind: oneOf('bottle', 'partner', 'vial', 'kit'), ml: int(1, 5000), price: int(1) }), supplier: obj({ key: id, legal_name: s(), rights: s(200) }), opening: obj({ key: id, sku: id, lot: s(64), qty: int(1, 1000000), unit_cost: int() }), order: obj({ key: id, total: int(1), paid: int(), promised: day }) }
-      const b = newId('on'), totals: Record<string, number> = {}, here = new Set<string>()
-      for (let n = 0; n < i.rows.length; n++) {
-        let verdict = 'accepted', reason = '', key = String(i.rows[n]?.key ?? '').slice(0, 80); if (i.exclude.includes(n + 1)) { verdict = 'excluded'; reason = 'Excluded by operator' } else try { const r = shapes[i.kind](i.rows[n], 'row'); if (i.kind === 'opening' && !(await c.db.one('SELECT 1 FROM sku WHERE entity=? AND code=?', c.entity, r.sku))) { verdict = 'quarantined'; reason = 'Unknown SKU' } if (i.kind === 'order' && r.paid > r.total) { verdict = 'quarantined'; reason = 'Paid above total' } } catch (e: any) { verdict = 'quarantined'; reason = 'Invalid ' + (e.detail?.field ?? 'row') }
-        if (verdict === 'accepted' && (here.has(key) || await c.db.one("SELECT 1 FROM onboarding_row WHERE entity=? AND kind=? AND key=? AND verdict='accepted'", c.entity, i.kind, key))) verdict = 'repeat'; here.add(key); totals[verdict] = (totals[verdict] ?? 0) + 1; c.add('INSERT INTO onboarding_row VALUES(?,?,?,?,?,?,?,?)', b, n + 1, c.entity, i.kind, key, JSON.stringify(i.rows[n]).slice(0, 2000), verdict, reason)
-      }
-      return { id: b, totals }
-    }
-  },
   'audit.seal': { roles: ['admin', 'owner'], input: {}, async run(c) { const last = await c.db.one('SELECT * FROM audit_seal ORDER BY upto DESC LIMIT 1'), rows = await c.db.all('SELECT seq,id,at,entity,person,op,object,reason,revision,detail FROM audit WHERE seq>? ORDER BY seq LIMIT 500', last?.upto ?? 0); need(rows.length, 'NOTHING_NEW'); const h = await sha((last?.digest ?? '') + JSON.stringify(rows)); c.add('INSERT INTO audit_seal VALUES(?,?,?)', rows.at(-1)!.seq, h, c.now); return { upto: rows.at(-1)!.seq, digest: h } } }
 })
-export async function monthReport(db: any, entity: string, ym: string) {
-  const accounts = await db.all('SELECT l.account,sum(l.amount) amount FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=? AND substr(j.day,1,7)=? GROUP BY l.account ORDER BY l.account', entity, ym), n = await db.one('SELECT count(*) n FROM journal WHERE entity=? AND substr(day,1,7)=?', entity, ym)
-  return { ym, journals: n.n, accounts }
-}
-export { variance, unseal, pickLots }
