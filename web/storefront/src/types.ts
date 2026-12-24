@@ -41,8 +41,11 @@ export interface Scent {
   status: 'active' | 'withdrawn'
   /** For sets: the scents inside. */
   contains?: string[]
+  /** For a set the customer composes: how many vials it takes. */
+  compose?: number
 }
-export interface Line { sku: string; qty: number }
+/** `parts` holds the vial SKUs of a set the customer composed. */
+export interface Line { sku: string; qty: number; parts?: string[] }
 
 export type Fulfilment = 'pickup' | 'delivery'
 export interface Branch { id: string; name: string; address: string; ready: Text; open: boolean }
@@ -51,7 +54,7 @@ export interface Quote {
   version: number
   market: Market
   expiresAt: number
-  lines: { sku: string; qty: number; unit: number; total: number; blocked: Fulfilment[] }[]
+  lines: (Line & { unit: number; total: number; blocked: Fulfilment[] })[]
   subtotal: number
   discount: number
   credit: number
@@ -75,14 +78,21 @@ export interface Order {
   total: number
   gift: boolean
 }
-export type Purpose = 'offers' | 'reminders' | 'journal'
-export type Channel = 'email' | 'whatsapp' | 'sms'
+export type Purpose = 'offers' | 'reminders' | 'journal' | 'wearnotes'
+export type Channel = 'email' | 'whatsapp' | 'sms' | 'account'
 export interface Consent { purpose: Purpose; channel: Channel; granted: boolean; version: string; changedAt: number | null }
 export interface WalletEntry { id: string; kind: 'earned' | 'pending' | 'spent' | 'reversed' | 'expired'; points: number; at: number; order?: string }
 export interface Credit { id: string; amount: number; expiresAt: number; state: 'pending' | 'ready' | 'spent' | 'expired' | 'void' }
 export interface Wallet { market: Market; entity: string; balance: number; pending: number; entries: WalletEntry[]; credits: Credit[] }
 export interface Reminder { id: string; slug: string; dueAt: number; state: 'on' | 'snoozed' | 'paused'; channel: Channel }
 export interface Member { name: string; email: string }
+export interface WearNote { slug: string; text: string; at: number }
+export type DataRequestKind = 'access' | 'correction' | 'erasure'
+export interface DataRequest { id: string; kind: DataRequestKind; at: number; state: 'open' | 'done'; kept: Text | null }
+export interface Inquiry { id: string; topic: 'order' | 'product' | 'reaction' | 'other'; text: string; at: number; state: 'open' | 'answered'; reply: string | null; dueAt: number }
+/** What the recipient of a gift may see: never prices, tender or the sender's contact. */
+export interface GiftView { from: string; message: string; items: { name: string; qty: number }[]; address: string | null; locked: boolean }
+export interface Contact { name: string; email: string; phone: string }
 export interface Article {
   slug: string
   kind: 'story' | 'education' | 'launch' | 'store' | 'safety'
