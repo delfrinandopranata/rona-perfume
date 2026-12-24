@@ -42,7 +42,7 @@ export const jobs: Job[] = [
   { id: 'transfer', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.to_loc', from: "transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent'" },
   { id: 'lot', href: '/staff/lots', who: ['safety'], from: "lot l WHERE l.entity=?1 AND l.state='quarantine'", since: 'l.received_at' },
   { id: 'count', href: '/staff/transfers?part=counts', who: ['manager', 'finance'], place: 'x.location', from: "stock_count x WHERE x.entity=?1 AND x.state='open' AND x.person<>?3", since: 'x.at' },
-  { id: 'tester', href: '/staff/transfers?part=testers', who: ['manager'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND x.check_at<?2", late: '1' },
+  { id: 'tester', href: '/staff/discovery?part=testers', who: ['manager', 'adviser'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND x.check_at<?2", late: '1' },
   { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND s.staff<>?4", since: 's.closed' },
   { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },
   { id: 'shop', href: '/staff/channels?tab=exceptions', who: ['channels'], from: `(SELECT max(last_try,COALESCE(last_ok,0)) at FROM connection WHERE entity=?1 AND (last_error<>'' OR mode='paused')

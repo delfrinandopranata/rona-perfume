@@ -32,10 +32,10 @@ export const To = ({ href, children }: { href: string; children: ReactNode }) =>
 export const Parts = ({ base, on, items, label }: { base: string; on: string; items: { id: string; label: ReactNode; n?: number }[]; label: string }) => <nav aria-label={label} className="no-print flex flex-wrap gap-x-1 border-b border-line">{items.map(i => <Link key={i.id} href={i.id ? `${base}?part=${i.id}` : base} aria-current={on === i.id ? 'page' : undefined} className={cn('flex min-h-11 shrink-0 items-center gap-2 border-b-3 px-3 text-sm font-bold', on === i.id ? 'border-wine text-wine' : 'border-transparent text-soft hover:text-ink')}>{i.label}{!!i.n && <span className="rounded-sm bg-warn-wash px-1.5 text-xs text-warn">{num(i.n)}</span>}</Link>)}</nav>
 export const partOf = (url: string) => new URLSearchParams(url.split('?')[1] ?? '').get('part') ?? ''
 
-export interface ActProps { op: string; label: ReactNode; title?: string; shapes?: Shapes; fixed?: Row; initial?: Row; picks?: Picks; hints?: Record<string, ReactNode>; about?: ReactNode; warn?: ReactNode; look?: 'primary' | 'plain' | 'quiet' | 'danger'; size?: 'sm' | 'md'; submit?: string; done?: (r: Row) => void; shape?: (v: Row) => Row; disabled?: boolean }
+export interface ActProps { op: string; label: ReactNode; title?: string; shapes?: Shapes; fixed?: Row; initial?: Row; picks?: Picks; hints?: Record<string, ReactNode>; about?: ReactNode; warn?: ReactNode; look?: 'primary' | 'plain' | 'quiet' | 'danger'; size?: 'sm' | 'md'; submit?: string; /** Open straight away, for a link that asks for this job. */ start?: boolean; done?: (r: Row) => void; shape?: (v: Row) => Row; disabled?: boolean }
 /** One command behind one button: what it changes, its fields, and a refusal that stays on screen. Hidden when the role cannot run it. */
-export function Act({ op, label, title, shapes = {}, fixed = {}, initial, picks, hints, about, warn, look = 'plain', size, submit, done, shape, disabled }: ActProps) {
-  useLang(); const me = useMe(), [open, set] = useState(false), [ended, setEnded] = useState<Row | null>(null), act = useDo(r => { if (r.pending) setEnded(r); else { set(false); done?.(r) } })
+export function Act({ op, label, title, shapes = {}, fixed = {}, initial, picks, hints, about, warn, look = 'plain', size, submit, start = false, done, shape, disabled }: ActProps) {
+  useLang(); const me = useMe(), [open, set] = useState(start), [ended, setEnded] = useState<Row | null>(null), act = useDo(r => { if (r.pending) setEnded(r); else { set(false); done?.(r) } })
   if (!me.can.includes(op)) return null
   return <><Button look={look} size={size} disabled={disabled} onClick={() => { act.clear(); setEnded(null); set(true) }}>{label}</Button>
     <Dialog open={open} onClose={() => { set(false); if (ended) done?.(ended) }} title={title ?? label}>
@@ -53,6 +53,11 @@ export function useChoices() {
     skuLabel: (id: string) => { const k = items.find(x => x.id === id); return k ? skuName(k) : id }, place: (id: string) => id === '*' ? t('everywhere') : places.find(l => l.id === id)?.name ?? id, zone: (id: string) => places.find(l => l.id === id)?.tz as string | undefined,
     reload: () => { c.reload(); o.reload() }
   }
+}
+/** The outlet a person works in. The last choice is kept on this device, since most people stay in one place all day. */
+export function usePlace(places: { value: string }[]) {
+  const key = 'rona.place', [place, set] = useState(() => localStorage.getItem(key) ?? ''), here = places.find(l => l.value === place)?.value ?? (places.length === 1 ? places[0].value : '')
+  return [here, (v: string) => { set(v); localStorage.setItem(key, v) }] as const
 }
 /** A labelled figure. `hot` marks one that needs attention. */
 export const Figures = ({ items }: { items: [string, ReactNode, boolean?][] }) => <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4">{items.map(([k, v, hot]) => <div key={k} className="grid content-start gap-1 bg-surface p-3"><dt className="text-sm text-soft">{k}</dt><dd className={cn('text-xl font-bold tabular-nums', hot && 'text-wine')}>{v}</dd></div>)}</dl>

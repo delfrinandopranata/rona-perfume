@@ -70,14 +70,16 @@ export const storeViews: Record<string, View> = {
   discovery: {
     roles: sampleRoles, async run(c) {
       const f = within(c, sampleRoles, 'n.id'), money = c.has(...costRoles), since = new Date(c.now - 28 * DAY).toISOString().slice(0, 10)
-      const [kits, parts, places, free, given] = await Promise.all([
+      const t = within(c, sampleRoles, 'x.location')
+      const [kits, parts, places, free, given, testers] = await Promise.all([
         c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind='kit' AND k.state='active' ORDER BY k.code LIMIT 60", c.entity),
         c.db.all(`SELECT r.kit,r.edition,r.component,r.units,k.code,s.name,${ground('s')} FROM recipe r JOIN sku k ON k.id=r.component JOIN scent s ON s.id=k.scent WHERE r.entity=?1 AND r.edition=(SELECT max(edition) FROM recipe q WHERE q.entity=r.entity AND q.kit=r.kit) ORDER BY k.code`, c.entity),
         c.db.all(`SELECT n.id,n.name FROM location n WHERE n.entity=? AND n.state='active' AND ${f.sql} ORDER BY n.name`, c.entity, f.arg),
         c.db.all("SELECT f.location,f.sku,f.qty FROM free_stock f JOIN sku k ON k.id=f.sku WHERE f.entity=? AND k.kind IN ('vial','packaging')", c.entity),
-        c.db.all('SELECT e.day,e.campaign,k.code,s.name,count(*) units,sum(e.cost) cost FROM sample_event e JOIN lot l ON l.id=e.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE e.entity=? AND e.day>=? GROUP BY e.day,e.campaign,k.id ORDER BY e.day DESC LIMIT 100', c.entity, since)])
+        c.db.all('SELECT e.day,e.campaign,k.code,s.name,count(*) units,sum(e.cost) cost FROM sample_event e JOIN lot l ON l.id=e.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE e.entity=? AND e.day>=? GROUP BY e.day,e.campaign,k.id ORDER BY e.day DESC LIMIT 100', c.entity, since),
+        c.db.all(`SELECT x.id,x.lot,x.location,x.opened,x.check_at,l.code lot_code,s.name,${ground('s')} FROM tester x JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE x.entity=? AND x.state='open' AND ${t.sql} ORDER BY x.check_at LIMIT 100`, c.entity, t.arg)])
       return {
-        places, vials: await c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind IN ('vial','packaging') AND k.state='active' ORDER BY k.code", c.entity),
+        testers, places, vials: await c.db.all(`SELECT k.id,k.code,k.kind,s.name,${ground('s')} FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind IN ('vial','packaging') AND k.state='active' ORDER BY k.code`, c.entity),
         kits: kits.map((k): Row => { const need = parts.filter(x => x.kit === k.id); return { ...k, recipe: need, edition: need[0]?.edition ?? null, possible: places.map(n => ({ location: n.id, name: n.name, units: need.length ? Math.min(...need.map(x => Math.floor((free.find(q => q.location === n.id && q.sku === x.component)?.qty ?? 0) / x.units))) : 0 })) } }),
         given: given.map(({ cost, ...g }) => ({ ...g, ...(money ? { cost } : {}) }))
       }
