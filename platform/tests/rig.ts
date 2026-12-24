@@ -21,23 +21,23 @@ const envFor = async (mf: Miniflare) => ({ DB: await mf.getD1Database('DB') as u
 export async function migrate(env: Env) { for (const f of readdirSync(migrations).sort()) await env.DB.batch(statements(String(readFileSync(migrations + f))).map(s => env.DB.prepare(s))) }
 type Market = 'ID' | 'MY'
 /** Both markets are seeded once per source revision, then every test starts from its own copy. */
-async function template() {
-  const h = createHash('sha256'), root = import.meta.dirname + '/../'
+async function template(start: number) {
+  const h = createHash('sha256').update(String(start)), root = import.meta.dirname + '/../'
   for (const d of ['server', 'server/commands', 'migrations', 'tools', 'tests']) for (const f of readdirSync(root + d).sort()) if (/^(?!.*\.test\.).*\.(ts|sql)$/.test(f) && (d !== 'tests' || f === 'rig.ts') && (d !== 'tools' || f === 'seed.ts')) h.update(f).update(readFileSync(root + d + '/' + f))
   const at = `${tmpdir()}/rona-seed-${h.digest('hex').slice(0, 16)}`
   if (existsSync(at)) return at
   const dir = mkdtempSync(tmpdir() + '/rona-build-'), mf = new Miniflare(config(dir + '/d1')), env = await envFor(mf)
   await migrate(env)
-  const worlds = {} as Record<Market, World>; for (const m of ['ID', 'MY'] as Market[]) worlds[m] = await seed(env, m, T0)
+  const worlds = {} as Record<Market, World>; for (const m of ['ID', 'MY'] as Market[]) worlds[m] = await seed(env, m, start)
   await mf.dispose(); writeFileSync(dir + '/world.json', JSON.stringify(worlds))
   try { renameSync(dir, at) } catch { rmSync(dir, { recursive: true }) }
   return at
 }
-export async function open() {
-  const from = await template(), dir = mkdtempSync(tmpdir() + '/rona-run-'); cpSync(from + '/d1', dir + '/d1', { recursive: true })
+export async function open(at = T0) {
+  const from = await template(at), dir = mkdtempSync(tmpdir() + '/rona-run-'); cpSync(from + '/d1', dir + '/d1', { recursive: true })
   const mf = new Miniflare(config(dir + '/d1')), env = await envFor(mf); resetUsage()
   const db = new Db(env.DB), w = JSON.parse(String(readFileSync(from + '/world.json'))) as Record<Market, World>
-  let now = T0
+  let now = at
   const t = {
     mf, env, db, w, get now() { return now }, set now(v: number) { now = v },
     do: (m: 'ID' | 'MY', who: string, op: string, input: Row, k = key()) => run(env, w[m].who[who], op, input, k, now),
