@@ -34,7 +34,7 @@ Put app keys only in Cloudflare Worker secrets, with `npx wrangler secret put NA
 ## TikTok Shop and Tokopedia
 
 1. Register at [partner.tiktokshop.com](https://partner.tiktokshop.com/) as a Seller Developer, with the business documents. A local Indonesian or Malaysian seller with one seller record goes through the normal review. Others need approval through an account manager.
-2. Create a Custom App and ask for the order, product, inventory, finance and shop authorisation scopes.
+2. Create a Custom App and ask for the order, product, inventory, finance, fulfilment, return and refund, and shop authorisation scopes. Packing, labels, prices and returns stay refused without theirs.
 3. Set the redirect address to `https://RONA/api/v1/oauth/tiktok` and the notification address to `https://RONA/api/v1/push/tiktok`.
 4. Pass the review and publish the app.
 5. Secrets: `TIKTOK_APP_KEY`, `TIKTOK_APP_SECRET`, `TIKTOK_SERVICE_ID`. If the countries end up with two apps, add `_ID` and `_MY` to each name.
@@ -55,5 +55,6 @@ Put app keys only in Cloudflare Worker secrets, with `npx wrangler secret put NA
 3. Test the connection. The shop and country have to match.
 4. Start reading, then compare. Reading reserves nothing.
 5. The owner approves the limited mode. Only then do orders reserve stock and quantities reach the shop.
+6. Packing, labels, prices, names and reading returns are separate permissions. Name each one in the contract evidence, then tick it when changing the mode. Start with one order, one parcel and one item, and compare it with the seller centre.
 
 Until then every shop works with files.
