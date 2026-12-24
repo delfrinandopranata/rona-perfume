@@ -133,7 +133,7 @@ export const office: Record<string, View> = {
   },
   capacity: {
     roles: ['owner', 'admin', 'manager'], async run(c) {
-      const [days, forced] = await Promise.all([c.db.all('SELECT * FROM usage_day ORDER BY day DESC LIMIT 14'), c.db.one("SELECT value FROM setting WHERE entity='*' AND key='mode'")]), today = new Date(c.now).toISOString().slice(0, 10)
+      const [days, forced] = await Promise.all([c.db.all('SELECT * FROM usage_day ORDER BY day DESC LIMIT 14'), c.db.one("SELECT value FROM setting WHERE entity=? AND key='mode'", c.entity)]), today = new Date(c.now).toISOString().slice(0, 10)
       return { limits, days, today, mode: forced?.value ?? 'AUTO', measured: modeFor(days.find(d => d.day === today) ?? {}) }
     }
   },

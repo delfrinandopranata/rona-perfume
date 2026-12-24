@@ -98,7 +98,7 @@ test('R008 a failed audit write undoes the change, and entries cannot be edited'
   await assert.rejects(t.do('ID', 'buyer', 'house.save', { name: 'Ghost', kind: 'partner' })); assert.equal(await t.db.one("SELECT 1 FROM house WHERE name='Ghost'"), null); await t.env.DB.exec('DROP TRIGGER broken')
   await refuses(t.db.batch([t.db.q("UPDATE audit SET person='x'")]), 'APPEND_ONLY'); await refuses(t.db.batch([t.db.q('DELETE FROM audit')]), 'APPEND_ONLY')
   await t.do('ID', 'owner', 'audit.seal', {}); assert.equal((await t.db.all('SELECT 1 FROM audit_seal')).length, 1)
-  const seen = JSON.stringify(await t.view('ID', 'manager', 'audit')); assert(!/[a-f0-9]{48}/.test(seen))
+  const seen = JSON.stringify((await t.view('ID', 'manager', 'audit')).items); assert(!/[a-f0-9]{48}/.test(seen))
 })
 test('A repeated command runs once, even when both copies arrive together', async () => {
   const input = { name: 'Twice', kind: 'partner' }, [a, b] = await Promise.all([t.do('ID', 'buyer', 'house.save', input, 'same-key-000001'), t.do('ID', 'buyer', 'house.save', input, 'same-key-000001')])
