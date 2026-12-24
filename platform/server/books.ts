@@ -9,6 +9,21 @@ import type { QuoteLine } from './policy.ts'
 export function move(c: Ctx, lot: string, qty: number, from: [string, string] | null, to: [string, string], reason: string, ref: string) {
   c.add('INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', c.entity, lot, qty, from?.[0] ?? null, from?.[1] ?? null, to[0], to[1], reason, ref, c.actor.person, c.now)
 }
+/** Units in quarantine or recall that belong to an open return. Their cost is still in cogs, so only rma.close may move them. Params: entity, lot, location */
+const RETURNS = "COALESCE((SELECT sum(r.qty) FROM rma r WHERE r.entity=? AND r.lot=? AND r.state='received' AND EXISTS(SELECT 1 FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' AND m.to_loc=?)),0)"
+const TESTERS = "COALESCE((SELECT count(*) FROM tester x WHERE x.entity=? AND x.lot=? AND x.location=? AND x.state='open'),0)"
+const HELD = 'COALESCE((SELECT qty FROM stock WHERE entity=? AND lot=? AND location=? AND bucket=?),0)'
+/** Run after the movement: what is left must still cover open returns, and in recall the open testers too. */
+export function keepSpoken(c: Ctx, lot: string, location: string, bucket: string) {
+  if (bucket !== 'quarantine' && bucket !== 'recall') return
+  const at = [c.entity, lot, location]
+  c.guard('RETURN_OPEN', `${HELD}>=${RETURNS}`, ...at, bucket, ...at)
+  if (bucket === 'recall') c.guard('TESTER_OPEN', `${HELD}>=${RETURNS}+${TESTERS}`, ...at, bucket, ...at, ...at)
+}
+/** Discretionary uses of stock may not eat into units another channel can still sell. Run after the movement. */
+export function keepPromised(c: Ctx, sku: string, location: string, own = '') {
+  c.guard('ALLOCATED', 'COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3 AND slice<>?4),0)', c.entity, location, sku, own)
+}
 /** Positive amounts are debits. The unique ref makes every business event post once. */
 export function post(c: Ctx, day: string, ref: string, memo: string, lines: [string, number][], link: { reverses?: string; original?: string } = {}) {
   const real = lines.filter(l => l[1] !== 0)
