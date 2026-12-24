@@ -17,7 +17,7 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
   await db.batch([
     db.q("UPDATE approval SET state='expired' WHERE state='pending' AND expires<=?", now), db.q("UPDATE benefit SET state='expired' WHERE state='granted' AND expires<=?", now), db.q("DELETE FROM quote WHERE id IN (SELECT id FROM quote WHERE expires<? LIMIT 100)", now - DAY),
     db.q('DELETE FROM session WHERE expires<?', now - DAY), db.q('DELETE FROM oauth_state WHERE expires<?', now), db.q('DELETE FROM basket WHERE expires<?', now),
-    db.q("UPDATE trade_parcel SET recipient_enc=NULL,state=CASE WHEN state='sent' THEN 'purged' ELSE state END WHERE purge_at<=? AND recipient_enc IS NOT NULL AND state IN ('sent','held')", now),
+    db.q("UPDATE trade_parcel SET recipient_enc=NULL,problem=CASE WHEN state='sent' THEN problem ELSE 'EXPIRED' END,state=CASE WHEN state='sent' THEN 'purged' ELSE state END WHERE purge_at<=? AND recipient_enc IS NOT NULL", now),
     db.q("UPDATE connection SET grant_state='expired',mode='paused',last_error='grant expired' WHERE grant_state='verified' AND grant_expires<=?", now)])
   await expireContent(db, now)
   if (mode === 'NORMAL' || mode === 'REVIEW') Object.assign(done, await dispatch(env, now), { heard: await hear(env, now), pulled: await pull(env, now) })

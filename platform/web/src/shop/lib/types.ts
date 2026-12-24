@@ -1,0 +1,45 @@
+// What the server sends to customers. Amounts are whole rupiah or sen and are never converted.
+export type Market = 'ID' | 'MY'
+/** 0 Bahasa Indonesia, 1 Bahasa Melayu, 2 English. The same order the server uses. */
+export type Lang = 0 | 1 | 2
+export type Text = [string, string, string]
+export type Family = 'fresh' | 'floral' | 'woody' | 'amber' | 'mixed'
+export type Level = 'none' | 'low' | 'ready'
+export type Kind = 'bottle' | 'partner' | 'vial' | 'kit'
+export interface NoteCopy { opening: string; heart: string; drydown: string; story: string; warning: string; synonyms: string }
+export interface Item {
+  id: string; code: string; kind: Kind; ml: number; edition: string; name: string; slug: string; family: Family; concentration: string
+  intensity: number; brightness: number; warmth: number; perfumer: string; occasion: string; house: string; own: boolean
+  price: number; stock: { store: string; level: Level }[]; copy: NoteCopy[]; claims: Text[]; media: { path: string; alt: Text } | null
+}
+export interface Store { id: string; name: string; tz: string }
+export interface Catalogue { market: Market; currency: string; seller: string; synthetic: boolean; at: number; stores: Store[]; items: Item[]; checkout: boolean }
+/** One fragrance with the formats sold in this country. */
+export interface Scent extends Omit<Item, 'id' | 'code' | 'kind' | 'ml' | 'edition' | 'price' | 'stock'> { items: Item[] }
+export interface Line { sku: string; qty: number }
+export interface Lane { id: string; carrier: string; service: string; fee: number; days: number }
+export interface Quote {
+  id: string; expires: number; total: number; tax: number; fee: number; currency: string; promise: string
+  options: { pickup: boolean; lanes: Lane[] }
+  lines: { sku: string; name: string; qty: number; unit: number; discount: number; credit: number; net: number }[]
+}
+export type ContactKind = 'email' | 'whatsapp' | 'sms'
+export interface Credit { value: number; state: 'granted' | 'redeemed' | 'void' | 'expired'; expires: number; code: string | null }
+export interface Order {
+  number: string; market: Market; seller: string; store: string; state: 'open' | 'held' | 'cancelled' | 'expired' | 'done'
+  pay: 'unpaid' | 'part' | 'paid' | 'review' | 'external'; fulfil: 'pickup' | 'delivery'; total: number; tax: number; fee: number; currency: string
+  day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
+  lines: { name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
+  parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]
+}
+export type Purpose = 'marketing' | 'reminder' | 'journal' | 'attribution'
+export interface Profile {
+  name: string; seller: string; market: Market; contact_kind: ContactKind; points: number
+  wallet: { pending: number; earned: number; spent: number; reversed: number; expired: number; entries: { delta: number; kind: 'earned' | 'spent' | 'reversed' | 'expired'; at: number }[] }
+  credits: Credit[]
+  consents: { purpose: Purpose; channel: ContactKind | 'none'; state: 'granted' | 'withdrawn'; at: number }[]
+  saved: { scent: string; slug: string; name: string; note: string; remind_at: number | null }[]
+  requests: { topic: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number }[]
+}
+export interface Article { slug: string; type: string; title: Text; body: Text; correction: string | null; updated: number }
+export interface GiftView { store: string; message: string; recipient: string; ready: boolean; items: { name: string; qty: number }[] }

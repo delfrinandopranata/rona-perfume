@@ -1,0 +1,101 @@
+import { useEffect, useRef, useState } from 'react'
+import { shop } from '../../lib/api.ts'
+import type { ApiError, Row } from '../../lib/api.ts'
+import { date, dateTime, money } from '../../lib/format.ts'
+import { Link, go } from '../../lib/router.tsx'
+import { Button, Check, Field, Input, Notice, Select, Textarea } from '../../ui/index.tsx'
+import { asError, explain, useShop } from '../context.tsx'
+import { s } from '../lang.ts'
+import { quoteChanges } from '../lib/basket.ts'
+import * as device from '../lib/device.ts'
+import { zone } from '../lib/money.ts'
+import { findItem } from '../lib/catalogue.ts'
+import type { ContactKind, Quote } from '../lib/types.ts'
+import { Head, StorePick, kindName } from '../parts.tsx'
+
+const unsure = (e: ApiError) => e.code === 'OFFLINE' || e.status >= 500
+export function Checkout() {
+  const { bags, market, scents, store, storeName, currency, route, to, hold, clearBag, cat } = useShop(), lines = bags[market], tz = cat.stores.find(x => x.id === store)?.tz ?? zone[market]
+  const [quote, setQuote] = useState<Quote | null>(null), [read, setRead] = useState<Quote | null>(null), [error, setError] = useState<ApiError | null>(null), [busy, setBusy] = useState(false), [late, setLate] = useState(false)
+  const [way, setWay] = useState<{ fulfil: 'pickup' | 'delivery'; lane?: string }>({ fulfil: 'pickup' }), [codes, setCodes] = useState({ promo: '', credit: '' }), [used, setUsed] = useState(codes)
+  const [who, setWho] = useState({ name: '', kind: '' as ContactKind | '', contact: '', marketing: false }), [address, setAddress] = useState(''), [gift, setGift] = useState({ on: false, wrap: true, recipient: '', message: '' })
+  const [bad, setBad] = useState<Record<string, string>>({}), [sending, setSending] = useState(false), [open, setOpen] = useState<Row | null>(null), turn = useRef(0), summary = useRef<HTMLDivElement>(null)
+
+  async function price(mine: boolean) {
+    const n = ++turn.current; setBusy(true); setError(null)
+    try {
+      const q = await shop.post('quote', { market, location: store, lines, fulfil: way.fulfil, ...(way.lane ? { lane: way.lane } : {}), ...(used.promo ? { promo: used.promo } : {}), ...(used.credit ? { credit: used.credit } : {}) }) as Quote
+      if (n !== turn.current) return
+      // A change the customer made themselves is already read. Anything else has to be accepted.
+      setQuote(q); setLate(false); setRead(r => (mine || !r || !quoteChanges(r, q).length ? q : r))
+    } catch (e) { if (n === turn.current) { setError(asError(e)); setQuote(null) } } finally { if (n === turn.current) setBusy(false) }
+  }
+  useEffect(() => { if (lines.length && !open) price(true); return () => { turn.current++ } }, [store, way, used])
+  useEffect(() => { if (!quote) return; const h = setTimeout(() => setLate(true), Math.max(0, quote.expires - Date.now())); return () => clearTimeout(h) }, [quote])
+  // A reload can happen between sending an order and hearing back. The key tells whether it was placed.
+  useEffect(() => { const p = device.loadPending(sessionStorage); if (!p || p.market !== market) return; shop.post('lookup', { secret: p.key }).then(() => finish(p.key)).catch(e => { if (asError(e).code === 'ORDER') device.savePending(sessionStorage, null) }) }, [])
+  function finish(key: string) { device.savePending(sessionStorage, null); hold(key, market, false); clearBag(); go(to('order')) }
+
+  const changes = quote && read ? quoteChanges(read, quote) : []
+  async function send(body: Row) {
+    setSending(true); setError(null); setOpen(body); device.savePending(sessionStorage, { key: body.secret, market })
+    try { await shop.post('order', body); finish(body.secret) } catch (x) {
+      const e = asError(x); setError(e); setSending(false)
+      if (unsure(e) && e.code !== 'CHECKOUT_PAUSED') return
+      setOpen(null); device.savePending(sessionStorage, null)
+      if (['PRICE_CHANGED', 'QUOTE_EXPIRED', 'SHORT', 'NOT_RELEASED'].includes(e.code)) { await price(false); setError(e) }
+    }
+  }
+  function submit() {
+    if (open) { send(open); return }
+    const w: Record<string, string> = {}, digits = who.contact.replace(/\D/g, '')
+    if (who.kind && !(who.kind === 'email' ? /^\S+@\S+\.\S+$/.test(who.contact.trim()) : digits.length >= 8)) w.contact = s('e_CONTACT')
+    if (way.fulfil === 'delivery' && address.trim().length < 12) w.address = s('e_ADDRESS')
+    setBad(w); if (Object.keys(w).length) { requestAnimationFrame(() => summary.current?.focus()); return }
+    if (!quote || late || changes.length) return
+    send({
+      quote: quote.id, secret: device.newKey(), total: quote.total, lang: route.lang, ...(who.name.trim() ? { name: who.name.trim() } : {}),
+      ...(who.kind ? { contact: who.contact.trim(), contact_kind: who.kind, marketing: who.marketing } : {}), ...(way.fulfil === 'delivery' ? { address: address.trim() } : {}),
+      ...(gift.on ? { gift: { wrap: gift.wrap, ...(gift.message.trim() ? { message: gift.message.trim() } : {}), ...(gift.recipient.trim() ? { recipient: gift.recipient.trim() } : {}) } } : {}),
+    })
+  }
+  if (!lines.length && !sending) return <Head title={s('bag_t')} lead={s('bag_empty')}><Button asChild className="justify-self-start"><Link href={to('collection')}>{s('see_collection')}</Link></Button></Head>
+  const locked = sending || !!open, box = 'grid min-w-0 gap-4 border-t border-line pt-6 disabled:opacity-60', h = 'float-left w-full pb-4 font-display text-3xl text-wine', less = quote?.lines.reduce((a, l) => a + l.discount, 0) ?? 0, credit = quote?.lines.reduce((a, l) => a + l.credit, 0) ?? 0
+  const option = 'flex min-h-14 cursor-pointer items-start gap-3 rounded-md border border-edge bg-surface p-3 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine has-disabled:cursor-not-allowed has-disabled:bg-wash', radio = 'mt-0.5 size-5 shrink-0 accent-wine'
+  return <><Head title={s('co_t')} />
+    <form noValidate className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_24rem]" onSubmit={e => { e.preventDefault(); submit() }}>
+      <div className="grid min-w-0 gap-8">
+        {Object.keys(bad).length > 0 && <div ref={summary} tabIndex={-1} role="alert" className="grid gap-1 rounded-md bg-bad-wash p-4 text-bad"><b>{s('fix')}</b><ul className="list-disc pl-5">{Object.entries(bad).map(([k, v]) => <li key={k}><a className="underline" href={`#co-${k}`} onClick={e => { e.preventDefault(); document.getElementById('co-' + k)?.focus() }}>{v}</a></li>)}</ul></div>}
+        <fieldset disabled={locked} className={box}><legend className={h}>{s('co_how')}</legend><StorePick />
+          <label className={option}><input type="radio" name="way" className={radio} checked={way.fulfil === 'pickup'} onChange={() => setWay({ fulfil: 'pickup' })} /><span><b className="block">{s('pickup')}, {storeName}</b>{quote && way.fulfil === 'pickup' && <span className="text-sm">{s('pickup_b', { x: date(quote.promise) })}</span>}</span></label>
+          {quote?.options.lanes.length ? quote.options.lanes.map(l => <label key={l.id} className={option}><input type="radio" name="way" className={radio} checked={way.lane === l.id} onChange={() => setWay({ fulfil: 'delivery', lane: l.id })} /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('delivery_b', { x: `${l.carrier} ${l.service}`, n: l.days, y: money(l.fee, currency) })}</span></span></label>)
+            : way.fulfil === 'pickup' && <label className={option}><input type="radio" name="way" className={radio} disabled /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('no_delivery')}</span></span></label>}
+          {way.fulfil === 'delivery' && <Field label={s('address')} error={bad.address}><Textarea id="co-address" autoComplete="street-address" maxLength={400} value={address} onChange={e => setAddress(e.target.value)} /></Field>}
+        </fieldset>
+        <fieldset disabled={locked} className={box}><legend className={h}>{s('co_who')}</legend><p className="text-soft">{s('co_who_b')}</p>
+          <Field label={s('name')} optional><Input autoComplete="name" maxLength={80} value={who.name} onChange={e => setWho({ ...who, name: e.target.value })} /></Field>
+          <Field label={s('contact_by')}><Select value={who.kind} onChange={e => setWho({ ...who, kind: e.target.value as ContactKind | '', contact: '', marketing: false })}><option value="">{s('no_contact')}</option><option value="email">{s('email')}</option><option value="whatsapp">{s('whatsapp')}</option><option value="sms">{s('sms')}</option></Select></Field>
+          {who.kind && <><Field label={s(who.kind === 'email' ? 'email' : 'phone')} error={bad.contact}><Input id="co-contact" type={who.kind === 'email' ? 'email' : 'tel'} autoComplete={who.kind === 'email' ? 'email' : 'tel'} maxLength={120} value={who.contact} onChange={e => setWho({ ...who, contact: e.target.value })} /></Field>
+            <Check label={s('marketing', { x: s(who.kind) })} checked={who.marketing} onChange={e => setWho({ ...who, marketing: e.target.checked })} /></>}
+        </fieldset>
+        <fieldset disabled={locked} className={box}><legend className="sr-only">{s('co_gift')}</legend><Check label={<b>{s('co_gift')}</b>} checked={gift.on} onChange={e => setGift({ ...gift, on: e.target.checked })} />
+          {gift.on && <><Check label={s('wrap')} checked={gift.wrap} onChange={e => setGift({ ...gift, wrap: e.target.checked })} /><Field label={s('recipient')} optional><Input maxLength={80} autoComplete="off" value={gift.recipient} onChange={e => setGift({ ...gift, recipient: e.target.value })} /></Field><Field label={s('message')} optional hint={s('chars', { n: gift.message.length, x: 160 })}><Textarea maxLength={160} value={gift.message} onChange={e => setGift({ ...gift, message: e.target.value })} /></Field><p className="text-sm text-soft">{s('gift_note')}</p></>}
+        </fieldset>
+        <fieldset disabled={locked} className={box}><legend className={h}>{s('codes')}</legend><div className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]"><Field label={s('promo')} optional><Input autoComplete="off" maxLength={40} value={codes.promo} onChange={e => setCodes({ ...codes, promo: e.target.value })} /></Field><Field label={s('credit_code')} optional><Input autoComplete="off" maxLength={40} value={codes.credit} onChange={e => setCodes({ ...codes, credit: e.target.value })} /></Field><Button look="plain" onClick={() => setUsed({ promo: codes.promo.trim(), credit: codes.credit.trim().toUpperCase() })}>{s('apply')}</Button></div></fieldset>
+      </div>
+      <section aria-labelledby="sum" className="grid min-w-0 gap-4 bg-wash p-5 sm:p-6 lg:sticky lg:top-4"><h2 id="sum" className="font-display text-3xl text-wine">{s('summary')}</h2>
+        <div aria-busy={busy} className="grid gap-4">
+          {quote ? <><ul className="grid gap-2">{quote.lines.map(l => { const i = findItem(scents, l.sku); return <li key={l.sku} className="flex justify-between gap-4"><span>{l.qty} × {l.name}{i && `, ${kindName(i)}`}</span><span className="tabular-nums">{money(l.unit * l.qty, currency)}</span></li> })}</ul>
+            <dl className="grid gap-1 border-t border-line pt-3">{([[s('discount'), -less], [s('credit'), -credit], [s('shipping'), quote.fee]] as [string, number][]).filter(x => x[1]).map(([k, v]) => <div key={k} className="flex justify-between"><dt>{k}</dt><dd className="tabular-nums">{money(v, currency)}</dd></div>)}<div className="flex justify-between text-xl font-bold"><dt>{s('total')}</dt><dd className="tabular-nums">{money(quote.total, currency)}</dd></div>{quote.tax > 0 && <div className="flex justify-between text-sm text-soft"><dt>{s('tax_in')}</dt><dd className="tabular-nums">{money(quote.tax, currency)}</dd></div>}</dl>
+            {!late && <p className="text-sm text-soft">{s('valid', { x: dateTime(quote.expires, tz) })}</p>}</> : busy && <p role="status">{s('loading')}</p>}
+        </div>
+        {error && <Notice tone={open ? 'warn' : 'bad'}>{open ? s('unknown') : explain(error)}</Notice>}
+        {late && !open && <Notice tone="warn">{s('e_QUOTE_EXPIRED')}</Notice>}
+        {changes.length > 0 && !open && <Notice tone="warn" title={s('changed_t')}><ul>{changes.map(c => <li key={c.sku}>{s('changed', { x: c.name || s('total'), a: money(c.from, currency), b: money(c.to, currency) })}</li>)}</ul></Notice>}
+        {!open && (late || !quote) && !busy ? <Button look="plain" onClick={() => price(false)}>{s('refresh')}</Button> : changes.length > 0 && !open ? <Button look="plain" onClick={() => { setRead(quote); setError(null) }}>{s('accept')}</Button>
+          : <Button type="submit" busy={sending || busy} className="min-h-13 text-base">{sending ? s('placing') : s('place', { x: quote ? money(quote.total, currency) : '' })}</Button>}
+        <p className="text-sm text-soft">{s('place_note')}</p>
+      </section>
+    </form>
+  </>
+}

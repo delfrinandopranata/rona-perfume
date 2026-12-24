@@ -1,0 +1,20 @@
+import { shop, useLoad } from '../../lib/api.ts'
+import { date } from '../../lib/format.ts'
+import { Link } from '../../lib/router.tsx'
+import { Button, Notice } from '../../ui/index.tsx'
+import { explain, useShop } from '../context.tsx'
+import { isKey, s } from '../lang.ts'
+import { zone } from '../lib/money.ts'
+import type { Article } from '../lib/types.ts'
+import { Head } from '../parts.tsx'
+
+export function Journal() {
+  const { market, route, to } = useShop(), got = useLoad<{ items: Article[] }>(() => shop.get('journal', market) as Promise<{ items: Article[] }>, [market]), l = route.lang, kind = (a: Article) => { const k = 'jt_' + a.type; return isKey(k) ? s(k) : '' }
+  if (!got.data) return <div className="py-16">{got.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice> : <p role="status">{s('loading')}</p>}</div>
+  if (route.slug) {
+    const a = got.data.items.find(x => x.slug === route.slug)
+    if (!a) return <Head title={s('missing_t')} lead={s('jr_none')}><Button asChild className="justify-self-start"><Link href={to('journal')}>{s('jr_t')}</Link></Button></Head>
+    return <article className="max-w-[62ch]"><Head title={a.title[l]}><p className="text-sm text-soft">{kind(a)}. {s('jr_at', { x: date(a.updated, zone[market]) })}</p></Head>{a.correction && <Notice tone="warn" title={s('jr_fix')}>{a.correction}</Notice>}<div className="grid gap-5 py-6 text-lg leading-relaxed">{a.body[l].split(/\n+/).map((p, i) => <p key={i}>{p}</p>)}</div><Button asChild look="plain"><Link href={to('journal')}>{s('back')}</Link></Button></article>
+  }
+  return <><Head title={s('jr_t')} />{got.data.items.length ? got.data.items.map(a => <article key={a.slug} className="grid max-w-3xl gap-2 border-t border-line py-7"><h2 className="font-display text-4xl leading-none text-wine"><Link href={to('journal', a.slug)} className="underline-offset-8 hover:underline">{a.title[l]}</Link></h2><p className="text-sm text-soft">{kind(a)}. {date(a.updated, zone[market])}</p><p className="line-clamp-2 max-w-[62ch]">{a.body[l]}</p></article>) : <p>{s('jr_none')}</p>}</>
+}
