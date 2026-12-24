@@ -14,7 +14,8 @@ import * as auth from './auth.ts'
 import * as pub from './public.ts'
 import { view } from './views.ts'
 import { applyImport, connection } from './commands/channels.ts'
-import { sweep } from './jobs.ts'
+import { label } from './commands/actions.ts'
+import { dispatch, sweep } from './jobs.ts'
 import { currentMode, flush } from './usage.ts'
 import { pushed, returned, store } from './grants.ts'
 
@@ -79,8 +80,11 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
     if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
     // Each look at an address is its own request with its own audit entry, so a used key opens nothing.
-    if (['trade.address', 'order.address'].includes(op) && out.replay) throw new Fail('ASK_AGAIN', 409)
+    if (['trade.address', 'order.address', 'shipment.label'].includes(op) && out.replay) throw new Fail('ASK_AGAIN', 409)
     if (op === 'trade.address') { const { unseal } = await import('./core.ts'), p = await new Db(env.DB).must('PARCEL', 'SELECT recipient_enc FROM trade_parcel WHERE id=? AND entity=?', b.parcel, actor.entity); return reply({ address: p.recipient_enc ? await unseal(env, 'address', p.recipient_enc) : null }) }
+    if (op === 'shipment.label') return reply(await label(new Ctx(env, actor, now), b.parcel))
+    // Someone waits at the packing table, so this one step goes out now. A silent shop leaves it to the sweep.
+    if (op === 'shipment.send' && !out.replay) { if (['NORMAL', 'REVIEW'].includes(await currentMode(env, now))) await dispatch(env, now, out.id); return reply({ ...out, ...await new Db(env.DB).one('SELECT state,receipt FROM outbox WHERE id=?', out.id) }) }
     if (op === 'order.address') return reply(await pub.deliveryAddress(env, actor.entity, b.order))
     return reply(out)
   }

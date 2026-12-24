@@ -9,6 +9,7 @@ import type { ExtLine, ExtOrder } from '../adapters.ts'
 import { bump, placeOrder, post, release } from '../books.ts'
 import type { QuoteLine } from '../policy.ts'
 import { openIssue, variance } from './shared.ts'
+import { settled } from './actions.ts'
 
 export const connection = (c: Ctx, cid: string) => c.db.must('CONNECTION', 'SELECT * FROM connection WHERE id=? AND entity=?', cid, c.entity)
 const ladder = ['disabled', 'fixture', 'read', 'shadow', 'limited', 'monitored']
@@ -129,7 +130,7 @@ define({
         need(t, 'CONTRACT_EVIDENCE'); need(x.grant_state === 'verified' && x.grant_expires > c.now && x.tested, 'GRANT')
         const from = x.mode === 'paused' ? 'fixture' : x.mode; need(ladder.indexOf(i.to) <= ladder.indexOf(from) + 1, 'MODE_ORDER')
         const allowed = JSON.parse(t.data).operations as string[]; need(i.ops.every((o: string) => allowed.includes(o)), 'OPERATION_NOT_GRANTED')
-        if (['read', 'shadow'].includes(i.to)) need(i.ops.every((o: string) => ['order_read', 'statement', 'return'].includes(o)), 'READ_ONLY')
+        if (['read', 'shadow'].includes(i.to)) need(i.ops.every((o: string) => ['order_read', 'offer', 'statement', 'return'].includes(o)), 'READ_ONLY')
       } else need(!i.ops.length, 'READ_ONLY')
       if (i.to === 'disabled') need(!(await c.db.one('SELECT 1 FROM allocation WHERE entity=? AND slice=? AND exposure>0 UNION ALL SELECT 1 FROM ext_line e JOIN orders o ON o.id=e.order_id WHERE e.connection=? AND o.state IN (\'open\',\'held\') LIMIT 1', c.entity, x.pool, x.id)), 'OPEN_OBLIGATIONS')
       c.guard('STALE', 'EXISTS(SELECT 1 FROM connection WHERE id=? AND version=?)', x.id, x.version)
@@ -179,7 +180,7 @@ define({
   },
   'outbox.confirm': {
     roles: ['channels', 'safety'], input: { id, observed: opt(int(0, 1000000)), evidence: s(200) },
-    async run(c, i) { const b = await c.db.must('OUTBOX', "SELECT * FROM outbox WHERE id=? AND entity=? AND state IN ('manual','unknown')", i.id, c.entity); c.guard('OUTBOX', "EXISTS(SELECT 1 FROM outbox WHERE id=? AND state IN ('manual','unknown'))", b.id); if (b.op === 'publishAllocation') { need(i.observed !== undefined, 'OBSERVED', 400); confirmAllocation(c, JSON.parse(b.payload), i.observed) } c.add("UPDATE outbox SET state='confirmed',receipt=? WHERE id=?", i.evidence, b.id) }
+    async run(c, i) { const b = await c.db.must('OUTBOX', "SELECT * FROM outbox WHERE id=? AND entity=? AND state IN ('manual','unknown')", i.id, c.entity); c.guard('OUTBOX', "EXISTS(SELECT 1 FROM outbox WHERE id=? AND state IN ('manual','unknown'))", b.id); if (b.op === 'publishAllocation') { need(i.observed !== undefined, 'OBSERVED', 400); confirmAllocation(c, JSON.parse(b.payload), i.observed) } else { need(['price', 'title'].includes(b.op), 'USE_ORDER'); settled(c, b.connection, b.op, JSON.parse(b.payload)) } c.add("UPDATE outbox SET state='confirmed',receipt=? WHERE id=?", i.evidence, b.id) }
   },
   'connection.retry': { roles: ['channels'], input: { id, reason: s() }, async run(c, i) { const x = await connection(c, i.id); need(!(await stopped(c, x.pool)), 'POOL_CONFLICT'); c.add("UPDATE outbox SET next_at=?,state=CASE WHEN receipt='conflict' AND ? THEN 'manual' ELSE 'queued' END WHERE connection=? AND state IN ('unknown','blocked','dead') AND receipt<>'superseded'", c.now, ['limited', 'monitored'].includes(x.mode) ? 0 : 1, i.id); if (['limited', 'monitored'].includes(x.mode)) c.add("UPDATE inbox SET state='new',at=? WHERE connection=? AND kind='order' AND state='review'", c.now, i.id) } },
   'oversell.resolve': { roles: ['manager', 'channels'], input: { id, reason: s() }, async run(c, i) { const v = await c.db.must('OVERSELL', "SELECT * FROM oversell WHERE id=? AND entity=? AND state='open'", i.id, c.entity), { pickLots } = await import('../policy.ts'), got = await pickLots(c.db, c.entity, v.sku, v.location, v.qty, c.now); need(!got.short, 'SHORT'); const l = await c.db.must('LINE', 'SELECT id FROM order_line WHERE order_id=? AND sku=?', v.order_id, v.sku), { move } = await import('../books.ts'); for (const p of got.picks) { move(c, p.lot, p.qty, [v.location, 'available'], [v.location, 'reserved'], 'oversell', v.order_id); c.add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('h'), c.entity, v.order_id, l.id, p.lot, v.location, p.qty) } c.guard('OVERSELL', "EXISTS(SELECT 1 FROM oversell WHERE id=? AND state='open')", v.id); c.add("UPDATE oversell SET state='resolved',owner=? WHERE id=?", c.actor.person, v.id) } },

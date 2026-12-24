@@ -129,7 +129,7 @@ define({
   'doc.move': {
     roles: allRoles, input: { id, rev: int(), to: s(20), reason: s() },
     async run(c, i) {
-      const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', i.id, c.entity), k = kinds[d.kind]
+      const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', i.id, c.entity), k = kinds[d.kind]; need(k, 'KIND', 404)
       const reviewed = k.reviewed.includes(i.to), who = reviewed || ['suspended', 'rejected', 'retired'].includes(i.to) ? [...new Set([...k.review, ...(reviewed ? [] : k.write)])] : k.write
       need(c.has(...who), 'FORBIDDEN', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
