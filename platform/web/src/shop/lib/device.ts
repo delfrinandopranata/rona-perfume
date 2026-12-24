@@ -1,0 +1,43 @@
+import type { Line, Market } from './types.ts'
+import { emptyBaskets, maxLines, maxQty } from './basket.ts'
+import type { Baskets } from './basket.ts'
+
+// What stays on the device: product codes, saved product names and, only if the customer agrees, order keys.
+export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1' }
+const read = (s: Store, k: string): unknown => { try { return JSON.parse(s.getItem(k) ?? 'null') } catch { return null } }
+const write = (s: Store, k: string, v: unknown) => { try { v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)) } catch { /* private mode: this visit only */ } }
+
+export function loadBaskets(s: Store): Baskets {
+  const raw = read(s, names.bag) as Record<string, unknown> | null
+  const clean = (v: unknown): Line[] => {
+    const seen = new Set<string>(), out: Line[] = []
+    for (const l of Array.isArray(v) ? v : []) if (typeof l?.sku === 'string' && l.sku.length < 80 && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= maxQty && !seen.has(l.sku)) { seen.add(l.sku); out.push({ sku: l.sku, qty: l.qty }) }
+    return out.slice(0, maxLines)
+  }
+  return raw ? { ID: clean(raw.ID), MY: clean(raw.MY) } : emptyBaskets()
+}
+export const saveBaskets = (s: Store, b: Baskets) => write(s, names.bag, b.ID.length + b.MY.length ? b : null)
+export const loadList = (s: Store): string[] => { const v = read(s, names.list); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)).slice(0, 30) : [] }
+export const saveList = (s: Store, l: string[]) => write(s, names.list, l.length ? l : null)
+
+// Order keys. The server stores only a digest, so the key is the one way back to an order without an account.
+const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+export const newKey = (): string => Array.from(crypto.getRandomValues(new Uint8Array(40)), b => alphabet[b & 31]).join('')
+export const showKey = (k: string): string => k.match(/.{1,5}/g)!.join('-')
+/** Accepts pasted or retyped keys. Returns null when it cannot be one. */
+export const readKey = (typed: string): string | null => { const k = typed.toUpperCase().replace(/[^A-Z0-9]/g, ''); return k.length === 40 && [...k].every(c => alphabet.includes(c)) ? k : null }
+export interface Held { key: string; market: Market; at: number }
+const held = (v: unknown): Held[] => (Array.isArray(v) ? v : []).filter(h => typeof h?.key === 'string' && readKey(h.key) && (h.market === 'ID' || h.market === 'MY') && Number.isSafeInteger(h.at)).slice(0, 30)
+export const loadKeys = (visit: Store, kept: Store): Held[] => {
+  const all = [...held(read(visit, names.keys)), ...held(read(kept, names.keys))]
+  return all.filter((h, i) => all.findIndex(x => x.key === h.key) === i).sort((a, b) => b.at - a.at)
+}
+export function addKey(visit: Store, kept: Store, h: Held, keep: boolean) {
+  const to = keep ? kept : visit
+  write(to, names.keys, [h, ...held(read(to, names.keys)).filter(x => x.key !== h.key)])
+}
+export interface Pending { key: string; market: Market; body: unknown }
+export const loadPending = (visit: Store): Pending | null => { const p = read(visit, names.pending) as Pending | null; return p && typeof p.key === 'string' && readKey(p.key) ? p : null }
+export const savePending = (visit: Store, p: Pending | null) => write(visit, names.pending, p)
+export const forget = (...stores: Store[]) => { for (const s of stores) for (const k of Object.values(names)) write(s, k, null) }
