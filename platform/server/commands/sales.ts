@@ -4,7 +4,7 @@ import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { priceQuote } from '../policy.ts'
-import { bump, closeOrder, fulfil, memberOf, move, order, placeOrder, post } from '../books.ts'
+import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, placeOrder, post } from '../books.ts'
 import { openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
@@ -89,7 +89,7 @@ define({
     async run(c, i) {
       const sh = await openShift(c, i.shift); shiftGuard(c, i.shift)
       need(!i.discount || i.reason, 'REASON', 400)
-      if (i.exchange) await c.db.must('RETURN', "SELECT 1 FROM rma WHERE id=? AND entity=? AND state<>'refused'", i.exchange, c.entity)
+      if (i.exchange) await c.db.must('RETURN', "SELECT 1 FROM rma WHERE id=? AND entity=? AND state<>'refused'", i.exchange, c.entity), c.guard('EXCHANGED', 'NOT EXISTS(SELECT 1 FROM orders WHERE entity=? AND exchange_of=?)', c.entity, i.exchange)
       if (i.customer) await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity)
       const benefit = i.credit ? await c.db.must('CREDIT', "SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", c.entity, await sha(i.credit.trim().toUpperCase()), c.now) : null
       const d = await c.day(sh.location)
@@ -157,7 +157,7 @@ define({
       else {
         // Without a return, only goods that never left can be refunded.
         const l = await c.db.all('SELECT * FROM order_line WHERE order_id=?', o.id)
-        ceiling = ['cancelled', 'expired'].includes(o.state) ? o.total : l.reduce((a, x) => a + Math.floor(x.net * x.cancelled / x.qty), 0)
+        ceiling = ['cancelled', 'expired'].includes(o.state) ? o.total : l.reduce((a, x) => a + x.net - Math.floor(x.net * (x.qty - x.cancelled) / x.qty), 0)
       }
       c.object = r
       c.add("INSERT INTO refund VALUES(?,?,?,?,?,?,'pending',NULL,?,?,?,?)", r, c.entity, o.id, t.id, i.rma ?? null, i.amount, i.reason, i.shift ?? null, await c.day(o.location), c.now)
@@ -180,6 +180,15 @@ define({
   },
 
   'order.cancel': { roles: ['manager', 'care', 'cashier'], input: { id, reason: s() }, async run(c, i) { const o = await order(c, i.id); c.at(o.location, 'manager', 'care', 'cashier'); need(['open', 'held'].includes(o.state), 'ORDER_CLOSED'); need(o.pay !== 'external', 'MARKETPLACE_SOURCE'); noParcel(c, 'h.order_id=?', o.id); await closeOrder(c, o, 'cancelled', 'cancel') } },
+  'order.cancel_units': {
+    roles: ['manager', 'care', 'cashier'], input: { id, line: id, qty: int(1, 500), reason: s() },
+    async run(c, i) {
+      const o = await order(c, i.id); c.at(o.location, 'manager', 'care', 'cashier'); need(['open', 'held'].includes(o.state), 'ORDER_CLOSED'); need(o.pay !== 'external', 'MARKETPLACE_SOURCE')
+      // An unpaid order still shows one total to pay, so it is cancelled whole and placed again.
+      need(o.pay === 'paid', 'UNPAID'); noParcel(c, 'h.line=?', i.line)
+      return { state: await cancelUnits(c, o, i.line, i.qty) }
+    }
+  },
   'pick.confirm': {
     roles: ['warehouse', 'cashier', 'manager', 'adviser'], input: { order: id, items: list(obj({ hold: id, barcode: s(64), lot_code: s(64), seal_ok: bool, leak_ok: bool }), 60, 1) },
     async run(c, i) {
@@ -266,7 +275,8 @@ define({
       const units = await c.db.all("SELECT * FROM benefit WHERE source_line=? AND state IN ('granted','redeemed') ORDER BY state,unit_no LIMIT ?", l.id, r.qty)
       for (const b of units) if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', r.order_id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order)
       const o = await order(c, r.order_id)
-      if (o.customer) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?,-(delta*?/?),'reversed',?,? FROM points WHERE kind='earned' AND ref=? AND delta*?/?>0", await memberOf(c, o.customer), r.value, Math.max(1, o.total), r.id, c.now, o.id, r.value, Math.max(1, o.total))
+      const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
+      if (o.customer) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?,-(delta*?/?),'reversed',?,? FROM points WHERE kind='earned' AND ref=? AND delta*?/?>0", await memberOf(c, o.customer), r.value, base, r.id, c.now, o.id, r.value, base)
     }
   },
   'rma.close': {

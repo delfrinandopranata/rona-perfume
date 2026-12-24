@@ -1,0 +1,52 @@
+// Split shipments, unit cancellations and exchanges, checked on a real D1 engine.
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { iso, open, refuses } from './rig.ts'
+import type { Rig } from './rig.ts'
+import { DAY } from '../server/core.ts'
+
+let t: Rig, lane = ''
+before(async () => {
+  t = await open()
+  lane = await t.approve('ID', 'warehouse', 'safety', 'lane', '', { carrier: 'Fictional carrier', service: 'Road', direction: 'outward', mode: 'road', from: 'Jakarta', to: 'Bandung', max_ml: 100, max_units: 10, fee: 15001, classification: 'Example', contract: 'Example', accepted: true, promise_days: 3, expires: iso(t.now + 90 * DAY) })
+})
+after(async () => { await t.close() })
+const orderOf = async (id: string) => (await t.db.one('SELECT * FROM orders WHERE id=?', id))!
+const deliver = async (lines: object[]) => { const { o, q } = await t.web('ID', lines as any, { fulfil: 'delivery', lane }, { address: 'Jalan Contoh 1, Bandung 40111', contact: 'guest@example.com', contact_kind: 'email' }); await t.pay('ID', o.id, q.total); await t.pick('ID', o.id); return { id: o.id as string, total: q.total as number } }
+const send = async (order: string, holds: string[]) => { const p = await t.do('ID', 'warehouse', 'parcel.pack', { order, holds, lane }); await t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: 'labelled', tracking: 'TRACK-1', evidence: 'Label printed' }); await t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: 'accepted', evidence: 'Carrier receipt' }) }
+
+test('R052 one line ships, the other is cancelled, and the money adds up to nothing left over', async () => {
+  const w = t.w.ID, deposits = await t.account('ID', 'deposits'), o = await deliver([{ sku: w.sku.S01, qty: 1 }, { sku: w.sku.S02, qty: 1 }])
+  const lines = await t.db.all('SELECT l.*,h.id hold FROM order_line l JOIN hold h ON h.line=l.id WHERE l.order_id=?', o.id), a = lines.find(x => x.sku === w.sku.S01)!, b = lines.find(x => x.sku === w.sku.S02)!
+  await send(o.id, [a.hold]); assert.equal((await orderOf(o.id)).state, 'open')
+  await refuses(t.do('ID', 'manager', 'order.cancel_units', { id: o.id, line: a.id, qty: 1, reason: 'Already gone' }), 'QUANTITY')
+  assert.equal((await t.do('ID', 'manager', 'order.cancel_units', { id: o.id, line: b.id, qty: 1, reason: 'Customer asked' })).state, 'done')
+  const tender = (await t.db.one('SELECT id FROM tender WHERE order_id=?', o.id))!.id
+  const refund = (amount: number) => t.dual('ID', 'finance', 'controller', 'refund.request', { order: o.id, tender, amount, reason: 'Cancelled unit' })
+  await refuses(refund(b.net + 1), 'REFUND_CEILING')
+  await t.do('ID', 'finance', 'refund.confirm', { id: (await refund(b.net)).id, outcome: 'confirmed', reference: 'OUT-0009' })
+  assert.equal(await t.account('ID', 'deposits'), deposits)
+  const earned = (await t.db.one("SELECT delta FROM points WHERE kind='earned' AND ref=?", o.id))!.delta
+  assert.equal(earned, Math.floor((a.net + 15001) / 10000))
+})
+
+test('R052 units inside a labelled parcel stay with the order', async () => {
+  const w = t.w.ID, o = await deliver([{ sku: w.sku.S02, qty: 1 }]), h = (await t.db.one('SELECT * FROM hold WHERE order_id=?', o.id))!
+  await t.do('ID', 'warehouse', 'parcel.pack', { order: o.id, holds: [h.id], lane })
+  await refuses(t.do('ID', 'manager', 'order.cancel_units', { id: o.id, line: h.line, qty: 1, reason: 'Too late' }), 'PARCEL_OPEN')
+})
+
+test('R052 an unpaid order is not cut down, and cancelling every unit closes a paid one', async () => {
+  const w = t.w.ID, u = await t.web('ID', [{ sku: w.sku.S02, qty: 2 }]), line = (await t.db.one('SELECT id FROM order_line WHERE order_id=?', u.o.id))!.id
+  const cut = (qty: number) => t.do('ID', 'manager', 'order.cancel_units', { id: u.o.id, line, qty, reason: 'Customer asked' })
+  await refuses(cut(1), 'UNPAID'); await t.pay('ID', u.o.id, u.q.total)
+  assert.equal((await cut(1)).state, 'open'); assert.equal((await cut(1)).state, 'cancelled')
+})
+
+test('R055 one return pairs with one exchange sale', async () => {
+  const w = t.w.ID, sale = await t.sale('ID', w.sku.S01), line = (await t.db.one('SELECT id FROM order_line WHERE order_id=?', sale.id))!.id
+  const r = await t.do('ID', 'cashier', 'rma.open', { order: sale.id, line, qty: 1, reason: 'Other scent', seal: 'sealed' })
+  await t.sale('ID', w.sku.S02, 1, { exchange: r.id }); await refuses(t.sale('ID', w.sku.S02, 1, { exchange: r.id }), 'EXCHANGED')
+})
+
+test('every journal balances and no stock is negative', () => t.balanced())
