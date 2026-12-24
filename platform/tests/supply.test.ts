@@ -1,0 +1,70 @@
+// Stock rules that must hold after every physical event, checked on a real D1 engine.
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { iso, open, refuses } from './rig.ts'
+import type { Rig } from './rig.ts'
+import { DAY } from '../server/core.ts'
+
+let t: Rig
+before(async () => { t = await open() })
+after(async () => { await t.close() })
+
+/** A fresh released lot, so tests do not depend on each other's stock. */
+async function lot(code: string, good: number, extra: Record<string, unknown> = {}) {
+  const w = t.w.ID, id = (await t.do('ID', 'warehouse', 'lot.receive', { location: w.store, sku: w.sku[code], code: `${code}-T${++n}`, ownership: 'own', unit_cost: 1000, expiry: iso(t.now + 300 * DAY), good, damaged: 0, ...extra })).id as string
+  await t.approve('ID', 'studio', 'safety', 'lotfile', id, { batch: code, quality: 'pass', retention_sample: 'Shelf A', packaging_copy: 'Edition 1', documents: ['Synthetic certificate'] })
+  await t.do('ID', 'safety', 'lot.release', { id, reason: 'Dossier complete' })
+  return id
+}
+let n = 0
+
+test('R033 a partly damaged carton adds up to the units received', async () => {
+  const id = await lot('S02', 5, { damaged: 2 })
+  assert.equal(await t.qty(id, 'available'), 5); assert.equal(await t.qty(id, 'damaged'), 2)
+})
+
+test('R034 twelve sent and eleven received leaves one exception, written off once', async () => {
+  const w = t.w.ID, id = await lot('S02', 12), before = await t.account('ID', 'write_off')
+  const tr = await t.do('ID', 'warehouse', 'transfer.send', { lot: id, from: w.store, to: w.warehouse, qty: 12 })
+  assert.deepEqual((await t.do('ID', 'warehouse', 'transfer.receive', { id: tr.id, received: 11 })).short, 1)
+  assert.equal(await t.qty(id, 'available'), 11); assert.equal(await t.qty(id, 'exception'), 1)
+  await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.warehouse, from: 'exception', to: 'disposed', qty: 1, reason: 'Not found' })
+  assert.equal(await t.account('ID', 'write_off') - before, 1000)
+})
+
+test('R036 a count shortage changes nothing until approved and is written off once', async () => {
+  const w = t.w.ID, id = await lot('S02', 10), before = await t.account('ID', 'write_off')
+  const k = await t.do('ID', 'warehouse', 'count.submit', { location: w.store, lot: id, counted: 8 })
+  assert.equal(await t.qty(id, 'available'), 10)
+  await t.do('ID', 'manager', 'count.approve', { id: k.id, accept: true, reason: 'Recounted' })
+  assert.equal(await t.qty(id, 'available'), 8); assert.equal(await t.qty(id, 'exception'), 2)
+  await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.store, from: 'exception', to: 'disposed', qty: 2, reason: 'Not found' })
+  assert.equal(await t.account('ID', 'write_off') - before, 2000)
+})
+
+test('R036 a missing unit that turns up goes back without a gap in the books', async () => {
+  const w = t.w.ID, id = await lot('S02', 4), inventory = await t.account('ID', 'inventory')
+  const k = await t.do('ID', 'warehouse', 'count.submit', { location: w.store, lot: id, counted: 3 })
+  await t.do('ID', 'manager', 'count.approve', { id: k.id, accept: true, reason: 'Recounted' })
+  await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.store, from: 'exception', to: 'quarantine', qty: 1, reason: 'Found behind shelf' })
+  assert.equal(await t.account('ID', 'inventory'), inventory)
+})
+
+test('R005 a store manager cannot approve counts or set prices outside their store', async () => {
+  const w = t.w.ID
+  const k = await t.do('ID', 'warehouse', 'count.submit', { location: w.second!, lot: w.lot.S01, counted: 1 })
+  await refuses(t.do('ID', 'manager', 'count.approve', { id: k.id, accept: true, reason: 'Other store' }), 'LOCATION')
+  await refuses(t.do('ID', 'manager', 'price.set', { sku: w.sku.S02, location: w.second!, amount: 429000, reason: 'Other store' }), 'LOCATION')
+  await refuses(t.do('ID', 'manager', 'price.set', { sku: w.sku.S02, amount: 429000, reason: 'Every store' }), 'LOCATION')
+  await t.do('ID', 'manager', 'price.set', { sku: w.sku.S02, location: w.store, channel: 'pos', amount: 429000, reason: 'Own store' })
+})
+
+test('R034 units promised to a channel cannot be given away, opened or moved out', async () => {
+  const w = t.w.MY, free = await t.free(w.sku.S03)
+  await t.db.batch([t.db.q('INSERT INTO allocation(entity,sku,location,slice,target,confirmed,updated) VALUES(?,?,?,?,?,?,?)', w.entity, w.sku.S03, w.store, 'shopee-my', free, free, t.now)])
+  await refuses(t.do('MY', 'warehouse', 'transfer.send', { lot: w.lot.S03, from: w.store, to: w.warehouse, qty: 1 }), 'ALLOCATED')
+  await refuses(t.do('MY', 'adviser', 'tester.open', { location: w.store, lot: w.lot.S03, check_days: 30 }), 'ALLOCATED')
+  assert.equal(await t.free(w.sku.S03), free)
+})
+
+test('every journal balances and no stock is negative', () => t.balanced())

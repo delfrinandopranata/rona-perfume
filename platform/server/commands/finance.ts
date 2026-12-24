@@ -16,7 +16,7 @@ export const marketDay = (c: Ctx) => localDay(c.actor.market === 'ID' ? 'Asia/Ja
 /** What still stops a month from closing. The close itself checks the same facts inside its batch. */
 export async function closeBlockers(c: Ctx, ym: string) {
   const r = await c.db.one(`SELECT (SELECT count(*) FROM variance WHERE entity=?1 AND state='open' AND strftime('%Y-%m',at/1000,'unixepoch')<=?2) OPEN_VARIANCE,(SELECT count(*) FROM shift WHERE entity=?1 AND state<>'sealed' AND substr(day,1,7)<=?2) SHIFT_OPEN,
-    (SELECT count(*) FROM refund WHERE entity=?1 AND state='pending' AND substr(day,1,7)<=?2) REFUND_PENDING,(SELECT count(*) FROM tender WHERE entity=?1 AND state='review' AND substr(day,1,7)<=?2) PAYMENT_UNRESOLVED`, c.entity, ym) as Row
+    (SELECT count(*) FROM refund WHERE entity=?1 AND state='pending' AND substr(day,1,7)<=?2) REFUND_PENDING,(SELECT count(*) FROM tender WHERE entity=?1 AND state='review' AND note<>'returned' AND substr(day,1,7)<=?2) PAYMENT_UNRESOLVED`, c.entity, ym) as Row
   return Object.entries({ MONTH_RUNNING: ym >= marketDay(c).slice(0, 7) ? 1 : 0, ...r }).filter(([, n]) => n > 0).map(([code, n]) => ({ code, n: n as number }))
 }
 async function closable(c: Ctx, i: Row) {
@@ -42,9 +42,9 @@ define({
     dual: async (c, i) => { await closable(c, i); return ['owner', 'finance'] },
     async run(c, i) {
       await closable(c, i); const rep = await monthReport(c.db, c.entity, i.ym)
-      c.guard('OPEN_VARIANCE', "NOT EXISTS(SELECT 1 FROM variance WHERE entity=? AND state='open' AND strftime('%Y-%m',at/1000,'unixepoch')<=?)", c.entity, i.ym); c.guard('SHIFT_OPEN', "NOT EXISTS(SELECT 1 FROM shift WHERE entity=? AND state<>'sealed' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('REFUND_PENDING', "NOT EXISTS(SELECT 1 FROM refund WHERE entity=? AND state='pending' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('PAYMENT_UNRESOLVED', "NOT EXISTS(SELECT 1 FROM tender WHERE entity=? AND state='review' AND substr(day,1,7)<=?)", c.entity, i.ym)
+      c.guard('OPEN_VARIANCE', "NOT EXISTS(SELECT 1 FROM variance WHERE entity=? AND state='open' AND strftime('%Y-%m',at/1000,'unixepoch')<=?)", c.entity, i.ym); c.guard('SHIFT_OPEN', "NOT EXISTS(SELECT 1 FROM shift WHERE entity=? AND state<>'sealed' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('REFUND_PENDING', "NOT EXISTS(SELECT 1 FROM refund WHERE entity=? AND state='pending' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('PAYMENT_UNRESOLVED', "NOT EXISTS(SELECT 1 FROM tender WHERE entity=? AND state='review' AND note<>'returned' AND substr(day,1,7)<=?)", c.entity, i.ym)
       c.guard('BOOKS_MOVED', '(SELECT count(*) FROM journal WHERE entity=? AND substr(day,1,7)=?)=?', c.entity, i.ym, rep.journals)
-      const text = JSON.stringify(rep); c.object = i.ym; c.add("INSERT INTO period VALUES(?,?,'closed',?,?,?)", c.entity, i.ym, text, await sha(text), c.now); return { digest: await sha(text) }
+      const text = JSON.stringify(rep); c.object = i.ym; c.add("INSERT INTO period(entity,ym,state,report,digest,at) VALUES(?,?,'closed',?,?,?)", c.entity, i.ym, text, await sha(text), c.now); return { digest: await sha(text) }
     }
   },
   'filing.result': {
@@ -55,7 +55,7 @@ define({
       const data = JSON.stringify({ ...JSON.parse(d.data), acknowledgement: i.reference, rejection: i.reason }); c.revision = d.rev
       c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='pending')", d.id, d.rev)
       c.add('UPDATE doc SET state=?,data=?,updated=? WHERE id=?', i.outcome, data, c.now, d.id)
-      c.add('INSERT INTO doc_rev VALUES(?,?,?,?,?,?,?)', d.id, d.rev, i.outcome, data, c.actor.person, i.reason || i.reference, c.now)
+      c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev, i.outcome, data, c.actor.person, i.reason || i.reference, c.now)
       return { id: d.id, state: i.outcome }
     }
   }

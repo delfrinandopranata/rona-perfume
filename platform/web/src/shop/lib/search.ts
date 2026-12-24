@@ -1,0 +1,95 @@
+import type { Family, Item, Market, Scent } from './types.ts'
+import { level } from './catalogue.ts'
+
+export type Format = 'bottle' | 'vial' | 'kit'
+export type Strength = 'soft' | 'medium' | 'strong'
+export interface Filters { q: string; family: Family | ''; house: string; format: Format | ''; max: number | null; intensity: Strength | ''; available: boolean }
+export const noFilters: Filters = { q: '', family: '', house: '', format: '', max: null, intensity: '', available: false }
+export const formatOf = (i: Item): Format => (i.kind === 'partner' ? 'bottle' : i.kind)
+export const strength = (n: number): Strength => (n <= 2 ? 'soft' : n === 3 ? 'medium' : 'strong')
+
+const words: Record<Family, string> = {
+  fresh: 'segar fresh ringan light', floral: 'bunga floral flower', woody: 'kayu woody wood', amber: 'amber damar resin hangat warm', mixed: 'sampel sample set discovery',
+}
+// Names shoppers use for the same smell on either side of the strait.
+const same = [['melati', 'melur', 'jasmine', 'sambac'], ['cendana', 'sandalwood', 'santal'], ['vetiver', 'vetivert', 'akar wangi'], ['musk', 'kesturi', 'kasturi'], ['jeruk', 'limau', 'citrus', 'sitrus', 'oren', 'orange'], ['teh', 'tea'], ['pir', 'pear'], ['vial', 'sampel', 'sample', 'tester']]
+
+export const fold = (s: string): string =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** Edit distance that counts a swapped pair as one slip, stopping once past the limit. */
+export function slips(a: string, b: string, limit: number): number {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1
+  let before: number[] = [], last = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i]
+    for (let j = 1; j <= b.length; j++) {
+      let n = Math.min(last[j]! + 1, row[j - 1]! + 1, last[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) n = Math.min(n, before[j - 2]! + 1)
+      row.push(n)
+    }
+    if (Math.min(...row) > limit) return limit + 1
+    before = last; last = row
+  }
+  return last[b.length]!
+}
+function near(term: string, word: string): number {
+  if (word === term) return 3
+  if (term.length >= 2 && word.startsWith(term)) return 2
+  const limit = term.length >= 8 ? 2 : term.length >= 4 ? 1 : 0
+  return limit && slips(term, word, limit) <= limit ? 1 : 0
+}
+const cache = new WeakMap<Scent, string[]>()
+function index(s: Scent): string[] {
+  let own = cache.get(s)
+  if (!own) {
+    const text = ' ' + fold([s.name, s.house, words[s.family], ...s.copy.flatMap(c => [c.opening, c.heart, c.drydown, c.synonyms])].join(' ')) + ' '
+    own = [...new Set((text + same.filter(g => g.some(w => text.includes(` ${w} `))).flat().join(' ')).split(' ').filter(Boolean))]
+    cache.set(s, own)
+  }
+  return own
+}
+/** Every word typed must match something. Zero means no match. */
+export function relevance(s: Scent, q: string): number {
+  const terms = fold(q).split(' ').filter(Boolean)
+  if (!terms.length) return 1
+  const own = index(s), name = fold(s.name).split(' ')
+  let score = 0
+  for (const t of terms) {
+    const best = Math.max(...own.map(w => near(t, w)))
+    if (!best) return 0
+    score += best + Math.max(...name.map(w => near(t, w)))
+  }
+  return score
+}
+export function search(all: Scent[], f: Filters, store: string): Scent[] {
+  return all.map((s, i) => ({ s, i, r: relevance(s, f.q) }))
+    .filter(({ s, r }) => r > 0 && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.intensity || strength(s.intensity) === f.intensity)
+      // One format has to satisfy size, budget and stock together.
+      && s.items.some(i => (!f.format || formatOf(i) === f.format) && (f.max === null || i.price <= f.max) && (!f.available || level(i, store) !== 'none')))
+    .sort((a, b) => b.r - a.r || a.i - b.i).map(x => x.s)
+}
+/** Choices come only from what the server released for this country, so hidden houses never leak. */
+export const facets = (all: Scent[]) => ({
+  houses: [...new Set(all.map(s => s.house))], families: [...new Set(all.map(s => s.family))], formats: [...new Set(all.flatMap(s => s.items.map(formatOf)))],
+})
+export const budgets: Record<Market, number[]> = { ID: [150000, 400000, 700000], MY: [5000, 12000, 21000] }
+
+const lists = { family: ['fresh', 'floral', 'woody', 'amber', 'mixed'], format: ['bottle', 'vial', 'kit'], intensity: ['soft', 'medium', 'strong'] } as const
+export function toQuery(f: Filters): string {
+  const p = new URLSearchParams()
+  if (f.q.trim()) p.set('q', f.q.trim())
+  for (const k of ['family', 'house', 'format', 'intensity'] as const) if (f[k]) p.set(k, f[k])
+  if (f.max !== null) p.set('max', String(f.max))
+  if (f.available) p.set('available', '1')
+  return p.toString()
+}
+export function fromQuery(query: string): Filters {
+  const p = new URLSearchParams(query), max = p.get('max')
+  const pick = <T extends string>(k: string, ok: readonly T[]): T | '' => ok.find(x => x === p.get(k)) ?? ''
+  return {
+    q: (p.get('q') ?? '').slice(0, 80), house: (p.get('house') ?? '').slice(0, 80), available: p.get('available') === '1',
+    family: pick('family', lists.family), format: pick('format', lists.format), intensity: pick('intensity', lists.intensity),
+    max: max && /^\d{1,9}$/.test(max) ? Number(max) : null,
+  }
+}
