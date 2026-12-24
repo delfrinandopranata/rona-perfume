@@ -185,3 +185,66 @@ test('every audited command has a plain name in three languages', async () => {
   const ops = new Set([...Object.keys(registry), ...[...files.matchAll(/(?:'(?:system|customer)',|t!?\.person, |note\()'([a-z]+\.[a-z_]+)'/g)].map(m => m[1])]); assert.ok(ops.size > 90)
   assert.deepEqual([...ops].filter(op => actWords['did.' + op]?.length !== 3), [])
 })
+const profile = { ID: { legal_name: 'PT Contoh & Rekan', tax_id: '0012345678901000', branch_id: '0012345678901000000000', street: 'Jalan Contoh 1', city: 'Jakarta', phone: '+62210000000', evidence: ['Synthetic'] }, MY: { legal_name: 'Contoh Sdn Bhd', tax_id: 'C1234567890', reg_no: '202601000001', msic: '47722', activity: 'Retail sale of perfume', street: 'Jalan Contoh 1', city: 'Kuala Lumpur', postcode: '50480', state_code: '14', phone: '+60300000000', evidence: ['Synthetic'] } }
+test('R110 one-buyer tax files follow the official layout, name what is missing and freeze when filed', async () => {
+  for (const m of markets) {
+    const r = await open(); try {
+      const sale = await r.sale(m, r.w[m].sku.S02), base = { template: m === 'ID' ? 'coretax' : 'myinvois', template_version: '9', applicability: 'Business buyer', order: sale.id }, save = async (data: Row) => { const d = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data }); return { id: d.id, v: await r.view(m, 'finance', 'filing', { id: d.id }) } }
+      const bare = (await save(base)).v; assert.equal(bare.file, null); for (const code of ['VERSION', 'NO_SELLER', 'TAX_CODE', 'BUYER_FIELD']) assert.ok(bare.findings.some((f: Row) => f.code === code && f.stop), code)
+      await r.approve(m, 'finance', 'controller', 'tax_profile', '', profile[m])
+      const buyer = m === 'ID' ? { template_version: '1.6.1', tax_code: 'ID04', buyer_name: 'PT <Hotel>', buyer_id_type: 'TIN', buyer_id: '0099999999999000', buyer_branch: '0099999999999000000000', buyer_address: 'Jalan Hotel 2' } : { template_version: '1.0', tax_code: 'MY06', buyer_name: 'Hotel <One>', buyer_tin: 'C9999999990', buyer_id_type: 'BRN', buyer_id: '202601000002', buyer_address: 'Jalan Hotel 2', buyer_city: 'Ipoh', buyer_state: '08', buyer_phone: '+60500000000' }
+      const { id, v } = await save({ ...base, ...buyer }); assert.deepEqual(v.findings, []); const x = v.file.text as string
+      if (m === 'ID') {
+        assert.deepEqual([...x.matchAll(/<(\w+)[ >]/g)].map(k => k[1]), ['TaxInvoiceBulk', 'TIN', 'ListOfTaxInvoice', 'TaxInvoice', 'TaxInvoiceDate', 'TaxInvoiceOpt', 'TrxCode', 'AddInfo', 'CustomDoc', 'CustomDocMonthYear', 'RefDesc', 'FacilityStamp', 'SellerIDTKU', 'BuyerTin', 'BuyerDocument', 'BuyerCountry', 'BuyerDocumentNumber', 'BuyerName', 'BuyerAdress', 'BuyerEmail', 'BuyerIDTKU', 'ListOfGoodService', 'GoodService', 'Opt', 'Code', 'Name', 'Unit', 'Price', 'Qty', 'TotalDiscount', 'TaxBase', 'OtherTaxBase', 'VATRate', 'VAT', 'STLGRate', 'STLG'])
+        const n = (k: string) => Number(new RegExp(`<${k}>([\\d.]+)<`).exec(x)![1]); assert.ok(Math.abs(n('OtherTaxBase') - n('TaxBase') * 11 / 12) < 0.01); assert.ok(Math.abs(n('VAT') - v.packet.document.tax) <= 1); assert.ok(x.includes('PT &lt;Hotel&gt;') && x.includes('<TrxCode>04</TrxCode>'))
+      } else for (const k of ['listVersionID="1.0"', '<cbc:ID schemeID="BRN">202601000002</cbc:ID>', 'listID="CLASS">022<', 'Hotel &lt;One&gt;', `<cbc:PayableAmount currencyID="MYR">${(sale.total / 100).toFixed(2)}<`, 'name="Retail sale of perfume">47722<']) assert.ok(x.includes(k), k)
+      await r.do(m, 'controller', 'doc.move', { id, rev: 1, to: 'approved', reason: 'Checked' }); await r.do(m, 'finance', 'doc.move', { id, rev: 1, to: 'pending', reason: 'Uploaded by hand' })
+      await r.approve(m, 'finance', 'controller', 'tax_profile', '', { ...profile[m], legal_name: 'New name' }); assert.equal((await r.view(m, 'finance', 'filing', { id })).file.text, x)
+      const log = await r.db.all("SELECT detail FROM audit WHERE op='doc.save'"); assert.equal(JSON.stringify(log).includes('Jalan Hotel'), false); assert.equal(JSON.stringify(log).includes('0099999999999000'), false)
+      await refuses(r.view(m, 'manager', 'filing', { id }), 'FORBIDDEN')
+    } finally { await r.close() }
+  }
+})
+test('R110 a month file holds each handover once and leaves out what has its own document', async () => {
+  for (const m of markets) {
+    const r = await open(); try {
+      await r.approve(m, 'finance', 'controller', 'tax_profile', '', profile[m]); const a = await r.sale(m, r.w[m].sku.S02), b = await r.sale(m, r.w[m].sku.S02), month = (await r.view(m, 'finance', 'filing', { id: (await r.do(m, 'finance', 'doc.save', { kind: 'filing', data: { template: m === 'ID' ? 'coretax' : 'myinvois', template_version: '1', applicability: 'x', order: a.id } })).id })).packet.document.day.slice(0, 7)
+      const data = { template: m === 'ID' ? 'coretax_retail' : 'myinvois_month', template_version: m === 'ID' ? '1.A5/1.A9/1.B' : '1.0', tax_code: m === 'ID' ? 'Normal' : 'MY06', applicability: 'Consumers', month }, saved = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data }), show = () => r.view(m, 'finance', 'filing', { id: saved.id })
+      await refuses(r.do(m, 'finance', 'doc.save', { kind: 'filing', data: { ...data, month: '' } }), 'INPUT'); assert.ok((await show()).findings.some((f: Row) => f.code === 'MONTH_OPEN'))
+      const own = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data: { template: m === 'ID' ? 'coretax' : 'myinvois', template_version: '1', applicability: 'Own invoice', order: b.id } })
+      const start = r.now; r.now = T0 + 40 * DAY; const v = await show(); assert.deepEqual(v.findings.filter((f: Row) => f.stop), []); assert.equal(v.packet.document.total, a.total + b.total)
+      if (m === 'ID') { const rows = v.file.text.trim().split('\r\n'); assert.equal(rows[0], 'TrxCode,BuyerName,BuyerIdOpt,BuyerIdNumber,GoodServiceOpt,SerialNo,TransactionDate,TaxBaseSellingPrice,OtherTaxBaseSellingPrice,VAT,STLG,Info'); assert.equal(rows.length, 3); assert.match(rows[1], /^Normal,-,NIK,0{16},A,[^,]+,\d\d\/\d\d\/\d{4},\d+,\d+,\d+,0,$/) }
+      else { assert.ok(v.file.text.includes('EI00000000010') && v.file.text.includes('listID="CLASS">004<')); assert.equal(v.file.text.match(/<cac:InvoiceLine>/g).length, 1) }
+      r.now = start; await r.do(m, 'controller', 'doc.move', { id: own.id, rev: 1, to: 'approved', reason: 'Checked' }); r.now = T0 + 40 * DAY; const less = await show(); assert.equal(less.packet.document.total, a.total); assert.ok(less.findings.some((f: Row) => f.code === 'OWN_DOCUMENT' && f.n === 1))
+    } finally { await r.close() }
+  }
+})
+test('R106 a quote shows its tax, and reservations, dispatch and invoices follow its tier prices', async () => {
+  for (const m of markets) {
+    const r = await open(); try {
+      const { sku, store } = r.w[m], unit = m === 'ID' ? 300000 : 12000, off = m === 'ID' ? 250000 : 10000
+      const a = await r.approve(m, 'buyer', 'finance', 'trade_account', 'x', { legal_name: 'Hotel', territories: [m], rights: 'x', credit_limit: unit * 20, contact: 'x', addresses: ['Jalan Contoh 1, Kota'], expires: '2027-06-01' }), data = { account: a, location: store, lines: [`${sku.S01}|10|${unit}`], tiers: [`${sku.S01}|3|${off}`], min_units: 5, deposit: 0, lead_days: 1, sample_allowance: 0, artwork: 'A', partial: true, expires: '2027-06-01' }
+      for (const tiers of [[`${sku.S01}|11|${off}`], [`${sku.S01}|3|${unit}`], [`${sku.S01}|1|${off}`], [`${sku.S02}|3|${off}`]]) await refuses(r.do(m, 'buyer', 'doc.save', { kind: 'trade_quote', data: { ...data, tiers } }), 'TIERS')
+      const id = await r.approve(m, 'buyer', 'finance', 'trade_quote', 'x', data), q = (await r.view(m, 'buyer', 'trade')).quotes[0]; assert.equal(q.total, off * 10); assert.equal(q.tax, off * 10 - Math.round(off * 10 * 10000 / (10000 + q.lines[0].tax_bp)))
+      await r.do(m, 'manager', 'trade.accept', { quote: id, rev: 1, artwork: 'A', evidence: 'x' }); const take = (qty: number) => r.do(m, 'manager', 'trade.reserve', { quote: id, keep_days: 9, recipients: [{ address: 'Jalan Contoh 1, Kota', sku: sku.S01, qty }] }), units = async () => (await r.db.all('SELECT unit,state FROM trade_parcel WHERE quote=? ORDER BY rowid', id).catch(() => r.db.all('SELECT unit,state FROM trade_parcel WHERE quote=?', id))).map(x => x.unit)
+      await take(1); assert.deepEqual(await units(), [unit]); await take(2); assert.deepEqual(await units(), [off, off])
+      const parcels = (await r.view(m, 'buyer', 'trade')).parcels, two = parcels.find((p: Row) => p.qty === 2), one = parcels.find((p: Row) => p.qty === 1); await r.do(m, 'manager', 'trade.release', { parcel: one.id, reason: 'x' })
+      assert.equal((await r.db.one('SELECT unit FROM trade_parcel WHERE id=?', two.id))!.unit, unit); assert.equal((await r.do(m, 'manager', 'trade.dispatch', { parcel: two.id, evidence: 'x' })).invoiced, unit * 2)
+      await refuses(r.do(m, 'manager', 'trade.deliver', { parcel: one.id, evidence: 'x' }), 'PARCEL'); await r.do(m, 'manager', 'trade.deliver', { parcel: two.id, evidence: 'Signed: front desk' }); await refuses(r.do(m, 'manager', 'trade.deliver', { parcel: two.id, evidence: 'again' }), 'ALREADY_DELIVERED'); assert.equal((await r.view(m, 'manager', 'trade')).parcels.find((p: Row) => p.id === two.id).delivered, 'Signed: front desk')
+      await take(1); assert.equal((await r.db.one('SELECT unit FROM trade_parcel WHERE id=?', two.id))!.unit, unit); assert.equal('tax' in (await r.view(m, 'warehouse', 'trade')).quotes[0], false); await r.balanced()
+    } finally { await r.close() }
+  }
+})
+test('R115 a campaign reports its margin after returns and says when attribution is missing', async () => {
+  for (const m of markets) {
+    const r = await open(); try {
+      const promo = await r.approve(m, 'marketing', 'finance', 'promotion', 'x', { type: 'percent', value: 1000, min_basket: 0, priority: 1, stackable: false, skus: [r.w[m].sku.S01], exclude: [], channels: ['*'], funded_by: 'seller', starts: '2026-12-01', expires: '2027-01-01' }), base = { audience: 'Members', purpose: 'marketing', channel: 'email', exclusions: 'none', budget: 1000, budget_owner: 'Lead', holdout_bp: 0, starts: '2026-12-01', expires: '2026-12-31' }
+      await refuses(r.do(m, 'marketing', 'doc.save', { kind: 'campaign', data: { ...base, promotion: 'dc_missing' } }), 'PROMOTION'); const linked = await r.approve(m, 'marketing', 'finance', 'campaign', 'x', { ...base, promotion: promo }), bare = await r.approve(m, 'marketing', 'finance', 'campaign', 'x', base)
+      const s = await r.sale(m, r.w[m].sku.S01, 2); await r.sale(m, r.w[m].sku.S02); const at = async (id: string, who = 'finance') => (await r.view(m, who, 'campaigns')).items.find((x: Row) => x.id === id), l = (await r.db.one('SELECT * FROM order_line WHERE order_id=?', s.id))!, cost = (await r.db.one('SELECT sum(h.qty*t.unit_cost) n FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=?', l.id))!.n
+      const x = await at(linked); assert.equal(x.orders, 1); assert.equal(x.unlinked, 1); assert.equal(x.sales, l.net - l.tax); assert.equal(x.margin, l.net - l.tax - cost); assert.equal(x.after_budget, x.margin - 1000)
+      const none = await at(bare); assert.equal(none.linked, false); assert.equal(none.margin, undefined); assert.equal('margin' in await at(linked, 'marketing'), false)
+      const lot = (await r.db.one('SELECT lot FROM hold WHERE line=?', l.id))!.lot; await r.db.batch([r.db.q("INSERT INTO rma(id,entity,order_id,line,qty,reason,seal,state,value,lot,disposition,due,at) SELECT 'rm_t',entity,order_id,id,1,'x','sealed','closed',net/2,?,'restock',0,0 FROM order_line WHERE id=?", lot, l.id), r.db.q('UPDATE order_line SET returned=1 WHERE id=?', l.id)])
+      const y = await at(linked); assert.equal(y.returned, 1); assert.ok(Math.abs(y.margin * 2 - x.margin) <= 3, `${y.margin} ${x.margin}`)
+    } finally { await r.close() }
+  }
+})

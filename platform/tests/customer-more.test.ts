@@ -89,3 +89,10 @@ test('R096 erasing a profile removes its delivery address, and waits for a parce
   await refuses(erase(), 'DELIVERY_OPEN'); await pub.cancel(t.env, { secret: w.secret }, t.now); await erase()
   const g = JSON.parse((await t.db.one('SELECT gift FROM orders WHERE id=?', w.o.id))!.gift); assert.equal(g.address, undefined); assert.equal(g.name, undefined)
 })
+test('R093 erasing a person covers every profile merged into theirs', async () => {
+  const made = async (n: string) => { const w = await t.web('MY', [{ sku: t.w.MY.sku.S01!, qty: 1 }], {}, { name: n, contact: n + '@example.com', contact_kind: 'email', marketing: true }), c = (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer as string; await t.do('MY', 'care', 'customer.verify', { id: c, evidence: 'Receipt' }); return c }
+  const a = await made('first-merged'), b = await made('second-merged'), c = await made('last-kept')
+  await t.dual('MY', 'care', 'manager', 'customer.merge', { from: a, into: b, evidence: 'Same person' }); await t.dual('MY', 'care', 'manager', 'customer.merge', { from: b, into: c, evidence: 'Same person' })
+  await t.do('MY', 'care', 'customer.erase', { id: c, basis: 'Written request' })
+  for (const id of [a, b, c]) { const x = (await t.db.one('SELECT state,name,contact_enc,contact_hash FROM customer WHERE id=?', id))!; assert.deepEqual([x.state, x.name, x.contact_enc, x.contact_hash], ['erased', '', null, null]); assert.equal((await t.db.one('SELECT state FROM consent WHERE customer=? ORDER BY seq DESC LIMIT 1', id))!.state, 'withdrawn') }
+})

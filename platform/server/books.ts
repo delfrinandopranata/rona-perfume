@@ -95,7 +95,7 @@ export async function placeOrder(c: Ctx, n: NewOrder) {
   c.object = id
   return { id, lines: out, short, holds }
 }
-const part = (total: number, qty: number, upto: number) => Math.floor(total * upto / qty)
+export const part = (total: number, qty: number, upto: number) => Math.floor(total * upto / qty)
 /** Hand goods over: stock leaves, revenue and cost are recognised once, benefits are granted. */
 export async function fulfil(c: Ctx, o: Row, holds: Row[], known?: Row[]) {
   need(holds.length, 'NOTHING_RESERVED')

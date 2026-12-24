@@ -1,5 +1,5 @@
 // Draws a form from the input shape the server publishes for a command or a record kind.
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ApiError, Row } from '../lib/api.ts'
 import { money, parseMoney, scale } from '../lib/format.ts'
@@ -41,13 +41,13 @@ function One({ name, shape, value, onChange, picks, currency, error, hint }: { n
   if (shape.t === 'text' && (shape.max ?? 0) >= 300) return <Field {...f} className="sm:col-span-2"><Textarea rows={(shape.max ?? 0) > 2000 ? 8 : 3} maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} /></Field>
   return <Field {...f}><Input maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} /></Field>
 }
-export function Fields({ shapes, value, onChange, picks = {}, currency, error, hints = {} }: { shapes: Shapes; value: Row; onChange: (v: Row) => void; picks?: Picks; currency: string; error?: ApiError | null; hints?: Record<string, ReactNode> }) {
+export function Fields({ shapes, value, onChange, picks = {}, currency, error, hints = {}, heads = {} }: { shapes: Shapes; value: Row; onChange: (v: Row) => void; picks?: Picks; currency: string; error?: ApiError | null; hints?: Record<string, ReactNode>; heads?: Record<string, ReactNode> }) {
   const at = error?.code === 'INPUT' ? String(error.detail.field ?? '').replace(/^data\./, '').split('.')[0] : ''
-  return <>{Object.entries(shapes).map(([k, s]) => <One key={k} name={k} shape={s} value={value[k]} onChange={v => onChange({ ...value, [k]: v })} picks={picks} currency={currency} hint={hints[k]} error={k === at ? problem(error!) : undefined} />)}</>
+  return <>{Object.entries(shapes).map(([k, s]) => <Fragment key={k}>{heads[k] && <h3 className="border-t border-line pt-4 font-bold sm:col-span-2">{heads[k]}</h3>}<One name={k} shape={s} value={value[k]} onChange={v => onChange({ ...value, [k]: v })} picks={picks} currency={currency} hint={hints[k]} error={k === at ? problem(error!) : undefined} /></Fragment>)}</>
 }
 /** Blank lines dropped, empty lists and unchecked boxes made explicit, so the server sees what the person saw. */
 export const tidy = (shapes: Shapes, v: Row): Row => Object.fromEntries(Object.entries(shapes).flatMap(([k, s]) => { let x = v[k]; if (s.t === 'bool') x = !!x; if (s.t === 'list') { x = (x ?? []).filter((y: unknown) => y !== ''); if (s.of?.t === 'obj') x = x.map((y: Row) => tidy(s.of.of, y)); if (s.optional && !x.length) x = undefined } return x === undefined || x === null || x === '' ? [] : [[k, x]] }))
-export function ShapeForm({ shapes, initial = {}, picks, currency, busy, error, submit, onSubmit, hints, children }: { shapes: Shapes; initial?: Row; picks?: Picks; currency: string; busy?: boolean; error?: ApiError | null; submit: ReactNode; onSubmit: (v: Row) => void; hints?: Record<string, ReactNode>; children?: ReactNode }) {
+export function ShapeForm({ shapes, initial = {}, picks, currency, busy, error, submit, onSubmit, hints, heads, children }: { shapes: Shapes; initial?: Row; picks?: Picks; currency: string; busy?: boolean; error?: ApiError | null; submit: ReactNode; onSubmit: (v: Row) => void; hints?: Record<string, ReactNode>; heads?: Record<string, ReactNode>; children?: ReactNode }) {
   useLang(); const [v, set] = useState<Row>(initial)
-  return <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); onSubmit(tidy(shapes, v)) }}><Fields shapes={shapes} value={v} onChange={set} picks={picks} currency={currency} error={error} hints={hints} /><div className="grid gap-3 sm:col-span-2">{children}{error && !(error.code === 'INPUT' && String(error.detail.field ?? '').replace(/^data\./, '').split('.')[0] in shapes) && <p role="alert" className="text-sm font-bold text-bad">{problem(error)}</p>}<Button type="submit" busy={busy} className="justify-self-start">{submit}</Button></div></form>
+  return <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={e => { e.preventDefault(); onSubmit(tidy(shapes, v)) }}><Fields shapes={shapes} value={v} onChange={set} picks={picks} currency={currency} error={error} hints={hints} heads={heads} /><div className="grid gap-3 sm:col-span-2">{children}{error && !(error.code === 'INPUT' && String(error.detail.field ?? '').replace(/^data\./, '').split('.')[0] in shapes) && <p role="alert" className="text-sm font-bold text-bad">{problem(error)}</p>}<Button type="submit" busy={busy} className="justify-self-start">{submit}</Button></div></form>
 }

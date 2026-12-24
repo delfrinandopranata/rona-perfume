@@ -4,7 +4,10 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { approvedValue, giftSums } from './gift-value.ts'
-import { quoteLines, standing } from './commands/trade.ts'
+import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
+import { packet } from './filing.ts'
+import type { Packet } from './filing.ts'
+import { earned, feesOf, sold } from './channel-views.ts'
 import { limits, modeFor } from './usage.ts'
 
 interface View { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -28,18 +31,21 @@ export const office: Record<string, View> = {
     roles: ['manager', 'warehouse', 'buyer', 'finance', 'owner'], async run(c, p) {
       const w = within(c, ['manager', 'warehouse', 'buyer', 'finance', 'owner'], 'p.location'), rich = c.has('buyer', 'finance', 'owner', 'manager')
       const [parcels, quotes, accounts, skus] = await Promise.all([
-        c.db.all(`SELECT p.id,p.quote,p.sku,k.code,s.name,p.qty,p.state,p.problem,p.location,p.purge_at,p.recipient_enc IS NOT NULL addressed FROM trade_parcel p JOIN sku k ON k.id=p.sku JOIN scent s ON s.id=k.scent WHERE p.entity=? AND (?='' OR p.quote=?) AND ${w.sql} ORDER BY CASE p.state WHEN 'held' THEN 0 WHEN 'reserved' THEN 1 ELSE 2 END,p.purge_at DESC LIMIT 200`, c.entity, p.quote ?? '', p.quote ?? '', ...w.args),
+        c.db.all(`SELECT p.id,p.quote,p.sku,k.code,s.name,p.qty,p.unit,p.state,p.problem,p.location,p.purge_at,p.delivered,p.delivered_at,p.recipient_enc IS NOT NULL addressed FROM trade_parcel p JOIN sku k ON k.id=p.sku JOIN scent s ON s.id=k.scent WHERE p.entity=? AND (?='' OR p.quote=?) AND ${w.sql} ORDER BY CASE p.state WHEN 'held' THEN 0 WHEN 'reserved' THEN 1 ELSE 2 END,p.purge_at DESC LIMIT 200`, c.entity, p.quote ?? '', p.quote ?? '', ...w.args),
         c.db.all("SELECT * FROM doc WHERE entity=? AND kind='trade_quote' AND state<>'retired' ORDER BY updated DESC LIMIT 60", c.entity), c.db.all("SELECT * FROM doc WHERE entity=? AND kind='trade_account' AND state<>'retired' ORDER BY updated DESC LIMIT 60", c.entity),
         c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind IN ('bottle','partner','vial','kit') AND k.state='active' ORDER BY s.name,k.code LIMIT 200", c.entity)])
       const used = await c.db.all("SELECT quote,sku,sum(CASE WHEN state='held' THEN qty ELSE 0 END) held,sum(CASE WHEN state='reserved' THEN qty ELSE 0 END) reserved,sum(CASE WHEN state IN ('sent','purged') THEN qty ELSE 0 END) sent FROM trade_parcel p WHERE entity=? AND NOT (state='purged' AND problem='RELEASED') GROUP BY quote,sku", c.entity)
       const paid = rich ? await c.db.all("SELECT substr(note,7) quote,sum(amount) n FROM tender WHERE entity=? AND note LIKE 'trade:%' AND state='confirmed' GROUP BY note", c.entity) : []
+      // Tax comes from the approved rules in force today. A product without one leaves the tax open instead of guessing.
+      const rules = rich ? await taxRules(c, marketDay(c)) : new Map<string, number>(), sums = (j: Row) => { const lines = quoteLines(j).map(l => ({ value: l.qty * unitAt(j, l.sku, l.qty), bp: rules.get(classes.get(l.sku) ?? '') })); return { total: lines.reduce((a, l) => a + l.value, 0), tax: lines.some(l => l.bp === undefined) ? null : lines.reduce((a, l) => a + taxIn(l.value, l.bp!), 0) } }
+      const quoted = rich ? [...new Set(quotes.flatMap(q => quoteLines(JSON.parse(q.data)).map(l => l.sku)))] : [], classes = new Map(rich ? (await c.db.all('SELECT id,tax_class FROM sku WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(quoted))).map(k => [k.id as string, k.tax_class as string]) : [])
       const names = new Map(accounts.map(a => [a.id, JSON.parse(a.data).legal_name])), label = new Map(skus.map(k => [k.id, k.name + ' · ' + k.code])), places = c.places('manager', 'warehouse', 'buyer', 'finance', 'owner')
       return {
-        parcels, skus, accounts: rich ? await Promise.all(accounts.map(async a => { const j = JSON.parse(a.data), n = await standing(c, a.id); return { id: a.id, state: a.state, expired: !!a.expires && a.expires <= c.now, expires: a.expires, legal_name: j.legal_name, territories: j.territories, rights: j.rights, credit_limit: j.credit_limit, ...n, room: j.credit_limit + n.prepaid - n.owed - n.reserved } })) : [],
+        parcels: parcels.map(({ unit, ...x }): Row => rich ? { ...x, unit } : x), skus, accounts: rich ? await Promise.all(accounts.map(async a => { const j = JSON.parse(a.data), n = await standing(c, a.id); return { id: a.id, state: a.state, expired: !!a.expires && a.expires <= c.now, expires: a.expires, legal_name: j.legal_name, territories: j.territories, rights: j.rights, credit_limit: j.credit_limit, contact: j.contact, addresses: j.addresses ?? [], ...n, room: j.credit_limit + n.prepaid - n.owed - n.reserved } })) : [],
         quotes: quotes.map(q => ({ q, j: JSON.parse(q.data) as Row })).filter(({ q, j }) => (rich || q.state === 'accepted') && (!places || places.includes(j.location))).map(({ q, j }) => ({
           id: q.id, rev: q.rev, state: q.state, expires: q.expires, expired: !!q.expires && q.expires <= c.now, account: j.account, account_name: names.get(j.account) ?? j.account, location: j.location, partial: j.partial, lead_days: j.lead_days, min_units: j.min_units, sample_allowance: j.sample_allowance, artwork: j.artwork, artwork_ok: j.artwork_ok,
-          ...(rich ? { deposit: j.deposit, paid: paid.find(x => x.quote === q.id)?.n ?? 0, total: quoteLines(j).reduce((a, l) => a + l.qty * l.unit, 0) } : {}),
-          lines: quoteLines(j).map(l => { const u = used.find(x => x.quote === q.id && x.sku === l.sku); return { sku: l.sku, label: label.get(l.sku) ?? l.sku, qty: l.qty, held: u?.held ?? 0, reserved: u?.reserved ?? 0, sent: u?.sent ?? 0, ...(rich ? { unit: l.unit } : {}) } })
+          ...(rich ? { deposit: j.deposit, paid: paid.find(x => x.quote === q.id)?.n ?? 0, ...sums(j) } : {}),
+          lines: quoteLines(j).map(l => { const u = used.find(x => x.quote === q.id && x.sku === l.sku); return { sku: l.sku, label: label.get(l.sku) ?? l.sku, qty: l.qty, held: u?.held ?? 0, reserved: u?.reserved ?? 0, sent: u?.sent ?? 0, ...(rich ? { unit: l.unit, tax_bp: rules.get(classes.get(l.sku) ?? '') ?? null, tiers: ((j.tiers ?? []) as string[]).map(x => x.split('|')).filter(x => x[0] === l.sku).map(x => ({ from: +x[1], unit: +x[2] })).sort((a, b) => a.from - b.from) } : {}) } })
         }))
       }
     }
@@ -65,6 +71,29 @@ export const office: Record<string, View> = {
       return {
         currency: c.actor.currency, from, to, lines, refunds: refunds!.n, slow: slow.map(({ cost: k, ...r }) => ({ ...r, ...(cost ? { cost: k } : {}) })), samplingCost: cost ? tester!.n : null, conversion: { ...kits, rate: kits!.delivered ? kits!.converted / kits!.delivered : null }, ageing, stockouts: outs!.n, stockouts_open: outs!.open ?? 0, payoutsWaiting: wide ? payout : [],
         coverage: channels.map(channel => { const own = !routes.some(r => r.channel === channel), r = routes.find(x => x.channel === channel); return { channel, source: own ? 'own' : r!.mode === 'fixture' || r!.mode === 'disabled' ? 'files' : 'connection', last: own ? c.now : r!.last_ok, fees_to: statements.find(x => x.channel === channel)?.last ?? null } }), scope: wide ? 'entity' : 'outlets'
+      }
+    }
+  },
+  /** What each campaign earned after returns, from the orders' own records. An order counts only when it carries the campaign's promotion or marketplace code. */
+  campaigns: {
+    roles: ['marketing', 'finance', 'owner'], async run(c) {
+      const cost = c.has(...money), list = (await c.db.all("SELECT id,state,data FROM doc WHERE entity=? AND kind='campaign' AND state IN ('approved','suspended','retired') ORDER BY updated DESC LIMIT 40", c.entity)).map((d): Row => ({ id: d.id, state: d.state, ...JSON.parse(d.data) })); if (!list.length) return { currency: c.actor.currency, items: [], partial: false }
+      const from = list.map(x => x.starts).sort()[0], to = list.map(x => x.expires).sort().at(-1)!, keys = (k: string) => JSON.stringify([...new Set(list.map(x => x[k]).filter(Boolean))]), cap = 1500
+      const [links, days] = await Promise.all([
+        c.db.all(`SELECT o.id,o.day,json_extract(e.value,'$.id') key FROM orders o JOIN order_line l ON l.order_id=o.id JOIN json_each(l.snapshot,'$.parts') e WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND json_extract(e.value,'$.id') IN (SELECT value FROM json_each(?4)) UNION SELECT o.id,o.day,'code:'||x.attribution FROM ext_line x JOIN orders o ON o.id=x.order_id WHERE x.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND x.attribution IN (SELECT value FROM json_each(?5)) ORDER BY 2 DESC LIMIT ${cap + 1}`, c.entity, from, to, keys('promotion'), keys('tracking')),
+        c.db.all("SELECT o.day,count(*) n,sum(EXISTS(SELECT 1 FROM ext_line x WHERE x.order_id=o.id) AND NOT EXISTS(SELECT 1 FROM ext_line x WHERE x.order_id=o.id AND x.attribution NOT IN ('','unknown'))) blind FROM orders o WHERE o.entity=? AND o.day BETWEEN ? AND ? AND EXISTS(SELECT 1 FROM order_line l WHERE l.order_id=o.id AND l.fulfilled>0) GROUP BY o.day", c.entity, from, to)])
+      const ids = JSON.stringify([...new Set(links.map(l => l.id))]), [rows, fees] = await Promise.all([c.db.all(sold + ' AND o.id IN (SELECT value FROM json_each(?))', c.entity, ids), feesOf(c, ids)]), byOrder = new Map<string, Row[]>(); for (const r of rows) byOrder.set(r.order_id, [...(byOrder.get(r.order_id) ?? []), r])
+      return {
+        currency: c.actor.currency, partial: links.length > cap, items: list.map(x => {
+          const mine = [...new Set(links.filter(l => l.day >= x.starts && l.day <= x.expires && (l.key === x.promotion || (x.tracking && l.key === 'code:' + x.tracking))).map(l => l.id as string))].filter(o => byOrder.has(o)), sum = { units: 0, returned: 0, sales: 0, cost: 0, fees: 0 }
+          for (const o of mine) { for (const r of byOrder.get(o)!) { const e = earned(r); sum.units += r.fulfilled; sum.returned += r.returned; sum.sales += e.sales; sum.cost += e.cost } sum.fees += fees.get(o) ?? 0 }
+          const { cost: spent, fees: fee, ...open } = sum, period = days.filter(d => d.day >= x.starts && d.day <= x.expires), orders = period.reduce((a, d) => a + d.n, 0), linked = !!(x.promotion || x.tracking)
+          return {
+            id: x.id, state: x.state, audience: x.audience, starts: x.starts, expires: x.expires, budget: x.budget, budget_owner: x.budget_owner, linked, orders: mine.length, ...(linked ? { ...open, ...(cost ? { cost: spent, fees: fee, margin: open.sales - spent + fee, after_budget: open.sales - spent + fee - x.budget } : {}) } : {}),
+            unlinked: orders - mine.length, unknown: period.reduce((a, d) => a + d.blind, 0), unsettled: mine.filter(o => byOrder.get(o)![0].external && !fees.has(o)).length,
+            shared: linked && list.some(y => y.id !== x.id && y.starts <= x.expires && y.expires >= x.starts && ((x.promotion && y.promotion === x.promotion) || (x.tracking && y.tracking === x.tracking)))
+          }
+        })
       }
     }
   },
@@ -101,8 +130,8 @@ export const office: Record<string, View> = {
     roles: ['finance', 'owner'], async run(c, p) {
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='filing'", p.id, c.entity), j = JSON.parse(d.data), all = await c.db.all("SELECT id,state,updated,json_extract(data,'$.corrects') corrects,json_extract(data,'$.acknowledgement') reference,json_extract(data,'$.rejection') rejection FROM doc WHERE entity=? AND kind='filing' ORDER BY updated", c.entity)
       const chain = [all.find(x => x.id === d.id)!]; for (let x = chain[0]; x?.corrects && chain.length < 20;) { x = all.find(y => y.id === x.corrects)!; if (x) chain.unshift(x) } for (let x: Row | undefined = chain.at(-1); x && chain.length < 20;) { x = all.find(y => y.corrects === x!.id); if (x) chain.push(x) }
-      const o = j.order ? await c.db.one('SELECT id,number,day,currency,total,tax,fee,state FROM orders WHERE id=? AND entity=?', j.order, c.entity) : null
-      return { id: d.id, rev: d.rev, state: d.state, chain, packet: { template: j.template, template_version: j.template_version, seller: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, party_fields: j.party_fields, applicability: j.applicability, original: j.corrects ?? null, document: o, lines: o ? (await c.db.all('SELECT snapshot,qty,cancelled,unit,discount,net,tax FROM order_line WHERE order_id=? ORDER BY id', o.id)).map(({ snapshot, ...l }) => { const s = JSON.parse(snapshot); return { code: s.code, name: s.name, tax_rule: s.taxRule, ...l } }) : [] } }
+      const kept = await c.db.one('SELECT body FROM filing_packet WHERE doc=?', d.id), x: Packet = kept ? JSON.parse(kept.body) : await packet(c, j)
+      return { id: d.id, rev: d.rev, state: d.state, chain, findings: x.findings, file: x.file, packet: { ...j, seller: x.seller?.legal_name ?? (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, seller_details: x.seller, market: c.actor.market, original: j.corrects ?? null, document: x.document, lines: x.lines } }
     }
   },
   customers: {
