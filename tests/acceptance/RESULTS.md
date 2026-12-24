@@ -4,7 +4,7 @@
 
 ✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
 
-The full run gave 289 of 289. Sixteen of the 19 tests written after it started (`server/parts.test.ts`, `server/packing.test.ts`, `screens/redesign.test.ts`) also pass when run by themselves. The other three fail and turn R110.1 red.
+The full run gave 289 of 289. Fifteen of the 18 tests written after it started (`server/parts.test.ts`, `server/packing.test.ts`, `screens/redesign.test.ts`) also pass when run by themselves. The other three fail and turn R110.1 red.
 
 | | Check | Expected | Note |
 |---|---|---|---|
