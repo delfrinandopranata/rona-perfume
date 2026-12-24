@@ -14,16 +14,16 @@ const shift = async (r: Rig, who = 'cashier', till = r.w.ID.till) => (await r.do
 const state = (r: Rig, id: string) => r.db.one('SELECT state,pay,ready_at FROM orders WHERE id=?', id) as Promise<Row>
 
 check('R046.2', 'removing a saved scent or the permission cancels its reminder', async r => {
-  const x = await r.web('ID', one(r), {}, { contact: 'a@example.test', contact_kind: 'email' }), scent = r.w.ID.scent.pagi, p = (b: Row) => pub.profile(r.env, { secret: x.secret, ...b }, r.now)
-  await refused(p({ action: 'save', scent, note: 'n' }), 'journal needs an opt-in'); for (const purpose of ['journal', 'reminder']) await p({ action: 'consent', purpose, channel: 'email', grant: true })
-  await p({ action: 'save', scent, note: 'private', remind_days: 5 }); r.now += 6 * DAY; assert.equal((await r.do('ID', 'marketing', 'reminder.prepare', { channel: 'email' })).ready, 1); await p({ action: 'unsave', scent }); assert.equal((await r.do('ID', 'marketing', 'reminder.prepare', { channel: 'email' })).ready, 0)
+  const x = await r.web('ID', one(r), {}, { contact: 'a@example.test', contact_kind: 'email' }), slug = 'pagi', p = (b: Row) => pub.profile(r.env, { secret: x.secret, ...b }, r.now)
+  await refused(p({ action: 'save', slug, note: 'n' }), 'journal needs an opt-in'); for (const purpose of ['journal', 'reminder']) await p({ action: 'consent', purpose, channel: purpose === 'journal' ? 'none' : 'email', grant: true })
+  await p({ action: 'save', slug, note: 'private', remind_days: 5 }); r.now += 6 * DAY; assert.equal((await r.do('ID', 'marketing', 'reminder.prepare', { channel: 'email' })).ready, 1); await p({ action: 'unsave', slug }); assert.equal((await r.do('ID', 'marketing', 'reminder.prepare', { channel: 'email' })).ready, 0)
 })
 check('R047.1', 'an old link to a withdrawn scent sells nothing', async r => { const { sku, scent } = r.w.ID; await r.do('ID', 'marketing', 'scent.publish', { id: scent.pagi, state: 'withdrawn', reason: 'x' }); assert(!(await pub.catalogue(r.env, 'ID', r.now)).items.some(i => i.id === sku.S01)); await refused(r.web('ID', one(r))) })
 check('R048.1 R046.1', 'the public catalogue holds nothing internal or hidden', async r => {
   const { sku, scent } = r.w.ID; await r.do('ID', 'marketing', 'scent.publish', { id: scent.bara, state: 'withdrawn', reason: 'x' }); const c = await pub.catalogue(r.env, 'ID', r.now), t = JSON.stringify(c)
   for (const code of ['T01', 'R01', 'S03']) { assert(!c.items.some(i => i.id === sku[code]), code); assert(!t.includes(sku[code]), code) } assert(!c.items.some(i => i.slug === 'bara')); assert(!/unit_cost|landed|supplier|dossier|safety_units|bpom|qty/i.test(t))
 })
-check('R049.2', 'a price change after the quote needs a new review', async r => { const { sku, store } = r.w.ID, q = await pub.quote(r.env, { market: 'ID', location: store, fulfil: 'pickup', lines: one(r) }, '9.9.9.9', r.now); await r.do('ID', 'finance', 'price.set', { sku: sku.S01, amount: 399000, reason: 'x' }); r.now += 1000; await refused(pub.submit(r.env, { quote: q.id, secret: secret(), total: q.total, lang: 0 }, '9.9.9.9', r.now)) })
+check('R049.2', 'a price change after the quote needs a new review', async r => { const { sku, store } = r.w.ID, q = await pub.quote(r.env, { market: 'ID', location: store, fulfil: 'pickup', lines: one(r) }, '9.9.9.9', r.now); r.now += 1000; await r.do('ID', 'finance', 'price.set', { sku: sku.S01, amount: 399000, reason: 'x' }); await refused(pub.submit(r.env, { quote: q.id, secret: secret(), total: q.total, lang: 0 }, '9.9.9.9', r.now)) })
 check('R050.1 R054.1', 'the last bottle is sold once across the shop and the till', async r => {
   const { sku } = r.w.ID, sh = await shift(r); await r.web('ID', one(r, sku.S02, 9)); await r.web('ID', one(r, sku.S02, 8)); assert.equal(await r.free(sku.S02), 1)
   const out = await race([r.web('ID', one(r, sku.S02)), r.do('ID', 'cashier', 'pos.sale', { shift: sh, lines: one(r, sku.S02), expect: 429000, tenders: [{ kind: 'cash', amount: 429000 }] }), r.web('ID', one(r, sku.S02))]); assert.equal(out.won.length, 1); assert.equal(await r.free(sku.S02), 0); await r.balanced()

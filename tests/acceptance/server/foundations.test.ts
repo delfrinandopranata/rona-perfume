@@ -174,6 +174,5 @@ check('R010.2', 'a missing language stops publication', async r => {
   const s = await r.do('ID', 'buyer', 'scent.save', { house: house.own, name: 'Two', slug: 'two', family: 'fresh', concentration: 'EDP', intensity: 1, brightness: 1, warmth: 1, copy: [copy(0), copy(2)] })
   await refused(r.do('ID', 'marketing', 'scent.publish', { id: s.id, state: 'published', reason: 'Go' }))
 })
-pending('R015.1 R015.2', 'needs an export and restore tool: platform/tools holds only seed.ts')
 pending('R014.2', 'the stop-sale checklist is a screen that is not built yet')
 pending('R016.1 R016.2', 'needs a second release and migration to compare')
