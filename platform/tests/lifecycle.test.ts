@@ -13,7 +13,7 @@ before(async () => {
 after(async () => { await t.close() })
 const orderOf = async (id: string) => (await t.db.one('SELECT * FROM orders WHERE id=?', id))!
 const deliver = async (lines: object[]) => { const { o, q } = await t.web('ID', lines as any, { fulfil: 'delivery', lane }, { address: 'Jalan Contoh 1, Bandung 40111', contact: 'guest@example.com', contact_kind: 'email' }); await t.pay('ID', o.id, q.total); await t.pick('ID', o.id); return { id: o.id as string, total: q.total as number } }
-const send = async (order: string, holds: string[]) => { const p = await t.do('ID', 'warehouse', 'parcel.pack', { order, holds, lane }); await t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: 'labelled', tracking: 'TRACK-1', evidence: 'Label printed' }); await t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: 'accepted', evidence: 'Carrier receipt' }) }
+const send = async (order: string, holds: string[]) => { const p = await t.do('ID', 'warehouse', 'parcel.pack', { documents: 'Example form', order, holds, lane }); await t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: 'labelled', tracking: 'TRACK-1', evidence: 'Label printed' }); await t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: 'accepted', evidence: 'Carrier receipt' }) }
 
 test('R052 one line ships, the other is cancelled, and the money adds up to nothing left over', async () => {
   const w = t.w.ID, deposits = await t.account('ID', 'deposits'), o = await deliver([{ sku: w.sku.S01, qty: 1 }, { sku: w.sku.S02, qty: 1 }])
@@ -32,7 +32,7 @@ test('R052 one line ships, the other is cancelled, and the money adds up to noth
 
 test('R052 units inside a labelled parcel stay with the order', async () => {
   const w = t.w.ID, o = await deliver([{ sku: w.sku.S02, qty: 1 }]), h = (await t.db.one('SELECT * FROM hold WHERE order_id=?', o.id))!
-  await t.do('ID', 'warehouse', 'parcel.pack', { order: o.id, holds: [h.id], lane })
+  await t.do('ID', 'warehouse', 'parcel.pack', { documents: 'Example form', order: o.id, holds: [h.id], lane })
   await refuses(t.do('ID', 'manager', 'order.cancel_units', { id: o.id, line: h.line, qty: 1, reason: 'Too late' }), 'PARCEL_OPEN')
 })
 
@@ -46,7 +46,7 @@ test('R052 an unpaid order is not cut down, and cancelling every unit closes a p
 test('R032 a suspended dossier also stops packing goods that were already picked', async () => {
   const w = t.w.ID, o = await deliver([{ sku: w.sku.S03, qty: 1 }]), h = (await t.db.one('SELECT * FROM hold WHERE order_id=?', o.id))!
   await t.do('ID', 'safety', 'doc.move', { id: w.doc['dossier.S03'], rev: 1, to: 'suspended', reason: 'Withdrawn' })
-  await refuses(t.do('ID', 'warehouse', 'parcel.pack', { order: o.id, holds: [h.id], lane }), 'DOSSIER_BLOCKED')
+  await refuses(t.do('ID', 'warehouse', 'parcel.pack', { documents: 'Example form', order: o.id, holds: [h.id], lane }), 'DOSSIER_BLOCKED')
 })
 
 test('R055 one return pairs with one exchange sale', async () => {
