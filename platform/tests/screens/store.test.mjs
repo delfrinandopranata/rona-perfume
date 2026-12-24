@@ -139,6 +139,15 @@ test('a delivery order goes out only on an approved lane and leaves stock when t
   for (const [to, x] of [['Labelled', { 'Tracking code': 'TRK-1' }], ['Accepted by carrier', {}]]) { await button(w, 'Update').click(); d = dialog(w); await fill(d, { To: to, ...x, Evidence: 'Manifest 1' }); await button(d, 'Update').click(); await d.waitFor({ state: 'detached' }) }
   await see(w, 'With the carrier'); assert.equal((await api(w, 'order?id=' + o.id)).state, 'done')
 })
+test('the start page names what is waiting for each role and every row opens the place to do it', async () => {
+  const c = await as('cashier', '/staff'), sold = (await api(c, 'orders')).items.find(o => o.origin === 'pos' && o.state === 'done') ?? (await api(c, 'orders')).items.find(o => o.state === 'done'), line = (await api(c, 'order?id=' + sold.id)).lines.find(l => l.fulfilled > l.returned)
+  await c.evaluate(async i => { const r = await fetch('/api/v1/staff/do/rma.open', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(i) }); if (!r.ok) throw Error(await r.text()) }, { order: sold.id, line: line.id, qty: 1, reason: 'Changed mind', seal: 'sealed' })
+  await c.reload(); await see(c, 'Returns to receive')
+  for (const who of ['manager', 'warehouse', 'finance', 'safety', 'cashier']) {
+    const p = await as(who, '/staff', 'ID', 390); await p.locator('main dl').first().waitFor(); const work = (await api(p, 'console')).work, rows = p.locator('main ul li a[href^="/staff"]'); assert.equal(await rows.count(), work.length, who)
+    for (let i = 0; i < work.length; i++) { await p.goto(new URL('/staff', p.url()).href); const row = rows.nth(i); await row.waitFor(); assert.match(await row.innerText(), new RegExp('^' + work[i].n)); await row.click(); await p.locator('main h1').first().waitFor(); assert.equal(new URL(p.url()).pathname, work[i].href.split('?')[0]); assert.doesNotMatch(await p.locator('main').innerText(), /outside your access|server had a problem/) }
+  }
+})
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))
 test('a refill needs both approvals, is entered in millilitres and uses up its lot', async () => {
   const post = (p, op, input) => p.evaluate(async ([op, input]) => { const r = await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) }), j = await r.json(); if (!r.ok) throw Error(op + ' ' + JSON.stringify(j)); return j }, [op, input])

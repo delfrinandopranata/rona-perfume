@@ -11,6 +11,7 @@ import { giftValueCode, tillGift } from './gift-value.ts'
 import { priceQuote } from './policy.ts'
 import { office } from './office.ts'
 import { channelViews } from './channel-views.ts'
+import { todo } from './today.ts'
 
 export type View = { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 export const back: Role[] = ['owner', 'admin', 'manager', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -47,7 +48,7 @@ export const views: Record<string, View> = {
         c.has(...back) ? c.db.all("SELECT kind,count(*) n FROM doc WHERE entity=? AND kind IN ('issue','takedown') AND state<>'closed' GROUP BY kind", c.entity) : [],
         c.has(...back) ? c.db.one("SELECT count(*) n FROM oversell WHERE entity=? AND state='open'", c.entity) : null,
         approvalsFor(c)])
-      return { orders, stock, holds, deposits: dep?.n ?? null, channels: conns.map(x => ({ ...x, coverage: x.last_ok ? 'known' : 'unknown' })), cases, oversell: over?.n ?? null, approvals: ap.filter(a => a.can || (a.mine && a.state === 'pending' && a.expires > c.now)).length }
+      return { work: await todo(c, ap.filter(a => a.can)), orders, stock, holds, deposits: dep?.n ?? null, channels: conns.map(x => ({ ...x, coverage: x.last_ok ? 'known' : 'unknown' })), cases, oversell: over?.n ?? null, approvals: ap.filter(a => a.can || (a.mine && a.state === 'pending' && a.expires > c.now)).length }
     }
   },
   docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); let rows = (await c.db.all('SELECT * FROM doc WHERE entity=? AND kind=? AND (?=\'\' OR subject=?) ORDER BY updated DESC LIMIT 100', c.entity, p.kind, p.subject ?? '', p.subject ?? '')).map(d => shapeDoc(c, d)); if (p.kind === 'care') { const pl = c.places('care', 'manager', 'adviser'); if (pl) rows = rows.filter(d => pl.includes(d.data.location)) } return { items: rows } } },
