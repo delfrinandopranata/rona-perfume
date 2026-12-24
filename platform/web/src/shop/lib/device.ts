@@ -4,7 +4,7 @@ import type { Baskets, Sets } from './basket.ts'
 
 // What stays on the device: product codes, saved product names and, only if the customer agrees, order keys.
 export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1' }
+const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1' }
 const read = (s: Store, k: string): unknown => { try { return JSON.parse(s.getItem(k) ?? 'null') } catch { return null } }
 const write = (s: Store, k: string, v: unknown) => { try { v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)) } catch { /* private mode: this visit only */ } }
 
@@ -45,4 +45,7 @@ export function addKey(visit: Store, kept: Store, h: Held, keep: boolean, ring: 
 export interface Pending { key: string; market: Market }
 export const loadPending = (visit: Store): Pending | null => { const p = read(visit, names.pending) as Pending | null; return p && typeof p.key === 'string' && readKey(p.key) ? p : null }
 export const savePending = (visit: Store, p: Pending | null) => write(visit, names.pending, p)
+/** The country last visited, so opening the app again lands in the same shop. */
+export const loadMarket = (s: Store): Market => (read(s, names.market) === 'MY' ? 'MY' : 'ID')
+export const saveMarket = (s: Store, m: Market) => write(s, names.market, m === 'MY' ? m : null)
 export const forget = (...stores: Store[]) => { for (const s of stores) for (const k of Object.values(names)) write(s, k, null) }
