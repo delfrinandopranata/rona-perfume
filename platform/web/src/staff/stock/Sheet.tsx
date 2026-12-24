@@ -5,13 +5,13 @@ import { date, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Button, Field, Input, Notice, Ready, Select, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
-import { Dyed, skuName, useChoices } from '../parts/index.tsx'
+import { Dyed, skuName, useChoices, usePlace } from '../parts/index.tsx'
 import { ScanBox } from '../store/ScanBox.tsx'
 
 const saved = (place: string): Record<string, string> => { try { return JSON.parse(sessionStorage.getItem('rona.count.' + place) ?? '{}') } catch { return {} } }
 /** Count a whole place in one go. The sheet names what should be here and never says how many. */
 export function Sheet({ done }: { done: () => void }) {
-  useLang(); const me = useMe(), pick = useChoices(), mine = me.grants.filter(g => ['warehouse', 'manager', 'cashier'].includes(g.role)), places = mine.some(g => g.location === '*') ? pick.location : pick.location.filter(l => mine.some(g => g.location === l.value)), [place, setPlace] = useState(''), here = place || (places.length === 1 ? places[0].value : ''), d = useView('sheet', { location: here })
+  useLang(); const me = useMe(), pick = useChoices(), mine = me.grants.filter(g => ['warehouse', 'manager', 'cashier'].includes(g.role)), places = mine.some(g => g.location === '*') ? pick.location : pick.location.filter(l => mine.some(g => g.location === l.value)), [here, setPlace] = usePlace(places), d = useView('sheet', { location: here })
   return <div className="grid gap-4"><p className="max-w-prose text-sm text-soft">{t('cs.what')}</p><Field label={t('f.location')} className="max-w-sm"><Select value={here} onChange={e => setPlace(e.target.value)}><option value="">{t('choose')}</option>{places.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field>
     {here && <Ready of={d} empty={x => !x.items.length && t('cs.none')}>{x => <Rows key={here} place={here} lots={x.items} done={done} />}</Ready>}</div>
 }

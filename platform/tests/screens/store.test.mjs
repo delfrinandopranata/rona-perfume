@@ -44,21 +44,21 @@ test('a cashier opens the till, scans, sells for cash and prints a marked copy',
   await scan(p, codes.barcode.slice(0, -1) + (Number(codes.barcode.at(-1)) + 1) % 10); await see(p, 'misread')
   await scan(p, codes.barcode); await scan(p, codes.barcode); await p.getByText('2', { exact: true }).first().waitFor()
   await button(p, 'One less Pagi 30 ml').click(); await button(p, 'Take payment').click()
-  const d = dialog(p), total = (await d.locator('p').first().innerText()).replace(/\D/g, ''); await d.getByLabel('Cash received').or(d.getByLabel('Paid by')).first().waitFor()
-  await fill(d, { 'Paid by': 'Cash' }); await fill(d, { 'Cash received': String(+total + 11000) }); await see(d, /Change Rp\s?11[.,]000/); await button(d, 'Complete sale').click()
+  const d = dialog(p), total = (await d.locator('p').first().innerText()).replace(/\D/g, ''); await d.getByRole('radio').first().waitFor()
+  await d.getByRole('radio', { name: 'Cash' }).check({ force: true }); await fill(d, { 'Cash received': String(+total + 11000) }); await see(d, /Change Rp\s?11[.,]000/); await button(d, 'Complete sale').click()
   await see(p, 'Sale complete'); order = p.url().split('/orders/')[1].split('/')[0]; await button(p, 'Print').click(); await see(p, 'Copy'); await button(p, 'Print a copy').click()
   const o = await api(p, 'order?id=' + order); assert.equal(o.tenders[0].amount, o.total); assert.equal(+total, o.total)
 })
 test('a large payment over the total is refused for anything but cash', async () => {
   const p = await as('cashier', '/staff/till'); await scan(p, codes.barcode); await button(p, 'Take payment').click(); const d = dialog(p)
-  await fill(d, { 'Paid by': 'QRIS' }); await fill(d, { Amount: '99999999', 'Payment reference': 'QR-0001' }); await see(d, 'Only cash can be more'); assert.ok(await button(d, 'Complete sale').isDisabled())
+  await d.getByRole('radio', { name: 'QRIS' }).check({ force: true }); await fill(d, { Amount: '99999999', 'Payment reference': 'QR-0001' }); await see(d, 'Only cash can be more'); assert.ok(await button(d, 'Complete sale').isDisabled())
 })
 test('a basket can wait and come back', async () => {
   const p = await as('cashier', '/staff/till'); await scan(p, codes.barcode); await button(p, 'Hold basket').click(); await see(p, 'Baskets on hold'); await button(p, 'Resume').click(); await see(p, 'Pagi 30 ml'); await button(p, 'Clear').click(); await see(p, 'Scan the first product.')
 })
 test('a discount waits for the manager, then the sale goes through', async () => {
   const p = await as('cashier', '/staff/till'); await scan(p, codes.barcode); await button(p, 'Discount').click(); await fill(dialog(p), { Amount: '10000', Reason: 'Scratched box' }); await button(dialog(p), 'Apply').click(); await see(p, 'Remove discount')
-  await button(p, 'Take payment').click(); const d = dialog(p); await fill(d, { 'Paid by': 'Cash' }); await button(d, 'Fill in the rest').click(); await see(d, 'Exact'); await button(d, 'Complete sale').click(); await see(p, 'Discount waiting for approval')
+  await button(p, 'Take payment').click(); const d = dialog(p); await d.getByRole('radio', { name: 'Cash' }).check({ force: true }); await button(d, 'Exact cash').click(); await see(d, 'Exact'); await button(d, 'Complete sale').click(); await see(p, 'Discount waiting for approval')
   const m = await as('manager', '/staff/approvals'); await review(m); await fill(dialog(m), { Reason: 'Seen the box' }); await button(dialog(m), 'Approve').click(); await m.waitForTimeout(400)
   assert.equal((await api(m, 'orders')).items.length, 2)
 })
@@ -93,7 +93,9 @@ test('a count shows no system figure and another person approves the difference'
   const m = await as('manager', '/staff/transfers?part=counts'); await see(m, 'S02-A6'); await button(m, 'Approve').click(); await see(dialog(m), 'by -1 units'); await fill(dialog(m), { Reason: 'Counted twice' }); await button(dialog(m), 'Approve').click(); await see(m, 'No differences to check.')
 })
 test('one sample per visitor, and a new code for the next', async () => {
-  const p = await as('adviser', '/staff/discovery?part=give'); await fill(p, { Vial: 'Pagi · V01' }); await button(p, 'Give a sample').click(); await see(p, 'Sample recorded.'); assert.ok(await button(p, 'Give a sample').isDisabled()); await button(p, 'Next visitor').click(); await fill(p, { Vial: 'Pagi · V01' }); assert.ok(await button(p, 'Give a sample').isEnabled())
+  const p = await as('adviser', '/staff/discovery?part=give'); if (await p.getByLabel('Location').count()) await fill(p, { Location: 'Senopati' }); const vial = n => p.getByRole('checkbox', { name: n }); await vial(/Pagi/).check(); await vial(/Sela/).check(); await button(p, 'Give 2 samples').click(); await see(p, 'Sample recorded.')
+  assert.ok(await vial(/Pagi/).isDisabled()); assert.ok(await button(p, 'Give a sample').isDisabled()); assert.equal((await api(p, 'discovery')).given.reduce((n, g) => n + g.units, 0), 2)
+  await button(p, 'Next visitor').click(); await vial(/Pagi/).check(); assert.ok(await button(p, 'Give a sample').isEnabled())
 })
 test('an adviser opens a slot', async () => {
   const p = await as('adviser', '/staff/visits'); await button(p, 'Open a slot').click(); const d = dialog(p), at = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10) + 'T14:00'; await fill(d, { Service: 'Consultation', Location: 'Senopati', Starts: at, 'Staff member': 1 }); await d.getByLabel('English').check(); await button(d, 'Open a slot').click(); await see(p, /14[:.]00/)
@@ -163,4 +165,13 @@ test('a refill needs both approvals, is entered in millilitres and uses up its l
   await button(p, 'Finish refill').click(); await fill(dialog(p), { Location: 'Senopati', Reason: 'Inspected' }); await dialog(p).getByRole('checkbox').check(); await dialog(p).locator('button[type=submit]').click(); await p.waitForTimeout(800)
   const job = (await api(p, 'docs?kind=refill_job')).items[0]; assert.equal(job.state, 'ready'); assert.equal(job.data.measured_ul, 29800); assert.equal(job.data.loss_ul, 400)
   const left = (await api(await as('warehouse', '/staff'), 'lot?id=' + lot.id)).stock.find(x => x.bucket === 'available').qty; assert.equal(left, 469, '30.2 ml measured and lost takes 31 ml')
+})
+test('an adviser finds, opens and closes a tester on a phone', async () => {
+  const p = await as('adviser', '/staff/discovery?part=testers', 'ID', 390); await see(p, 'No open testers.'); if (await p.getByLabel('Location').count()) await fill(p, { Location: 'Senopati' })
+  await button(p, 'Open a tester').click(); let d = dialog(p); await fill(d, { Lot: 1 }); await button(d, 'Open a tester').click(); await button(p, 'Close tester').click(); d = dialog(p); await fill(d, { Outcome: 'Empty' }); await button(d, 'Close tester').click(); await see(p, 'No open testers.')
+})
+test('the start page opens the till and the pickup code in one tap, and card money starts at what is due', async () => {
+  const p = await as('cashier', '/staff', 'ID', 390); const links = p.getByRole('navigation', { name: 'Start' }); await links.getByRole('link', { name: 'Hand over order' }).click(); await dialog(p).getByLabel('Code').waitFor()
+  await p.goto(base + '/staff'); await links.getByRole('link', { name: 'Till' }).click(); if (await button(p, 'Open the till').or(button(p, 'Find a product')).first().waitFor().then(() => button(p, 'Open the till').count())) { await fill(p, { 'Cash in the drawer': '500000' }); await button(p, 'Open the till').click() }
+  await button(p, 'Find a product').click(); await button(dialog(p), /Pagi 30 ml/).click(); await button(p, 'Take payment').click(); const d = dialog(p); await d.getByRole('radio', { name: 'QRIS' }).check({ force: true }); await see(d, 'Exact'); assert.ok(await button(d, 'Complete sale').isDisabled(), 'a reference is still needed')
 })

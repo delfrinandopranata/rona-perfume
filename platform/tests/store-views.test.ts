@@ -76,3 +76,17 @@ test('store lists give a scent its family colour and a partner brand none', asyn
     }
   } finally { await t.close() }
 })
+test('R039 an adviser sees, is reminded of and closes the testers of their own outlet only', async () => {
+  const t = await open()
+  try {
+    for (const m of ['ID', 'MY'] as const) {
+      const w = t.w[m], who = w.who.adviser.staff, mine = await t.do(m, 'manager', 'tester.open', { location: w.store, lot: w.lot.S01, check_days: 7 }), at = (await t.db.one('SELECT id FROM location WHERE entity=? AND id<>? LIMIT 1', w.entity, w.store))!.id
+      await t.db.batch([t.db.q("INSERT INTO tester(id,entity,lot,location,opened,check_at,state) VALUES(?,?,?,?,1,1,'open')", 'ts_other' + m, w.entity, w.lot.S01, at), t.db.q('UPDATE tester SET check_at=1 WHERE id=?', mine.id)])
+      await t.db.batch([t.db.q("UPDATE staff_grant SET location=? WHERE staff=? AND role='adviser'", w.store, who)])
+      assert.deepEqual((await t.view(m, 'adviser', 'discovery')).testers.map((x: any) => x.id), [mine.id])
+      const todo = (await t.view(m, 'adviser', 'console')).work.find((x: any) => x.id === 'tester'); assert.equal(todo.n, 1); assert.equal(todo.href, '/staff/discovery?part=testers')
+      await refuses(t.do(m, 'adviser', 'tester.close', { id: 'ts_other' + m, outcome: 'Empty' }), 'LOCATION'); await t.do(m, 'adviser', 'tester.close', { id: mine.id, outcome: 'Empty' })
+      assert.equal((await t.view(m, 'adviser', 'discovery')).testers.length, 0)
+    }
+  } finally { await t.close() }
+})
