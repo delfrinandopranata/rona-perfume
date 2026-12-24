@@ -14,7 +14,7 @@ export function Product() {
   const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion
   return <div className="grid gap-x-14 gap-y-10 pt-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(20rem,.75fr)]">
     <div className="grid min-w-0 content-start gap-8">
-      <header className="grid gap-3"><h1 className="font-display text-7xl leading-[.85] tracking-tight text-wine sm:text-8xl">{scent.name}</h1><p className="text-lg">{scent.house}. <span className="text-soft">{s(scent.own ? 'own' : 'partner')}</span></p><p className="max-w-[46ch] text-xl">{copy.story}</p></header>
+      <header className="grid gap-3"><h1 className="font-display text-7xl leading-[.85] tracking-tight text-wine sm:text-8xl">{scent.name}</h1><p className="pt-3 text-lg">{scent.house}. <span className="text-soft">{s(scent.own ? 'own' : 'partner')}</span></p><p className="max-w-[46ch] text-xl">{copy.story}</p></header>
       <div className="grid gap-3"><Vial scent={scent} lang={l} large /><p className="text-sm text-soft">{s('impression')}</p></div>
       {scent.media && <img src={scent.media.path} alt={scent.media.alt[l]} width={1536} height={1024} loading="lazy" className="h-auto w-full" />}
     </div>

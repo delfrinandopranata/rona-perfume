@@ -33,7 +33,7 @@ export interface Command {
   place?: (i: Row, c: Ctx) => string | undefined | Promise<string | undefined>
   run: (c: Ctx, i: Row) => Promise<Row | void>
 }
-export const registry: Record<string, Command> = {}
+export const registry: Record<string, Command> = Object.create(null)
 export const define = (commands: Record<string, Command>) => { for (const k of Object.keys(commands)) { if (registry[k]) throw Error('Command twice: ' + k); registry[k] = commands[k] } }
 
 const privateKeys = /secret|token|key|code|contact|phone|email|address|recipient|health|totp|csv|name$/i
