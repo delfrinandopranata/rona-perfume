@@ -1,17 +1,17 @@
 # Independent acceptance results
 
-Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
+Build tested, 2026-12-24: `build/platform` 2277413 with txm798 422ca65, q46xhc f3ad3c0 and oy8tgp 758b49a merged locally. `Till.tsx` conflicts there and kept the oy8tgp side, so the gift value button was missing in this run. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 278 pass · ❌ 11 fail · ⏳ 0 pending, out of 289 checks
+✅ 283 pass · ❌ 6 fail · ⏳ 0 pending, out of 289 checks
 
 | | Check | Expected | Note |
 |---|---|---|---|
 | ✅ | R001.1 | 16:30 UTC on 24 December is 25 December for a Bali store, 24 December for Jakarta and 25 December for Jayapura and Kuala Lumpur |  |
 | ✅ | R001.2 | A Malaysian store is refused stock from an Indonesian warehouse and neither balance moves |  |
 | ✅ | R001.3 | A store cannot be created with a currency or time zone that does not fit its market |  |
-| ✅ | R002.1 | Withdrawing Malaysian partner listings hides them there and leaves the Indonesian Rona listing visible |  |
+| ❌ | R002.1 | Withdrawing Malaysian partner listings hides them there and leaves the Indonesian Rona listing visible | a hold on a misspelled channel is refused, because it would stop nothing |
 | ✅ | R002.2 | A direct order request for the held variant is refused |  |
-| ✅ | R002.3 | A hold shows its owner, reason, evidence and next review date |  |
+| ❌ | R002.3 | A hold shows its owner, reason, evidence and next review date | a hold on a misspelled channel is refused, because it would stop nothing |
 | ✅ | R002.4 | A hold with a later start date begins on that date and not before |  |
 | ✅ | R003.1 | Identifiers with leading zeroes come back unchanged |  |
 | ✅ | R003.2 | A supplier code used again for another lot opens a review and leaves two lots |  |
@@ -30,7 +30,7 @@ Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R008.1 | When the audit write fails the business change is not saved |  |
 | ✅ | R008.2 | A manager can follow a reversal and no token or private field appears |  |
 | ✅ | R008.3 | Audit rows cannot be changed or deleted |  |
-| ❌ | R008.4 | Every audit row carries a correlation reference, and a data export leaves its own row | an export is recorded and rows of one request can be joined |
+| ✅ | R008.4 | Every audit row carries a correlation reference, and a data export leaves its own row |  |
 | ✅ | R009.1 | Every primary action is reachable at 320 px |  |
 | ✅ | R009.2 | Each keyboard shortcut has a labelled touch alternative |  |
 | ✅ | R010.1 | English in Indonesia keeps IDR amounts |  |
@@ -42,7 +42,7 @@ Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R011.4 | Basket changes are announced |  |
 | ✅ | R012.1 | After sign-out and loss of network no customer, till or account data can be read |  |
 | ✅ | R012.2 | API responses are marked no-store |  |
-| ❌ | R012.3 | A page from an earlier build says that a new version is ready, and Home Screen setup is offered | a new version is announced and Home Screen setup is offered |
+| ✅ | R012.3 | A page from an earlier build says that a new version is ready, and Home Screen setup is offered |  |
 | ✅ | R013.1 | A paid binding, a trial or an unclassified host fails the release check |  |
 | ✅ | R014.1 | At simulated quota loss checkout stops and a stale stock notice shows |  |
 | ✅ | R014.2 | The stop-sale checklist opens without the database |  |
@@ -70,11 +70,11 @@ Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R025.1 | A distributor approved for Indonesia only cannot supply a Malaysian listing |  |
 | ✅ | R026.1 | Receiving 8 of 12 leaves 4 outstanding |  |
 | ✅ | R026.2 | The same supplier invoice twice creates one review case |  |
-| ❌ | R026.3 | A purchase order holds a minimum quantity and a delivery schedule, and a change makes a new version | a purchase order has minimums, a schedule and versions |
+| ✅ | R026.3 | A purchase order holds a minimum quantity and a delivery schedule, and a change makes a new version |  |
 | ✅ | R027.1 | Suspicious stock stays segregated though its barcode matches |  |
 | ✅ | R027.2 | No authenticity claim is published automatically |  |
 | ✅ | R028.1 | A return after supplier settlement creates an adjustment linked to its statement and leaves the paid statement unchanged |  |
-| ❌ | R028.2 | A consignment supplier has a commission basis and a return window | consignment terms are recorded |
+| ✅ | R028.2 | A consignment supplier has a commission basis and a return window |  |
 | ✅ | R029.1 | An expired or unknown review removes the Indonesian offer |  |
 | ✅ | R029.2 | Malaysian evidence alone does not release in Indonesia |  |
 | ✅ | R030.1 | An amended partner pack stays pending until checked |  |
@@ -91,7 +91,7 @@ Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R035.1 | A nearer but held lot is skipped |  |
 | ✅ | R035.2 | Competing picks never take eligible stock below zero |  |
 | ✅ | R035.3 | Units inside the expiry buffer are not shown as in stock, promised to a channel or counted as free |  |
-| ✅ | R036.1 | An unapproved count variance leaves stock unchanged |  |
+| ❌ | R036.1 | An unapproved count variance leaves stock unchanged | a count changes stock only after another person agrees, and a second count cannot hide a loss |
 | ✅ | R036.2 | Recalled stock and testers are left out of purchase suggestions |  |
 | ✅ | R036.3 | Discounted sales do not raise a purchase suggestion |  |
 | ✅ | R037.1 | A three-vial kit cannot be built from two vials and consumes nothing |  |
@@ -151,7 +151,7 @@ Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R061.2 | Pickup still checks product release |  |
 | ✅ | R062.1 | A held lot or wrong size blocks the label |  |
 | ✅ | R062.2 | A replacement needs a new scan |  |
-| ❌ | R062.3 | A delivery parcel is not packed without its shipping documents | a delivery parcel needs its documents |
+| ✅ | R062.3 | A delivery parcel is not packed without its shipping documents |  |
 | ✅ | R063.1 | A used pickup code cannot release a second order |  |
 | ✅ | R063.2 | An uncollected order is not recorded as collected |  |
 | ✅ | R064.1 | A created label does not count as dispatched |  |
@@ -214,7 +214,7 @@ Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R093.2 | Guest checkout needs no account |  |
 | ✅ | R094.1 | SMS consent does not allow email |  |
 | ✅ | R094.2 | A withdrawn customer is out of the next export and pending sends stop |  |
-| ❌ | R094.3 | A campaign prepares nothing before its start date | a campaign waits for its start date |
+| ✅ | R094.3 | A campaign prepares nothing before its start date |  |
 | ✅ | R095.1 | Changing store access removes the former adviser's access to attachments at once |  |
 | ✅ | R096.1 | Deleting a marketing profile keeps the required tax record |  |
 | ✅ | R096.2 | A restored copy does not switch consent back on |  |
@@ -225,9 +225,9 @@ Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R098.2 | Refunding the qualifying purchase reverses the conversion |  |
 | ✅ | R099.1 | The recipient sees no payment detail |  |
 | ✅ | R099.2 | A sender cannot enrol the recipient in marketing |  |
-| ❌ | R099.3 | A digital value product needs its own approval | a digital value product exists only with its own approval |
+| ❌ | R099.3 | A digital value product needs its own approval | gift value appears at the till only after finance and the owner signed, and then pays for a sale . It failed only because of that conflict and passes on q46xhc f3ad3c0 alone |
 | ✅ | R100.1 | No reminder is prepared for withdrawn products, opted-out customers or restricted marketplace buyers |  |
-| ❌ | R100.2 | No reminder is prepared during quiet hours | no reminder is prepared at two in the morning |
+| ✅ | R100.2 | No reminder is prepared during quiet hours |  |
 | ✅ | R101.1 | Two guests cannot both take the last slot |  |
 | ✅ | R101.2 | Cancelling frees exactly one slot |  |
 | ✅ | R102.1 | Refill is off by default |  |
@@ -270,7 +270,7 @@ Revision 8d8509d, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R119.1 | A passing storefront build does not enable a stalled seller route |  |
 | ✅ | R119.2 | A failed smoke test stops promotion |  |
 | ✅ | R120.1 | Detected drift suspends one channel and the others keep their confirmed allocations |  |
-| ❌ | X01 | Staff of one seller learn nothing of another through reads, counts, errors, exports or identifiers | the audit page does not count the rows of another seller |
+| ✅ | X01 | Staff of one seller learn nothing of another through reads, counts, errors, exports or identifiers |  |
 | ✅ | X02 | Every private endpoint refuses a request with no session |  |
 | ✅ | X03 | Changes from a foreign origin are refused |  |
 | ✅ | X04 | Malformed, oversized and hostile input gives a client error, never a server error or a leak |  |
