@@ -1,0 +1,37 @@
+// Any reviewed record or case, drawn from the field shapes the server publishes. Areas can embed <Records kind="…" subject="…">.
+import { useState } from 'react'
+import { useDo, useView } from '../../lib/api.ts'
+import type { Row } from '../../lib/api.ts'
+import { date, dateTime } from '../../lib/format.ts'
+import { has, t, useLang } from '../../lib/lang.ts'
+import { Link } from '../../lib/router.tsx'
+import type { Params } from '../../lib/router.tsx'
+import { ShapeForm } from '../../ui/form.tsx'
+import type { Picks } from '../../ui/form.tsx'
+import { Button, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
+import { useMe } from '../me.ts'
+
+const kindName = (k: { kind: string; title: string }) => has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title
+/** What a row is about, in the first few meaningful fields. */
+const gist = (d: Row) => Object.values(d.data as Row).filter(v => typeof v === 'string' && v && !/^\d{4}-\d\d-\d\d$/.test(v)).slice(0, 2).join(' · ').slice(0, 90) || d.id
+const show = (v: unknown) => Array.isArray(v) ? v.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join('; ') || '–' : typeof v === 'boolean' ? t(v ? 'yes' : 'no') : v === undefined || v === '' ? '–' : String(v)
+export function Records({ kind, subject = '', picks = {}, subjects }: { kind: string; subject?: string; picks?: Picks; subjects?: { value: string; label: string }[] }) {
+  useLang(); const me = useMe(), k = me.kinds.find(x => x.kind === kind), d = useView('docs', { kind, subject }), save = useDo(() => { d.reload(); set(null) }), move = useDo(() => { d.reload(); setOpen(null) }), [edit, set] = useState<Row | null>(null), [open, setOpen] = useState<string | null>(null), [about, setAbout] = useState(subject)
+  if (!k) return <Notice tone="warn">{t('nav.missing')}</Notice>
+  const needs = k.subject && k.subject !== 'free' && !subject
+  return <div className="grid gap-4">{k.canWrite && <Button className="justify-self-start" onClick={() => { save.clear(); setAbout(subject); set({}) }}>{t('rc.new')}</Button>}<Outcome of={{ error: null, result: save.result ?? move.result }} />
+    <Ready of={d} empty={x => !x.items.length && t('none')}>{x => <Table caption={kindName(k)} rows={x.items as Row[]} id={r => r.id} onOpen={r => { move.clear(); setOpen(r.id) }} cols={[{ head: kindName(k), cell: gist }, { head: 'Status', cell: r => <State of={r.state} /> }, { head: t('f.expires'), cell: r => date(r.expires) }, { head: t('rc.updated'), cell: r => dateTime(r.updated) }]} />}</Ready>
+    <Dialog open={!!edit} onClose={() => set(null)} title={edit?.id ? t('rc.edit') : t('rc.new')}>{edit && <>{edit.id && <Notice tone="warn">{t('rc.again')}</Notice>}{(needs || k.subject === 'free') && !edit.id && <Field label={t('f.subject')} optional={!needs}>{subjects ? <Select value={about} onChange={e => setAbout(e.target.value)}><option value="">{t('choose')}</option>{subjects.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select> : <Input value={about} onChange={e => setAbout(e.target.value)} />}</Field>}<ShapeForm shapes={k.fields} initial={edit.data} picks={picks} currency={me.currency} busy={save.busy} error={save.error} submit={t('save')} onSubmit={data => save.run('doc.save', { ...(edit.id ? { id: edit.id, rev: edit.rev } : {}), kind, subject: edit.id ? edit.subject : about, data })} /></>}</Dialog>
+    <Dialog side open={!!open} onClose={() => setOpen(null)} title={kindName(k)}>{open && <One id={open} canWrite={k.canWrite} move={move} onEdit={r => { setOpen(null); save.clear(); set(r) }} />}</Dialog></div>
+}
+function One({ id, canWrite, move, onEdit }: { id: string; canWrite: boolean; move: ReturnType<typeof useDo>; onEdit: (r: Row) => void }) {
+  const d = useView('doc', { id }), [reason, setReason] = useState('')
+  return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Facts items={[...(r.subject ? [[t('f.subject'), r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).map(([k, v]) => [fieldName(k), show(v)] as [string, string])]} />{canWrite && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}
+    {r.next.length > 0 && <Section title={t('rc.to')}><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{move.error && <Outcome of={move} />}<div className="flex flex-wrap gap-2">{(r.next as string[]).map(to => <Button key={to} look={to === 'approved' ? 'primary' : 'plain'} disabled={!reason.trim()} busy={move.busy} onClick={() => move.run('doc.move', { id, rev: r.rev, to, reason })}>{has('state.' + to) ? t('state.' + to) : to}</Button>)}</div></Section>}
+    <Section title={t('history')}><ol className="grid gap-2 text-sm">{(r.history as Row[]).map((h, i) => <li key={i} className="flex justify-between gap-3"><span><State of={h.state} /> {h.note}</span><span className="shrink-0 text-soft">{dateTime(h.at)}</span></li>)}</ol></Section></>}</Ready>
+}
+export default function RecordsPage({ params }: { params: Params }) {
+  useLang(); const me = useMe(), k = me.kinds.find(x => x.kind === params.kind)
+  if (params.kind) return <Page title={k ? kindName(k) : t('nav.records')} lead={<Link href="/staff/records" className="text-wine underline underline-offset-4">{t('nav.records')}</Link>}><Records key={params.kind} kind={params.kind} /></Page>
+  return <Page title={t('nav.records')} lead={t('rc.lead')}><ul className="grid gap-x-8 sm:grid-cols-2">{me.kinds.map(x => <li key={x.kind} className="border-b border-line"><Link href={'/staff/records/' + x.kind} className="flex min-h-12 items-center text-wine underline-offset-4 hover:underline">{kindName(x)}</Link></li>)}</ul></Page>
+}

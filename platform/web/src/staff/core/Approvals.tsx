@@ -1,0 +1,14 @@
+import { useState } from 'react'
+import { useDo, useView } from '../../lib/api.ts'
+import type { Row } from '../../lib/api.ts'
+import { dateTime } from '../../lib/format.ts'
+import { t, useLang } from '../../lib/lang.ts'
+import { Badge, Button, Dialog, Facts, Field, Outcome, Page, Ready, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
+
+const show = (v: unknown): string => typeof v === 'object' && v ? JSON.stringify(v) : String(v)
+export default function Approvals() {
+  useLang(); const d = useView('approvals', {}, 60), act = useDo(() => d.reload()), [on, set] = useState<Row | null>(null), [reason, setReason] = useState('')
+  const decide = async (accept: boolean) => { if (await act.run('approval.decide', { id: on!.id, accept, reason })) set(null) }
+  return <Page title={t('nav.approvals')} lead={t('ap.lead')}>{act.result && <Outcome of={act} />}<Ready of={d} empty={x => !x.items.length && t('ap.none')}>{x => <Table caption={t('nav.approvals')} rows={x.items as Row[]} id={r => r.id} onOpen={r => { act.clear(); setReason(''); set(r) }} cols={[{ head: t('f.kind'), cell: r => r.op }, { head: t('rc.updated'), cell: r => dateTime(r.created) }, { head: 'Status', cell: r => <State of={r.state} /> }, { head: '', cell: r => r.mine ? <Badge>{t('ap.mine')}</Badge> : r.can ? <Badge tone="warn">{t('ap.look')}</Badge> : null }]} />}</Ready>
+    <Dialog open={!!on} onClose={() => set(null)} title={on?.op ?? ''}>{on && <><Facts items={Object.entries(on.summary as Row).map(([k, v]) => [fieldName(k), show(v)])} /><p className="text-sm text-soft">{t('ap.until', { at: dateTime(on.expires) })}</p>{on.can && <><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{act.error && <Outcome of={act} />}<div className="flex gap-3"><Button busy={act.busy} disabled={!reason.trim()} onClick={() => decide(true)}>{t('ap.yes')}</Button><Button look="plain" disabled={act.busy || !reason.trim()} onClick={() => decide(false)}>{t('ap.no')}</Button></div></>}</>}</Dialog></Page>
+}

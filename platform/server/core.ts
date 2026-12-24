@@ -86,21 +86,26 @@ export const DAY = 86400000
 export const bp = (amount: number, rate: number) => { const v = Math.floor((amount * rate + 5000) / 10000); need(Number.isSafeInteger(amount * rate), 'MONEY'); return v }
 
 // Input validation. A schema is a map of field to checker. Unknown fields are refused.
-export type Check = (v: any, path: string) => any
+/** What a checker accepts, in a form the browser can draw a field from. */
+export interface Shape { t: 'text' | 'id' | 'int' | 'time' | 'bool' | 'one' | 'list' | 'day' | 'obj' | 'any'; min?: number; max?: number; of?: any; optional?: boolean }
+export type Check = ((v: any, path: string) => any) & { shape?: Shape }
+const as = (shape: Shape, f: Check): Check => { f.shape = shape; return f }
+export const shapeOf = (fields: Record<string, Check>): Record<string, Shape> => Object.fromEntries(Object.entries(fields).map(([k, c]) => [k, c.shape ?? { t: 'text' }]))
 const bad = (p: string): never => { throw new Fail('INPUT', 400, { field: p }) }
-export const s = (max = 200, min = 1): Check => (v, p) => typeof v === 'string' && v.trim().length >= min && v.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v) ? v.trim() : bad(p)
-export const id: Check = (v, p) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(v) ? v : bad(p)
-export const int = (min = 0, max = 10000000000): Check => (v, p) => Number.isSafeInteger(v) && v >= min && v <= max ? v : bad(p)
-export const time = int(0, 1e14)
-export const bool: Check = (v, p) => typeof v === 'boolean' ? v : bad(p)
-export const oneOf = (...xs: (string | number)[]): Check => (v, p) => xs.includes(v) ? v : bad(p)
-export const opt = (c: Check, fallback?: any): Check => (v, p) => v === undefined || v === null || v === '' ? fallback : c(v, p)
-export const list = (c: Check, max = 100, min = 0): Check => (v, p) => Array.isArray(v) && v.length >= min && v.length <= max ? v.map((x, i) => c(x, p + '.' + i)) : bad(p)
-export const day: Check = (v, p) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : bad(p)
-export const obj = (shape: Record<string, Check>): Check => (v, p = '') => {
+export const s = (max = 200, min = 1): Check => as({ t: 'text', min, max }, (v, p) => typeof v === 'string' && v.trim().length >= min && v.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v) ? v.trim() : bad(p))
+export const id: Check = as({ t: 'id' }, (v, p) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(v) ? v : bad(p))
+export const int = (min = 0, max = 10000000000): Check => as({ t: 'int', min, max }, (v, p) => Number.isSafeInteger(v) && v >= min && v <= max ? v : bad(p))
+/** Milliseconds since the epoch. */
+export const time: Check = as({ t: 'time' }, (v, p) => Number.isSafeInteger(v) && v >= 0 && v <= 1e14 ? v : bad(p))
+export const bool: Check = as({ t: 'bool' }, (v, p) => typeof v === 'boolean' ? v : bad(p))
+export const oneOf = (...xs: (string | number)[]): Check => as({ t: 'one', of: xs }, (v, p) => xs.includes(v) ? v : bad(p))
+export const opt = (c: Check, fallback?: any): Check => as({ ...(c.shape ?? { t: 'any' }), optional: true }, (v, p) => v === undefined || v === null || v === '' ? fallback : c(v, p))
+export const list = (c: Check, max = 100, min = 0): Check => as({ t: 'list', of: c.shape ?? { t: 'text' }, min, max }, (v, p) => Array.isArray(v) && v.length >= min && v.length <= max ? v.map((x, i) => c(x, p + '.' + i)) : bad(p))
+export const day: Check = as({ t: 'day' }, (v, p) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : bad(p))
+export const obj = (shape: Record<string, Check>): Check => as({ t: 'obj', of: shapeOf(shape) }, (v, p = '') => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) bad(p || 'body')
   for (const k of Object.keys(v)) if (!Object.hasOwn(shape, k)) bad(p ? p + '.' + k : k)
   const out: Row = {}
   for (const k of Object.keys(shape)) { const x = shape[k](v[k], p ? p + '.' + k : k); if (x !== undefined) out[k] = x }
   return out
-}
+})
