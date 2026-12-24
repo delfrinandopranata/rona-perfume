@@ -40,6 +40,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     return reply({ ok: true })
   }
   if (!get) { const o = req.headers.get('origin'); need(o === url.origin && req.headers.get('x-rona') === '1', 'ORIGIN', 403) }
+  // For the smoke test and an uptime check: names the build that is answering and shows that it reaches its database.
+  if (path === '/api/v1/health' && get) { const r = await new Db(env.DB).one('SELECT version,at FROM release ORDER BY id DESC LIMIT 1'); return reply({ ok: true, version: env.VERSION ?? 'local', recorded: r?.version ?? null, since: r?.at ?? null }) }
   if (path.startsWith('/api/v1/shop/')) {
     const act = path.slice(13), m = url.searchParams.get('market') ?? '', mode = await currentMode(env, now)
     if (get) {

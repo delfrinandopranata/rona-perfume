@@ -1,5 +1,5 @@
 // Shared primitives: database access, guards, ids, digests, time and money.
-export interface Env { DB: D1Database; ASSETS?: Fetcher; APP_KEY: string; ORIGIN?: string; PROFILE?: string }
+export interface Env { DB: D1Database; ASSETS?: Fetcher; APP_KEY: string; ORIGIN?: string; PROFILE?: string; VERSION?: string }
 export type Row = Record<string, any>
 export type Stmt = D1PreparedStatement
 export type Market = 'ID' | 'MY'
