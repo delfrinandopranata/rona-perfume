@@ -39,7 +39,7 @@ export default function Order({ params }: { params: Params }) {
 }
 /** What the buyer asked for around the goods. Vials chosen as one set are packed together. */
 function Gift({ gift, address, sku }: { gift: Row; address?: string; sku: (id: string) => string }) {
-  const items = ([[t('or.recipient'), gift.recipient], [t('or.address'), address], [t('or.message'), gift.message], [t('or.wrap'), gift.wrap ? gift.wrap === true ? t('yes') : String(gift.wrap) : ''], [t('or.by'), gift.promise && (typeof gift.promise === 'object' ? JSON.stringify(gift.promise) : String(gift.promise))], ...((gift.sets ?? []) as string[][]).map((s, i) => [t('or.set', { n: i + 1 }), s.map(sku).join(', ')])] as [string, string][]).filter(([, v]) => v)
+  const items = ([[t('or.recipient'), gift.recipient], [t('or.address'), address], [t('or.message'), gift.message], [t('or.wrap'), gift.wrap ? gift.wrap === true ? t('yes') : String(gift.wrap) : ''], [t('or.by'), gift.promise && date(gift.promise)], ...((gift.sets ?? []) as string[][]).map((s, i) => [t('or.set', { n: i + 1 }), s.map(sku).join(', ')])] as [string, string][]).filter(([, v]) => v)
   return items.length ? <Facts items={items} /> : null
 }
 /** The delivery address stays sealed until someone who packs asks for it, and the server records who did. */
