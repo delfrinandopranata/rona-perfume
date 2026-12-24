@@ -1,5 +1,6 @@
 // The built site with its production headers, the real API and a fresh two-market seed, for browser tests.
 import { createServer } from 'node:http'
+import { gzipSync } from 'node:zlib'
 import type { AddressInfo } from 'node:net'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { extname } from 'node:path'
@@ -14,6 +15,8 @@ export async function site() {
   const rig = await open(Math.floor(Date.now() / 86400000) * 86400000), types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
   const rules: { path: RegExp; set: [string, string][] }[] = []
   for (const l of String(readFileSync(dist + '/_headers')).split('\n')) if (/^\S/.test(l)) rules.push({ path: new RegExp('^' + l.trim().replace(/\./g, '\\.').replace(/\*/g, '.*') + '$'), set: [] }); else if (l.trim()) { const i = l.indexOf(':'); rules.at(-1)!.set.push([l.slice(0, i).trim(), l.slice(i + 1).trim()]) }
+  /** Files served in place of the built ones, to act out a new release. */
+  const swap = new Map<string, string>()
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
     if (url.pathname.startsWith('/api/')) {
@@ -23,10 +26,12 @@ export async function site() {
     }
     let file = dist + url.pathname; if (url.pathname.includes('..') || !existsSync(file) || statSync(file).isDirectory()) file = dist + '/index.html'
     for (const r of rules) if (r.path.test(url.pathname)) for (const [k, v] of r.set) res.setHeader(k, v)
-    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file))
+    // Compressed like the real host, so loading times mean something.
+    const type = types[extname(file)] ?? 'application/octet-stream', body = swap.get(url.pathname) ?? readFileSync(file), zip = /^text|svg/.test(type) && /gzip/.test(String(req.headers['accept-encoding']))
+    res.writeHead(200, { 'content-type': type, ...(zip ? { 'content-encoding': 'gzip' } : {}) }).end(zip ? gzipSync(body) : body)
   })
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
   const browser = await chromium.launch({ executablePath: browserPath, args: ['--no-sandbox'] })
-  return { rig, browser, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
+  return { rig, browser, swap, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
 }
 export type Site = Awaited<ReturnType<typeof site>>

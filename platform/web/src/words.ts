@@ -2,6 +2,7 @@
 import { addPack } from './lib/lang.ts'
 
 addPack({
+  'fresh.title': ['Ada versi baru', 'Ada versi baharu', 'A new version is ready'], 'fresh.body': ['Selesaikan dulu yang sedang dikerjakan, lalu muat ulang.', 'Selesaikan dahulu apa yang sedang dibuat, kemudian muat semula.', 'Finish what you are doing, then reload.'], 'fresh.do': ['Muat ulang', 'Muat semula', 'Reload'],
   optional: ['opsional', 'pilihan', 'optional'], choose: ['Pilih', 'Pilih', 'Choose'], close: ['Tutup', 'Tutup', 'Close'], cancel: ['Batal', 'Batal', 'Cancel'], save: ['Simpan', 'Simpan', 'Save'], saved: ['Tersimpan', 'Disimpan', 'Saved'], add: ['Tambah', 'Tambah', 'Add'], remove: ['Hapus', 'Buang', 'Remove'], retry: ['Coba lagi', 'Cuba lagi', 'Try again'], loading: ['Memuat', 'Memuatkan', 'Loading'], back: ['Kembali', 'Kembali', 'Back'], none: ['Belum ada data.', 'Belum ada data.', 'Nothing here yet.'], all: ['Semua', 'Semua', 'All'], open: ['Buka', 'Buka', 'Open'], search: ['Cari', 'Cari', 'Search'], print: ['Cetak', 'Cetak', 'Print'], yes: ['Ya', 'Ya', 'Yes'], no: ['Tidak', 'Tidak', 'No'], reason: ['Alasan', 'Sebab', 'Reason'], history: ['Riwayat', 'Sejarah', 'History'], next: ['Lanjut', 'Seterusnya', 'Continue'], language: ['Bahasa', 'Bahasa', 'Language'],
   'one.per.line': ['Satu per baris', 'Satu setiap baris', 'One per line'],
   stale: ['Data terakhir pukul {at}', 'Data terakhir pada {at}', 'Last updated {at}'],

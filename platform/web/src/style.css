@@ -20,6 +20,7 @@
   dialog::backdrop { background: rgb(48 38 33 / .45) }
   body:has(dialog[open]) { overflow: hidden }
   table { font-variant-numeric: tabular-nums }
+  .font-display { font-variant-numeric: lining-nums }
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; transition-duration: 1ms !important; scroll-behavior: auto !important } }
   @media print { .no-print { display: none !important } body { background: white } }
 }
