@@ -72,6 +72,17 @@ define({
 
   'slot.save': { roles: ['manager', 'adviser'], place: i => i.location, input: { location: id, service: oneOf('consultation', 'refill'), starts: time, langs: s(20), operator: id, capacity: int(1, 50) }, async run(c, i) { await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await c.db.must('OPERATOR', "SELECT 1 FROM staff WHERE id=? AND entity=? AND state='active'", i.operator, c.entity); if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, i.starts, i.location, c.actor.market), 'REFILL_NOT_APPROVED'); const x = newId('sl'); c.add('INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,?,?,?,?,?)', x, c.entity, i.location, i.service, i.starts, i.langs, i.operator, i.capacity); return { id: x } } },
   'booking.attend': { roles: ['adviser', 'manager'], input: { id }, async run(c, i) { const b = await c.db.must('BOOKING', "SELECT s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager'); c.add("UPDATE booking SET state='attended' WHERE id=?", i.id) } },
+  /** For a guest who calls or writes to the store. The place is free again at once. */
+  'booking.cancel': { roles: ['adviser', 'manager', 'care'], input: { id, reason: s() }, async run(c, i) { const b = await c.db.must('BOOKING', "SELECT s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager', 'care'); c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='confirmed')", i.id); c.add("UPDATE booking SET state='cancelled' WHERE id=?", i.id) } },
+  /** Prints an approved label again. The text cannot change here, so the approval still holds. */
+  'label.reprint': {
+    roles: ['adviser', 'manager'], input: { id, rev: int(), wasted: int(0, 10), reason: s() },
+    async run(c, i) {
+      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='personal' AND state='printed'", i.id, c.entity); need(d.rev === i.rev, 'STALE'); const x = JSON.parse(d.data), data = JSON.stringify({ ...x, reprints: x.reprints + 1, waste: x.waste + i.wasted }); need(x.reprints < 50 && x.waste + i.wasted <= 50, 'QUANTITY')
+      c.revision = d.rev + 1; c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=?)', d.id, d.rev); c.add('UPDATE doc SET rev=rev+1,live_rev=rev+1,data=?,updated=? WHERE id=?', data, c.now, d.id)
+      c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev + 1, 'printed', data, c.actor.person, i.reason, c.now); return { id: d.id, rev: d.rev + 1 }
+    }
+  },
   'refill.finish': {
     roles: ['adviser', 'manager'], input: { job: id, rev: int(), location: id, pass: bool, reason: s() }, place: i => i.location,
     async run(c, i) {
