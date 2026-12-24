@@ -78,6 +78,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (act.startsWith('do/')) {
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
     if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
+    // Each look at an address is its own request with its own audit entry, so a used key opens nothing.
+    if (['trade.address', 'order.address'].includes(op) && out.replay) throw new Fail('ASK_AGAIN', 409)
     if (op === 'trade.address') { const { unseal } = await import('./core.ts'), p = await new Db(env.DB).must('PARCEL', 'SELECT recipient_enc FROM trade_parcel WHERE id=? AND entity=?', b.parcel, actor.entity); return reply({ address: p.recipient_enc ? await unseal(env, 'address', p.recipient_enc) : null }) }
     if (op === 'order.address') return reply(await pub.deliveryAddress(env, actor.entity, b.order))
     return reply(out)

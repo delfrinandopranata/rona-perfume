@@ -84,3 +84,8 @@ test('R101 a visit is booked once per key, never over capacity, and cancelling f
   assert.equal((await book(won)).replay, true); const v = await book(won, {}); assert.equal(v.state, 'confirmed'); assert.equal(v.starts, slot!.starts); assert(!JSON.stringify(v).includes('Example"')); assert.equal((await pub.slots(t.env, 'MY', t.now)).items.length, 0)
   await pub.unbook(t.env, { secret: won }); await pub.unbook(t.env, { secret: won }); assert.equal((await pub.slots(t.env, 'MY', t.now)).items[0]!.free, 1); assert.equal((await book(lost)).state, 'confirmed')
 })
+test('R096 erasing a profile removes its delivery address, and waits for a parcel still to be sent', async () => {
+  const id = await lane(), w = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }], { fulfil: 'delivery', lane: id }, { ...who, address: home }), customer = (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer, erase = () => t.do('ID', 'care', 'customer.erase', { id: customer, basis: 'Request' })
+  await refuses(erase(), 'DELIVERY_OPEN'); await pub.cancel(t.env, { secret: w.secret }, t.now); await erase()
+  const g = JSON.parse((await t.db.one('SELECT gift FROM orders WHERE id=?', w.o.id))!.gift); assert.equal(g.address, undefined); assert.equal(g.name, undefined)
+})
