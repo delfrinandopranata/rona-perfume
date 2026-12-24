@@ -14,6 +14,8 @@ Finance downloads a file and uploads it by hand. RONA sends nothing to a tax off
 - The packet was free text in JSON. The official files now have the published elements, order, code lists and formats.
 - Buyer and seller details are separate fields. A missing one is named and holds the official file back.
 - The seller identity is a record of its own that a second person approves.
+- One month, one sale and one trade parcel can each be approved in one document only. A rejected document gives way only to its correction. A sale that stands in a month file is refused as a single document. The database checks this again at the moment of approval, so two people cannot both succeed.
+- The month check allows Rp 1 of rounding for each product line of a receipt, and one more for a line that was handed over in parts.
 - A month file takes every handover once from the books. It leaves out orders with their own document and, in Malaysia, marketplace orders.
 - The content is frozen when the document is marked as filed.
 

@@ -7,7 +7,7 @@ import type { Ctx, Role } from '../bus.ts'
 import { kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
-import { packet } from '../filing.ts'
+import { once, packet } from '../filing.ts'
 import { filingOk, openIssue } from './shared.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -157,11 +157,13 @@ define({
         need(data.promise > data.cutoff && /moved|digeser|dipindah/i.test(data.promise_note), 'PROMISE_NOT_UPDATED')
       }
       if (d.kind === 'season' && reviewed) await c.db.must('IMAGERY', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='media' AND state='approved' AND expires>?", data.imagery, c.entity, c.now)
+      const rules = d.kind === 'filing' && reviewed ? once(c, data, d.id) : []; for (const r of rules) need((await c.db.one(`SELECT ${r.sql} ok`, ...r.args))!.ok, r.code)
       await impact(c, d, d.state, i.to)
       c.revision = d.rev
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
+      for (const r of rules) c.guard(r.code, r.sql, ...r.args)
       c.add(`UPDATE doc SET state=?,reviewer=?,updated=?${reviewed ? ',live_rev=rev' : ['suspended', 'retired', 'rejected'].includes(i.to) ? ',live_rev=NULL' : ''} WHERE id=?`, i.to, reviewed ? c.actor.person : d.reviewer, c.now, d.id)
-      if (d.kind === 'filing' && i.to === 'pending') c.add('INSERT INTO filing_packet(doc,entity,body,at) VALUES(?,?,?,?)', d.id, c.entity, JSON.stringify(await packet(c, data)), c.now)
+      if (d.kind === 'filing' && i.to === 'pending') c.add('INSERT INTO filing_packet(doc,entity,body,at) VALUES(?,?,?,?)', d.id, c.entity, JSON.stringify(await packet(c, data, { id: d.id, state: i.to })), c.now)
       c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev, i.to, d.data, c.actor.person, i.reason, c.now)
       if (reviewed && d.subject && single(d.kind)) supersede(c, d)
       return { id: d.id, state: i.to }

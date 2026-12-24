@@ -132,7 +132,7 @@ export const office: Record<string, View> = {
     roles: ['finance', 'owner'], async run(c, p) {
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='filing'", p.id, c.entity), j = JSON.parse(d.data), all = await c.db.all("SELECT id,state,updated,json_extract(data,'$.corrects') corrects,json_extract(data,'$.acknowledgement') reference,json_extract(data,'$.rejection') rejection FROM doc WHERE entity=? AND kind='filing' ORDER BY updated", c.entity)
       const chain = [all.find(x => x.id === d.id)!]; for (let x = chain[0]; x?.corrects && chain.length < 20;) { x = all.find(y => y.id === x.corrects)!; if (x) chain.unshift(x) } for (let x: Row | undefined = chain.at(-1); x && chain.length < 20;) { x = all.find(y => y.corrects === x!.id); if (x) chain.push(x) }
-      const kept = await c.db.one('SELECT body FROM filing_packet WHERE doc=?', d.id), x: Packet = kept ? JSON.parse(kept.body) : await packet(c, j)
+      const kept = await c.db.one('SELECT body FROM filing_packet WHERE doc=?', d.id), x: Packet = kept ? JSON.parse(kept.body) : await packet(c, j, { id: d.id, state: d.state })
       return { id: d.id, rev: d.rev, state: d.state, chain, findings: x.findings, file: x.file, packet: { ...j, seller: x.seller?.legal_name ?? (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, seller_details: x.seller, market: c.actor.market, original: j.corrects ?? null, document: x.document, lines: x.lines } }
     }
   },

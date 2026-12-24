@@ -249,3 +249,37 @@ test('R115 a campaign reports its margin after returns and says when attribution
     } finally { await r.close() }
   }
 })
+test('R110 a month or a sale is declared once, also when two people approve at the same moment', async () => {
+  for (const m of markets) {
+    const r = await open(); try {
+      await r.approve(m, 'finance', 'controller', 'tax_profile', '', profile[m]); const a = await r.sale(m, r.w[m].sku.S02), b = await r.sale(m, r.w[m].sku.S02), ym = (await r.db.one("SELECT substr(day,1,7) ym FROM journal WHERE ref LIKE 'fulfil:%' LIMIT 1"))!.ym
+      const whole = { template: m === 'ID' ? 'coretax_retail' : 'myinvois_month', template_version: m === 'ID' ? '1.A5/1.A9/1.B' : '1.0', tax_code: m === 'ID' ? 'Normal' : 'MY06', applicability: 'Consumers', month: ym }, alone = (order: string) => ({ template: m === 'ID' ? 'coretax' : 'myinvois', template_version: '1', applicability: 'Own invoice', order })
+      const save = async (data: Row) => (await r.do(m, 'finance', 'doc.save', { kind: 'filing', data })).id as string, move = (id: string, to: string, who = 'controller') => r.do(m, who, 'doc.move', { id, rev: 1, to, reason: 'Checked' }), codes = async (id: string) => (await r.view(m, 'finance', 'filing', { id })).findings.map((f: Row) => f.code), live = async (k: string) => (await r.db.one(`SELECT count(*) n FROM doc WHERE kind='filing' AND state<>'draft' AND json_extract(data,'$.${k}') IS NOT NULL`))!.n
+      // A sale with its own document first: the frozen month file does not hold it, so its later edit is still free.
+      const own = await save(alone(b.id)); await move(own, 'approved'); await refuses(save(alone(b.id)).then(id => move(id, 'approved')), 'ALREADY_FILED')
+      const x = await save(whole), y = await save(whole), won = await Promise.allSettled([move(x, 'approved'), move(y, 'approved')]); assert.equal(won.filter(w => w.status === 'fulfilled').length, 1); assert.equal(await live('month'), 1)
+      const first = won[0].status === 'fulfilled' ? x : y, second = first === x ? y : x; await refuses(move(second, 'approved'), 'ALREADY_FILED'); assert.ok((await codes(second)).includes('ALREADY_FILED')); assert.ok(!(await codes(first)).includes('ALREADY_FILED'))
+      const late = await save(alone(a.id)); await refuses(move(late, 'approved'), 'IN_MONTH_FILE'); assert.ok((await codes(late)).includes('IN_MONTH_FILE'))
+      await move(first, 'pending', 'finance'); await refuses(move(late, 'approved'), 'IN_MONTH_FILE')
+      await r.do(m, 'finance', 'doc.save', { id: own, rev: 1, kind: 'filing', data: alone(b.id) }); await r.do(m, 'controller', 'doc.move', { id: own, rev: 2, to: 'approved', reason: 'Checked' })
+      // Only the correction may take the place of a rejected file.
+      await r.do(m, 'finance', 'filing.result', { id: first, rev: 1, outcome: 'rejected', reference: 'R-1', reason: 'Wrong code' }); await refuses(move(second, 'approved'), 'ALREADY_FILED')
+      const fix = await save({ ...whole, corrects: first }); await move(fix, 'approved'); await refuses(move(second, 'approved'), 'ALREADY_FILED')
+    } finally { await r.close() }
+    const q = await open(); try {
+      const s = await q.sale(m, q.w[m].sku.S02), ym = (await q.db.one("SELECT substr(day,1,7) ym FROM journal WHERE ref LIKE 'fulfil:%' LIMIT 1"))!.ym, ids: string[] = []
+      for (const data of [{ template: m === 'ID' ? 'coretax_retail' : 'myinvois_month', month: ym }, { template: m === 'ID' ? 'coretax' : 'myinvois', order: s.id }]) ids.push((await q.do(m, 'finance', 'doc.save', { kind: 'filing', data: { template_version: '1', applicability: 'x', ...data } })).id)
+      await Promise.allSettled(ids.map(id => q.do(m, 'controller', 'doc.move', { id, rev: 1, to: 'approved', reason: 'Checked' })))
+      const month = await q.view(m, 'finance', 'filing', { id: ids[0] }), single = (await q.db.one('SELECT state FROM doc WHERE id=?', ids[1]))!.state; assert.equal(month.packet.lines.length + Number(single === 'approved'), 1, m + ': the sale stands in exactly one document')
+    } finally { await q.close() }
+  }
+})
+test('R110 the tax allowance follows the rounded lines of a receipt', async () => {
+  const r = await open(); try {
+    await r.approve('ID', 'finance', 'controller', 'tax_profile', '', profile.ID); await r.sale('ID', r.w.ID.sku.S02); const j = (await r.db.one("SELECT j.id,j.day,h.order_id o FROM journal j JOIN hold h ON h.id=substr(j.ref,8) WHERE j.ref LIKE 'fulfil:%'"))!
+    const f = await r.do('ID', 'finance', 'doc.save', { kind: 'filing', data: { template: 'coretax_retail', template_version: '1.A5/1.A9/1.B', tax_code: 'Normal', applicability: 'x', month: j.day.slice(0, 7) } }); r.now = T0 + 40 * DAY; const show = () => r.view('ID', 'finance', 'filing', { id: f.id }) as Promise<Row>
+    assert.equal((await show()).packet.lines[0].rounded, 1); assert.ok((await show()).file)
+    // One rounded line never excuses two rupiah.
+    await r.db.raw.batch([r.db.raw.prepare('DROP TRIGGER journal_line_keep'), r.db.raw.prepare("UPDATE journal_line SET amount=amount-2 WHERE account='tax_payable' AND journal=?").bind(j.id)]); assert.ok((await show()).findings.some((x: Row) => x.code === 'TAX_MISMATCH' && x.n === 1))
+  } finally { await r.close() }
+})
