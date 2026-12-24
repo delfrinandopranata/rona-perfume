@@ -30,7 +30,7 @@ async function impact(c: Ctx, d: Row, was: string, to: string) {
 }
 async function openTakedown(c: Ctx, where: string, item: string) {
   const tid = newId('dc')
-  c.add("INSERT INTO doc VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,?,NULL,?)", tid, c.entity, item, JSON.stringify({ where, item, verified: '', due: new Date(c.now + 7 * DAY).toISOString().slice(0, 10) }), c.actor.person, c.now)
+  c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,?,NULL,?)", tid, c.entity, item, JSON.stringify({ where, item, verified: '', due: new Date(c.now + 7 * DAY).toISOString().slice(0, 10) }), c.actor.person, c.now)
 }
 define({
   'location.save': {
@@ -41,8 +41,8 @@ define({
       const l = newId('lc'); c.add('INSERT INTO location(id,entity,name,kind,tz,pickup_capacity) VALUES(?,?,?,?,?,?)', l, c.entity, i.name, i.kind, i.tz, i.pickup_capacity); return { id: l }
     }
   },
-  'location.source': { roles: ['owner', 'admin'], input: { store: id, warehouse: id }, async run(c, i) { await c.location(i.store); await c.location(i.warehouse); c.add('INSERT INTO store_source VALUES(?,?,?)', c.entity, i.store, i.warehouse) } },
-  'setting.save': { roles: ['owner', 'finance'], step: true, input: { key: oneOf('safety_units', 'discovery_value', 'points_unit', 'sample_daily_cap', 'reward_points', 'reward_value'), value: int(), reason: s() }, async run(c, i) { c.object = i.key; c.add('INSERT INTO setting VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', c.entity, i.key, String(i.value)) } },
+  'location.source': { roles: ['owner', 'admin'], input: { store: id, warehouse: id }, async run(c, i) { await c.location(i.store); await c.location(i.warehouse); c.add('INSERT INTO store_source(entity,store,warehouse) VALUES(?,?,?)', c.entity, i.store, i.warehouse) } },
+  'setting.save': { roles: ['owner', 'finance'], step: true, input: { key: oneOf('safety_units', 'discovery_value', 'points_unit', 'sample_daily_cap', 'reward_points', 'reward_value'), value: int(), reason: s() }, async run(c, i) { c.object = i.key; c.add('INSERT INTO setting(entity,key,value) VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', c.entity, i.key, String(i.value)) } },
   'switch.set': {
     roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(id, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
     dual: (c, i) => i.state === 'open' ? ['owner', 'safety'] : null,
@@ -55,7 +55,7 @@ define({
       const a = newId('al'), clash = await c.db.all("SELECT id,target FROM alias WHERE entity=? AND kind=? AND value=? AND state<>'retired'", c.entity, i.kind, i.value)
       if (clash.some(x => x.target === i.target)) return { id: clash[0].id, state: 'exists' }
       // The clash is recomputed inside the batch so two devices cannot both create an active mapping.
-      c.add("INSERT INTO alias VALUES(?,?,?,?,?,'active')", a, c.entity, i.kind, i.value, i.target)
+      c.add("INSERT INTO alias(id,entity,kind,value,target,state) VALUES(?,?,?,?,?,'active')", a, c.entity, i.kind, i.value, i.target)
       c.add("UPDATE alias SET state='review' WHERE entity=?1 AND kind=?2 AND value=?3 AND state='active' AND (SELECT count(*) FROM alias WHERE entity=?1 AND kind=?2 AND value=?3 AND state<>'retired')>1", c.entity, i.kind, i.value)
       if (clash.length) await openIssue(c, `Duplicate ${i.kind} ${i.value}`, 'alias:' + i.kind + ':' + i.value)
       return { id: a, state: clash.length ? 'review' : 'active' }
@@ -63,7 +63,7 @@ define({
   },
   'alias.resolve': { roles: ['buyer', 'studio', 'manager'], input: { keep: id, reason: s() }, async run(c, i) { const a = await c.db.must('ALIAS', 'SELECT * FROM alias WHERE id=? AND entity=?', i.keep, c.entity); c.add("UPDATE alias SET state=CASE WHEN id=? THEN 'active' ELSE 'retired' END WHERE entity=? AND kind=? AND value=?", a.id, c.entity, a.kind, a.value) } },
 
-  'house.save': { roles: ['buyer', 'studio', 'owner'], input: { name: s(80), kind: oneOf('own', 'partner') }, async run(c, i) { const h = newId('ho'); c.add('INSERT INTO house VALUES(?,?,?,?)', h, c.entity, i.name, i.kind); return { id: h } } },
+  'house.save': { roles: ['buyer', 'studio', 'owner'], input: { name: s(80), kind: oneOf('own', 'partner') }, async run(c, i) { const h = newId('ho'); c.add('INSERT INTO house(id,entity,name,kind) VALUES(?,?,?,?)', h, c.entity, i.name, i.kind); return { id: h } } },
   'scent.save': {
     roles: ['buyer', 'studio', 'marketing'], input: { id: opt(id), house: id, name: s(80), slug: (v, p) => { if (!/^[a-z0-9-]{2,60}$/.test(v)) throw new Fail('INPUT', 400, { field: p }); return v }, family: oneOf('fresh', 'floral', 'woody', 'amber', 'mixed'), concentration: s(40), intensity: int(1, 5), brightness: int(1, 5), warmth: int(1, 5), perfumer: opt(s(80), ''), occasion: opt(s(80), ''),
       copy: list(obj({ lang: oneOf(0, 1, 2), opening: s(200), heart: s(200), drydown: s(200), story: s(1200), warning: s(400), synonyms: opt(s(300), '') }), 3) },
@@ -72,7 +72,7 @@ define({
       const sid = i.id ?? newId('sc'); c.object = sid
       if (i.id) { await c.db.must('SCENT', 'SELECT 1 FROM scent WHERE id=? AND entity=?', i.id, c.entity); c.add("UPDATE scent SET name=?,slug=?,family=?,concentration=?,intensity=?,brightness=?,warmth=?,perfumer=?,occasion=?,rev=rev+1,state='draft' WHERE id=?", i.name, i.slug, i.family, i.concentration, i.intensity, i.brightness, i.warmth, i.perfumer, i.occasion, sid) }
       else c.add('INSERT INTO scent(id,entity,house,name,slug,family,concentration,intensity,brightness,warmth,perfumer,occasion) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', sid, c.entity, i.house, i.name, i.slug, i.family, i.concentration, i.intensity, i.brightness, i.warmth, i.perfumer, i.occasion)
-      for (const t of i.copy) c.add('INSERT INTO scent_copy VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(scent,lang) DO UPDATE SET opening=excluded.opening,heart=excluded.heart,drydown=excluded.drydown,story=excluded.story,warning=excluded.warning,synonyms=excluded.synonyms', sid, t.lang, t.opening, t.heart, t.drydown, t.story, t.warning, t.synonyms)
+      for (const t of i.copy) c.add('INSERT INTO scent_copy(scent,lang,opening,heart,drydown,story,warning,synonyms) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(scent,lang) DO UPDATE SET opening=excluded.opening,heart=excluded.heart,drydown=excluded.drydown,story=excluded.story,warning=excluded.warning,synonyms=excluded.synonyms', sid, t.lang, t.opening, t.heart, t.drydown, t.story, t.warning, t.synonyms)
       return { id: sid }
     }
   },
@@ -98,22 +98,22 @@ define({
   'price.set': {
     roles: ['finance', 'owner', 'manager'], input: { sku: id, location: opt(id, '*'), channel: opt(id, '*'), amount: int(1), starts: opt(time), ends: opt(time), reason: s() }, place: i => i.location,
     async dual(c, i) { const m = await c.db.one("SELECT max(unit_cost) m FROM lot WHERE entity=? AND sku=? AND state<>'rejected'", c.entity, i.sku); return m?.m && i.amount * 10 < m.m * 11 ? ['owner', 'finance'] : null },
-    async run(c, i) { await skuOf(c, i.sku); need(!i.ends || i.ends > (i.starts ?? c.now), 'PERIOD', 400); if (i.location !== '*') await c.location(i.location); const p = newId('pr'); c.object = i.sku; c.add("INSERT INTO price VALUES(?,?,?,?,?,?,?,?,?,'approved')", p, c.entity, i.sku, i.location, i.channel, i.amount, c.actor.currency, i.starts ?? c.now, i.ends ?? null); return { id: p } }
+    async run(c, i) { await skuOf(c, i.sku); need(!i.ends || i.ends > (i.starts ?? c.now), 'PERIOD', 400); if (i.location !== '*') await c.location(i.location); const p = newId('pr'); c.object = i.sku; c.add("INSERT INTO price(id,entity,sku,location,channel,amount,currency,starts,ends,state) VALUES(?,?,?,?,?,?,?,?,?,'approved')", p, c.entity, i.sku, i.location, i.channel, i.amount, c.actor.currency, i.starts ?? c.now, i.ends ?? null); return { id: p } }
   },
   'price.retire': { roles: ['finance', 'owner', 'manager'], input: { id, reason: s() }, async run(c, i) { const p = await c.db.must('PRICE', 'SELECT location FROM price WHERE id=? AND entity=?', i.id, c.entity); c.at(p.location, 'finance', 'owner', 'manager'); c.add("UPDATE price SET state='retired',ends=? WHERE id=?", c.now, i.id) } },
 
   'doc.save': {
     roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
     async run(c, i) {
-      const k = kinds[i.kind]; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403)
+      const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403)
       const data = obj(k.fields)(i.data, 'data'), expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
       const p = k.check?.(data, k.first); need(!p, p!, 409)
       if (i.kind === 'filing') await filingOk(c, data, i.id)
       if (!i.id) {
         const d = newId('dc'); c.object = d; c.revision = 1
-        c.add('INSERT INTO doc VALUES(?,?,?,?,?,1,NULL,?,?,?,NULL,?)', d, c.entity, i.kind, i.subject, k.first, body, expires, c.actor.person, c.now)
-        c.add('INSERT INTO doc_rev VALUES(?,?,?,?,?,?,?)', d, 1, k.first, body, c.actor.person, 'created', c.now)
+        c.add('INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,?,?,?,1,NULL,?,?,?,NULL,?)', d, c.entity, i.kind, i.subject, k.first, body, expires, c.actor.person, c.now)
+        c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d, 1, k.first, body, c.actor.person, 'created', c.now)
         return { id: d, rev: 1, state: k.first }
       }
       const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=? AND kind=?', i.id, c.entity, i.kind)
@@ -122,7 +122,7 @@ define({
       c.revision = d.rev + 1; await impact(c, d, d.state, state)
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=?)', d.id, d.rev)
       c.add('UPDATE doc SET rev=rev+1,state=?,data=?,expires=?,editor=?,reviewer=NULL,updated=? WHERE id=?', state, body, expires, c.actor.person, c.now, d.id)
-      c.add('INSERT INTO doc_rev VALUES(?,?,?,?,?,?,?)', d.id, d.rev + 1, state, body, c.actor.person, 'edited', c.now)
+      c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev + 1, state, body, c.actor.person, 'edited', c.now)
       return { id: d.id, rev: d.rev + 1, state }
     }
   },
@@ -143,7 +143,7 @@ define({
       c.revision = d.rev
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
       c.add(`UPDATE doc SET state=?,reviewer=?,updated=?${reviewed ? ',live_rev=rev' : ['suspended', 'retired', 'rejected'].includes(i.to) ? ',live_rev=NULL' : ''} WHERE id=?`, i.to, reviewed ? c.actor.person : d.reviewer, c.now, d.id)
-      c.add('INSERT INTO doc_rev VALUES(?,?,?,?,?,?,?)', d.id, d.rev, i.to, d.data, c.actor.person, i.reason, c.now)
+      c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev, i.to, d.data, c.actor.person, i.reason, c.now)
       return { id: d.id, state: i.to }
     }
   },
@@ -154,7 +154,7 @@ define({
       const d = await c.db.must('SUPPLIER', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='supplier' AND state='approved' AND expires>?", i.supplier, c.entity, c.now)
       need(JSON.parse(d.data).markets.includes(c.actor.market), 'SUPPLIER_TERRITORY')
       const p = newId('po'); c.number('PO')
-      c.add("INSERT INTO po VALUES(?,?,?,(SELECT 'PO-'||printf('%06d',n) FROM counter WHERE entity=? AND kind='PO'),1,'open',?,?)", p, c.entity, i.supplier, c.entity, c.actor.currency, i.terms)
+      c.add("INSERT INTO po(id,entity,supplier,number,rev,state,currency,terms) VALUES(?,?,?,(SELECT 'PO-'||printf('%06d',n) FROM counter WHERE entity=? AND kind='PO'),1,'open',?,?)", p, c.entity, i.supplier, c.entity, c.actor.currency, i.terms)
       for (const l of i.lines) { await skuOf(c, l.sku); c.add('INSERT INTO po_line(po,sku,ordered,unit_cost) VALUES(?,?,?,?)', p, l.sku, l.ordered, l.unit_cost) }
       return { id: p }
     }
@@ -164,7 +164,7 @@ define({
     async run(c, i) {
       const p = await c.db.must('PO', 'SELECT * FROM po WHERE id=? AND entity=?', i.po, c.entity)
       if (await c.db.one('SELECT 1 FROM supplier_invoice WHERE entity=? AND supplier=? AND number=?', c.entity, p.supplier, i.number)) { await openIssue(c, 'Duplicate supplier invoice ' + i.number, `invoice:${p.supplier}:${i.number}`); return { duplicate: true } }
-      c.add('INSERT INTO supplier_invoice VALUES(?,?,?,?,?)', c.entity, p.supplier, i.number, i.po, i.amount); return { duplicate: false }
+      c.add('INSERT INTO supplier_invoice(entity,supplier,number,po,amount) VALUES(?,?,?,?,?)', c.entity, p.supplier, i.number, i.po, i.amount); return { duplicate: false }
     }
   },
   'lot.receive': {
@@ -223,7 +223,7 @@ define({
       const l = await lotOf(c, i.lot); need(i.from !== i.to, 'SAME_LOCATION', 400); await c.location(i.from); const to = await c.location(i.to)
       if (to.kind === 'store') await c.db.must('SOURCE_NOT_APPROVED', 'SELECT 1 FROM store_source WHERE entity=? AND store=? AND warehouse=?', c.entity, i.to, i.from)
       const t = newId('tr'); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id)
-      move(c, l.id, i.qty, [i.from, 'available'], [i.to, 'transit'], 'transfer', t); keepPromised(c, l.sku, i.from); c.add("INSERT INTO transfer VALUES(?,?,?,?,?,?,NULL,'sent')", t, c.entity, l.id, i.from, i.to, i.qty); return { id: t }
+      move(c, l.id, i.qty, [i.from, 'available'], [i.to, 'transit'], 'transfer', t); keepPromised(c, l.sku, i.from); c.add("INSERT INTO transfer(id,entity,lot,from_loc,to_loc,sent,received,state) VALUES(?,?,?,?,?,?,NULL,'sent')", t, c.entity, l.id, i.from, i.to, i.qty); return { id: t }
     }
   },
   'transfer.receive': {
@@ -241,7 +241,7 @@ define({
   'count.submit': {
     roles: ['warehouse', 'manager', 'cashier'], place: i => i.location, input: { location: id, lot: id, counted: int(0, 1000000) },
     // Blind: the counter gets no book figure back.
-    async run(c, i) { await lotOf(c, i.lot); const k = newId('ct'); c.add("INSERT INTO stock_count SELECT ?,?,?,?,?,COALESCE((SELECT qty FROM stock WHERE entity=? AND lot=? AND location=? AND bucket='available'),0),?,'open',?", k, c.entity, i.location, i.lot, i.counted, c.entity, i.lot, i.location, c.actor.person, c.now); return { id: k } }
+    async run(c, i) { await lotOf(c, i.lot); const k = newId('ct'); c.add("INSERT INTO stock_count(id,entity,location,lot,counted,book,person,state,at) SELECT ?,?,?,?,?,COALESCE((SELECT qty FROM stock WHERE entity=? AND lot=? AND location=? AND bucket='available'),0),?,'open',?", k, c.entity, i.location, i.lot, i.counted, c.entity, i.lot, i.location, c.actor.person, c.now); return { id: k } }
   },
   'count.approve': {
     roles: ['manager', 'finance'], input: { id, accept: bool, reason: s() },
@@ -264,7 +264,7 @@ define({
       const k = await skuOf(c, i.kit); need(k.kind === 'kit', 'KIND')
       for (const x of i.components) { const y = await skuOf(c, x.sku); need(['vial', 'packaging'].includes(y.kind), 'COMPONENT_KIND') }
       const e = ((await c.db.one('SELECT max(edition) e FROM recipe WHERE entity=? AND kit=?', c.entity, i.kit))?.e ?? 0) + 1
-      for (const x of i.components) c.add('INSERT INTO recipe VALUES(?,?,?,?,?)', c.entity, i.kit, e, x.sku, x.units)
+      for (const x of i.components) c.add('INSERT INTO recipe(entity,kit,edition,component,units) VALUES(?,?,?,?,?)', c.entity, i.kit, e, x.sku, x.units)
       c.object = i.kit; c.revision = e; return { edition: e }
     }
   },
@@ -285,7 +285,7 @@ define({
       const unit = Math.floor(cost / i.units), rest = cost - unit * i.units
       c.add("INSERT INTO lot(id,entity,sku,code,ownership,unit_cost,expiry,received_at,state) VALUES(?,?,?,?,'own',?,?,?,'quarantine')", l, c.entity, i.kit, i.code, unit, expiry, c.now)
       moves.forEach(f => f()); for (const x of r) keepPromised(c, x.component, i.location); move(c, l, i.units, null, [i.location, 'quarantine'], 'receive', l)
-      for (const [child, n] of children) c.add('INSERT INTO lot_component VALUES(?,?,?)', l, child, n)
+      for (const [child, n] of children) c.add('INSERT INTO lot_component(parent,child,units) VALUES(?,?,?)', l, child, n)
       post(c, await c.day(i.location), 'assemble:' + l, 'Assembly rounding', [['write_off', rest], ['inventory', -rest]])
       c.object = l; return { id: l }
     }
@@ -299,7 +299,7 @@ define({
       const l = await lotOf(c, got.picks[0].lot)
       c.guard('SAMPLE_CAP', '(SELECT count(*) FROM sample_event WHERE entity=? AND subject=? AND day=?)<?', c.entity, i.subject, d, cap)
       // One giveaway per consultation reference and vial, however often the form is sent.
-      c.add('INSERT INTO sample_event VALUES(?,?,?,?,?,?,?,?)', `${c.entity}:${i.ref}:${i.sku}`, c.entity, l.id, i.ref, i.subject, i.campaign, l.unit_cost, d)
+      c.add('INSERT INTO sample_event(id,entity,lot,ref,subject,campaign,cost,day) VALUES(?,?,?,?,?,?,?,?)', `${c.entity}:${i.ref}:${i.sku}`, c.entity, l.id, i.ref, i.subject, i.campaign, l.unit_cost, d)
       move(c, l.id, 1, [i.location, 'available'], [i.location, 'consumed'], 'giveaway', i.ref); keepPromised(c, i.sku, i.location, 'pos'); post(c, d, `sample:${i.ref}:${i.sku}`, 'Sample giveaway', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]])
     }
   },

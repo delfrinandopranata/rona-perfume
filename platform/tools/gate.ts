@@ -10,14 +10,14 @@ const allowed: Record<string, (v: any) => boolean> = {
   $schema: () => true, name: v => /^rona-/.test(v), main: v => v === 'server/index.ts', compatibility_date: () => true, workers_dev: v => typeof v === 'boolean', preview_urls: v => v === false, account_id: () => true,
   assets: v => Object.keys(v).every(k => ['directory', 'not_found_handling', 'run_worker_first'].includes(k)) && v.directory === 'web/dist' && v.run_worker_first?.join() === '/api/*',
   d1_databases: v => v.length === 1 && v[0].binding === 'DB' && /^rona-/.test(v[0].database_name), triggers: v => Object.keys(v).join() === 'crons' && v.crons.length <= 1,
-  vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION'].includes(k)) && v.PROFILE === 'synthetic'
+  vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION', 'ORIGIN'].includes(k)) && v.PROFILE === 'synthetic' && (v.ORIGIN === undefined || /^https:\/\/rona-synthetic\.[\w-]+\.workers\.dev$/.test(v.ORIGIN))
 }
 export function checkConfig(c: Record<string, any>) { return Object.entries(c).flatMap(([k, v]) => !allowed[k] ? [`${k}: not classified as free`] : allowed[k](v) ? [] : [`${k}: value not allowed`]) }
-/** Hosts the Worker may call. Empty until a marketplace contract is verified. */
-export const hosts: string[] = []
+/** The official marketplace addresses, read from each vendor's own pages (docs/commerce/VENDOR_APIS.md). Calling them costs nothing. Only server/vendors/ may name them. */
+export const hosts = ['partner.shopeemobile.com', 'openplatform.sandbox.test-stable.shopee.sg', 'open.shopee.com', 'open.sandbox.test-stable.shopee.com', 'api.lazada.co.id', 'api.lazada.com.my', 'auth.lazada.com', 'open-api.tiktokglobalshop.com', 'auth.tiktok-shops.com', 'services.tiktokshop.com', 'api.blibli.com']
 export function checkSource(name: string, text: string) {
-  const out: string[] = []; for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) if (!hosts.includes(m[1].toLowerCase())) out.push(`${name}: calls or names unapproved host ${m[1]}`)
-  if (/\bfetch\(/.test(text.replace(/async fetch\(/g, ''))) out.push(`${name}: outbound fetch needs an approved host`)
+  const vendor = name.startsWith('server/vendors/'), out: string[] = []; for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) if (!vendor || !hosts.includes(m[1].toLowerCase())) out.push(`${name}: calls or names unapproved host ${m[1]}`)
+  if (name !== 'server/vendors/shared.ts' && /\bfetch\(/.test(text.replace(/async fetch\(|\bnet\.fetch\(/g, ''))) out.push(`${name}: outbound fetch needs an approved host`)
   if (/-----BEGIN|AKIA[0-9A-Z]{16}|gh[pousr]_\w{30}|sk-[\w-]{30}/.test(text)) out.push(`${name}: looks like a credential`)
   if (/INSERT INTO \w+ (?:VALUES|SELECT)/.test(text)) out.push(`${name}: insert without a column list breaks when a column is added`)
   return out

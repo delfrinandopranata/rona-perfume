@@ -1,5 +1,5 @@
 // Shared primitives: database access, guards, ids, digests, time and money.
-export interface Env { DB: D1Database; ASSETS?: Fetcher; APP_KEY: string; ORIGIN?: string; PROFILE?: string }
+export interface Env { DB: D1Database; ASSETS?: Fetcher; APP_KEY: string; ORIGIN?: string; PROFILE?: string; VERSION?: string }
 export type Row = Record<string, any>
 export type Stmt = D1PreparedStatement
 export type Market = 'ID' | 'MY'
@@ -69,10 +69,10 @@ export function translate(e: unknown): Error {
   const m = String((e as Error)?.message ?? e)
   const guard = /bad JSON path: '([A-Z_0-9]+)'/.exec(m)
   if (guard) return new Fail(guard[1])
-  const raised = /\b(APPEND_ONLY|STOCK|CURRENCY|MARKET|OVERPAID|REFUND_CEILING|RETURN_CEILING|PERIOD_CLOSED)\b/.exec(m)
+  const raised = /\b(APPEND_ONLY|STOCK|WHOLE_UNITS|CURRENCY|MARKET|OVERPAID|REFUND_CEILING|RETURN_CEILING|PERIOD_CLOSED)\b/.exec(m)
   if (raised) return new Fail(raised[1])
-  if (/UNIQUE constraint/.test(m)) return new Fail('DUPLICATE', 409, { at: /failed: ([\w., ]+)/.exec(m)?.[1] ?? '' })
-  if (/CHECK constraint/.test(m)) return new Fail('INVARIANT', 409, { at: /failed: ([^:]+)/.exec(m)?.[1]?.slice(0, 80) ?? '' })
+  if (/UNIQUE constraint/.test(m)) return new Fail(/staff\.handle|connection\.route/.test(m) ? 'TAKEN' : 'DUPLICATE')
+  if (/CHECK constraint/.test(m)) return new Fail('INVARIANT')
   if (/FOREIGN KEY/.test(m)) return new Fail('REFERENCE')
   if (/limit|quota|exceeded/i.test(m)) return new Fail('CAPACITY', 503)
   return e instanceof Error ? e : new Error(m)

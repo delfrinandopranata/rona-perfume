@@ -6,7 +6,7 @@ import { kinds } from '../server/kinds.ts'
 const src = import.meta.dirname + '/../web/src/', read = (p: string) => readFileSync(src + p, 'utf8')
 // Loaded by address, so the server's type check does not pull in browser code.
 const pack = async (area: string) => (await import(`../web/src/staff/${area}/lang.ts`)).words as Record<string, [string, string, string]>
-const core = await pack('core'), packs = { parts: await pack('parts'), products: await pack('products'), stock: await pack('stock'), store: await pack('store'), service: await pack('service') }, base = [...read('words.ts').matchAll(/(?:'([^']+)'|\b(\w+)): \[/g)].map(m => m[1] ?? m[2])
+const core = { ...await pack('core'), ...(await import('../web/src/staff/refusals.ts' as string)).refusals } as Record<string, [string, string, string]>, packs = { parts: await pack('parts'), products: await pack('products'), stock: await pack('stock'), store: await pack('store'), service: await pack('service') }, base = [...read('words.ts').matchAll(/(?:'([^']+)'|\b(\w+)): \[/g)].map(m => m[1] ?? m[2])
 const known = new Set([...base, ...Object.keys(core), ...Object.values(packs).flatMap(p => Object.keys(p))])
 const files = Object.keys(packs).flatMap(a => readdirSync(`${src}staff/${a}`).filter(f => /\.tsx?$/.test(f) && f !== 'lang.ts').map(f => [`${a}/${f}`, read(`staff/${a}/${f}`)] as const))
 

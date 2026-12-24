@@ -1,0 +1,69 @@
+// Staff reads for marketplaces: the control centre, vendor payout previews and realised margin.
+import { routes, transport, transports } from './adapters.ts'
+import { Fail, day, need } from './core.ts'
+import type { Market, Row } from './core.ts'
+import type { View } from './views.ts'
+
+const DAY = 86400000
+export const channelViews: Record<string, View> = {
+  channels: {
+    roles: ['channels', 'owner', 'manager', 'finance'], async run(c) {
+      const [conns, waiting, grants, stops, contracts, allocations, listings, outbox, oversell, batches, returns] = await Promise.all([
+        c.db.all('SELECT * FROM connection WHERE entity=? ORDER BY route', c.entity),
+        c.db.all("SELECT i.connection,sum(i.state='new') queued,sum(i.state='review') held,min(CASE WHEN i.state='new' THEN i.at END) oldest FROM inbox i JOIN connection n ON n.id=i.connection WHERE n.entity=? AND i.state IN ('new','review') GROUP BY i.connection", c.entity),
+        c.db.all('SELECT namespace,shop,access_until,refresh_until FROM channel_grant WHERE entity=?', c.entity),
+        c.db.all("SELECT id,subject FROM doc WHERE entity=? AND kind='issue' AND state<>'closed' AND subject LIKE 'poolstop:%'", c.entity),
+        c.db.all("SELECT json_extract(data,'$.provider') provider,expires FROM doc WHERE entity=? AND kind='contract' AND state='approved' AND expires>? AND json_extract(data,'$.market')=?", c.entity, c.now, c.actor.market),
+        c.db.all('SELECT a.*,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 200', c.entity),
+        c.db.all('SELECT * FROM listing WHERE entity=? ORDER BY state DESC LIMIT 100', c.entity),
+        c.db.all("SELECT * FROM outbox WHERE entity=? AND state<>'confirmed' AND receipt<>'superseded' ORDER BY at DESC LIMIT 60", c.entity),
+        c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity),
+        c.db.all("SELECT r.id,r.state,r.due,o.number,o.origin FROM rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=? AND o.pay='external' AND r.state IN ('requested','received')", c.entity)])
+      return {
+        connections: conns.map(x => {
+          const q = waiting.find(w => w.connection === x.id), g = grants.find(y => y.namespace === x.namespace && y.shop === x.shop), t = transports[x.provider]
+          return { ...x, ops: JSON.parse(x.ops), coverage: x.last_ok ? 'known' : 'unknown', age: x.last_ok ? c.now - x.last_ok : null, queued: q?.queued ?? 0, held: q?.held ?? 0, oldest: q?.oldest ?? null, renew_by: g?.refresh_until ?? null, contract: contracts.some(d => d.provider === x.provider), stopped: stops.find(d => d.subject === 'poolstop:' + x.pool)?.id ?? null, sign_in: !!t?.signIn, missing: t ? t.missing?.(c, routes[x.route].market) ?? [] : null }
+        }), allocations, listings, outbox, oversell, batches, returns
+      }
+    }
+  },
+  held: { roles: ['channels', 'owner', 'manager'], run: async (c, p) => ({ items: await c.db.all("SELECT i.connection,i.event,i.ref,i.state,i.at,n.route FROM inbox i JOIN connection n ON n.id=i.connection WHERE n.entity=? AND i.state IN ('new','review') AND (?2='' OR i.connection=?2) ORDER BY i.at LIMIT 100".replace('entity=?', 'entity=?1'), c.entity, p.connection ?? '') }) },
+  shoporders: {
+    roles: ['channels', 'owner', 'manager', 'finance'], run: async (c, p) => ({
+      items: await c.db.all("SELECT e.ext_order,e.origin,e.shop,o.id,o.number,o.state,o.day,min(e.deadline) deadline,count(*) lines,sum(e.state='cancelled') cancelled,group_concat(DISTINCT e.attribution) attribution,o.total FROM ext_line e JOIN orders o ON o.id=e.order_id WHERE e.entity=?1 AND (?2='' OR e.connection=?2) GROUP BY o.id ORDER BY o.at DESC LIMIT 100", c.entity, p.connection ?? '')
+    })
+  },
+  /** Reads the vendor's own statements and books nothing. A person imports each one after looking at it. */
+  payouts: {
+    roles: ['finance', 'channels', 'owner'], async run(c, p) {
+      const x = await c.db.must('CONNECTION', 'SELECT * FROM connection WHERE id=? AND entity=?', p.connection ?? '', c.entity), from = day(p.from, 'from'), to = day(p.to, 'to')
+      need(from <= to && Date.parse(to) - Date.parse(from) <= 31 * DAY, 'RANGE_TOO_LONG', 400); need(['read', 'shadow', 'limited', 'monitored'].includes(x.mode) && x.grant_state === 'verified' && JSON.parse(x.ops).includes('statement'), 'OPERATION_NOT_GRANTED')
+      const t = transport(x.provider, c, routes[x.route].market as Market); need(t.statements, 'OPERATION_NOT_GRANTED')
+      let r; try { r = await t.statements(x.id, from, to, p.cursor ?? '', c) } catch (e) { if (e instanceof Fail) throw e; throw new Fail('VENDOR_UNKNOWN', 503) }
+      const known = new Set((await c.db.all("SELECT ext FROM statement WHERE entity=? AND connection=? AND state='current'", c.entity, x.id)).map(s => s.ext))
+      return { ...r, statements: r.statements.map(s => ({ ...s, imported: known.has(s.ext), lines: s.lines.slice(0, 300), cut: s.lines.length > 300 })) }
+    }
+  },
+  margin: {
+    roles: ['finance', 'owner'], async run(c, p) {
+      const from = p.from ? day(p.from, 'from') : new Date(c.now - 30 * DAY).toISOString().slice(0, 10), to = p.to ? day(p.to, 'to') : new Date(c.now + DAY).toISOString().slice(0, 10), cap = 1500
+      // Cost comes from the lots actually handed over. Returned goods take back their own share, in the group the sale belongs to.
+      const rows = await c.db.all(`SELECT l.id,l.order_id,o.origin||' / '||w.name store,h.name house,k.code sku,l.net,l.tax,l.qty,l.fulfilled,
+        CASE WHEN EXISTS(SELECT 1 FROM benefit b WHERE b.used_order=o.id AND b.kind='discovery') THEN 'discovery' WHEN o.customer IS NOT NULL AND EXISTS(SELECT 1 FROM sample_event s WHERE s.entity=o.entity AND s.subject=o.customer AND s.day<=o.day) THEN 'sampled' WHEN o.customer IS NULL THEN 'unknown' ELSE 'none' END cohort,
+        (SELECT COALESCE(sum(q.qty*t.unit_cost),0) FROM hold q JOIN lot t ON t.id=q.lot WHERE q.line=l.id AND q.state='done') cost,
+        (SELECT COALESCE(sum(r.value),0) FROM rma r WHERE r.line=l.id AND r.state IN ('received','closed')) back,l.returned,
+        (SELECT COALESCE(sum(r.qty*t.unit_cost),0) FROM rma r JOIN lot t ON t.id=r.lot WHERE r.line=l.id AND r.state='closed' AND r.disposition IN ('restock','supplier')) back_cost
+        FROM order_line l JOIN orders o ON o.id=l.order_id JOIN location w ON w.id=o.location JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent JOIN house h ON h.id=n.house WHERE o.entity=? AND l.fulfilled>0 AND o.day BETWEEN ? AND ? ORDER BY o.at DESC LIMIT ?`, c.entity, from, to, cap)
+      const fees = new Map((await c.db.all("SELECT x.order_id,sum(x.amount) n FROM statement_line x JOIN statement s ON s.id=x.statement WHERE s.entity=? AND s.state='current' AND x.state='matched' AND x.kind IN ('seller_discount','carrier_fee','commission','service_fee','affiliate_fee') AND x.order_id IN (SELECT value FROM json_each(?)) GROUP BY x.order_id", c.entity, JSON.stringify([...new Set(rows.map(r => r.order_id))]))).map(x => [x.order_id, x.n as number]))
+      const left = new Map(fees), whole = new Map<string, number>(), last = new Map<string, string>(); for (const r of rows) { whole.set(r.order_id, (whole.get(r.order_id) ?? 0) + r.net); last.set(r.order_id, r.id) }
+      const groups = { store: new Map<string, Row>(), house: new Map<string, Row>(), cohort: new Map<string, Row>(), sku: new Map<string, Row>() }
+      for (const r of rows) {
+        // Order-level fees are shared by line value. The last line takes the remainder, so the parts always add up.
+        const all = fees.get(r.order_id) ?? 0, fee = last.get(r.order_id) === r.id ? left.get(r.order_id) ?? 0 : Math.trunc(all * r.net / (whole.get(r.order_id) || 1)); left.set(r.order_id, (left.get(r.order_id) ?? 0) - fee)
+        const gross = Math.floor(r.net * r.fulfilled / r.qty), tax = Math.floor(r.tax * r.fulfilled / r.qty) - Math.floor(r.tax * r.returned / r.qty), sales = gross - r.back - tax, cost = r.cost - r.back_cost
+        for (const [k, m] of Object.entries(groups)) { const g = m.get(r[k]) ?? { key: r[k], units: 0, returned: 0, sales: 0, cost: 0, fees: 0, margin: 0, unsettled: 0 }; g.units += r.fulfilled; g.returned += r.returned; g.sales += sales; g.cost += cost; g.fees += fee; g.margin += sales - cost + fee; if (!fees.has(r.order_id) && !/^(web|pos) \//.test(r.store)) g.unsettled += r.fulfilled; m.set(r[k], g) }
+      }
+      return { currency: c.actor.currency, from, to, partial: rows.length === cap, ...Object.fromEntries(Object.entries(groups).map(([k, m]) => [k, [...m.values()].sort((a, b) => b.margin - a.margin)])) }
+    }
+  }
+}

@@ -50,26 +50,32 @@ export async function restore(db: D1Database, copy: Copy, schema: string[]) {
     db.prepare("INSERT INTO setting(entity,key,value) VALUES('*','mode','BLOCK') ON CONFLICT(entity,key) DO UPDATE SET value='BLOCK'"), db.prepare("UPDATE staff SET state='recovering' WHERE state='active'")])
   await db.batch(schema.filter(s => /^CREATE TRIGGER/i.test(s)).map(s => db.prepare(s)))
 }
-export interface Later { since: number; append: Record<string, Rows>; update: Record<string, Rows> }
-/** What happened after the copy and must not be lost: money returned, stock moved with it, permissions withdrawn, people erased. */
+export interface Later { since: number; append: [string, Rows][]; update: Record<string, Rows> }
+/** Rebuilt by the restore itself (stock), decided by a person when the shop reopens (setting), or never carried (skip). */
+const own = ['stock', 'setting', ...skip]
+const keys = async (db: D1Database, t: string) => (await all(db, 'SELECT name FROM pragma_table_xinfo(?) WHERE pk>0 ORDER BY pk', t)).map(c => c.name as string)
+const tag = (r: Record<string, any>, k: string[]) => JSON.stringify(k.map(x => r[x]))
+/** Everything recorded after the copy: later sales with their payments and refunds, stock moved with them, permissions withdrawn, people erased. */
 export async function later(db: D1Database, copy: Copy): Promise<Later> {
-  const known = (t: string, k: string) => JSON.stringify(copy.tables[t].map(r => r[k])), fresh = (t: string, k: string) => all(db, `SELECT * FROM "${t}" WHERE "${k}" NOT IN (SELECT value FROM json_each(?))`, known(t, k))
-  const append: Record<string, Rows> = {}; for (const [t, k] of [['refund', 'id'], ['rma', 'id'], ['journal', 'id'], ['movement', 'seq'], ['consent', 'seq'], ['points', 'seq'], ['audit', 'seq']]) append[t] = await fresh(t, k)
-  append.journal_line = await all(db, 'SELECT * FROM journal_line WHERE journal IN (SELECT value FROM json_each(?))', JSON.stringify(append.journal.map(j => j.id)))
-  append.suppression = (await all(db, 'SELECT * FROM suppression')).filter(x => !copy.tables.suppression.some(y => y.entity === x.entity && y.contact_hash === x.contact_hash))
-  const was = (t: string) => new Map(copy.tables[t].map(r => [r.id, JSON.stringify(r)])), update: Record<string, Rows> = {}
-  for (const t of ['customer', 'orders', 'order_line', 'benefit', 'refund', 'rma', 'hold', 'wear_note']) { const w = was(t); update[t] = (await all(db, `SELECT * FROM "${t}"`)).filter(r => w.has(r.id) && w.get(r.id) !== JSON.stringify(r)) }
+  const now = await take(db, copy.at), append: [string, Rows][] = [], update: Record<string, Rows> = {}
+  // Creation order puts parents before children, which the ceilings on refunds and returns rely on.
+  for (const { name: t } of await all(db, "SELECT name FROM sqlite_master WHERE type='table' ORDER BY rowid")) {
+    if (!now.tables[t] || own.includes(t)) continue
+    const k = await keys(db, t), was = new Map((copy.tables[t] ?? []).map(r => [tag(r, k), JSON.stringify(r)])), added = now.tables[t].filter(r => !was.has(tag(r, k))), changed = now.tables[t].filter(r => was.has(tag(r, k)) && was.get(tag(r, k)) !== JSON.stringify(r))
+    if (added.length) append.push([t, added]); if (changed.length) update[t] = changed
+  }
   return { since: copy.at, append, update }
 }
+/** Nothing that arrives can sign in, send or sell until a person reopens it. */
+const quiet: Record<string, Record<string, any>> = { staff: { state: 'recovering' }, connection: { mode: 'disabled', grant_state: 'revoked' }, outbox: { state: 'blocked', lease: null } }
 /** Safe to run twice. Returns how many rows were carried. */
 export async function carry(db: D1Database, l: Later) {
-  const stmts: D1PreparedStatement[] = [], seen = new Map<string, Set<any>>(), key: Record<string, string> = { movement: 'seq', consent: 'seq', points: 'seq', audit: 'seq' }
-  // Ledger order matters: a refund may only point at a journal that exists, and movements change the stock through their trigger.
-  for (const t of ['journal', 'journal_line', 'refund', 'rma', 'movement', 'consent', 'points', 'suppression', 'audit']) for (const r of l.append[t]) {
-    const k = key[t] ?? (t === 'journal_line' ? 'journal' : t === 'suppression' ? 'contact_hash' : 'id'); if (!seen.has(t)) seen.set(t, new Set((await all(db, `SELECT "${k}" k FROM "${t}"`)).map(x => x.k))); if (seen.get(t)!.has(r[k])) continue
-    const c = Object.keys(r); stmts.push(db.prepare(`INSERT INTO "${t}"(${c.map(x => `"${x}"`).join(',')}) VALUES(${c.map(() => '?').join(',')})`).bind(...c.map(x => r[x])))
+  const stmts: D1PreparedStatement[] = []
+  for (const [t, rows] of l.append) {
+    const k = await keys(db, t), have = await columns(db, t), seen = new Set((await all(db, `SELECT ${k.map(c => `"${c}"`).join(',')} FROM "${t}"`)).map(r => tag(r, k)))
+    for (const raw of rows) { if (seen.has(tag(raw, k))) continue; const r = { ...raw, ...quiet[t] }, c = Object.keys(r).filter(x => have.includes(x)); stmts.push(db.prepare(`INSERT INTO "${t}"(${c.map(x => `"${x}"`).join(',')}) VALUES(${c.map(() => '?').join(',')})`).bind(...c.map(x => (r as any)[x]))) }
   }
-  for (const [t, rows] of Object.entries(l.update)) { const have = await columns(db, t); for (const r of rows) { const c = Object.keys(r).filter(x => x !== 'id' && have.includes(x)); stmts.push(db.prepare(`UPDATE "${t}" SET ${c.map(x => `"${x}"=?`).join(',')} WHERE id=?`).bind(...c.map(x => r[x]), r.id)) } }
+  for (const [t, rows] of Object.entries(l.update)) { const k = await keys(db, t), have = await columns(db, t); for (const r of rows) { const c = Object.keys(r).filter(x => !k.includes(x) && have.includes(x) && !(x in (quiet[t] ?? {}))); if (c.length) stmts.push(db.prepare(`UPDATE "${t}" SET ${c.map(x => `"${x}"=?`).join(',')} WHERE ${k.map(x => `"${x}"=?`).join(' AND ')}`).bind(...c.map(x => r[x]), ...k.map(x => r[x]))) } }
   if (stmts.length) await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'), ...stmts]); return stmts.length
 }
 /** Differences that have to be empty before anyone reopens the restored copy. */

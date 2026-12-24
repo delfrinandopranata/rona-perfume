@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { base32, totp } from '../server/auth.ts'
 import { meter } from '../server/core.ts'
-import worker from '../server/index.ts'
+import worker, { handle } from '../server/index.ts'
 import { modeFor, resetUsage } from '../server/usage.ts'
 import * as pub from '../server/public.ts'
 import { staff } from '../tools/seed.ts'
@@ -98,7 +98,7 @@ test('R008 a failed audit write undoes the change, and entries cannot be edited'
   await assert.rejects(t.do('ID', 'buyer', 'house.save', { name: 'Ghost', kind: 'partner' })); assert.equal(await t.db.one("SELECT 1 FROM house WHERE name='Ghost'"), null); await t.env.DB.exec('DROP TRIGGER broken')
   await refuses(t.db.batch([t.db.q("UPDATE audit SET person='x'")]), 'APPEND_ONLY'); await refuses(t.db.batch([t.db.q('DELETE FROM audit')]), 'APPEND_ONLY')
   await t.do('ID', 'owner', 'audit.seal', {}); assert.equal((await t.db.all('SELECT 1 FROM audit_seal')).length, 1)
-  const seen = JSON.stringify(await t.view('ID', 'manager', 'audit')); assert(!/[a-f0-9]{48}/.test(seen))
+  const seen = JSON.stringify((await t.view('ID', 'manager', 'audit')).items); assert(!/[a-f0-9]{48}/.test(seen))
 })
 test('A repeated command runs once, even when both copies arrive together', async () => {
   const input = { name: 'Twice', kind: 'partner' }, [a, b] = await Promise.all([t.do('ID', 'buyer', 'house.save', input, 'same-key-000001'), t.do('ID', 'buyer', 'house.save', input, 'same-key-000001')])
@@ -114,9 +114,9 @@ test('Browser rules: origin, header, content type, size, method and plain errors
 test('R014 pressure slows bulk work, then stops checkout while reads continue', async () => {
   assert.equal(modeFor({ requests: 59999 }), 'NORMAL'); assert.equal(modeFor({ rows_read: 3000000 }), 'REVIEW'); assert.equal(modeFor({ rows_written: 75000 }), 'PAUSE_BULK'); assert.equal(modeFor({ requests: 90000 }), 'PRESERVE'); assert.equal(modeFor({ db_bytes: 500 * 1048576 }), 'BLOCK')
   const day = new Date().toISOString().slice(0, 10); await t.db.batch([t.db.q('INSERT INTO usage_day(day,requests) VALUES(?,95000)', day)]); resetUsage()
-  const c = await http('/api/v1/shop/catalogue?market=ID'); assert.equal(c.status, 200); assert.equal(c.body.checkout, false); assert.equal((await http('/api/v1/shop/quote', {})).body.code, 'CHECKOUT_PAUSED')
+  const c = await http('/api/v1/shop/catalogue?market=ID'); assert.equal(c.status, 200); assert.equal(c.body.checkout, false); assert.equal((await http('/api/v1/shop/quote', { market: 'ID', location: t.w.ID.store, fulfil: 'pickup', lines: [{ sku: t.w.ID.sku.S01, qty: 1 }] })).body.code, 'CHECKOUT_PAUSED')
   await t.db.batch([t.db.q('DELETE FROM usage_day')]); resetUsage(); assert.equal((await http('/api/v1/shop/catalogue?market=ID')).body.checkout, true)
-  await t.do('ID', 'manager', 'ops.mode', { mode: 'BLOCK', reason: 'Drill' }); assert.equal((await http('/api/v1/shop/catalogue?market=ID')).body.checkout, false); await refuses(t.do('ID', 'manager', 'ops.mode', { mode: 'AUTO', reason: 'x' }), 'FORBIDDEN'); await t.do('ID', 'owner', 'ops.mode', { mode: 'AUTO', reason: 'Drill over' }); resetUsage()
+  await t.do('ID', 'manager', 'ops.mode', { mode: 'BLOCK', reason: 'Drill' }); assert.equal((await http('/api/v1/shop/catalogue?market=ID')).body.checkout, false); assert.equal((await http('/api/v1/shop/catalogue?market=MY')).body.checkout, true, 'one seller never stops another'); await refuses(t.do('ID', 'manager', 'ops.mode', { mode: 'AUTO', reason: 'x' }), 'FORBIDDEN'); await t.do('ID', 'owner', 'ops.mode', { mode: 'AUTO', reason: 'Drill over' }); resetUsage()
 })
 test('No customer request or staff read comes near the 50 database calls the Free plan allows', async () => {
   const over: string[] = [], count = async (name: string, f: () => Promise<unknown>) => { meter.calls = 0; await f().catch(() => {}); if (meter.calls > 30) over.push(name + ' ' + meter.calls) }
@@ -126,6 +126,12 @@ test('No customer request or staff read comes near the 50 database calls the Fre
 test('R016 the current Worker keeps working on a database that already has the next additive migration', async () => {
   for (const x of await t.db.all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf%'")) await t.env.DB.exec(`ALTER TABLE "${x.name}" ADD COLUMN next_release TEXT`)
   const { o } = await t.web('MY', [{ sku: t.w.MY.sku.S02, qty: 1 }]); await t.pay('MY', o.id, 12900); await t.pick('MY', o.id); await t.do('MY', 'buyer', 'house.save', { name: 'Later', kind: 'partner' }); await t.sale('MY', t.w.MY.sku.V01); await t.balanced()
+})
+test('R016 the health check names the build that answers and the release on record', async () => {
+  const read = async () => (await handle(new Request('https://rona.test/api/v1/health'), { ...t.env, VERSION: 'abc1234' }, t.now)).json() as Promise<any>
+  assert.deepEqual(await read(), { ok: true, version: 'abc1234', recorded: null, since: null })
+  await t.env.DB.exec("INSERT INTO release(version,worker,schema,at) VALUES('abc1234','w1','0018_release.sql',5)"); assert.equal((await read()).recorded, 'abc1234')
+  await assert.rejects(t.env.DB.exec('DELETE FROM release'), /APPEND_ONLY/)
 })
 test('R006 suspending an entity ends every session and closes its shop at once', async () => {
   await t.do('MY', 'owner', 'entity.state', { state: 'suspended', reason: 'Ownership check' }); await refuses(t.do('MY', 'buyer', 'house.save', { name: 'After', kind: 'partner' }), 'SESSION')

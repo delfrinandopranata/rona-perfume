@@ -166,3 +166,14 @@ test('care reads show an outlet only the customers it served, and never the cont
     await r.db.batch([r.db.q('UPDATE orders SET location=? WHERE id=?', r.w.ID.second!, o.o.id)]); assert.equal((await r.view('ID', 'adviser', 'customers')).items.length, 0); await refuses(r.view('ID', 'adviser', 'customer', { id: c.id }), 'CUSTOMER'); await refuses(r.view('MY', 'care', 'customer', { id: c.id }), 'CUSTOMER')
   } finally { await r.close() }
 })
+test('launch, code, picker, audit and capacity reads show what is held and stay in one market', async () => {
+  const r = await open(); try {
+    const sku = r.w.ID.sku.S01, other = r.w.ID.sku.P01 ?? Object.values(r.w.ID.sku)[1], hold = (o: Row) => r.do('ID', 'safety', 'switch.set', { scope: 'sku', target: sku, channel: 'shopee', state: 'held', reason: 'Artwork check', review_day: iso(T0 + 3 * DAY).slice(0, 10), ...o })
+    await hold({}); await hold({ reason: 'Still checking' }); await r.do('ID', 'warehouse', 'alias.add', { kind: 'supplier', value: '00417', target: sku }); await r.do('ID', 'warehouse', 'alias.add', { kind: 'supplier', value: '00417', target: other })
+    const seen = await r.view('ID', 'manager', 'launch'); assert.equal(seen.holds.length, 1); assert.equal(seen.holds[0].reason, 'Still checking'); assert.equal(seen.history.length, 2); assert.ok(seen.holds[0].label.endsWith('S01')); assert.ok(seen.holds[0].owner_name); assert.ok(seen.channels.includes('blibli'))
+    const codes = (await r.view('ID', 'buyer', 'aliases')).items; assert.ok(codes.length >= 1 && codes.every((x: Row) => x.value === '00417')); for (const v of ['launch', 'aliases']) { const x = await r.view('MY', 'manager', v); assert.equal((x.holds ?? x.items).length, 0) }
+    const names = (await r.view('ID', 'cashier', 'choices')).people.map((x: Row) => x.id); assert.ok(names.includes(r.w.ID.who.cashier.staff)); assert.ok(!names.includes(r.w.MY.who.cashier.staff)); await refuses(r.view('ID', 'cashier', 'launch'), 'FORBIDDEN')
+    const log = await r.view('ID', 'owner', 'audit'); assert.ok(log.items[0].name); assert.ok(log.unsealed > 0); assert.equal(log.seal, null); assert.ok((await r.view('ID', 'owner', 'audit', { before: String(log.items[1].seq) })).items.every((x: Row) => x.seq < log.items[1].seq))
+    const cap = await r.view('ID', 'manager', 'capacity'); assert.equal(cap.mode, 'AUTO'); assert.equal(cap.measured, 'NORMAL'); await refuses(r.view('ID', 'cashier', 'capacity'), 'FORBIDDEN')
+  } finally { await r.close() }
+})

@@ -1,0 +1,69 @@
+// Order lines, storefronts, shared pools and payouts. Requirements R072 to R088.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { T0, iso, refuses } from './rig.ts'
+import { conn, fresh, line, live, load, real, t, vendor } from './channel-rig.ts'
+import { transports } from '../server/adapters.ts'
+import { dispatch, pull } from '../server/jobs.ts'
+import { Fail } from '../server/core.ts'
+import type { Row } from '../server/core.ts'
+
+test('R072 and R086 platform subsidy is not counted twice, one rupiah stays visible, unknown lines are not revenue', async () => {
+  await fresh(); await load('ID', 'shopee-id', ['shopee-id,alpha,E1,1,I1,1,389000,IDR,,,,1,new,']); const c = t.w.ID.conn['shopee-id'], rev = await t.account('ID', 'revenue')
+  const r = await t.do('ID', 'finance', 'statement.import', { connection: c, ext: 'W1', day: iso(t.now), declared: 380001, lines: [{ order: 'E1', kind: 'item_gross', amount: 389000 }, { order: 'E1', kind: 'platform_reimbursement', amount: 5000 }, { order: 'E1', kind: 'commission', amount: -14000 }, { order: 'E1', kind: 'shopee:new', amount: -1 }] })
+  assert.equal(r.difference, 2); assert.equal(await t.account('ID', 'revenue'), rev); assert.equal(await t.account('ID', 'suspense'), -4999); const s = await t.view('ID', 'finance', 'settlements'); assert.equal(s.orders[0].settled - s.orders[0].due, 5000); assert(s.variances.some((v: Row) => v.kind === 'statement_net' && v.amount === 2)); await t.balanced()
+})
+test('R074 only the unconfirmed item is sent again', async () => {
+  await fresh(); vendor('lazada', 'alpha', 'ID'); await live('ID', 'lazada-id'); const pool = (await conn('ID', 'lazada-id')).pool; await t.do('ID', 'channels', 'listing.save', { connection: t.w.ID.conn['lazada-id'], item: 'I9', title: 'Sela', sku: t.w.ID.sku.S02, volume_ul: 30000 })
+  const sent: string[] = [], got: Record<string, number> = {}, f = transports.lazada!; let block = true; f.publishAllocation = async (_c, i, _v, q) => { sent.push(i); if (i === 'I9' && block) throw new Fail('VENDOR_REFUSED'); got[i] = q; return { receipt: '' } }; f.readAllocation = async (_c, i) => got[i] ?? 0
+  for (const k of ['S01', 'S02']) await t.do('ID', 'channels', 'allocation.set', { sku: t.w.ID.sku[k], location: t.w.ID.store, slice: pool, target: 3, reason: 'Test' }); await dispatch(t.env, t.now); block = false; t.now += 3600000; await dispatch(t.env, t.now); assert.deepEqual(sent.sort(), ['I2', 'I9', 'I9']); assert.deepEqual(got, { I2: 3, I9: 3 })
+})
+test('R075 cancelling one of two items keeps the other reserved', async () => {
+  await fresh(); await load('ID', 'lazada-id', ['lazada-id,alpha,Q1,1,I2,1,389000,IDR,,,,1,new,', 'lazada-id,alpha,Q1,2,I2,1,389000,IDR,,,,1,new,']); await load('ID', 'lazada-id', ['lazada-id,alpha,Q1,1,I2,1,389000,IDR,,,,2,cancelled,']); assert.equal(await t.qty(t.w.ID.lot.S01, 'reserved'), 1); assert.equal((await t.db.one("SELECT o.state FROM orders o JOIN ext_line e ON e.order_id=o.id WHERE e.ext_order='Q1' LIMIT 1"))!.state, 'open')
+})
+test('R076, R084 and R085 late charges, split payment and restatement', async () => {
+  const c = t.w.ID.conn['lazada-id'], imp = (ext: string, day: string, declared: number, lines: Row[]) => t.do('ID', 'finance', 'statement.import', { connection: c, ext, day, declared, lines }), order = async () => (await t.view('ID', 'finance', 'settlements')).orders[0], d = iso(t.now)
+  const a = [{ order: 'Q1', line: '2', kind: 'item_gross', amount: 200000 }]; await imp('Z1', d, 200000, a); assert.equal((await order()).closed, false); await imp('Z2', d, 189000, [{ order: 'Q1', line: '2', kind: 'item_gross', amount: 189000 }]); assert.equal((await order()).closed, true)
+  await imp('Z3', '2026-12-20', -7000, [{ order: 'Q1', line: '2', kind: 'carrier_fee', amount: -7000 }]); const late = (await t.db.one("SELECT l.*,s.day FROM statement_line l JOIN statement s ON s.id=l.statement WHERE s.ext='Z3'"))!; assert.deepEqual([late.note, late.day, !!late.order_id], ['late adjustment', '2026-12-20', true])
+  const cash = await t.account('ID', 'clearing:marketplace'), z = await imp('Z1', d, 199000, [{ ...a[0], amount: 199000 }]); assert.equal(z.rev, 2); assert.equal(await t.account('ID', 'clearing:marketplace'), cash - 1000); assert.equal((await imp('Z1', d, 200000, a)).repeat, true); assert.equal((await imp('Z1', d, 199000, [{ ...a[0], amount: 199000 }])).repeat, true); assert.equal(await t.account('ID', 'clearing:marketplace'), cash - 1000); await t.balanced()
+})
+test('R077 and R079 an unnamed storefront is held; the two storefronts stay separate', async () => {
+  await fresh(); const v = vendor('tiktok', 'alpha', 'ID'); await live('ID', 'tokopedia-id', 'limited', 'tiktok'); v.orders = [{ ext: '57', origin: '', currency: 'IDR', lines: [line('1', { item: 'I3' })] }]; await pull(t.env, t.now); assert.equal((await t.db.one('SELECT state FROM inbox'))!.state, 'review'); assert.equal(await t.qty(t.w.ID.lot.S01, 'reserved'), 0)
+  await load('ID', 'tiktok-id', ['tiktok-id,alpha,T1,1,I4,1,389000,IDR,,,,1,new,']); await load('ID', 'tokopedia-id', ['tokopedia-id,alpha,T2,1,I3,1,389000,IDR,,,creator_a,1,new,']); const o = (await t.view('ID', 'channels', 'shoporders')).items; assert.deepEqual(o.map((x: Row) => [x.origin, x.attribution]).sort(), [['tiktok', 'unknown'], ['tokopedia', 'creator_a']])
+  await refuses(t.do('MY', 'channels', 'connection.create', { route: 'tiktok-id', shop: 'alpha', location: t.w.MY.store, owner: 'x' }), 'MARKET')
+})
+test('R078 a proven old order number reserves once; an unproven one waits', async () => {
+  await fresh(); const c = t.w.ID.conn['tokopedia-id'], alias = (a: string, verified: boolean) => t.do('ID', 'channels', 'alias.order', { connection: c, alias: a, canonical: 'NEW' + a, verified, evidence: 'Seller record' }), row = (o: string) => `tokopedia-id,alpha,${o},1,I3,1,389000,IDR,,,,1,new,`
+  await alias('8', true); await load('ID', 'tokopedia-id', [row('8')]); await load('ID', 'tokopedia-id', [row('NEW8')]); assert.equal(await t.qty(t.w.ID.lot.S01, 'reserved'), 1); await alias('9', false); assert.deepEqual((await load('ID', 'tokopedia-id', [row('9')])).outcomes, { 'held:ALIAS_REVIEW': 1 })
+})
+test('R080 mirrored storefronts share one slice, and a disagreement stops both until it is closed', async () => {
+  await fresh(); const pool = (await conn('ID', 'tokopedia-id')).pool; assert.equal((await conn('ID', 'tiktok-id')).pool, pool); const set = (n: number) => t.do('ID', 'channels', 'allocation.set', { sku: t.w.ID.sku.S01, location: t.w.ID.store, slice: pool, target: n, reason: 'Test' })
+  await set(6); assert.equal((await t.db.one("SELECT count(*) n FROM outbox"))!.n, 1); await load('ID', 'tokopedia-id', ['tokopedia-id,alpha,Z,1,I3,1,389000,IDR,,,,1,new,']); await load('ID', 'tokopedia-id', ['tokopedia-id,alpha,Z,1,I3,2,389000,IDR,,,,2,new,'])
+  assert.equal((await t.db.one('SELECT state FROM outbox'))!.state, 'blocked'); await refuses(set(4), 'POOL_CONFLICT'); await refuses(t.do('ID', 'channels', 'connection.retry', { id: t.w.ID.conn['tiktok-id'], reason: 'x' }), 'POOL_CONFLICT')
+  const shops = (await t.view('ID', 'channels', 'channels')).connections, stop = shops.find((x: Row) => x.route === 'tiktok-id').stopped; assert(stop); assert.equal(shops.find((x: Row) => x.route === 'shopee-id').stopped, null)
+  const d = (await t.db.one('SELECT * FROM doc WHERE id=?', stop))!; await t.do('ID', 'channels', 'doc.save', { id: stop, rev: d.rev, kind: 'issue', subject: d.subject, data: { ...JSON.parse(d.data), outcome: 'Compared in seller centre' } }); const rev = (await t.db.one('SELECT rev FROM doc WHERE id=?', stop))!.rev; await t.do('ID', 'channels', 'doc.move', { id: stop, rev, to: 'closed', reason: 'Compared' }); await set(4)
+})
+test('R081 and R082 Blibli: no Malaysia, no API without registration, no guessed pickup point', async () => {
+  await fresh(); await refuses(t.do('MY', 'channels', 'connection.create', { route: 'blibli-id', shop: 'b', location: t.w.MY.store, owner: 'x' }), 'MARKET'); await refuses(t.do('ID', 'channels', 'connection.test', { id: t.w.ID.conn['blibli-id'] }), 'TRANSPORT_UNAVAILABLE'); assert.deepEqual(real.blibli!.missing!({ env: t.env, now: 0 }, 'MY'), ['ID'])
+  assert.deepEqual((await load('ID', 'blibli-id', ['blibli-id,alpha,B1,1,I5,1,389000,IDR,,PP-9,,1,new,'])).outcomes, { 'held:PICKUP_POINT': 1 }); assert.equal(await t.qty(t.w.ID.lot.S01, 'reserved'), 0)
+})
+test('R083 a repeated page in another order adds no picks, and a cancelled line cannot be picked', async () => {
+  await fresh(); const r = (l: number, rev = 1, st = 'new') => `blibli-id,alpha,B2,${l},I5,1,389000,IDR,,PP-1,,${rev},${st},`; await load('ID', 'blibli-id', [r(1), r(2)]); await load('ID', 'blibli-id', [r(2), r(1)]); assert.equal(await t.qty(t.w.ID.lot.S01, 'reserved'), 2)
+  const o = (await t.db.one("SELECT order_id FROM ext_line WHERE ext_order='B2' LIMIT 1"))!.order_id, h = await t.db.all("SELECT h.id FROM hold h WHERE order_id=?", o); const gone = await load('ID', 'blibli-id', [r(1, 2, 'cancelled'), r(2, 2, 'cancelled')]); assert.deepEqual(gone.outcomes, { cancelled: 2 }); assert.equal((await t.db.one('SELECT state FROM orders WHERE id=?', o))!.state, 'cancelled'); assert.equal(await t.qty(t.w.ID.lot.S01, 'reserved'), 0); const bar = (await t.db.one("SELECT value FROM alias WHERE target=? AND kind='barcode'", t.w.ID.sku.S01))!.value, code = (await t.db.one('SELECT code FROM lot WHERE id=?', t.w.ID.lot.S01))!.code
+  await assert.rejects(t.do('ID', 'warehouse', 'pick.confirm', { order: o, items: h.map(x => ({ hold: x.id, lot_code: code, barcode: bar, seal_ok: true, leak_ok: true })) })); assert.equal(await t.qty(t.w.ID.lot.S01, 'picked'), 0)
+})
+test('R087 a cleared order can still wait for cash', async () => {
+  await fresh(); await load('MY', 'shopee-my', ['shopee-my,beta,C1,1,M1,1,11900,MYR,,,,1,new,']); const s = await t.do('MY', 'finance', 'statement.import', { connection: t.w.MY.conn['shopee-my'], ext: 'P1', day: iso(t.now), declared: 11900, lines: [{ order: 'C1', kind: 'item_gross', amount: 11900 }] }); let v = await t.view('MY', 'finance', 'settlements'); assert.equal(v.orders[0].closed, true); assert.equal(v.statements[0].banked, 0)
+  await t.do('MY', 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference: 'D1', amount: 5000, day: iso(t.now) }, { reference: 'D2', amount: 6900, day: iso(t.now) }] }); v = await t.view('MY', 'finance', 'settlements'); for (const b of v.bank) await t.do('MY', 'finance', 'bank.match', { bank: b.id, targets: [{ kind: 'statement', id: s.id, amount: b.amount }] }); v = await t.view('MY', 'finance', 'settlements'); assert.equal(v.statements[0].banked, 11900); assert.equal(await t.account('MY', 'clearing:marketplace'), 0)
+})
+test('R088 margin by store, house, cohort and SKU; a return changes the cohort, not the sale', async () => {
+  await fresh(); const s = await t.sale('ID', t.w.ID.sku.S01, 2); await t.sale('MY', t.w.MY.sku.S01); const before = await t.view('ID', 'finance', 'margin'), my = await t.view('MY', 'finance', 'margin'); assert.equal(before.currency, 'IDR'); assert.equal(my.currency, 'MYR'); assert.equal(before.sku[0].units, 2); assert.equal(before.sku[0].cost, 240000)
+  for (const k of ['store', 'house', 'cohort', 'sku']) assert.equal(before[k].reduce((a: number, g: Row) => a + g.margin, 0), before.sku[0].margin, k)
+  const o = (await t.db.one("SELECT l.*,o.id oid FROM order_line l JOIN orders o ON o.id=l.order_id WHERE o.entity=?", t.w.ID.entity))!, snap = JSON.stringify([o.net, o.tax, o.snapshot]); void s
+  const r = await t.do('ID', 'manager', 'rma.open', { order: o.oid, line: o.id, qty: 1, reason: 'Changed mind', seal: 'sealed' }); await t.do('ID', 'manager', 'rma.receive', { id: r.id, lot: t.w.ID.lot.S01, location: t.w.ID.store, seal: 'sealed' }); await t.do('ID', 'manager', 'rma.close', { id: r.id, disposition: 'restock', location: t.w.ID.store, reason: 'Sealed' })
+  const now = await t.view('ID', 'finance', 'margin'); assert.equal(now.cohort[0].returned, 1); assert.equal(now.cohort[0].cost, 120000); assert(Math.abs(now.cohort[0].margin * 2 - before.cohort[0].margin) <= 1, 'half, give or take one rupiah of tax rounding'); const l = (await t.db.one('SELECT * FROM order_line WHERE id=?', o.id))!; assert.equal(JSON.stringify([l.net, l.tax, l.snapshot]), snap); await refuses(t.view('ID', 'channels', 'margin'), 'FORBIDDEN')
+})
+test('payout previews book nothing and need the statement right', async () => {
+  await fresh(); vendor('lazada', 'alpha', 'ID'); const id = await live('ID', 'lazada-id'); transports.lazada!.statements = async () => ({ statements: [{ ext: 'lzd.1', day: iso(T0), declared: 5, lines: [{ order: 'none', line: '', kind: 'unclassified', amount: 5 }] }], cursor: '', more: false }); const p = { connection: id, from: '2026-12-01', to: '2026-12-07' }
+  const r = await t.view('ID', 'finance', 'payouts', p); assert.equal(r.statements[0].imported, false); assert.equal((await t.db.one('SELECT count(*) n FROM statement'))!.n, 0); await t.do('ID', 'channels', 'connection.mode', { id, to: 'read', ops: ['order_read'], reason: 'Back to reading' }); await refuses(t.view('ID', 'finance', 'payouts', p), 'OPERATION_NOT_GRANTED'); await refuses(t.view('MY', 'finance', 'payouts', p), 'CONNECTION')
+})

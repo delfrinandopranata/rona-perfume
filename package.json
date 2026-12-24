@@ -19,7 +19,8 @@
     "platform:dev": "node platform/tools/dev.ts",
     "platform:gate": "node platform/tools/gate.ts",
     "platform:deploy": "node platform/tools/deploy.ts",
-    "verify": "npm run check && npm run typecheck && npm run platform:build && npm run platform:gate && npm run test:platform"
+    "verify": "npm run check && npm run typecheck && npm run platform:build && npm run platform:gate && npm run test:platform",
+    "test:browser": "node --test platform/tests/browser.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261217.1",

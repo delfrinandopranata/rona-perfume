@@ -6,16 +6,17 @@ import './commands/trade.ts'
 import './commands/finance.ts'
 import './commands/launch.ts'
 import './usage.ts'
+import './vendors/index.ts'
 import { Db, Fail, need, translate } from './core.ts'
 import type { Env, Row } from './core.ts'
 import { Ctx, run } from './bus.ts'
 import * as auth from './auth.ts'
 import * as pub from './public.ts'
 import { view } from './views.ts'
-import { applyImport, connection, ingest } from './commands/channels.ts'
-import { sweep, systemCtx } from './jobs.ts'
+import { applyImport, connection } from './commands/channels.ts'
+import { sweep } from './jobs.ts'
 import { currentMode, flush } from './usage.ts'
-import { transports } from './adapters.ts'
+import { pushed, returned, store } from './grants.ts'
 
 const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" }
 const reply = (body: any, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { ...headers, ...extra } })
@@ -32,24 +33,31 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   const url = new URL(req.url), path = url.pathname, ip = req.headers.get('cf-connecting-ip') ?? 'local', get = req.method === 'GET'
   need(get || req.method === 'POST', 'METHOD', 405)
   const event = /^\/api\/v1\/events\/([\w]+)$/.exec(path)
-  if (event && !get) {
-    // Vendor notifications: verified against the raw bytes, stored, acknowledged, then confirmed from the order source.
-    const db = new Db(env.DB), x = await db.one('SELECT * FROM connection WHERE id=?', event[1]), t = x && transports[x.provider]; need(t?.verifyEvent, 'NOT_FOUND', 404)
-    const e = await t.verifyEvent(x!.id, await req.text(), req.headers); need(e, 'NOT_FOUND', 404); await db.batch([db.q("INSERT INTO inbox VALUES(?,?,?,?,?,'new',?) ON CONFLICT DO NOTHING", x!.id, e.event, e.kind, e.ext, e.revision, now)])
-    if (['limited', 'monitored'].includes(x!.mode)) { const c = await systemCtx(env, x!.entity, now); await ingest(c, x!, await t.getOrder(x!.id, e.ext)); c.add("UPDATE inbox SET state='done' WHERE connection=? AND event=?", x!.id, e.event); await db.batch(c.stmts) }
-    return reply({ ok: true })
+  const back = /^\/api\/v1\/oauth\/([a-z]+)$/.exec(path), push = /^\/api\/v1\/push\/([a-z]+)$/.exec(path)
+  // Vendors sign the address they were given, which is our public one.
+  const at = { env, now, url: (env.ORIGIN ?? url.origin) + path }
+  if ((event || push) && !get) {
+    // Vendor notifications: verified against the raw bytes, stored and acknowledged. The sweep confirms them from the order source.
+    need(Number(req.headers.get('content-length') ?? 0) <= 150000, 'TOO_LARGE', 413); const raw = await req.text(); need(raw.length <= 150000, 'TOO_LARGE', 413)
+    if (push) await pushed(at, push[1], raw, req.headers); else need(await store(at, event![1], raw, req.headers), 'NOT_FOUND', 404)
+    return new Response(null, { status: 200, headers: { 'cache-control': 'no-store' } })
+  }
+  if (back && get) {
+    await auth.throttle(new Db(env.DB), 'oauth:' + ip, 20, 600000, now); const code = await returned(at, back[1], url.searchParams)
+    return new Response(null, { status: 303, headers: { location: '/staff/channels?grant=' + code, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } })
   }
   if (!get) { const o = req.headers.get('origin'); need(o === url.origin && req.headers.get('x-rona') === '1', 'ORIGIN', 403) }
+  // For the smoke test and an uptime check: names the build that is answering and shows that it reaches its database.
+  if (path === '/api/v1/health' && get) { const r = await new Db(env.DB).one('SELECT version,at FROM release ORDER BY id DESC LIMIT 1'); return reply({ ok: true, version: env.VERSION ?? 'local', recorded: r?.version ?? null, since: r?.at ?? null }) }
   if (path.startsWith('/api/v1/shop/')) {
-    const act = path.slice(13), m = url.searchParams.get('market') ?? '', mode = await currentMode(env, now)
+    const act = path.slice(13), m = url.searchParams.get('market') ?? ''
     if (get) {
-      if (act === 'catalogue') return reply({ ...(await pub.catalogue(env, m, now)), checkout: !['PRESERVE', 'BLOCK'].includes(mode) })
+      if (act === 'catalogue') return reply(await pub.catalogue(env, m, now))
       if (act === 'journal') return reply(await pub.journal(env, m, now))
       if (act === 'slots') return reply(await pub.slots(env, m, now))
       throw new Fail('NOT_FOUND', 404)
     }
     const b = await body(req)
-    if (act === 'quote' || act === 'order' || act === 'book') need(!['PRESERVE', 'BLOCK'].includes(mode), 'CHECKOUT_PAUSED', 503)
     if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') return reply(await pub.submit(env, b, ip, now)); if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now))
     if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b)) }
     if (act === 'book') return reply(await pub.book(env, b, ip, now)); if (act === 'unbook') return reply(await pub.unbook(env, b)); if (act === 'profile') { await auth.throttle(new Db(env.DB), 'profile:' + ip, 60, 600000, now); return reply(await pub.profile(env, b, now)) }
@@ -64,7 +72,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (act === 'logout') { await auth.logout(env, actor); return reply({ ok: true }, 200, { 'set-cookie': setCookie('', 0), 'clear-site-data': '"cache", "storage"' }) }
   const b = await body(req)
   if (act === 'step-up') return reply(await auth.stepUp(env, actor, b.code, now))
-  if (act === 'import-apply') { need(!['PAUSE_BULK', 'PRESERVE', 'BLOCK'].includes(await currentMode(env, now)), 'BULK_PAUSED', 503); return reply(await applyImport(env, actor, String(b.id), now)) }
+  if (act === 'import-apply') { need(!['PAUSE_BULK', 'PRESERVE', 'BLOCK'].includes(await currentMode(env, now, actor.entity)), 'BULK_PAUSED', 503); return reply(await applyImport(env, actor, String(b.id), now)) }
   if (act.startsWith('do/')) {
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
     if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }

@@ -26,8 +26,10 @@ export async function throttle(db: Db, k: string, limit: number, windowMs: numbe
 }
 const SESSION = 10 * 3600000, IDLE = 45 * 60000
 
+/** Sign-in fields come straight from the network: anything but text counts as empty. */
+const text = (v: unknown) => typeof v === 'string' ? v : ''
 export async function enrol(env: Env, body: Row, now: number) {
-  const db = new Db(env.DB), hash = await sha(String(body.invite ?? ''))
+  const db = new Db(env.DB), hash = await sha(text(body.invite))
   const inv = await db.one('SELECT i.*,t.handle FROM invite i JOIN staff t ON t.id=i.staff WHERE i.hash=? AND i.used=0 AND i.expires>?', hash, now)
   need(inv, 'INVITE', 403)
   if (!body.code) {
@@ -50,12 +52,12 @@ export async function enrol(env: Env, body: Row, now: number) {
   return { handle: t.handle, key, recovery }
 }
 export async function login(env: Env, body: Row, ip: string, now: number) {
-  const db = new Db(env.DB), handle = String(body.handle ?? '').toLowerCase().slice(0, 60)
+  const db = new Db(env.DB), handle = text(body.handle).toLowerCase().slice(0, 60)
   await throttle(db, 'login:' + await mac(env, 'ip', ip), 30, 15 * 60000, now)
   await throttle(db, 'login:' + handle, 8, 15 * 60000, now)
   const t = await db.one('SELECT * FROM staff WHERE handle=?', handle)
-  const keyOk = same2(await sha(String(body.key ?? '')), t?.key_hash ?? '0'.repeat(64))
-  const step = t?.totp && t.state === 'active' ? await matchStep(await unseal(env, 'totp', t.totp), String(body.code ?? ''), t.totp_last, now) : 0
+  const keyOk = same2(await sha(text(body.key)), t?.key_hash ?? '0'.repeat(64))
+  const step = t?.totp && t.state === 'active' ? await matchStep(await unseal(env, 'totp', t.totp), text(body.code), t.totp_last, now) : 0
   if (!keyOk || !step) throw new Fail('SIGN_IN', 403)
   const token = secret(32), hash = await sha(token)
   await db.batch([
@@ -71,7 +73,7 @@ const same2 = (a: string, b: string) => { let d = 0; for (let i = 0; i < 64; i++
 export async function recover(env: Env, body: Row, ip: string, now: number) {
   const db = new Db(env.DB)
   await throttle(db, 'recover:' + await mac(env, 'ip', ip), 5, 3600000, now)
-  const h = await sha(String(body.recovery ?? '')), t = await db.one("SELECT * FROM staff WHERE handle=? AND recovery_hash=? AND state='active'", String(body.handle ?? '').toLowerCase(), h)
+  const h = await sha(text(body.recovery)), t = await db.one("SELECT * FROM staff WHERE handle=? AND recovery_hash=? AND state='active'", text(body.handle).toLowerCase(), h)
   need(t, 'RECOVERY', 403)
   const invite = secret(24)
   await db.batch([

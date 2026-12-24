@@ -53,7 +53,7 @@ define({
       const data = JSON.stringify({ ...j, artwork_ok: i.artwork }); c.object = q.id; c.revision = q.rev
       c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='approved')", q.id, q.rev)
       c.add("UPDATE doc SET state='accepted',data=?,updated=? WHERE id=?", data, c.now, q.id)
-      c.add("INSERT INTO doc_rev VALUES(?,?,'accepted',?,?,?,?)", q.id, q.rev, data, c.actor.person, i.evidence, c.now)
+      c.add("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,'accepted',?,?,?,?)", q.id, q.rev, data, c.actor.person, i.evidence, c.now)
       return { id: q.id, state: 'accepted' }
     }
   },
@@ -64,7 +64,7 @@ define({
       const { q, j } = await quoteOf(c, i.quote, 'accepted'), m = await c.db.must('PAYMENT_ROUTE', "SELECT id FROM merchant WHERE entity=? AND kind=? AND state='active'", c.entity, i.kind)
       const receivable = 'receivable:trade:' + j.account, owed = await balance(c, receivable), clears = Math.max(0, Math.min(owed, i.amount)), t = newId('tn'), d = await c.day(j.location)
       c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, receivable, owed)
-      c.add("INSERT INTO tender VALUES(?,?,NULL,?,?,?,?,?,'confirmed',?,NULL,?,?,?)", t, c.entity, m.id, i.kind, i.amount, c.actor.currency, i.reference, 'trade:' + q.id, d, c.actor.person, c.now)
+      c.add("INSERT INTO tender(id,entity,order_id,merchant,kind,amount,currency,reference,state,note,shift,day,person,at) VALUES(?,?,NULL,?,?,?,?,?,'confirmed',?,NULL,?,?,?)", t, c.entity, m.id, i.kind, i.amount, c.actor.currency, i.reference, 'trade:' + q.id, d, c.actor.person, c.now)
       post(c, d, 'tender:' + t, 'Trade payment', [['clearing:' + i.kind, i.amount], [receivable, -clears], ['deposits:trade:' + j.account, clears - i.amount]])
       c.object = q.id; return { id: t, cleared: clears, deposit: i.amount - clears }
     }
@@ -87,7 +87,7 @@ define({
       for (const r of i.recipients) {
         const p = newId('tp'), ok = goodAddress(r.address), lot = ok ? lots.get(r.sku)!.take(r.qty) : null
         if (lot) move(c, lot, r.qty, [j.location, 'available'], [j.location, 'reserved'], 'trade', p)
-        c.add('INSERT INTO trade_parcel VALUES(?,?,?,?,?,?,?,?,?,?,?)', p, c.entity, q.id, await seal(c.env, 'address', r.address), r.sku, r.qty, ok ? 'reserved' : 'held', ok ? '' : 'ADDRESS', lot, j.location, c.now + i.keep_days * DAY)
+        c.add('INSERT INTO trade_parcel(id,entity,quote,recipient_enc,sku,qty,state,problem,lot,location,purge_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)', p, c.entity, q.id, await seal(c.env, 'address', r.address), r.sku, r.qty, ok ? 'reserved' : 'held', ok ? '' : 'ADDRESS', lot, j.location, c.now + i.keep_days * DAY)
       }
       for (const k of want.keys()) keepAllocated(c, k, j.location)
       c.object = q.id; return { held: bad.length, reserved: i.recipients.length - bad.length }

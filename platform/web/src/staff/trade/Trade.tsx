@@ -1,0 +1,32 @@
+// Business accounts, quotes and the parcels that still need a hand.
+import { useState } from 'react'
+import { useView } from '../../lib/api.ts'
+import type { Row } from '../../lib/api.ts'
+import { date, money, num } from '../../lib/format.ts'
+import { t, useLang } from '../../lib/lang.ts'
+import { go } from '../../lib/router.tsx'
+import { Badge, Dialog, Facts, Notice, Page, Ready, State, Tab, Table, Tabs } from '../../ui/index.tsx'
+import { useMe } from '../me.ts'
+import { Edit, Flow } from '../office/parts.tsx'
+import { Parcels } from './Quote.tsx'
+import { QuoteForm } from './QuoteForm.tsx'
+
+export default function Trade() {
+  useLang(); const me = useMe(), d = useView('trade', {}, 60), places = useView('organisation'), [tab, setTab] = useState('quotes'), [on, set] = useState<string | null>(null), rich = me.kinds.some(k => k.kind === 'trade_account')
+  const placeName = (id: string) => (places.data?.locations as Row[] | undefined)?.find(l => l.id === id)?.name ?? '–', open = (id: string) => go('/staff/trade/quotes/' + encodeURIComponent(id))
+  return <Page title={t('nav.trade')} lead={t('tr.lead')}><Ready of={d}>{x => {
+    const waiting = (x.parcels as Row[]).filter(p => p.state === 'held' || p.state === 'reserved'), accounts = x.accounts as Row[], account = accounts.find(a => a.id === on), skus = (x.skus as Row[]).map(k => ({ value: k.id, label: k.name + ' · ' + k.code }))
+    return <Tabs label={t('nav.trade')} value={tab} onChange={setTab} items={[{ id: 'quotes', label: t('tr.quotes') }, ...(rich ? [{ id: 'accounts', label: t('tr.accounts') }] : []), { id: 'parcels', label: `${t('tr.parcels')} (${num(waiting.length)})` }]}>
+      <Tab value="quotes" className="grid gap-4"><div><QuoteForm label={t('tr.quote.new')} skus={skus} picks={{ account: accounts.filter(a => a.state === 'approved' && !a.expired).map(a => ({ value: a.id, label: a.legal_name })), location: ((places.data?.locations ?? []) as Row[]).map(l => ({ value: l.id, label: l.name })) }} after={id => id ? open(id) : d.reload()} /></div>
+        {x.quotes.length ? <Table caption={t('tr.quotes')} rows={x.quotes as Row[]} id={q => q.id} onOpen={q => open(q.id)} cols={[{ head: t('tr.account'), cell: q => q.account_name }, { head: t('of.status'), cell: q => <span className="inline-flex flex-wrap justify-end gap-1 sm:justify-start"><State of={q.state} />{q.expired && q.state !== 'closed' && <Badge tone="bad">{t('state.expired')}</Badge>}</span> }, { head: t('tr.progress'), num: true, cell: q => num(q.lines.reduce((a: number, l: Row) => a + l.sent, 0)) + ' / ' + num(q.lines.reduce((a: number, l: Row) => a + l.qty, 0)) }, ...(rich ? [{ head: t('of.total'), num: true, cell: (q: Row) => money(q.total, me.currency) }, { head: t('tr.paid'), num: true, cell: (q: Row) => money(q.paid, me.currency) }] : []), { head: t('f.expires'), cell: q => date(q.expires) }]} /> : <p className="text-soft">{t('none')}</p>}</Tab>
+      <Tab value="accounts" className="grid gap-4"><div><Edit kind="trade_account" label={t('tr.account.new')} look="primary" size="md" after={d.reload} hints={{ rights: t('tr.rights.hint') }} /></div>
+        {accounts.length ? <Table caption={t('tr.accounts')} rows={accounts} id={a => a.id} onOpen={a => set(a.id)} cols={[{ head: t('f.legal_name'), cell: a => a.legal_name }, { head: t('of.status'), cell: a => a.expired ? <Badge tone="bad">{t('state.expired')}</Badge> : <State of={a.state} /> }, { head: t('tr.owed'), num: true, cell: a => money(a.owed, me.currency) }, { head: t('tr.prepaid'), num: true, cell: a => money(a.prepaid, me.currency) }, { head: t('tr.room'), num: true, cell: a => <span className={a.room < 0 ? 'font-bold text-bad' : ''}>{money(a.room, me.currency)}</span> }, { head: t('f.expires'), cell: a => date(a.expires) }]} /> : <p className="text-soft">{t('none')}</p>}</Tab>
+      <Tab value="parcels">{waiting.length ? <Parcels rows={waiting} place={placeName} after={d.reload} showQuote /> : <p className="text-soft">{t('tr.parcels.none')}</p>}</Tab>
+      <Dialog side open={!!account} onClose={() => set(null)} title={account?.legal_name ?? ''}>{account && <Account a={account} after={d.reload} />}</Dialog>
+    </Tabs> }}</Ready></Page>
+}
+function Account({ a, after }: { a: Row; after: () => void }) {
+  const me = useMe(), d = useView('doc', { id: a.id })
+  return <>{a.expired && <Notice tone="bad">{t('tr.account.expired')}</Notice>}<Facts items={[[t('of.status'), <State of={a.state} />], [t('f.rights'), a.rights], [t('f.territories'), a.territories.map((m: string) => t('v.market.' + m)).join(', ')], [t('f.credit_limit'), money(a.credit_limit, me.currency)], [t('tr.owed'), money(a.owed, me.currency)], [t('tr.prepaid'), money(a.prepaid, me.currency)], [t('tr.reserved'), money(a.reserved, me.currency)], [t('tr.room'), <b>{money(a.room, me.currency)}</b>], [t('f.expires'), date(a.expires)]]} />
+    {d.data && <div><Edit kind="trade_account" label={t('rc.edit')} record={d.data} after={() => { d.reload(); after() }} /></div>}<Flow key={d.data?.rev} id={a.id} after={after} /></>
+}
