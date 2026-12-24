@@ -19,7 +19,7 @@ async function reader(): Promise<(v: HTMLVideoElement) => Promise<string | null>
   return async v => { const k = Math.min(1, 1280 / v.videoWidth); c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k); if (!c.width) return null; g.drawImage(v, 0, 0, c.width, c.height); return readPicture(g.getImageData(0, 0, c.width, c.height)) }
 }
 /** Checks the code, then asks the server what it is. A bad check digit is a misread only if nobody registered that code. `raw` hands the code back without asking. `many` keeps the camera open for the next product and shows `note` under it. */
-export function ScanBox({ onFound, onCode, onProblem, label, raw, many, note, busy: held }: { onFound?: (sku: Row, code: string) => void; onCode?: (code: string) => void; onProblem: (text: string, code?: string) => void; label?: string; raw?: boolean; many?: boolean; note?: ReactNode; busy?: boolean }) {
+export function ScanBox({ onFound, onCode, onProblem, label, raw, many, note, first, busy: held }: { onFound?: (sku: Row, code: string) => void; onCode?: (code: string) => void; onProblem: (text: string, code?: string) => void; label?: string; raw?: boolean; many?: boolean; note?: ReactNode; first?: string; busy?: boolean }) {
   useLang(); const [v, set] = useState(''), [busy, setBusy] = useState(false), [cam, setCam] = useState(false), box = useRef<HTMLInputElement>(null), go = useRef<(c: string, typed?: boolean) => void>(() => {})
   go.current = async (text, typed) => {
     const r = readScan(text), odd = !r.ok && r.reason === 'CHECK_DIGIT', code = r.ok ? r.code : text.trim(); if (!r.ok && !odd) { onProblem(t('scan.' + r.reason)); box.current?.select(); return }
@@ -28,6 +28,8 @@ export function ScanBox({ onFound, onCode, onProblem, label, raw, many, note, bu
     // A handheld scanner may already be sending the next code. Moving focus then would split it between two places.
     if (typed) box.current?.focus()
   }
+  // `first` is a code scanned on the page before this one.
+  useEffect(() => { if (first) go.current(first) }, [first])
   // A scan made while focus is on a button still counts. Keys typed into a field, or behind an open dialog, are left alone.
   useEffect(() => { const w = new WedgeReader(), f = (e: KeyboardEvent) => { const el = e.target as HTMLElement; const top = [...document.querySelectorAll('dialog[open]')].at(-1); if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (top && !top.contains(box.current))) return; const code = w.key(e.key, e.timeStamp); if (code) { e.preventDefault(); go.current(code) } }; addEventListener('keydown', f, true); return () => removeEventListener('keydown', f, true) }, [])
   return <div className="flex items-end gap-2"><Field label={label ?? t('scan.label')} className="flex-1"><Input ref={box} autoComplete="off" autoCapitalize="none" spellCheck={false} enterKeyHint="done" value={v} onChange={e => set(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); go.current(v, true) } }} /></Field><Button look="plain" busy={busy || held} onClick={() => go.current(v, true)}>{t('add')}</Button>{canFilm && <Button look="plain" size="icon" aria-label={t('scan.camera')} onClick={() => setCam(true)}><ScanLine className="size-5" aria-hidden /></Button>}

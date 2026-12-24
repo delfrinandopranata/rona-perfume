@@ -63,9 +63,46 @@ Pages: [registration](https://seller-api.blibli.com/docs/sections/20239/contents
 - Whether each account qualifies for API access. The vendor decides that at review.
 - Vendor charges for API use inside each seller account.
 
-## Not built as live operations
+## Packing, labels, prices, names and returns
 
-Packing, labels, listing content, prices, promotions and returns are not sent to any vendor. Staff do these in the seller centre and record them in Rona. Connections can read orders, read payouts and set stock quantities.
+Built from the pages below, read on 24 December 2026, and switched off. No sandbox or live call has been made. Made-up answers test each one in `platform/tests/vendor-actions.test.ts` and `platform/tests/channel-actions.test.ts`.
+
+| | Shopee | Lazada | TikTok Shop and Tokopedia | Blibli |
+|---|---|---|---|---|
+| Arrange a parcel | `logistics.get_shipping_parameter`, `ship_order` | `/order/shipment/providers/get`, `/order/fulfill/pack` | `packages/{id}/handover_time_slots`, `packages/{id}/ship` (202309) | `getCombineShipping`, `createPackage` |
+| Announce handover | Part of arranging | `/order/package/rts` | Part of arranging | `orders/regular/{package}/fulfill` |
+| Read it back | `order.get_order_detail`, `get_package_detail` | `/order/items/get` | `packages/{id}` | `orders/packages/filter` |
+| Label | `create_`, `get_` and `download_shipping_document` | `/order/package/document/get` | `packages/{id}/shipping_documents` | `orders/{package}/shippingLabel`, at most 5 a day |
+| Price | `product.update_price` | `/product/price_quantity/update` | `products/{id}/prices/update` (202309) | `PUT products/{sku}` |
+| Name | `product.update_item` | Left out | `products/{id}/partial_edit` (202509) | Left out |
+| Returns, read only | `returns.get_return_list` | `/reverse/getreverseordersforseller` | `returns/search` (202610) | `getReturnedOrderSummary` |
+
+How Rona uses them:
+
+- Each operation is its own permission, named in the approved contract evidence and ticked by the owner. It works only in limited or monitored mode. Reading listings and returns also works in the reading modes.
+- The shop is read before a parcel is arranged and again afterwards. A lost answer is read back, not sent again blindly. A refusal waits for a person.
+- A cancelled order, a package that does not match the parcel, and an unknown state are never arranged.
+- A label holds the buyer's address. It goes to the packer's screen and is not stored. Every request is recorded.
+- A price or name needs a second person. A price is read back. An older request never overwrites a newer one.
+- A return from a shop changes no stock and no money. A person opens it in Rona.
+
+Left out, with the reason:
+
+| Left out | Reason |
+|---|---|
+| Lazada item name | The page does not say whether the item's variants may be left out of the update, so a name change could alter them |
+| Blibli item name | Blibli's product call changes the whole product, across all variants, and its read call allows 5 reads in 30 minutes per product |
+| New listings, descriptions, pictures, categories and attributes | They need each category's required attributes and approved picture uploads. Requirements R070 and R074 ask for mapping and staged differences, which work without them |
+| Splitting one order over several packages on Shopee and TikTok Shop | Parcels that do not match the shop's package go to a person |
+| A seller's own carrier on Shopee and TikTok Shop, and carriers that ask for a sender name | They need the vendor's carrier list or details Rona does not hold |
+| Blibli big products and store pickup | They use other calls, and bottles are regular products |
+| Blibli orders that could share a package | Blibli charges for avoidable extra packages, so a person decides |
+| Accepting or refusing a return, refunds and disputes | They move money |
+| Lazada refund amounts | The page does not state the unit |
+| Cancelling an order at the shop | It ends a buyer's order and can cost the seller. Do it in the seller centre. Rona reads the cancellation |
+| Buyer messages and promotions | No requirement in M17 to M22 asks for them |
+
+Not confirmed on any page that could be read: Shopee's full lists of package and return states. Rona knows the two package states that the pages name, plus the pickup time, and treats all others as unclear.
 
 ## Addresses the server calls
 

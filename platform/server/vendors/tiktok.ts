@@ -1,8 +1,8 @@
 // TikTok Shop Partner API, which since the merger also serves Tokopedia. One Indonesian shop holds both storefronts; `commerce_platform` tells them apart.
-import type { At, ExtLine, ExtOrder, Grant, VendorTransport } from '../adapters.ts'
+import type { At, Bundle, ExtLine, ExtOrder, ExtReturn, Grant, VendorTransport, Way } from '../adapters.ts'
 import { Db, need, same } from '../core.ts'
 import type { Market, Row } from '../core.ts'
-import { absent, advance, balance, call, dayOf, dayStart, held, hmac, load, marketOf, minor, money, plain, refused, setting, window } from './shared.ts'
+import { absent, advance, balance, call, dayOf, dayStart, decimal, held, hmac, link, load, marketOf, minor, money, plain, refused, setting, window } from './shared.ts'
 
 const DAY = 86400000, host = 'https://open-api.tiktokglobalshop.com', door = 'https://auth.tiktok-shops.com'
 /** hex HMAC-SHA256 of secret + path + sorted name and value pairs + body + secret. */
@@ -54,11 +54,19 @@ async function warehouse(at: At, c: Row, variation: string, go: Awaited<ReturnTy
   const mapped = (await new Db(at.env.DB).one('SELECT pickup_point FROM listing WHERE connection=? AND variation=?', c.id, variation))?.pickup_point, all = k.warehouse_inventory as Row[], hit = mapped ? all.filter(x => x.warehouse_id === mapped) : all
   need(hit.length === 1, 'WAREHOUSE_REVIEW', 409, { found: hit.length }); return hit[0]
 }
+type Go = Awaited<ReturnType<typeof as>>['go']
+/** The one package that holds exactly these lines. Split or combined packages are left to a person. */
+async function packageOf(go: Go, b: Bundle) {
+  const o = (await go('/order/202507/orders', { ids: plain(b.ext) })).orders?.[0] as Row; need(o, 'ORDER_NOT_FOUND', 404); if (o.status === 'CANCELLED') return null
+  const ids = new Set(b.lines.map(l => l.line)), of = new Set(((o.line_items ?? []) as Row[]).filter(i => ids.has(String(i.id))).map(i => String(i.package_id ?? ''))), n = [...of][0]; need(of.size === 1 && n, 'PACKAGE_REVIEW', 409, { found: of.size })
+  const p = await go(`/fulfillment/202309/packages/${plain(n)}`), held = new Set(((p.order_line_item_ids ?? []) as unknown[]).map(String)); need(held.size === ids.size && [...ids].every(x => held.has(x)) && p.split_and_combine_tag !== 'COMBINE', 'PACKAGE_REVIEW', 409, { found: 1 }); return { n, p }
+}
+const phase: Record<string, 'open' | 'arranged' | 'gone' | 'cancelled'> = { TO_FULFILL: 'open', PROCESSING: 'arranged', FULFILLING: 'gone', COMPLETED: 'gone', CANCELLED: 'cancelled' }
 export const tiktok: VendorTransport = {
   missing: (at, m) => absent(at.env, m, 'TIKTOK_APP_KEY', 'TIKTOK_APP_SECRET', 'TIKTOK_SERVICE_ID'),
   signIn: (m, state, _callback, at) => 'https://services.tiktokshop.com/open/authorize?' + new URLSearchParams({ service_id: setting(at.env, 'TIKTOK_SERVICE_ID', m), state }),
   async exchange(id, p, at) { const c = await load(at, id), m = marketOf(c), d = await token(at, m, '/api/v2/token/get', { auth_code: p.get('code') ?? '', grant_type: 'authorized_code' }), s = await shopOf(at, m, d.access_token, c.shop); return grant(d, s.cipher, String(s.id)) },
-  async verify(id, at) { const c = await load(at, id), m = marketOf(c), { h } = await as(at, c); await shopOf(at, m, h.access, c.shop); return { shop: c.shop, market: m, expires: h.refreshUntil, operations: ['order_read', 'stock', 'statement'] } },
+  async verify(id, at) { const c = await load(at, id), m = marketOf(c), { h } = await as(at, c); await shopOf(at, m, h.access, c.shop); return { shop: c.shop, market: m, expires: h.refreshUntil, operations: ['order_read', 'stock', 'statement', 'offer', 'price', 'pack', 'label', 'return'] } },
   async page(id, cursor, at) {
     const c = await load(at, id), m = marketOf(c), { go } = await as(at, c), w = window(cursor, at.now, 7 * DAY, DAY)
     const d = await go('/order/202309/orders/search', { page_size: 20, sort_field: 'update_time', sort_order: 'ASC', ...(w.next ? { page_token: w.next } : {}) }, { update_time_ge: Math.floor(w.from / 1000), update_time_lt: Math.floor(w.to / 1000) })
@@ -80,6 +88,31 @@ export const tiktok: VendorTransport = {
       out.push(payout(s, rows, m))
     }
     return { statements: out, cursor: d.next_page_token || '', more: !!d.next_page_token }
+  },
+  async parcel(id, b, at) { const { go } = await as(at, await load(at, id)), x = await packageOf(go, b); return x ? { id: x.n, state: phase[x.p.package_status] ?? 'unknown', tracking: x.p.tracking_number ?? '' } : { id: '', state: 'cancelled', tracking: '' } },
+  async ways(id, b, at) {
+    const { go } = await as(at, await load(at, id)), x = await packageOf(go, b); need(x, 'SOURCE_CANCELLED'); need(x.p.shipping_type === 'TIKTOK', 'SELLER_SHIPPING')
+    const d = await go(`/fulfillment/202309/packages/${x.n}/handover_time_slots`), out: Way[] = []
+    // The vendor spells this field "avaliable".
+    if (d.can_pickup) for (const s of (d.pickup_slots ?? []) as Row[]) if (s.avaliable) out.push({ id: `pickup/${s.start_time}/${s.end_time}`, kind: 'pickup', place: '', from: s.start_time * 1000, to: s.end_time * 1000 })
+    if (d.can_drop_off) out.push({ id: 'dropoff', kind: 'dropoff', place: '', from: null, to: null }); return out
+  },
+  async arrange(id, b, way, at) {
+    const { go } = await as(at, await load(at, id)), x = await packageOf(go, b), [kind, from, to] = way.split('/'); need(x, 'SOURCE_CANCELLED'); need(x.p.shipping_type === 'TIKTOK', 'SELLER_SHIPPING'); need(way === 'dropoff' || (kind === 'pickup' && Number(from) > 0 && Number(to) > Number(from)), 'SHIP_METHOD', 400)
+    await go(`/fulfillment/202309/packages/${x.n}/ship`, {}, kind === 'dropoff' ? { handover_method: 'DROP_OFF' } : { handover_method: 'PICKUP', pickup_slot: { start_time: Number(from), end_time: Number(to) } })
+  },
+  async label(id, b, at) { const { go } = await as(at, await load(at, id)), x = await packageOf(go, b); need(x && x.p.package_status !== 'CANCELLED', 'SOURCE_CANCELLED'); return link((await go(`/fulfillment/202309/packages/${x.n}/shipping_documents`, { document_type: 'SHIPPING_LABEL', document_size: 'A6' })).doc_url) },
+  async offer(id, item, variation, at) {
+    const c = await load(at, id), { go } = await as(at, c), d = await go(`/product/202309/products/${plain(item)}`), k = ((d.skus ?? []) as Row[]).find(s => String(s.id) === variation); need(k?.price, 'LISTING_NOT_FOUND', 404); need(k.price.currency === money(marketOf(c)), 'CURRENCY')
+    // No page says how a running promotion shows here. TikTok Shop refuses the price change instead.
+    return { title: String(d.title ?? ''), price: minor(k.price.sale_price, money(marketOf(c))), state: d.audit?.status === 'AUDITING' ? 'review' : d.status === 'ACTIVATE' ? 'live' : 'off', locked: false, category: String((d.category_chains ?? []).at(-1)?.id ?? '') }
+  },
+  async publishPrice(id, item, variation, amount, at) { const c = await load(at, id), m = marketOf(c), { go } = await as(at, c); await go(`/product/202309/products/${plain(item)}/prices/update`, {}, { skus: [{ id: plain(variation), price: { amount: decimal(amount, m), currency: money(m) } }] }) },
+  async publishTitle(id, item, title, at) { const { go } = await as(at, await load(at, id)); await go(`/product/202509/products/${plain(item)}/partial_edit`, {}, { title }) },
+  async returns(id, cursor, at) {
+    const { go } = await as(at, await load(at, id)), w = window(cursor, at.now, 14 * DAY, 14 * DAY)
+    const d = await go('/return_refund/202610/returns/search', { page_size: 50, sort_field: 'update_time', sort_order: 'ASC', ...(w.next ? { page_token: w.next } : {}) }, { update_time_ge: Math.floor(w.from / 1000), update_time_lt: Math.floor(w.to / 1000) })
+    return { returns: ((d.return_orders ?? []) as Row[]).map((x): ExtReturn => ({ ext: plain(x.return_id), order: plain(x.order_id), status: String(x.return_status), ended: /_REQUEST_CANCEL$/.test(x.return_status), goods: x.return_type === 'RETURN_AND_REFUND', at: x.update_time * 1000, lines: ((x.return_line_items ?? []) as Row[]).map(i => ({ line: plain(i.order_line_item_id), item: '', variation: '', units: 1 })) })), cursor: advance(w, d.next_page_token || ''), more: !!d.next_page_token }
   },
   /** hex HMAC of the app key followed by the untouched body. */
   authentic: async (m, raw, h, at) => same(h.get('authorization') ?? '', await hmac(setting(at.env, 'TIKTOK_APP_SECRET', m), setting(at.env, 'TIKTOK_APP_KEY', m) + raw)),

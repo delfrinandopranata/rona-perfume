@@ -4,9 +4,12 @@ import { Db, DAY, newId, secret, sha } from '../server/core.ts'
 import type { Env, Row } from '../server/core.ts'
 import { loadActor, run } from '../server/bus.ts'
 import type { Actor, Role } from '../server/bus.ts'
+import { gtinCheckDigit } from '../web/src/staff/store/scan.ts'
 
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
 let n = 0
+/** An EAN-13 number from its first twelve digits. */
+const ean = (body: string) => body + gtinCheckDigit(body)
 export const key = () => 'seed-' + crypto.randomUUID()
 /** A signed-in staff member without the sign-in ceremony. For seeding and tests only. */
 export async function staff(env: Env, entity: string, handle: string, grants: [Role, string?][], now: number, person = newId('pe'), stepUp = now + 3600000): Promise<Actor> {
@@ -54,11 +57,12 @@ export async function seed(env: Env, market: 'ID' | 'MY', now: number, tag = '')
     await go('marketing', 'scent.publish', { id: w.scent[x.k], state: 'published', reason: 'Three languages reviewed' })
   }
   const defs: [string, string, string, number][] = [['S01', 'pagi', 'bottle', 30000], ['S02', 'sela', 'bottle', 30000], ['S03', 'bara', 'bottle', 50000], ['V01', 'pagi', 'vial', 2000], ['V02', 'sela', 'vial', 2000], ['V03', 'bara', 'vial', 2000], ['D01', 'trio', 'kit', 6000], ['P01', 'ember', 'partner', 50000], ['P02', 'veil', 'partner', 10000], ['T01', 'pagi', 'tester', 30000], ['R01', 'pagi', 'refill', 1000]]
-  let bar = my ? 9550000000000 : 8990000000000
+  // Twelve digits; the check digit makes them real EAN-13 numbers that a camera accepts.
+  let bar = my ? 955000000000 : 899000000000
   for (const [code, sc, kind, vol] of defs) {
     if (!w.scent[sc]) continue
     w.sku[code] = (await go('buyer', 'sku.save', { scent: w.scent[sc], code, kind, volume_ul: vol })).id
-    await go('buyer', 'alias.add', { kind: 'barcode', value: code === 'S01' ? '00' + String(++bar).slice(2) : String(++bar), target: w.sku[code] })
+    await go('buyer', 'alias.add', { kind: 'barcode', value: ean(code === 'S01' ? '00' + String(++bar).slice(2) : String(++bar)), target: w.sku[code] })
     if (!price[code]?.[my]) continue
     await go('finance', 'price.set', { sku: w.sku[code], amount: price[code][my], reason: 'Opening price' })
     w.doc['dossier.' + code] = await approve('buyer', 'safety', 'dossier.' + market, w.sku[code], my ? { cnh: 'Fictional holder', notification: 'EXAMPLE-' + code, pif_custody: 'Fictional custodian', label: 'Example label', claims: 'Descriptive only', contact: 'Fictional', halal: 'not_applicable', evidence: ['Synthetic file'], expires: year, instrument: 'NPRA guidance to be verified' } : { responsible: 'Fictional business', bpom: 'EXAMPLE-' + code, pack: code, artwork: 'Example artwork', claims: 'Descriptive only', halal: 'pending_review', evidence: ['Synthetic file'], expires: year, instrument: 'BPOM instrument to be verified' })

@@ -27,6 +27,19 @@ export async function call(url: string, init: RequestInit = {}): Promise<{ statu
   if (r.status >= 500 || (r.status >= 300 && r.status < 400)) throw new Timeout('vendor ' + r.status)
   return { status: r.status, body: text ? parse(text) : null }
 }
+/** A document. JSON in its place is the vendor's refusal. */
+export async function file(url: string, init: RequestInit): Promise<{ pdf: string } | { body: any }> {
+  let r: Response, b: Uint8Array
+  try { r = await net.fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10000), ...init }); b = new Uint8Array(await r.arrayBuffer()) } catch { throw new Timeout('no answer') }
+  if (r.status === 429) throw new Busy('rate limit'); if (r.status >= 300) throw new Timeout('vendor ' + r.status)
+  if (b[0] === 123) return { body: parse(new TextDecoder().decode(b)) }
+  need(b.length <= 3000000, 'LABEL_FORMAT'); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return pdf(btoa(s))
+}
+/** Only a real PDF is handed to a printer. */
+export const pdf = (b64: unknown) => { need(typeof b64 === 'string' && b64.startsWith('JVBERi') && b64.length <= 4000000 && /^[A-Za-z0-9+/=\s]+$/.test(b64), 'LABEL_FORMAT'); return { pdf: b64.replace(/\s/g, '') } }
+export const link = (u: unknown) => { let x: URL; try { x = new URL(String(u)) } catch { throw new Fail('LABEL_FORMAT') } need(x.protocol === 'https:', 'LABEL_FORMAT'); return { url: x.href } }
+/** Whole sen or rupiah as the decimal text vendors expect. */
+export const decimal = (n: number, market: Market) => market === 'MY' ? `${Math.floor(n / 100)}.${String(n % 100).padStart(2, '0')}` : String(n)
 /** The vendor understood and said no. Only its short code is kept, never its message, which can carry customer data. */
 export const refused = (code: unknown): never => { throw new Fail('VENDOR_REFUSED', 409, { vendor: String(code ?? 'unknown').replace(/[^\w.-]/g, '').slice(0, 60) }) }
 
