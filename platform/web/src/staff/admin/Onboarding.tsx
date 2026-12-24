@@ -4,7 +4,7 @@ import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { Button, Check, Field, Input, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea } from '../../ui/index.tsx'
+import { Badge, Button, Check, Field, Input, Notice, Outcome, Page, Ready, Section, Select, Table, Textarea } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { csv, download } from '../office/parts.tsx'
 import { columns, rowsOf } from './sheet.ts'
@@ -23,7 +23,7 @@ export default function Onboarding() {
 }
 function Batch({ id }: { id: string }) {
   const d = useView('onboarding', { batch: id }), held = ((d.data?.items ?? []) as Row[]).filter(r => r.verdict === 'quarantined' && typeof r.body === 'object' && r.body)
-  return <Section title={t('on.rows')} action={held.length ? <Button look="plain" size="sm" onClick={() => download(`rona-${held[0].kind}-perbaikan.csv`, csv(held.map(r => ({ row: r.n, reason: r.reason, ...r.body }))))}>{t('on.held.get')}</Button> : undefined}><Ready of={d}>{x => <Table caption={t('on.rows')} rows={x.items as Row[]} id={r => String(r.n)} cols={[{ head: t('on.row'), cell: r => num(r.n) }, { head: t('on.col.key'), cell: r => r.key || '–' }, { head: t('of.status'), cell: r => <State of={r.verdict === 'accepted' ? 'approved' : r.verdict} /> }, { head: t('reason'), cell: r => why(r.reason) }]} />}</Ready></Section>
+  return <Section title={t('on.rows')} action={held.length ? <Button look="plain" size="sm" onClick={() => download(`rona-${held[0].kind}-perbaikan.csv`, csv(held.map(r => ({ row: r.n, reason: r.reason, ...r.body }))))}>{t('on.held.get')}</Button> : undefined}><Ready of={d}>{x => <Table caption={t('on.rows')} rows={x.items as Row[]} id={r => String(r.n)} cols={[{ head: t('on.row'), cell: r => num(r.n) }, { head: t('on.col.key'), cell: r => r.key || '–' }, { head: t('of.status'), cell: r => <Badge tone={r.verdict === 'accepted' ? 'good' : r.verdict === 'quarantined' ? 'warn' : 'plain'}>{t('on.' + r.verdict)}</Badge> }, { head: t('reason'), cell: r => why(r.reason) }]} />}</Ready></Section>
 }
 /** The server records its reasons in English. They are said again in the reader's language. */
 const why = (r: string) => r === 'Excluded by operator' ? t('on.why.excluded') : r === 'Unknown SKU' ? t('on.why.sku') : r === 'Paid above total' ? t('on.why.paid') : r.startsWith('Invalid ') ? t('on.why.invalid', { field: columns.product.concat(columns.supplier, columns.opening, columns.order).includes(r.slice(8)) ? t('on.col.' + r.slice(8)) : r.slice(8) }) : r || '–'
