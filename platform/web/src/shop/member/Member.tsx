@@ -31,6 +31,7 @@ function Wallet({ p }: { p: Profile }) {
   const { currency } = useShop(), tz = zone[p.market], w = p.wallet
   return <div className="grid gap-10 lg:grid-cols-2"><section className="grid content-start gap-4"><h3 className="font-display text-5xl text-wine tabular-nums">{s('points', { n: num(p.points) })}</h3><p className="text-soft">{s('points_b', { x: p.seller })}</p>
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">{(['pending', 'earned', 'spent', 'reversed', 'expired'] as const).map(k => <div key={k} className="border-t border-line pt-2"><dt className="text-sm text-soft">{s(`p_${k}`)}</dt><dd className="text-xl font-bold tabular-nums">{num(w[k])}</dd></div>)}</dl>
+    {w.next && <p>{s('p_next', { n: num(w.next.n), x: date(w.next.at, tz) })}</p>}
     {w.entries.length ? <Table caption={s('history')} rows={w.entries.map((e, i) => ({ ...e, i }))} id={e => String(e.i)} cols={[{ head: s('when'), cell: e => date(e.at, tz) }, { head: s('what'), cell: e => s(`p_${e.kind}`) }, { head: s('pts'), num: true, cell: e => (e.delta > 0 ? '+' : '') + num(e.delta) }]} /> : <p className="text-sm">{s('points_none')}</p>}</section>
     <section className="grid content-start gap-4 bg-wash p-5 sm:p-6"><h3 className="font-display text-3xl text-wine">{s('credits')}</h3>{p.credits.length ? <Credits items={p.credits} currency={currency} tz={tz} /> : <p>{s('credits_none')}</p>}<p className="text-sm text-soft">{s('credit_4')}</p></section></div>
 }

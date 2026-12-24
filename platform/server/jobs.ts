@@ -3,6 +3,7 @@ import { DAY, Db, Fail, newId, secret } from './core.ts'
 import type { Env } from './core.ts'
 import { Ctx } from './bus.ts'
 import { closeOrder } from './books.ts'
+import { expirePoints } from './public.ts'
 import { Timeout, transports } from './adapters.ts'
 import { confirmAllocation, ingest } from './commands/channels.ts'
 import type { Mode } from './usage.ts'
@@ -19,7 +20,7 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
     db.q('DELETE FROM session WHERE expires<?', now - DAY), db.q('DELETE FROM oauth_state WHERE expires<?', now), db.q('DELETE FROM basket WHERE expires<?', now),
     db.q("UPDATE trade_parcel SET recipient_enc=NULL,problem=CASE WHEN state='sent' THEN problem ELSE 'EXPIRED' END,state=CASE WHEN state='sent' THEN 'purged' ELSE state END WHERE purge_at<=? AND recipient_enc IS NOT NULL", now),
     db.q("UPDATE connection SET grant_state='expired',mode='paused',last_error='grant expired' WHERE grant_state='verified' AND grant_expires<=?", now)])
-  await expireContent(db, now)
+  await expireContent(db, now); await expirePoints(db, now)
   if (mode === 'NORMAL' || mode === 'REVIEW') Object.assign(done, await dispatch(env, now), { pulled: await pull(env, now) })
   return done
 }

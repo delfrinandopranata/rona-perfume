@@ -10,7 +10,7 @@ import { isKey, s } from './lang.ts'
 export interface Shop {
   route: Route; market: Market; currency: string; cat: Catalogue; scents: Scent[]; reload: () => void
   store: string; storeName: string; setStore: (id: string) => void
-  bags: Baskets; setQty: (sku: string, qty: number) => void; clearBag: () => void; say: (text: string) => void
+  bags: Baskets; setQty: (sku: string, qty: number) => void; clearBag: () => void; sets: string[][]; setSets: (sets: string[][]) => void; say: (text: string) => void
   list: string[]; toggle: (slug: string) => void
   keys: Held[]; hold: (key: string, market: Market, keep: boolean) => void; forgetAll: () => void
   to: (page?: Page, slug?: string, query?: string) => string

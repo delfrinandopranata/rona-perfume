@@ -47,13 +47,15 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     if (get) {
       if (act === 'catalogue') return reply({ ...(await pub.catalogue(env, m, now)), checkout: !['PRESERVE', 'BLOCK'].includes(mode) })
       if (act === 'journal') return reply(await pub.journal(env, m, now))
+      if (act === 'reviews') return reply(await pub.reviews(env, m, url.searchParams.get('slug') ?? ''))
       if (act === 'slots') return reply(await pub.slots(env, m, now))
       throw new Fail('NOT_FOUND', 404)
     }
     const b = await body(req)
     if (act === 'quote' || act === 'order' || act === 'book') need(!['PRESERVE', 'BLOCK'].includes(mode), 'CHECKOUT_PAUSED', 503)
     if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') return reply(await pub.submit(env, b, ip, now)); if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now))
-    if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b)) }
+    if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b, now)) }
+    if (act === 'review') return reply(await pub.review(env, b, ip, now))
     if (act === 'book') return reply(await pub.book(env, b, ip, now)); if (act === 'unbook') return reply(await pub.unbook(env, b)); if (act === 'profile') { await auth.throttle(new Db(env.DB), 'profile:' + ip, 60, 600000, now); return reply(await pub.profile(env, b, now)) }
     throw new Fail('NOT_FOUND', 404)
   }
@@ -71,6 +73,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
     if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
     if (op === 'trade.address') { const { unseal } = await import('./core.ts'), p = await new Db(env.DB).must('PARCEL', 'SELECT recipient_enc FROM trade_parcel WHERE id=? AND entity=?', b.parcel, actor.entity); return reply({ address: p.recipient_enc ? await unseal(env, 'address', p.recipient_enc) : null }) }
+    if (op === 'order.address') return reply(await pub.deliveryAddress(env, actor.entity, b.order))
     return reply(out)
   }
   throw new Fail('NOT_FOUND', 404)

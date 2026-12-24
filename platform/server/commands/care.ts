@@ -29,6 +29,8 @@ define({
       c.add("UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id=?", i.id)
       for (const p of ['marketing', 'reminder', 'journal', 'attribution']) c.add("INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,?,?,channel,'withdrawn','erasure',?,? FROM (SELECT DISTINCT channel FROM consent WHERE customer=? AND purpose=?)", c.entity, i.id, p, x.lang, c.now, i.id, p)
       c.add("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=?", i.id)
+      const mine = "SELECT d.id FROM doc d WHERE d.entity=? AND d.kind='review' AND json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer=?)"
+      c.add(`UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id IN (${mine})`, c.entity, i.id).add(`UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id IN (${mine})`, c.now, c.entity, i.id)
       return { kept: 'Receipts and tax records stay under financial retention' }
     }
   },

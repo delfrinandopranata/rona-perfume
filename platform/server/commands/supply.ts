@@ -42,7 +42,7 @@ define({
     }
   },
   'location.source': { roles: ['owner', 'admin'], input: { store: id, warehouse: id }, async run(c, i) { await c.location(i.store); await c.location(i.warehouse); c.add('INSERT INTO store_source(entity,store,warehouse) VALUES(?,?,?)', c.entity, i.store, i.warehouse) } },
-  'setting.save': { roles: ['owner', 'finance'], step: true, input: { key: oneOf('safety_units', 'discovery_value', 'points_unit', 'sample_daily_cap', 'reward_points', 'reward_value'), value: int(), reason: s() }, async run(c, i) { c.object = i.key; c.add('INSERT INTO setting(entity,key,value) VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', c.entity, i.key, String(i.value)) } },
+  'setting.save': { roles: ['owner', 'finance'], step: true, input: { key: oneOf('safety_units', 'discovery_value', 'points_unit', 'points_days', 'sample_daily_cap', 'reward_points', 'reward_value'), value: int(), reason: s() }, async run(c, i) { c.object = i.key; c.add('INSERT INTO setting(entity,key,value) VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', c.entity, i.key, String(i.value)) } },
   'switch.set': {
     roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(id, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
     dual: (c, i) => i.state === 'open' ? ['owner', 'safety'] : null,

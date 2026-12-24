@@ -17,7 +17,7 @@ export const get = (path: string, q: Record<string, string | number | undefined>
 export const post = (path: string, body: Row = {}, headers: Record<string, string> = {}) => call(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', ...headers }, body: JSON.stringify(body) })
 export const newKey = (): string => crypto.randomUUID()
 
-export const shop = { get: (act: string, market: string) => get('shop/' + act, { market }), post: (act: string, body: Row) => post('shop/' + act, body) }
+export const shop = { get: (act: string, market: string, q: Record<string, string> = {}) => get('shop/' + act, { market, ...q }), post: (act: string, body: Row) => post('shop/' + act, body) }
 export const staff = {
   view: (name: string, q?: Record<string, string | number | undefined>) => get('staff/' + name, q),
   /** Run a command. A retry of the same intent must pass the same key. `{ pending }` means another person has to approve. */
