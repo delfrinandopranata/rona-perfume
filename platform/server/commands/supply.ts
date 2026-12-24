@@ -298,9 +298,11 @@ define({
     // Blind: the counter gets no book figure back.
     async run(c, i) {
       await lotOf(c, i.lot); const k = newId('ct')
-      // A recount replaces the same person's waiting count. A colleague's count stays for the manager. A count that matches needs nobody's decision.
-      c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND lot=? AND location=? AND person=? AND state='open'", c.entity, i.lot, i.location, c.actor.person)
-      c.add("INSERT INTO stock_count(id,entity,location,lot,counted,book,person,state,at) SELECT ?1,?2,?3,?4,?5,b.n,?6,CASE WHEN b.n=?5 THEN 'posted' ELSE 'open' END,?7 FROM (SELECT COALESCE((SELECT qty FROM stock WHERE entity=?2 AND lot=?4 AND location=?3 AND bucket='available'),0) n) b", k, c.entity, i.location, i.lot, i.counted, c.actor.person, c.now); return { id: k }
+      // A recount replaces the same person's waiting count, unless it only repeats the book figure: then the difference found first stays for the manager.
+      // A colleague's count always stays. A matching count needs a decision only while another count of the lot waits.
+      const book = "COALESCE((SELECT qty FROM stock WHERE entity=?2 AND lot=?4 AND location=?3 AND bucket='available'),0)"
+      c.add(`UPDATE stock_count SET state='rejected' WHERE entity=?2 AND lot=?4 AND location=?3 AND person=?5 AND state='open' AND ?1<>${book}`, i.counted, c.entity, i.location, i.lot, c.actor.person)
+      c.add(`INSERT INTO stock_count(id,entity,location,lot,counted,book,person,state,at) SELECT ?1,?2,?3,?4,?5,b.n,?6,CASE WHEN b.n=?5 AND NOT EXISTS(SELECT 1 FROM stock_count WHERE entity=?2 AND lot=?4 AND location=?3 AND state='open') THEN 'posted' ELSE 'open' END,?7 FROM (SELECT ${book} n) b`, k, c.entity, i.location, i.lot, i.counted, c.actor.person, c.now); return { id: k }
     }
   },
   'count.approve': {

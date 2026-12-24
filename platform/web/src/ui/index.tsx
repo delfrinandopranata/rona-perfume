@@ -55,10 +55,12 @@ export function Outcome({ of, done }: { of: { error: ApiError | null; result: Ro
   if (of.result?.pending) return <Notice tone="warn" title={t('pending.title')}>{t('pending.body')}</Notice>
   return of.result ? <Notice tone="good">{done ?? t('saved')}</Notice> : null
 }
+/** Grey rows that hold the place of a screen or a list while it loads. */
+export function Waiting() { return <div role="status" className="grid gap-3" aria-label={t('loading')}>{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-md bg-wash" />)}</div> }
 /** Loading, refused, empty and stale states around a useView() result. */
 export function Ready<X>({ of, empty, children }: { of: Loaded<X>; empty?: (d: X) => ReactNode | false; children: (d: X) => ReactNode }) {
   useLang()
-  if (!of.data) return of.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice> : <div role="status" className="grid gap-3" aria-label={t('loading')}>{[0, 1, 2].map(i => <div key={i} className="h-12 animate-pulse rounded-md bg-wash" />)}</div>
+  if (!of.data) return of.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice> : <Waiting />
   const none = empty?.(of.data)
   return <>{of.error && <Notice tone="warn" title={t('stale', { at: dateTime(of.at) })} action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice>}{none ? <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{none}</p> : children(of.data)}</>
 }

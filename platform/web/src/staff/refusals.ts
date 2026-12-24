@@ -4,6 +4,7 @@ import type { Pack } from '../lib/lang.ts'
 export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
   ASK_AGAIN: ['Alamat ini sudah pernah dibuka. Minta lagi.', 'Alamat ini sudah pernah dibuka. Minta sekali lagi.', 'This address was already shown once. Ask for it again.'],
+  DOCUMENTS: ['Mutu harus lulus dan minimal satu dokumen dicantumkan.', 'Mutu mesti lulus dan sekurang-kurangnya satu dokumen disenaraikan.', 'Quality has to pass and at least one document has to be listed.'],
   PARCEL_DOCUMENTS: ['Tulis dokumen pengiriman yang disertakan.', 'Tulis dokumen penghantaran yang disertakan.', 'Name the shipping documents that go with the parcel.'],
   QUIET_HOURS: ['Pengingat hanya disiapkan antara pukul 09.00 dan 20.00.', 'Peringatan hanya disediakan antara 9.00 pagi dan 8.00 malam.', 'Reminders are prepared only between 9 am and 8 pm.'],
   CAMPAIGN_NOT_STARTED: ['Kampanye ini belum mulai.', 'Kempen ini belum bermula.', 'This campaign has not started yet.'],
