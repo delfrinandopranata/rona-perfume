@@ -38,7 +38,8 @@ export const overflow = page => page.evaluate(() => document.documentElement.scr
 
 /** Visible primary controls that sit outside the viewport horizontally or are smaller than the AA target size. */
 export const unreachable = page => page.evaluate(() => [...document.querySelectorAll('button,a[href],input,select,textarea,[role=button]')].filter(e => {
-  const r = e.getBoundingClientRect()
+  // A label is part of the target of its checkbox or radio button.
+  const r = (/^(checkbox|radio)$/.test(e.type) && e.labels?.[0] || e).getBoundingClientRect()
   if (!r.width || !r.height || e.closest('[inert],[hidden]')) return false
   return r.left < -1 || r.right > innerWidth + 1 || (e.tagName !== 'A' && (r.width < 24 || r.height < 24))
 }).map(e => e.outerHTML.slice(0, 120)))
