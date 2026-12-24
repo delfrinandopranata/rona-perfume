@@ -3,7 +3,7 @@ import { need, newId, sha, mac, DAY, localDay } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 import { numberSql } from './bus.ts'
-import { pickLots, quoteGuards, releasedGuard } from './policy.ts'
+import { lotPicker, quoteGuards, releasedGuard } from './policy.ts'
 import type { QuoteLine } from './policy.ts'
 
 export function move(c: Ctx, lot: string, qty: number, from: [string, string] | null, to: [string, string], reason: string, ref: string) {
@@ -33,6 +33,12 @@ export function post(c: Ctx, day: string, ref: string, memo: string, lines: [str
   c.add('INSERT INTO journal VALUES(?,?,?,?,?,?,?,?)', id, c.entity, day, ref, memo, link.reverses ?? null, link.original ?? null, c.now)
   real.forEach(([a, n], i) => c.add('INSERT INTO journal_line VALUES(?,?,?,?,?)', id, i + 1, a, n, c.actor.currency))
 }
+/** Lots by id in one read, so a long basket stays inside the Free limit on database calls. */
+const lotsOf = async (c: Ctx, holds: Row[]) => new Map((await c.db.all('SELECT * FROM lot WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(holds.map(h => h.lot)))).map(l => [l.id as string, l]))
+/** The profile that holds a customer's points today. */
+export async function memberOf(c: Ctx, customer: string) {
+  return (await c.db.one('WITH RECURSIVE m(id,into_id,n) AS (SELECT id,merged_into,0 FROM customer WHERE id=?1 AND entity=?2 UNION ALL SELECT x.id,x.merged_into,n+1 FROM customer x JOIN m ON x.id=m.into_id WHERE x.entity=?2 AND n<20) SELECT id FROM m ORDER BY n DESC LIMIT 1', customer, c.entity))?.id as string ?? customer
+}
 export async function order(c: Ctx, id: string) { return c.db.must('ORDER', 'SELECT * FROM orders WHERE id=? AND entity=?', id, c.entity) }
 /** Move an order forward only from the version that was read. */
 export function bump(c: Ctx, o: Row, sets: Record<string, any> = {}) {
@@ -48,6 +54,7 @@ export interface NewOrder {
 /** Reserve exact lots, freeze prices and write the order in one batch. Returns ids; the caller commits. */
 export async function placeOrder(c: Ctx, n: NewOrder) {
   const id = newId('or'), loc = await c.location(n.location), out: Row[] = [], holds: Row[] = []
+  const pick = await lotPicker(c.db, c.entity, n.lines.map(l => l.sku), n.location, c.now)
   let short = 0
   c.number('R')
   c.add(`INSERT INTO orders(id,entity,number,channel,origin,location,fulfil,day,currency,total,tax,fee,state,pay,customer,lookup_hash,ready_at,expires,gift,person,exchange_of,at) VALUES(?,?,${numberSql('R')},?,?,?,?,?,?,?,?,?,'open',?,?,?,?,?,?,?,?,?)`,
@@ -57,7 +64,7 @@ export async function placeOrder(c: Ctx, n: NewOrder) {
     const line = newId('ol')
     if (!n.skipRelease) c.stmts.push(releasedGuard(c.db, l.sku, c.entity, n.channel, c.actor.market, c.now))
     c.add('INSERT INTO order_line(id,entity,order_id,sku,qty,unit,discount,net,tax,snapshot) VALUES(?,?,?,?,?,?,?,?,?,?)', line, c.entity, id, l.sku, l.qty, l.unit, l.discount + l.credit, l.net, l.tax, JSON.stringify({ code: l.code, name: l.name, price: l.price, taxRule: l.taxRule, parts: l.parts, credit: l.credit }))
-    const got = await pickLots(c.db, c.entity, l.sku, n.location, l.qty, c.now)
+    const got = pick(l.sku, l.qty)
     if (got.short && !n.allowShort) need(false, 'SHORT', 409, { sku: l.sku, short: got.short })
     for (const p of got.picks) {
       move(c, p.lot, p.qty, [n.location, 'available'], [n.location, 'reserved'], 'reserve', id)
@@ -89,9 +96,9 @@ export async function fulfil(c: Ctx, o: Row, holds: Row[], known?: Row[]) {
   const lines = known ?? await c.db.all('SELECT l.*,k.kind,h.kind hk FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE l.order_id=?', o.id)
   const day = await c.day(o.location), receivable = o.pay === 'external' ? 'receivable:' + o.origin : 'deposits'
   let revenue = 0, tax = 0, due = 0; const cost: Record<string, number> = {}
-  const done = new Map<string, number>()
+  const done = new Map<string, number>(), lots = await lotsOf(c, holds)
   for (const h of holds) {
-    const l = lines.find(x => x.id === h.line)!, lot = await c.db.must('LOT', 'SELECT * FROM lot WHERE id=?', h.lot), f = l.fulfilled + (done.get(l.id) ?? 0)
+    const l = lines.find(x => x.id === h.line)!, lot = lots.get(h.lot)!, f = l.fulfilled + (done.get(l.id) ?? 0)
     c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", h.lot)
     c.guard('PICK_CHANGED', "EXISTS(SELECT 1 FROM hold WHERE id=? AND qty=? AND state IN ('held','picked'))", h.id, h.qty)
     move(c, h.lot, h.qty, [h.location, h.state === 'picked' ? 'picked' : 'reserved'], [h.location, 'sold'], 'fulfil', o.id)
@@ -113,7 +120,7 @@ export async function fulfil(c: Ctx, o: Row, holds: Row[], known?: Row[]) {
   if (o.pay !== 'external') for (const l of lines) if (l.kind === 'kit' && l.hk === 'own' && done.get(l.id)) await grantCredit(c, o, l, done.get(l.id)!)
   if (finished && o.customer && o.pay !== 'external') {
     const unit = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='points_unit'", c.entity))?.value ?? 0), n = unit ? Math.floor(o.total / unit) : 0
-    if (n) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'earned',?,?)", c.entity, o.customer, n, o.id, c.now)
+    if (n) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'earned',?,?)", c.entity, await memberOf(c, o.customer), n, o.id, c.now)
   }
   return finished
 }
@@ -131,7 +138,7 @@ export const creditCode = async (env: Ctx['env'], id: string) => (await mac(env,
 
 /** Free reserved units. Only outstanding quantity can be released. */
 export async function release(c: Ctx, o: Row, want: Map<string, number>, reason: string) {
-  const holds = await c.db.all("SELECT * FROM hold WHERE order_id=? AND state IN ('held','picked') ORDER BY state,id", o.id)
+  const holds = await c.db.all("SELECT * FROM hold WHERE order_id=? AND state IN ('held','picked') ORDER BY state,id", o.id), lots = await lotsOf(c, holds)
   for (const [line, qty] of want) {
     let left = qty
     for (const h of holds.filter(x => x.line === line)) {
@@ -139,7 +146,7 @@ export async function release(c: Ctx, o: Row, want: Map<string, number>, reason:
       const n = Math.min(left, h.qty); left -= n
       c.guard('PICK_CHANGED', "EXISTS(SELECT 1 FROM hold WHERE id=? AND qty=? AND state=?)", h.id, h.qty, h.state)
       // Recalled stock never returns to the shelf through a cancellation.
-      const lot = await c.db.must('LOT', 'SELECT state FROM lot WHERE id=?', h.lot)
+      const lot = lots.get(h.lot)!
       move(c, h.lot, n, [h.location, h.state === 'picked' ? 'picked' : 'reserved'], [h.location, lot.state === 'released' ? 'available' : lot.state === 'recalled' ? 'recall' : 'quarantine'], reason, o.id)
       c.add(`UPDATE hold SET qty=qty-?,state=CASE WHEN qty=? THEN 'released' ELSE state END WHERE id=?`, n, n, h.id)
     }
