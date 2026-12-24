@@ -15,9 +15,9 @@ test('[R016.1] the earlier server sells, takes payment and hands over on the new
     execFileSync('tar', ['-x', '-C', dir], {input: execFileSync('git', ['archive', old, 'platform'], {cwd: root, maxBuffer: 1 << 28})})
     const had = readdirSync(`${dir}/platform/migrations`); assert(!had.includes(now.at(-1)), 'the earlier server must predate the newest migration')
     rmSync(`${dir}/platform/migrations`, {recursive: true}); cpSync(`${root}/platform/migrations`, `${dir}/platform/migrations`, {recursive: true}); symlinkSync(`${root}/node_modules`, `${dir}/node_modules`)
-    const {open} = await import(`${dir}/platform/tests/rig.ts`), r = await open()
+    const {open} = await import(`${dir}/platform/tests/rig.ts`), {lookup} = await import(`${dir}/platform/server/public.ts`), r = await open()
     try {
-      for (const m of ['ID', 'MY']) { const {o, q} = await r.web(m, [{sku: r.w[m].sku.S01, qty: 1}]); await r.pay(m, o.id, q.total); await r.pick(m, o.id); assert.equal((await r.db.one('SELECT state FROM orders WHERE id=?', o.id)).state, 'ready') }
+      for (const m of ['ID', 'MY']) { const {o, q, secret} = await r.web(m, [{sku: r.w[m].sku.S01, qty: 1}]); await r.pay(m, o.id, q.total); await r.pick(m, o.id); await r.do(m, 'cashier', 'order.collect', {code: (await lookup(r.env, {secret}, '2.2.2.2', r.now)).pickup}); assert.equal((await r.db.one("SELECT count(*) n FROM hold WHERE order_id=? AND state='held'", o.id)).n, 0) }
       const s = await r.sale('ID', r.w.ID.sku.S01); assert(s.id); await r.balanced()
     } finally { await r.close() }
   } finally { rmSync(dir, {recursive: true, force: true}) }

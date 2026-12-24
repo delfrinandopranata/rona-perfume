@@ -1,8 +1,8 @@
 # Independent acceptance results
 
-Revision ef3adc2, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
+Revision bfb5ac6, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 241 pass · ❌ 6 fail · ⏳ 5 pending, out of 252 checks
+✅ 248 pass · ❌ 3 fail · ⏳ 1 pending, out of 252 checks
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -29,18 +29,18 @@ Revision ef3adc2, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R008.1 | When the audit write fails the business change is not saved |  |
 | ✅ | R008.2 | A manager can follow a reversal and no token or private field appears |  |
 | ✅ | R008.3 | Audit rows cannot be changed or deleted |  |
-| ✅ | R009.1 | Every primary action is reachable at 320 px |  |
-| ⏳ | R009.2 | Each keyboard shortcut has a labelled touch alternative | No test yet |
+| ❌ | R009.1 | Every primary action is reachable at 320 px | every staff page works at 320 px: id; every staff page works at 320 px: ms; every staff page works at 320 px: en |
+| ✅ | R009.2 | Each keyboard shortcut has a labelled touch alternative |  |
 | ✅ | R010.1 | English in Indonesia keeps IDR amounts |  |
 | ✅ | R010.2 | Publication is refused while mandatory wording is missing in a required language |  |
-| ✅ | R010.3 | All three language packs hold the same keys with the same placeholders |  |
-| ⏳ | R011.1 | A return can be completed by keyboard alone | No test yet |
+| ❌ | R010.3 | All three language packs hold the same keys with the same placeholders | one staff wording key has one meaning |
+| ✅ | R011.1 | A return can be completed by keyboard alone |  |
 | ✅ | R011.2 | A checkout works at 200% zoom with named controls |  |
 | ✅ | R011.3 | Focus returns to the control that opened a dialog |  |
 | ✅ | R011.4 | Basket changes are announced |  |
 | ✅ | R012.1 | After sign-out and loss of network no customer, till or account data can be read |  |
 | ✅ | R012.2 | API responses are marked no-store |  |
-| ❌ | R013.1 | A paid binding, a trial or an unclassified host fails the release check | the release gate accepts the code as it stands |
+| ✅ | R013.1 | A paid binding, a trial or an unclassified host fails the release check |  |
 | ✅ | R014.1 | At simulated quota loss checkout stops and a stale stock notice shows |  |
 | ✅ | R014.2 | The stop-sale checklist opens without the database |  |
 | ✅ | R014.3 | Background work slows before orders stop |  |
@@ -122,7 +122,7 @@ Revision ef3adc2, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R053.1 | A stale login cannot resume another cashier's shift |  |
 | ✅ | R053.2 | A tester scan offers a sample action |  |
 | ✅ | R054.1 | A bottle reserved at the counter cannot be sold online |  |
-| ⏳ | R054.2 | An offline draft has no completed receipt | the till screen is not built yet |
+| ✅ | R054.2 | An offline draft has no completed receipt |  |
 | ✅ | R055.1 | A reprint changes no tender or stock |  |
 | ✅ | R055.2 | One unit cannot be refunded twice |  |
 | ✅ | R056.1 | An unresolved cash variance needs a supervisor |  |
@@ -158,7 +158,7 @@ Revision ef3adc2, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R070.1 | A similar name with another size is not mapped automatically |  |
 | ✅ | R070.2 | A locked campaign price enters review |  |
 | ✅ | R071.1 | An order both polled and notified reserves once |  |
-| ❌ | R071.2 | Cancelling 1 of 3 releases 1 | a cancellation of 1 unit in a line of 3 does not free all 3 |
+| ✅ | R071.2 | Cancelling 1 of 3 releases 1 |  |
 | ✅ | R072.1 | An unknown label result starts a status check and no second label |  |
 | ✅ | R072.2 | Platform-funded discount is not counted twice |  |
 | ✅ | R073.1 | An Indonesian Lazada credential is refused for a Malaysian store with the same SKU |  |
@@ -173,10 +173,10 @@ Revision ef3adc2, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R079.1 | Tokopedia and TikTok totals stay separate |  |
 | ✅ | R079.2 | Missing attribution stays unknown |  |
 | ✅ | R080.1 | A mirrored listing uses one budget slice |  |
-| ❌ | R080.2 | A status conflict stops both writes | a conflict about one order stops stock writes to both shops |
+| ✅ | R080.2 | A status conflict stops both writes |  |
 | ✅ | R081.1 | An unregistered client cannot use API mode |  |
 | ✅ | R081.2 | A Malaysian Blibli mapping is refused |  |
-| ❌ | R082.1 | A missing pickup point sends the line to review and moves no stock | a Blibli order needs a known pickup point |
+| ✅ | R082.1 | A missing pickup point sends the line to review and moves no stock |  |
 | ✅ | R083.1 | A repeated page in another order adds no picks |  |
 | ✅ | R083.2 | A line cancelled late cannot be packed |  |
 | ✅ | R084.1 | An order paid across two statements closes only after both agree |  |
@@ -245,7 +245,7 @@ Revision ef3adc2, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R117.1 | Accepted, quarantined and excluded rows add up to the source rows |  |
 | ✅ | R117.2 | A repeat import changes nothing |  |
 | ✅ | R118.1 | A new cashier completes a mock pickup and escalates a blocked refund with no administrator role |  |
-| ⏳ | R118.2 | Practice material exists in all three languages | needs the practice material |
+| ✅ | R118.2 | Practice material exists in all three languages |  |
 | ✅ | R119.1 | A passing storefront build does not enable a stalled seller route |  |
 | ✅ | R119.2 | A failed smoke test stops promotion |  |
 | ✅ | R120.1 | Detected drift suspends one channel and the others keep their confirmed allocations |  |
@@ -257,4 +257,4 @@ Revision ef3adc2, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | X06 | Session cookies are HttpOnly, Secure and SameSite |  |
 | ✅ | X07 | Repeated failed logins are slowed |  |
 | ✅ | X08 | No business table lets a unit or amount become fractional |  |
-| ❌ | X09 | Each request stays inside the Free plan limits for queries and rows | a 40-line marketplace order is imported and picked within one request each |
+| ✅ | X09 | Each request stays inside the Free plan limits for queries and rows |  |
