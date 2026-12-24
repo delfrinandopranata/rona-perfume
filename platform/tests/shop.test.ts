@@ -1,0 +1,79 @@
+// Customer rules that run in the browser, checked against the catalogue the real server sends.
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import { open } from './rig.ts'
+import type { Rig } from './rig.ts'
+import * as pub from '../server/public.ts'
+import { bestStore, findItem, group, isSet } from '../web/src/shop/lib/catalogue.ts'
+import { emptyBaskets, quoteChanges, setQty, stale } from '../web/src/shop/lib/basket.ts'
+import * as device from '../web/src/shop/lib/device.ts'
+import { perMl } from '../web/src/shop/lib/money.ts'
+import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
+import { alternates, href, indexable, parse } from '../web/src/shop/lib/route.ts'
+import { facets, fromQuery, noFilters, search, slips, toQuery } from '../web/src/shop/lib/search.ts'
+import type { Filters } from '../web/src/shop/lib/search.ts'
+import { copy } from '../web/src/shop/copy.ts'
+import type { Catalogue, Quote, Scent } from '../web/src/shop/lib/types.ts'
+
+let t: Rig, cat: Record<'ID' | 'MY', Catalogue>, all: Record<'ID' | 'MY', Scent[]>
+before(async () => {
+  t = await open(); const get = async (m: string) => ({ ...(await pub.catalogue(t.env, m, t.now)), checkout: true }) as unknown as Catalogue
+  cat = { ID: await get('ID'), MY: await get('MY') }; all = { ID: group(cat.ID.items), MY: group(cat.MY.items) }
+})
+after(() => t.close())
+const find = (q: string, extra: Partial<Filters> = {}, m: 'ID' | 'MY' = 'ID') => search(all[m], { ...noFilters, q, ...extra }, t.w[m].store).map(s => s.slug)
+const memory = (start: Record<string, string> = {}) => { const m = new Map(Object.entries(start)); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) }, removeItem: (k: string) => { m.delete(k) }, m } }
+
+test('R048 local names for one smell find the same scent', () => { for (const q of ['jasmine', 'melati', 'melur']) assert(find(q).includes('sela'), q) })
+test('R048 search forgives one slip but not nonsense', () => {
+  assert(find('jasmin').includes('sela')); assert(find('cendnaa').includes('bara')); assert.equal(find('pgai')[0], 'pagi')
+  assert.deepEqual(find('zzzzqq'), []); assert.equal(slips('abc', 'abcdefgh', 1), 2)
+})
+test('R048 a house not released in a country appears in no result, filter or choice', () => {
+  assert(find('').includes('veil')); assert(!find('', {}, 'MY').includes('veil')); assert(facets(all.MY).houses.length < facets(all.ID).houses.length)
+  assert(![...all.ID, ...all.MY].some(s => s.items.some(i => !['bottle', 'partner', 'vial', 'kit'].includes(i.kind))))
+})
+test('R048 size, budget and stock must hold for the same format', () => {
+  assert(!find('', { format: 'bottle', max: 100000 }).includes('pagi')); assert(find('', { format: 'vial', max: 100000 }).includes('pagi'))
+  assert.deepEqual(search(all.ID, { ...noFilters, available: true }, 'no-such-store'), [])
+})
+test('R048 filters survive the address bar and junk is ignored', () => {
+  const f: Filters = { ...noFilters, q: 'teh hijau', family: 'fresh', max: 400000, available: true }
+  assert.deepEqual(fromQuery(toQuery(f)), f); assert.deepEqual(fromQuery('family=hack&max=-1&intensity=9'), noFilters)
+})
+test('R045 skipping every question ranks nothing', () => { const r = recommend(all.ID, { dislikes: [] }); assert(!answered({ dislikes: [] })); assert(r.length >= 4); assert(r.every(x => x.score === 0 && !x.reasons.length)) })
+test('R045 one disliked note outweighs a full match', () => {
+  const like = { brightness: 'bright', warmth: 'cool', family: 'fresh', occasion: 'day' } as const
+  assert.equal(recommend(all.ID, { ...like, dislikes: [] })[0]!.scent.slug, 'pagi'); assert.equal(recommend(all.ID, { ...like, dislikes: ['green tea'] }).at(-1)!.scent.slug, 'pagi')
+})
+test('R049 each country keeps its own bag', () => {
+  let b = setQty(emptyBaskets(), 'ID', 'a', 2); b = setQty(b, 'MY', 'b', 1)
+  assert.deepEqual(b, { ID: [{ sku: 'a', qty: 2 }], MY: [{ sku: 'b', qty: 1 }] }); assert.deepEqual(setQty(b, 'ID', 'a', 0).MY, b.MY); assert.throws(() => setQty(b, 'ID', 'a', 1.5)); assert.equal(setQty(b, 'ID', 'a', 50).ID[0]!.qty, 9)
+})
+test('R047 lines that cannot be bought are flagged, not dropped', () => {
+  const s01 = t.w.ID.sku.S01!; assert.deepEqual(stale(all.ID, [{ sku: s01, qty: 1 }, { sku: 'gone', qty: 1 }], t.w.ID.store), ['gone']); assert.deepEqual(stale(all.ID, [{ sku: s01, qty: 1 }], 'elsewhere'), [s01]); assert.equal(findItem(all.ID, 'gone'), null)
+})
+test('R049 a new quote lists exactly what changed', () => {
+  const q = (net: number, total = net) => ({ lines: [{ sku: 'a', name: 'Pagi', qty: 1, net }], total }) as unknown as Quote
+  assert.deepEqual(quoteChanges(q(5), q(5)), []); assert.deepEqual(quoteChanges(q(5), q(7)), [{ sku: 'a', name: 'Pagi', from: 5, to: 7 }]); assert.deepEqual(quoteChanges(q(5), q(5, 9)), [{ sku: '', name: '', from: 5, to: 9 }])
+})
+test('a tampered or full device store never breaks the shop', () => {
+  assert.deepEqual(device.loadBaskets(memory({ 'rona.bag.v1': '{' })), emptyBaskets())
+  assert.deepEqual(device.loadBaskets(memory({ 'rona.bag.v1': JSON.stringify({ ID: [{ sku: 'a', qty: 1, price: 1 }, { sku: 'a', qty: 2 }, { sku: 'b', qty: 99 }] }) })).ID, [{ sku: 'a', qty: 1 }])
+  assert.doesNotThrow(() => device.saveList({ ...memory(), setItem() { throw new Error('full') } }, ['pagi']))
+})
+test('R052 order keys stay for this visit unless the customer agrees, and are forgotten on request', () => {
+  const visit = memory(), kept = memory(), key = device.newKey(); assert.equal(key.length, 40); assert.equal(device.readKey(device.showKey(key).toLowerCase()), key); assert.equal(device.readKey('short'), null)
+  device.addKey(visit, kept, { key, market: 'ID', at: 1 }, false); assert.equal(kept.m.size, 0); assert.equal(device.loadKeys(visit, kept).length, 1)
+  device.addKey(visit, kept, { key, market: 'ID', at: 1 }, true); assert.equal(device.loadKeys(memory(), kept)[0]!.key, key); device.forget(visit, kept); assert.equal(visit.m.size + kept.m.size, 0)
+})
+test('country and language are separate parts of an address', () => {
+  const r = parse('/my/en/scent/pagi')!; assert.equal(r.market, 'MY'); assert.equal(r.lang, 2); assert.equal(href(r, 'scent', 'pagi'), '/my/en/scent/pagi')
+  assert.equal(parse('/xx/en'), null); assert.equal(parse('/my/en/scent/<x>'), null); assert(indexable(r)); assert(!indexable(parse('/my/en/order')!)); assert(!indexable(parse('/my/en/member')!)); assert.equal(alternates(r).length, 3)
+})
+test('price per ml is for comparison and never fractional', () => { assert.equal(perMl(99000, 2), 49500); assert.equal(perMl(389000, 30), 12967); assert.throws(() => perMl(1, 0)) })
+test('the first visit opens on the store that has stock', () => { assert.equal(bestStore(cat.ID), t.w.ID.store); assert.equal(bestStore({ stores: [], items: [] }), ''); assert.equal(all.ID.filter(isSet).length, 1) })
+test('every customer phrase exists in three languages with the same blanks', () => {
+  const holes = (x: string) => [...x.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join()
+  for (const [k, v] of Object.entries(copy)) { assert.equal(v.length, 3, k); assert(v.every(x => x.trim()), k); assert(v.every(x => holes(x) === holes(v[0])), k); assert(!v.some(x => /—/.test(x)), k) }
+})

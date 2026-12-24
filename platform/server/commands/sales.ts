@@ -151,7 +151,7 @@ define({
     }
   },
   'refund.request': {
-    roles: ['cashier', 'manager', 'finance', 'care'], dual: () => ['finance', 'manager', 'owner'], input: { order: id, tender: id, amount: int(1), rma: opt(id), shift: opt(id), reason: s() },
+    roles: ['cashier', 'manager', 'finance', 'care'], place: async (i, c) => (await c.db.one('SELECT location FROM orders WHERE id=? AND entity=?', i.order, c.entity))?.location, dual: () => ['finance', 'manager', 'owner'], input: { order: id, tender: id, amount: int(1), rma: opt(id), shift: opt(id), reason: s() },
     async run(c, i) {
       const o = await order(c, i.order), t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND order_id=? AND state='confirmed'", i.tender, c.entity, o.id), r = newId('rf')
       let ceiling: number

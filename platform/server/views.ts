@@ -5,9 +5,11 @@ import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { releaseReasons } from './policy.ts'
+import { storeViews } from './store-views.ts'
 import { resolveScan } from './commands/sales.ts'
 import { priceQuote } from './policy.ts'
 import { office } from './office.ts'
+import { channelViews } from './channel-views.ts'
 
 export type View = { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 export const back: Role[] = ['owner', 'admin', 'manager', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -20,7 +22,7 @@ export function shapeDoc(c: Ctx, d: Row) {
   if (k.hide && !c.has(...k.hide.unless)) for (const f of k.hide.fields) delete j[f]
   return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => c.has(...(k.reviewed.includes(to) ? k.review : [...k.write, ...k.review])) && !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
 }
-const canRead = (c: Ctx, kind: string) => { const k = kinds[kind]; need(k, 'KIND', 404); return c.has(...(k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])])) }
+const canRead = (c: Ctx, kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return c.has(...(k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])])) }
 
 /** Requests the caller made or may decide. Owners and administrators see all. Amounts in a request can reveal cost, so nobody else gets a row. */
 async function approvalsFor(c: Ctx): Promise<Row[]> {
@@ -30,6 +32,7 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
   })
 }
 export const views: Record<string, View> = {
+  ...storeViews,
   me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, can: Object.keys(registry).filter(op => c.has(...registry[op].roles)), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: c.has(...v.write) })) }) },
   console: {
     roles: all, async run(c) {
@@ -75,7 +78,7 @@ export const views: Record<string, View> = {
     }
   },
   tenders: { roles: ['finance', 'owner', 'manager'], run: async c => ({ review: await c.db.all("SELECT * FROM tender WHERE entity=? AND state='review' AND note<>'returned' ORDER BY at LIMIT 60", c.entity), refunds: await c.db.all("SELECT r.*,o.number,t.kind FROM refund r JOIN orders o ON o.id=r.order_id JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending'", c.entity), unbanked: await c.db.all("SELECT t.id,t.kind,t.amount,t.reference,t.day FROM tender t WHERE t.entity=? AND t.state='confirmed' AND t.kind<>'cash' AND COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='tender' AND target=t.id),0)<t.amount ORDER BY t.at LIMIT 80", c.entity) }) },
-  channels: { roles: ['channels', 'owner', 'manager', 'finance'], run: async c => ({ connections: (await c.db.all('SELECT * FROM connection WHERE entity=? ORDER BY route', c.entity)).map(x => ({ ...x, ops: JSON.parse(x.ops), coverage: x.last_ok ? 'known' : 'unknown', age: x.last_ok ? c.now - x.last_ok : null })), allocations: await c.db.all('SELECT a.*,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 200', c.entity), listings: await c.db.all('SELECT * FROM listing WHERE entity=? ORDER BY state DESC LIMIT 100', c.entity), outbox: await c.db.all("SELECT * FROM outbox WHERE entity=? AND state<>'confirmed' AND receipt<>'superseded' ORDER BY at DESC LIMIT 60", c.entity), oversell: await c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), batches: await c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity), returns: await c.db.all("SELECT r.id,r.state,r.due,o.number,o.origin FROM rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=? AND o.pay='external' AND r.state IN ('requested','received')", c.entity) }) },
+  ...channelViews,
   batch: { roles: ['channels', 'owner', 'finance'], async run(c, p) { const b = await c.db.must('IMPORT', 'SELECT * FROM import_batch WHERE id=? AND entity=?', p.id, c.entity); return { ...b, items: (await c.db.all('SELECT * FROM import_row WHERE batch=? ORDER BY n', b.id)).map(r => ({ ...r, body: JSON.parse(r.body) })) } } },
   settlements: {
     roles: ['finance', 'owner', 'channels'], async run(c) {
@@ -84,11 +87,11 @@ export const views: Record<string, View> = {
       return { statements, orders: orders.map(o => ({ ...o, open: o.due - o.settled, closed: o.due === o.settled })), bank: await c.db.all("SELECT * FROM bank_entry WHERE entity=? ORDER BY day DESC LIMIT 60", c.entity), variances: await c.db.all("SELECT * FROM variance WHERE entity=? AND state='open' ORDER BY at LIMIT 60", c.entity), consignment: await c.db.all('SELECT i.supplier,sum(i.amount) amount FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) }
     }
   },
-  recalls: { roles: ['safety', 'owner', 'manager'], run: async c => ({ items: await c.db.all('SELECT r.*,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'open\') open,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'unreachable\') unreachable FROM recall r WHERE entity=? ORDER BY at DESC', c.entity) }) },
-  recall: { roles: ['safety', 'owner', 'manager'], async run(c, p) { const r = await c.db.must('RECALL', 'SELECT * FROM recall WHERE id=? AND entity=?', p.id, c.entity); return { ...r, items: await c.db.all('SELECT * FROM recall_item WHERE recall=? ORDER BY kind,target', r.id) } } },
+  recalls: { roles: ['safety', 'owner', 'manager'], run: async c => ({ items: await c.db.all('SELECT r.*,(SELECT code FROM lot WHERE id=r.lot) lot_code,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'open\') open,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'unreachable\') unreachable FROM recall r WHERE entity=? ORDER BY at DESC', c.entity) }) },
+  recall: { roles: ['safety', 'owner', 'manager'], async run(c, p) { const r = await c.db.must('RECALL', 'SELECT r.*,l.code lot_code FROM recall r JOIN lot l ON l.id=r.lot WHERE r.id=? AND r.entity=?', p.id, c.entity); return { ...r, items: await c.db.all("SELECT i.*,o.number,l.code lot_code FROM recall_item i LEFT JOIN orders o ON o.id=i.target AND i.kind IN ('order','contact') LEFT JOIN lot l ON i.kind='lot' AND l.id=substr(i.target,1,instr(i.target,'@')-1) WHERE i.recall=? ORDER BY i.kind,i.target", r.id) } } },
   visits: { roles: ['adviser', 'manager', 'care'], async run(c) { const f = scoped(c, ['adviser', 'manager', 'care'], 's.location'); return { slots: await c.db.all(`SELECT s.*,l.name store,l.tz FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND (${f.sql}) ORDER BY s.starts LIMIT 60`, c.entity, c.now - 86400000, f.arg), bookings: await Promise.all((await c.db.all(`SELECT b.id,b.slot,b.name,b.state FROM booking b JOIN slot s ON s.id=b.slot WHERE b.entity=? AND s.starts>? AND (${f.sql}) LIMIT 60`, c.entity, c.now - 86400000, f.arg)).map(async b => ({ ...b, name: await unseal(c.env, 'contact', b.name) }))) } } },
   // Refused for a suspended entity or a role without export rights. Customer contacts are never part of it.
-  export: { roles: ['owner', 'finance'], async run(c, p) { need(c.actor.stepUp > c.now, 'STEP_UP', 403); const t: Record<string, string> = { orders: 'SELECT number,origin,day,currency,total,tax,state,pay FROM orders WHERE entity=? ORDER BY number LIMIT 5000', journal: 'SELECT j.day,j.ref,j.memo,l.account,l.amount,l.currency FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=? ORDER BY j.at,l.n LIMIT 10000' }; need(t[p.table], 'TABLE', 400); return { rows: await c.db.all(t[p.table], c.entity) } } }
+  export: { roles: ['owner', 'finance'], async run(c, p) { need(c.actor.stepUp > c.now, 'STEP_UP', 403); const t: Record<string, string> = { orders: 'SELECT number,origin,day,currency,total,tax,state,pay FROM orders WHERE entity=? ORDER BY number LIMIT 5000', journal: 'SELECT j.day,j.ref,j.memo,l.account,l.amount,l.currency FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=? ORDER BY j.at,l.n LIMIT 10000' }; need(Object.hasOwn(t, p.table ?? ''), 'TABLE', 400); return { rows: await c.db.all(t[p.table], c.entity) } } }
 }
 async function margin(c: Ctx, sku: string) {
   const lot = await c.db.one("SELECT unit_cost FROM lot WHERE entity=? AND sku=? AND state<>'rejected' ORDER BY received_at DESC LIMIT 1", c.entity, sku), out: Row[] = []

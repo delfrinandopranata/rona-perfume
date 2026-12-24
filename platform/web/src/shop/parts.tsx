@@ -31,14 +31,14 @@ export function Vial({ scent, lang, large }: { scent: Scent; lang: Lang; large?:
       </g>
       <rect x="58" y="7" width="574" height="42" rx="20" fill="none" stroke="#8f7a69" strokeWidth="1.5" />
     </svg>
-    <figcaption><dl className="mt-2 grid grid-cols-3 gap-2 pl-[8.5%]">{names.map((n, i) => <div key={i} className="min-w-0"><dt className="text-xs text-soft">{set ? s('slot', { n: i + 1 }) : s(heads[i]!)}</dt><dd className={cn('font-bold break-words hyphens-auto', large ? 'text-base sm:text-lg' : 'text-sm')}>{n}</dd></div>)}</dl></figcaption>
+    <figcaption><dl className="mt-2 grid grid-cols-3 gap-2 sm:pl-[8.5%]">{names.map((n, i) => <div key={i} className="min-w-0"><dt className="text-xs text-soft">{set ? s('slot', { n: i + 1 }) : s(heads[i]!)}</dt><dd className={cn('font-bold break-words hyphens-auto', large ? 'text-base sm:text-lg' : 'text-sm')}>{n}</dd></div>)}</dl></figcaption>
   </figure>
 }
 export const kindName = (i: Pick<Item, 'kind' | 'ml'>) => s(`kind_${i.kind}`, { n: i.ml })
 export const strengthName = (n: number) => s('intensity_of', { x: s(`int_${strength(n)}`), n })
 export function Stock({ item }: { item: Item }) {
   const { store, storeName } = useShop(), l = level(item, store)
-  return <Badge tone={l === 'ready' ? 'good' : l === 'low' ? 'warn' : 'plain'}>{s(`stock_${l}`, { x: storeName })}</Badge>
+  return <span className="justify-self-start"><Badge tone={l === 'ready' ? 'good' : l === 'low' ? 'warn' : 'plain'}>{s(`stock_${l}`, { x: storeName })}</Badge></span>
 }
 export function AddButton({ item, label, className }: { item: Item; label?: ReactNode; className?: string }) {
   const { bags, market, setQty, store, say, cat } = useShop(), have = bags[market].find(l => l.sku === item.id)?.qty ?? 0, name = `${item.name}, ${kindName(item)}`
@@ -53,13 +53,13 @@ export function StorePick({ className }: { className?: string }) {
 /** One scent across the page: name, vial, then what it costs. */
 export function ScentRow({ scent, note, heading: H = 'h2' }: { scent: Scent; note?: ReactNode; heading?: 'h2' | 'h3' }) {
   const { to, route, currency, list, toggle } = useShop(), main = scent.items[0]!, vial = scent.items.find(i => i.kind === 'vial'), on = list.includes(scent.slug)
-  return <article className="grid gap-x-10 gap-y-4 border-t border-line py-7 md:grid-cols-[11rem_minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_15rem]" data-scent={scent.slug}>
+  return <article className="grid gap-x-10 gap-y-4 border-t border-line py-7 md:grid-cols-[11rem_minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_17.5rem]" data-scent={scent.slug}>
     <div className="min-w-0"><H className="font-display text-4xl leading-none text-wine lg:text-5xl"><Link href={to('scent', scent.slug)} className="underline-offset-8 hover:underline">{scent.name}</Link></H>
       <p className="mt-2 text-sm">{scent.house}</p><p className="text-sm text-soft">{s(`fam_${scent.family}`)}, {s(`int_${strength(scent.intensity)}`).toLowerCase()}</p></div>
     <div className="grid min-w-0 content-start gap-3"><Vial scent={scent} lang={route.lang} />{note}</div>
     <div className="grid content-start gap-2 md:col-start-2 lg:col-start-3">
       <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="text-sm">{kindName(main)}</span><b className="text-lg tabular-nums">{money(main.price, currency)}</b></p>
-      <Stock item={main} /><div className="flex flex-wrap gap-2"><AddButton item={main} className="flex-1" />{!isSet(scent) && <Button look="plain" aria-pressed={on} aria-label={`${s(on ? 'shortlist_on' : 'nav_compare')}: ${scent.name}`} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'nav_compare')}</Button>}</div>
+      <Stock item={main} /><div className="flex flex-wrap gap-2"><AddButton item={main} className="flex-auto" />{!isSet(scent) && <Button look="plain" aria-pressed={on} aria-label={`${s(on ? 'shortlist_on' : 'nav_compare')}: ${scent.name}`} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'nav_compare')}</Button>}</div>
       {vial && vial !== main && <p className="text-sm text-soft">{kindName(vial)}, <span className="tabular-nums">{money(vial.price, currency)}</span></p>}
     </div>
   </article>
