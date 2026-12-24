@@ -1,7 +1,8 @@
 // Market dossiers, sales holds, purchase orders and supplier returns, on a real D1 engine.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { open, refuses } from './rig.ts'
+import { readFileSync, readdirSync } from 'node:fs'
+import { blank, migrations, open, refuses, statements } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { DAY } from '../server/core.ts'
 
@@ -77,6 +78,16 @@ test('R028 consignment terms set what is owed, survive a settlement and limit re
   assert.equal((await t.db.one('SELECT amount FROM consign_statement WHERE id=?', st.id))!.amount, st.amount)
   const send = () => t.do('ID', 'warehouse', 'stock.move', { lot, location: w.store, from: 'available', to: 'supplier_return', qty: 1, reason: 'Unsold' }); await send()
   t.now += 31 * DAY; await refuses(send(), 'RETURN_WINDOW')
+})
+
+test('R026 purchase orders made before versions existed are copied into the history', async () => {
+  const b = await blank(), run = (files: string[]) => b.env.DB.batch(files.flatMap(f => statements(String(readFileSync(migrations + f)))).map(q => b.env.DB.prepare(q))), all = readdirSync(migrations).sort()
+  try {
+    await run(all.filter(f => f < '0021'))
+    await b.env.DB.batch(["INSERT INTO entity(id,name,market,currency) VALUES('e','E','ID','IDR')", "INSERT INTO doc(id,entity,kind,subject,state,rev,data,editor,updated) VALUES('d','e','supplier','','approved',1,'{}','p',1)", "INSERT INTO po(id,entity,supplier,number,rev,state,currency,terms) VALUES('p1','e','d','PO-1',1,'open','IDR','Net 30')", "INSERT INTO po_line(po,sku,ordered,received,unit_cost) VALUES('p1','a',5,2,10)"].map(q => b.env.DB.prepare(q)))
+    await run(all.filter(f => f >= '0021'))
+    const v = await b.env.DB.prepare('SELECT * FROM po_rev').first<any>(); assert.deepEqual(JSON.parse(v.body), { terms: 'Net 30', lines: [{ sku: 'a', ordered: 5, unit_cost: 10, min_units: 1, schedule: [] }] })
+  } finally { await b.close() }
 })
 
 test('every journal balances and no stock is negative', () => t.balanced())
