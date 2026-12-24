@@ -2,9 +2,21 @@
 import { routes, transport, transports } from './adapters.ts'
 import { Fail, day, need } from './core.ts'
 import type { Market, Row } from './core.ts'
+import type { Ctx } from './bus.ts'
 import type { View } from './views.ts'
 
 const DAY = 86400000
+/** Order lines handed over, for one seller. Cost comes from the lots actually handed over, and returned goods take back their own share. */
+export const sold = `SELECT l.id,l.order_id,o.origin||' / '||w.name store,h.name house,k.code sku,l.net,l.tax,l.qty,l.fulfilled,
+        CASE WHEN EXISTS(SELECT 1 FROM benefit b WHERE b.used_order=o.id AND b.kind='discovery') THEN 'discovery' WHEN o.customer IS NOT NULL AND EXISTS(SELECT 1 FROM sample_event s WHERE s.entity=o.entity AND s.subject=o.customer AND s.day<=o.day) THEN 'sampled' WHEN o.customer IS NULL THEN 'unknown' ELSE 'none' END cohort,
+        (SELECT COALESCE(sum(q.qty*t.unit_cost),0) FROM hold q JOIN lot t ON t.id=q.lot WHERE q.line=l.id AND q.state='done') cost,
+        (SELECT COALESCE(sum(r.value),0) FROM rma r WHERE r.line=l.id AND r.state IN ('received','closed')) back,l.returned,o.pay='external' external,
+        (SELECT COALESCE(sum(r.qty*t.unit_cost),0) FROM rma r JOIN lot t ON t.id=r.lot WHERE r.line=l.id AND r.state='closed' AND r.disposition IN ('restock','supplier')) back_cost
+        FROM order_line l JOIN orders o ON o.id=l.order_id JOIN location w ON w.id=o.location JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent JOIN house h ON h.id=n.house WHERE o.entity=? AND l.fulfilled>0`
+/** Marketplace fees booked for each order, from matched statement lines. */
+export const feesOf = async (c: Ctx, ids: string) => new Map((await c.db.all("SELECT x.order_id,sum(x.amount) n FROM statement_line x JOIN statement s ON s.id=x.statement WHERE s.entity=? AND s.state='current' AND x.state='matched' AND x.kind IN ('seller_discount','carrier_fee','commission','service_fee','affiliate_fee') AND x.order_id IN (SELECT value FROM json_each(?)) GROUP BY x.order_id", c.entity, ids)).map(x => [x.order_id as string, x.n as number]))
+/** Sales without tax after returns, and the cost of the goods the customer kept. */
+export const earned = (r: Row) => ({ sales: Math.floor(r.net * r.fulfilled / r.qty) - r.back - Math.floor(r.tax * r.fulfilled / r.qty) + Math.floor(r.tax * r.returned / r.qty), cost: r.cost - r.back_cost })
 export const channelViews: Record<string, View> = {
   channels: {
     roles: ['channels', 'owner', 'manager', 'finance'], async run(c) {
@@ -50,20 +62,13 @@ export const channelViews: Record<string, View> = {
   margin: {
     roles: ['finance', 'owner'], async run(c, p) {
       const from = p.from ? day(p.from, 'from') : new Date(c.now - 30 * DAY).toISOString().slice(0, 10), to = p.to ? day(p.to, 'to') : new Date(c.now + DAY).toISOString().slice(0, 10), cap = 1500
-      // Cost comes from the lots actually handed over. Returned goods take back their own share, in the group the sale belongs to.
-      const rows = await c.db.all(`SELECT l.id,l.order_id,o.origin||' / '||w.name store,h.name house,k.code sku,l.net,l.tax,l.qty,l.fulfilled,
-        CASE WHEN EXISTS(SELECT 1 FROM benefit b WHERE b.used_order=o.id AND b.kind='discovery') THEN 'discovery' WHEN o.customer IS NOT NULL AND EXISTS(SELECT 1 FROM sample_event s WHERE s.entity=o.entity AND s.subject=o.customer AND s.day<=o.day) THEN 'sampled' WHEN o.customer IS NULL THEN 'unknown' ELSE 'none' END cohort,
-        (SELECT COALESCE(sum(q.qty*t.unit_cost),0) FROM hold q JOIN lot t ON t.id=q.lot WHERE q.line=l.id AND q.state='done') cost,
-        (SELECT COALESCE(sum(r.value),0) FROM rma r WHERE r.line=l.id AND r.state IN ('received','closed')) back,l.returned,
-        (SELECT COALESCE(sum(r.qty*t.unit_cost),0) FROM rma r JOIN lot t ON t.id=r.lot WHERE r.line=l.id AND r.state='closed' AND r.disposition IN ('restock','supplier')) back_cost
-        FROM order_line l JOIN orders o ON o.id=l.order_id JOIN location w ON w.id=o.location JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent JOIN house h ON h.id=n.house WHERE o.entity=? AND l.fulfilled>0 AND o.day BETWEEN ? AND ? ORDER BY o.at DESC LIMIT ?`, c.entity, from, to, cap)
-      const fees = new Map((await c.db.all("SELECT x.order_id,sum(x.amount) n FROM statement_line x JOIN statement s ON s.id=x.statement WHERE s.entity=? AND s.state='current' AND x.state='matched' AND x.kind IN ('seller_discount','carrier_fee','commission','service_fee','affiliate_fee') AND x.order_id IN (SELECT value FROM json_each(?)) GROUP BY x.order_id", c.entity, JSON.stringify([...new Set(rows.map(r => r.order_id))]))).map(x => [x.order_id, x.n as number]))
+      const rows = await c.db.all(sold + ' AND o.day BETWEEN ? AND ? ORDER BY o.at DESC LIMIT ?', c.entity, from, to, cap), fees = await feesOf(c, JSON.stringify([...new Set(rows.map(r => r.order_id))]))
       const left = new Map(fees), whole = new Map<string, number>(), last = new Map<string, string>(); for (const r of rows) { whole.set(r.order_id, (whole.get(r.order_id) ?? 0) + r.net); last.set(r.order_id, r.id) }
       const groups = { store: new Map<string, Row>(), house: new Map<string, Row>(), cohort: new Map<string, Row>(), sku: new Map<string, Row>() }
       for (const r of rows) {
         // Order-level fees are shared by line value. The last line takes the remainder, so the parts always add up.
         const all = fees.get(r.order_id) ?? 0, fee = last.get(r.order_id) === r.id ? left.get(r.order_id) ?? 0 : Math.trunc(all * r.net / (whole.get(r.order_id) || 1)); left.set(r.order_id, (left.get(r.order_id) ?? 0) - fee)
-        const gross = Math.floor(r.net * r.fulfilled / r.qty), tax = Math.floor(r.tax * r.fulfilled / r.qty) - Math.floor(r.tax * r.returned / r.qty), sales = gross - r.back - tax, cost = r.cost - r.back_cost
+        const { sales, cost } = earned(r)
         for (const [k, m] of Object.entries(groups)) { const g = m.get(r[k]) ?? { key: r[k], units: 0, returned: 0, sales: 0, cost: 0, fees: 0, margin: 0, unsettled: 0 }; g.units += r.fulfilled; g.returned += r.returned; g.sales += sales; g.cost += cost; g.fees += fee; g.margin += sales - cost + fee; if (!fees.has(r.order_id) && !/^(web|pos) \//.test(r.store)) g.unsettled += r.fulfilled; m.set(r[k], g) }
       }
       return { currency: c.actor.currency, from, to, partial: rows.length === cap, ...Object.fromEntries(Object.entries(groups).map(([k, m]) => [k, [...m.values()].sort((a, b) => b.margin - a.margin)])) }

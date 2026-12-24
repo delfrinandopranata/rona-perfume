@@ -219,3 +219,32 @@ test('R110 a month file holds each handover once and leaves out what has its own
     } finally { await r.close() }
   }
 })
+test('R106 a quote shows its tax, and reservations, dispatch and invoices follow its tier prices', async () => {
+  for (const m of markets) {
+    const r = await open(); try {
+      const { sku, store } = r.w[m], unit = m === 'ID' ? 300000 : 12000, off = m === 'ID' ? 250000 : 10000
+      const a = await r.approve(m, 'buyer', 'finance', 'trade_account', 'x', { legal_name: 'Hotel', territories: [m], rights: 'x', credit_limit: unit * 20, contact: 'x', addresses: ['Jalan Contoh 1, Kota'], expires: '2027-06-01' }), data = { account: a, location: store, lines: [`${sku.S01}|10|${unit}`], tiers: [`${sku.S01}|3|${off}`], min_units: 5, deposit: 0, lead_days: 1, sample_allowance: 0, artwork: 'A', partial: true, expires: '2027-06-01' }
+      for (const tiers of [[`${sku.S01}|11|${off}`], [`${sku.S01}|3|${unit}`], [`${sku.S01}|1|${off}`], [`${sku.S02}|3|${off}`]]) await refuses(r.do(m, 'buyer', 'doc.save', { kind: 'trade_quote', data: { ...data, tiers } }), 'TIERS')
+      const id = await r.approve(m, 'buyer', 'finance', 'trade_quote', 'x', data), q = (await r.view(m, 'buyer', 'trade')).quotes[0]; assert.equal(q.total, off * 10); assert.equal(q.tax, off * 10 - Math.round(off * 10 * 10000 / (10000 + q.lines[0].tax_bp)))
+      await r.do(m, 'manager', 'trade.accept', { quote: id, rev: 1, artwork: 'A', evidence: 'x' }); const take = (qty: number) => r.do(m, 'manager', 'trade.reserve', { quote: id, keep_days: 9, recipients: [{ address: 'Jalan Contoh 1, Kota', sku: sku.S01, qty }] }), units = async () => (await r.db.all('SELECT unit,state FROM trade_parcel WHERE quote=? ORDER BY rowid', id).catch(() => r.db.all('SELECT unit,state FROM trade_parcel WHERE quote=?', id))).map(x => x.unit)
+      await take(1); assert.deepEqual(await units(), [unit]); await take(2); assert.deepEqual(await units(), [off, off])
+      const parcels = (await r.view(m, 'buyer', 'trade')).parcels, two = parcels.find((p: Row) => p.qty === 2), one = parcels.find((p: Row) => p.qty === 1); await r.do(m, 'manager', 'trade.release', { parcel: one.id, reason: 'x' })
+      assert.equal((await r.db.one('SELECT unit FROM trade_parcel WHERE id=?', two.id))!.unit, unit); assert.equal((await r.do(m, 'manager', 'trade.dispatch', { parcel: two.id, evidence: 'x' })).invoiced, unit * 2)
+      await refuses(r.do(m, 'manager', 'trade.deliver', { parcel: one.id, evidence: 'x' }), 'PARCEL'); await r.do(m, 'manager', 'trade.deliver', { parcel: two.id, evidence: 'Signed: front desk' }); await refuses(r.do(m, 'manager', 'trade.deliver', { parcel: two.id, evidence: 'again' }), 'ALREADY_DELIVERED'); assert.equal((await r.view(m, 'manager', 'trade')).parcels.find((p: Row) => p.id === two.id).delivered, 'Signed: front desk')
+      await take(1); assert.equal((await r.db.one('SELECT unit FROM trade_parcel WHERE id=?', two.id))!.unit, unit); assert.equal('tax' in (await r.view(m, 'warehouse', 'trade')).quotes[0], false); await r.balanced()
+    } finally { await r.close() }
+  }
+})
+test('R115 a campaign reports its margin after returns and says when attribution is missing', async () => {
+  for (const m of markets) {
+    const r = await open(); try {
+      const promo = await r.approve(m, 'marketing', 'finance', 'promotion', 'x', { type: 'percent', value: 1000, min_basket: 0, priority: 1, stackable: false, skus: [r.w[m].sku.S01], exclude: [], channels: ['*'], funded_by: 'seller', starts: '2026-12-01', expires: '2027-01-01' }), base = { audience: 'Members', purpose: 'marketing', channel: 'email', exclusions: 'none', budget: 1000, budget_owner: 'Lead', holdout_bp: 0, starts: '2026-12-01', expires: '2026-12-31' }
+      await refuses(r.do(m, 'marketing', 'doc.save', { kind: 'campaign', data: { ...base, promotion: 'dc_missing' } }), 'PROMOTION'); const linked = await r.approve(m, 'marketing', 'finance', 'campaign', 'x', { ...base, promotion: promo }), bare = await r.approve(m, 'marketing', 'finance', 'campaign', 'x', base)
+      const s = await r.sale(m, r.w[m].sku.S01, 2); await r.sale(m, r.w[m].sku.S02); const at = async (id: string, who = 'finance') => (await r.view(m, who, 'campaigns')).items.find((x: Row) => x.id === id), l = (await r.db.one('SELECT * FROM order_line WHERE order_id=?', s.id))!, cost = (await r.db.one('SELECT sum(h.qty*t.unit_cost) n FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=?', l.id))!.n
+      const x = await at(linked); assert.equal(x.orders, 1); assert.equal(x.unlinked, 1); assert.equal(x.sales, l.net - l.tax); assert.equal(x.margin, l.net - l.tax - cost); assert.equal(x.after_budget, x.margin - 1000)
+      const none = await at(bare); assert.equal(none.linked, false); assert.equal(none.margin, undefined); assert.equal('margin' in await at(linked, 'marketing'), false)
+      const lot = (await r.db.one('SELECT lot FROM hold WHERE line=?', l.id))!.lot; await r.db.batch([r.db.q("INSERT INTO rma(id,entity,order_id,line,qty,reason,seal,state,value,lot,disposition,due,at) SELECT 'rm_t',entity,order_id,id,1,'x','sealed','closed',net/2,?,'restock',0,0 FROM order_line WHERE id=?", lot, l.id), r.db.q('UPDATE order_line SET returned=1 WHERE id=?', l.id)])
+      const y = await at(linked); assert.equal(y.returned, 1); assert.ok(Math.abs(y.margin * 2 - x.margin) <= 3, `${y.margin} ${x.margin}`)
+    } finally { await r.close() }
+  }
+})
