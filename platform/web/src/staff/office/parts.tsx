@@ -13,6 +13,8 @@ import { useMe } from '../me.ts'
 
 export const text = (max = 200): Shape => ({ t: 'text', max }), opt = (s: Shape): Shape => ({ ...s, optional: true }), whole = (min?: number, max?: number): Shape => ({ t: 'int', min, max }), one = (...of: (string | number)[]): Shape => ({ t: 'one', of }), key: Shape = { t: 'id' }, dayShape: Shape = { t: 'day' }, tick: Shape = { t: 'bool' }
 /** The words for one fixed choice, as the forms show it. */
+/** What a command did, in words. The raw name shows only when a new command has none yet. */
+export const did = (op: string) => has('did.' + op) ? t('did.' + op) : op
 export const word = (field: string, v: unknown) => has(`v.${field}.${v}`) ? t(`v.${field}.${v}`) : String(v ?? '–').replaceAll('_', ' ')
 const amounts = new Set(['due', 'room'])
 /** Amounts inside a refusal read as money. */

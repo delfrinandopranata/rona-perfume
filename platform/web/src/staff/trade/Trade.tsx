@@ -14,7 +14,7 @@ import { QuoteForm } from './QuoteForm.tsx'
 export default function Trade() {
   useLang(); const me = useMe(), d = useView('trade', {}, 60), places = useView('organisation'), [tab, setTab] = useState('quotes'), [on, set] = useState<string | null>(null), rich = me.kinds.some(k => k.kind === 'trade_account')
   const placeName = (id: string) => (places.data?.locations as Row[] | undefined)?.find(l => l.id === id)?.name ?? '–', open = (id: string) => go('/staff/trade/quotes/' + encodeURIComponent(id))
-  return <Page title={t('nav.trade')} lead={t('tr.lead')}><Ready of={d}>{x => {
+  return <Page title={t('nav.trade')} lead={t('tr.intro')}><Ready of={d}>{x => {
     const waiting = (x.parcels as Row[]).filter(p => p.state === 'held' || p.state === 'reserved'), accounts = x.accounts as Row[], account = accounts.find(a => a.id === on), skus = (x.skus as Row[]).map(k => ({ value: k.id, label: k.name + ' · ' + k.code }))
     return <Tabs label={t('nav.trade')} value={tab} onChange={setTab} items={[{ id: 'quotes', label: t('tr.quotes') }, ...(rich ? [{ id: 'accounts', label: t('tr.accounts') }] : []), { id: 'parcels', label: `${t('tr.parcels')} (${num(waiting.length)})` }]}>
       <Tab value="quotes" className="grid gap-4"><div><QuoteForm label={t('tr.quote.new')} skus={skus} picks={{ account: accounts.filter(a => a.state === 'approved' && !a.expired).map(a => ({ value: a.id, label: a.legal_name })), location: ((places.data?.locations ?? []) as Row[]).map(l => ({ value: l.id, label: l.name })) }} after={id => id ? open(id) : d.reload()} /></div>
