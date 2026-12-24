@@ -28,4 +28,5 @@ export const words: Pack = {
   'tr.deliver.hint': ['Nama penanda tangan atau nomor bukti kurir. Jangan tulis alamat.', 'Nama penandatangan atau nombor bukti kurier. Jangan tulis alamat.', 'Who signed, or the courier proof number. Leave the address out.'],
   'tr.delivered': ['Diterima {at}', 'Diterima {at}', 'Delivered {at}'],
   'err.ALREADY_DELIVERED': ['Penerimaan sudah dicatat.', 'Penerimaan telah direkodkan.', 'The delivery is already recorded.'],
+  'tr.terms': ['Ketentuan', 'Terma', 'Terms'],
 }

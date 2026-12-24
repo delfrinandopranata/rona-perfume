@@ -83,7 +83,7 @@ test('R091 a recall reaches samples given away and returns still open, and the s
   await t.do('ID', 'manager', 'rma.close', { id: rma, disposition: 'dispose', location: w.store, reason: 'Recalled' })
   // A refill and a trade parcel written directly, because both routes are closed in the seed.
   await t.db.batch([t.db.q("INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) VALUES(?,?,1,?,'available',?,'consumed','refill','job-1','test',?)", w.entity, id, w.store, w.store, t.now),
-    t.db.q("INSERT INTO trade_parcel VALUES('tp_test',?,'q',NULL,?,1,'sent','',?,?,?)", w.entity, w.sku.V01, id, w.store, t.now)])
+    t.db.q("INSERT INTO trade_parcel(id,entity,quote,recipient_enc,sku,qty,state,problem,lot,location,purge_at) VALUES('tp_test',?,'q',NULL,?,1,'sent','',?,?,?)", w.entity, w.sku.V01, id, w.store, t.now)])
   const r = await t.do('ID', 'safety', 'recall.open', { lot: id, reason: 'Wrong label' }), v = await t.view('ID', 'safety', 'recall', { id: r.id })
   assert.equal(v.items.filter((x: any) => x.kind === 'contact' && x.target.startsWith('sample:')).length, 1)
   assert.deepEqual(v.items.filter((x: any) => x.kind === 'contact' && /^(refill|trade):/.test(x.target)).map((x: any) => x.target).sort(), ['refill:job-1', 'trade:tp_test'])
