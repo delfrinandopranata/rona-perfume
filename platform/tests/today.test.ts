@@ -52,7 +52,7 @@ test('every role in both markets gets a list, and every link opens for the role 
     if (j.id === 'approval' || j.id === 'renew') continue
     const may = acts[j.id] ? registry[acts[j.id]].roles : kinds[j.id].write; assert.deepEqual(j.who.filter(x => !may.includes(x)), [], j.id + ' is shown to someone who cannot finish it')
   }
-  try { for (const m of ['ID', 'MY'] as const) for (const who of Object.keys(t.w[m].who)) { const { work } = await t.view(m, who, 'console'); assert(Array.isArray(work)); for (const x of work) assert(x.n > 0 && x.late <= x.n && x.href.startsWith('/staff'), `${who} ${x.id}`) } } finally { await t.close() }
+  try { for (const m of ['ID', 'MY'] as const) for (const who of Object.keys(t.w[m].who)) { const { work } = await t.view(m, who, 'console'); assert(Array.isArray(work)); assert.deepEqual((await t.view(m, who, 'work')).work, work, 'the menu and the start page agree'); for (const x of work) assert(x.n > 0 && x.late <= x.n && x.href.startsWith('/staff'), `${who} ${x.id}`) } } finally { await t.close() }
 })
 test('the start page reads open work through indexes, not whole tables', async () => {
   const t = await open()

@@ -22,7 +22,9 @@ export function Button({ look, size, busy, asChild, className, children, disable
   return <button type="button" className={cn(button({ look, size }), className)} disabled={disabled || busy} aria-busy={busy || undefined} {...p}>{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}{children}</button>
 }
 const control = 'min-h-11 w-full rounded-md border border-edge bg-surface px-3 text-base text-ink placeholder:text-soft/70 aria-invalid:border-bad aria-invalid:border-2 disabled:bg-wash'
-export const Input = ({ className, ...p }: ComponentProps<'input'>) => <input className={cn(control, className)} {...p} />
+/** A dialog moves focus when it opens and only heeds the attribute, which React leaves out. */
+const first = (e: HTMLInputElement | null) => { e?.setAttribute('autofocus', '') }
+export const Input = ({ className, ...p }: ComponentProps<'input'>) => <input ref={p.autoFocus ? first : undefined} className={cn(control, className)} {...p} />
 export const Textarea = ({ className, ...p }: ComponentProps<'textarea'>) => <textarea rows={3} className={cn(control, 'py-2', className)} {...p} />
 export const Select = ({ className, ...p }: ComponentProps<'select'>) => <select className={cn(control, 'pr-8', className)} {...p} />
 export const Check = ({ label, className, ...p }: ComponentProps<'input'> & { label: ReactNode }) => <label className={cn('flex min-h-11 items-center gap-3 text-sm', className)}><input type="checkbox" className="size-5 shrink-0 accent-wine" {...p} /><span>{label}</span></label>

@@ -1,17 +1,19 @@
-import { Menu } from 'lucide-react'
+import { Menu, Search } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { contact, heard, hooks, post, staff } from '../lib/api.ts'
-import { dateTime } from '../lib/format.ts'
+import { dateTime, num } from '../lib/format.ts'
 import { langs, setLang, t, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
 import { Link, go, match, useUrl } from '../lib/router.tsx'
 import { install, useApp } from '../lib/app.ts'
-import { Button, Dialog, Field, Input, Notice, Select, Waiting, cn, problem } from '../ui/index.tsx'
+import { Button, Dialog, Field, Input, Notice, Page, Select, Waiting, cn, problem } from '../ui/index.tsx'
 import { Door } from './Door.tsx'
 import { MeContext, holds } from './me.ts'
 import type { Me } from './me.ts'
+import { FindButton, Finder } from './Finder.tsx'
 import { groups, routes } from './registry.ts'
+import { perScreen, useWork } from './work.ts'
 
 // A screen whose code can't be fetched is an outage, not a crash: say so and load it once the server answers.
 const screen = (load: (typeof routes)[number]['load']) => lazy(() => load().catch(() => { heard(false); return { default: Waiting } }))
@@ -32,10 +34,12 @@ function StepUp() {
   const send = async () => { setBusy(true); try { await post('staff/step-up', { code }); settle.current(true); set(false) } catch (e) { setError(problem(e as any)) } setBusy(false) }
   return <Dialog open={open} onClose={() => { settle.current(false); set(false) }} title={t('su.title')}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); send() }}><p>{t('su.body')}</p><Field label={t('in.code')} error={error}><Input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Button type="submit" busy={busy} disabled={code.length !== 6}>{t('su.go')}</Button></form></Dialog>
 }
+/** Work waiting behind a menu item. Late work stands out in tone and in words. */
+const Count = ({ of, on }: { of?: { n: number; late: number }; on: boolean }) => !of ? null : <span className={cn('min-w-6 rounded-sm px-1.5 text-center text-xs leading-5 font-bold tabular-nums', on ? 'bg-paper text-wine' : of.late ? 'bg-bad-wash text-bad' : 'bg-line/60 text-ink')}><span aria-hidden>{of.n > 99 ? '99+' : num(of.n)}</span><span className="sr-only">{t(of.late ? 'nav.n.late' : 'nav.n', { n: num(of.n), late: num(of.late) })}</span></span>
 class Catch extends Component<{ children: ReactNode }, { broken: boolean }> { state = { broken: false }; static getDerivedStateFromError() { return { broken: true } } render() { return this.state.broken ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={() => location.reload()}>{t('retry')}</Button>}>{t('err.server', { ref: 'UI' })}</Notice> : this.props.children } }
 
 export default function Shell() {
-  useLang(); const path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false), [turn, again] = useState(0)
+  useLang(); const path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false), [find, setFind] = useState(false), [turn, again] = useState(0)
   const enter = () => { setDown(false); staff.view('me').then(setMe, e => e.code === 'SIGN_IN' ? setMe(null) : setDown(true)) }
   useEffect(() => { hooks.signedOut = () => setMe(null); enter() }, [])
   useEffect(() => setMenu(false), [path])
@@ -47,19 +51,23 @@ export default function Shell() {
   const lost = useRef(false)
   useEffect(() => { const f = () => { if (contact.failed) lost.current = true; else if (lost.current) { lost.current = false; for (const r of routes) screens.set(r.path, screen(r.load)); again(n => n + 1) } }; contact.subs.add(f); return () => { contact.subs.delete(f) } }, [])
   const app = useApp(), mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles)) : [], [me])
+  const counts = perScreen(useWork(!!me, path === '/staff'))
+  // The shortcut stays out of the way while another dialog is open, so a half-filled form is never left by accident.
+  useEffect(() => { if (!me) { setFind(false); return } const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) setFind(true) } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [me])
   if (down) return <main className="mx-auto max-w-lg p-6"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={enter}>{t('retry')}</Button>}>{t('err.OFFLINE')}</Notice></main>
   if (me === undefined) return null
   if (!me) return <Door onIn={enter} />
   const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!
-  const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center rounded-md px-3 text-sm lg:min-h-9', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}>{t(r.nav!.label)}</Link></li> })}</ul></div> })}</nav>
+  const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm lg:min-h-9', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}><span className="flex-1">{t(r.nav!.label)}</span><Count of={counts.get(r.path)} on={on} /></Link></li> })}</ul></div> })}</nav>
   const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" /><Button look="plain" onClick={async () => { await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button>{app.install === 'ask' && <Button look="plain" onClick={install}>{t('app.install')}</Button>}{app.install === 'manual' && <p className="text-soft">{t('app.install.ios')}</p>}</div>
   return <MeContext.Provider value={me}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:p-3">{t('nav.skip')}</a>
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <header className="no-print sticky top-0 z-5 flex items-center justify-between border-b border-line bg-paper px-4 py-2 lg:hidden"><Link href="/staff" className="font-display text-2xl text-wine">Rona</Link><Button look="plain" onClick={() => setMenu(true)}><Menu className="size-5" aria-hidden />{t('nav.menu')}</Button></header>
-      <aside className="no-print sticky top-0 hidden h-dvh content-between gap-6 overflow-y-auto border-r border-line bg-wash/60 p-4 lg:grid"><div className="grid gap-5"><Link href="/staff" className="px-3 font-display text-3xl text-wine">Rona</Link>{nav}</div>{who}</aside>
+      <header className="no-print sticky top-0 z-5 flex items-center gap-2 border-b border-line bg-paper px-4 py-2 lg:hidden"><Link href="/staff" className="mr-auto font-display text-2xl text-wine">Rona</Link><Button look="plain" onClick={() => setMenu(true)}><Menu className="size-5" aria-hidden />{t('nav.menu')}</Button><Button look="plain" size="icon" aria-label={t('fi.title')} onClick={() => setFind(true)}><Search className="size-5" aria-hidden /></Button></header>
+      <aside className="no-print sticky top-0 hidden h-dvh content-between gap-6 overflow-y-auto border-r border-line bg-wash/60 p-4 lg:grid"><div className="grid gap-5"><Link href="/staff" className="px-3 font-display text-3xl text-wine">Rona</Link><FindButton onClick={() => setFind(true)} />{nav}</div>{who}</aside>
       <Dialog side open={menu} onClose={() => setMenu(false)} title={t('nav.menu')}>{nav}{who}</Dialog>
-      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Catch key={path + turn}><Suspense fallback={<Waiting />}>{View ? <View params={hit.p!} /> : <Notice tone="warn">{t('nav.missing')}</Notice>}</Suspense></Catch></main>
+      <Finder open={find} onClose={() => setFind(false)} />
+      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Catch key={path + turn}><Suspense fallback={<Waiting />}>{View ? <View params={hit.p!} /> : <Page title={t('nav.missing.title')} lead={t('nav.missing')}><Button asChild className="justify-self-start"><Link href="/staff">{t('nav.back')}</Link></Button></Page>}</Suspense></Catch></main>
     </div><StepUp />
   </MeContext.Provider>
 }

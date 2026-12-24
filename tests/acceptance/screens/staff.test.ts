@@ -31,7 +31,11 @@ test('[R054.2] a sale that loses its connection gives no receipt', async () => {
   const p = await onTill('MY'); await addPagi(p); await p.getByRole('button', { name: 'Take payment' }).click(); const d = dialog(p); await d.getByLabel('Paid by').selectOption({ label: 'Cash' }); await d.getByRole('button', { name: 'Fill in the rest' }).click(); await p.context().route('**/api/**', (r: any) => r.abort()); await d.getByRole('button', { name: 'Complete sale' }).click(); await p.waitForTimeout(1500)
   assert.doesNotMatch(p.url(), /receipt/); assert.doesNotMatch(await p.locator('body').innerText(), /receipt (no|number)|sale complete|paid in full/i); assert(await d.getByRole('button', { name: 'Complete sale' }).isVisible(), 'the sale stays open')
 })
-test('[R009.2] scanning by keyboard has a labelled touch alternative', async () => { const p = await onTill('MY'); assert(await finder(p).isVisible()); assert((await p.getByRole('textbox').count()) + (await p.getByRole('searchbox').count()) > 0); assert.equal(await p.locator('[accesskey],[aria-keyshortcuts]').count(), 0) })
+test('[R009.2] scanning by keyboard has a labelled touch alternative', async () => { const p = await onTill('MY'); assert(await finder(p).isVisible()); assert((await p.getByRole('textbox').count()) + (await p.getByRole('searchbox').count()) > 0); 
+  // Every control that announces a shortcut is itself a named button to press, and the finder's one also stands in the phone header.
+  for (const b of await p.locator('[accesskey],[aria-keyshortcuts]').all()) { assert.equal(await b.evaluate((e: Element) => e.tagName), 'BUTTON'); assert(await b.isVisible()); assert((await b.innerText()).trim().length > 2) }
+  await p.setViewportSize(small.viewport); await p.locator('header').getByRole('button', { name: /Find a page/ }).click(); await dialog(p).waitFor()
+})
 test('[R011.1] a return from the order page to received, by keyboard alone', async () => {
   const p = await onTill('ID'); await addPagi(p); await p.getByRole('button', { name: 'Take payment' }).click(); await dialog(p).getByLabel('Paid by').selectOption({ label: 'Cash' }); await dialog(p).getByRole('button', { name: 'Fill in the rest' }).click(); await dialog(p).getByRole('button', { name: 'Complete sale' }).click(); await p.waitForURL(/receipt/); const order = p.url().match(/orders\/([^/]+)/)![1]
   const choose = async (label: RegExp, letter: string) => { await tabTo(p, label); await p.keyboard.type(letter) }

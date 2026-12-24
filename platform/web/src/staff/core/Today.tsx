@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import { useEffect } from 'react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
@@ -9,6 +10,7 @@ import { shopName } from '../channels/parts.tsx'
 import { useMe } from '../me.ts'
 import { useChoices } from '../parts/index.tsx'
 import { channel } from '../products/Variant.tsx'
+import { setWork } from '../work.ts'
 
 /** One kind of work: how many, what it is, how old, and the way there. The whole row is the link. */
 function Work({ items, title }: { items: Row[]; title: string }) {
@@ -23,6 +25,7 @@ function Holds({ rows }: { rows: Row[] }) {
 }
 export default function Today() {
   useLang(); const me = useMe(), d = useView('console', {}, 60)
+  useEffect(() => { if (d.data) setWork(d.data.work) }, [d.data])
   return <Page title={t('nav.today')} lead={t('td.lead')}><Ready of={d}>{c => {
     const work = c.work as Row[], late = work.filter(x => x.late > 0), next = work.filter(x => !x.late), facts: [string, string][] = [['td.available', num(c.stock.available ?? 0)], ['td.blocked', num(c.stock.blocked ?? 0)]]
     if (c.deposits !== null) facts.push(['td.deposits', money(c.deposits, me.currency)])

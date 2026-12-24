@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type Row = Record<string, any>
 export class ApiError extends Error { code: string; status: number; detail: Row; constructor(code: string, status = 0, detail: Row = {}) { super(code); this.code = code; this.status = status; this.detail = detail } }
-/** Set by the staff shell. Resolves true once a fresh authenticator code was accepted. */
-export const hooks = { stepUp: async () => false as boolean, signedOut: () => {} }
+/** Set by the staff shell. `stepUp` resolves true once a fresh authenticator code was accepted. `changed` runs after a saved command. */
+export const hooks = { stepUp: async () => false as boolean, signedOut: () => {}, changed: () => {} }
 /** When the server last answered. The shell warns when it is old. */
 export const contact = { at: 0, failed: false, subs: new Set<() => void>() }
 export const heard = (ok: boolean) => { if (ok) contact.at = Date.now(); if (contact.failed === ok || !contact.at) { contact.failed = !ok; contact.subs.forEach(f => f()) } }
@@ -24,7 +24,8 @@ export const staff = {
   view: (name: string, q?: Record<string, string | number | undefined>) => get('staff/' + name, q),
   /** Run a command. A retry of the same intent must pass the same key. `{ pending }` means another person has to approve. */
   async do(op: string, input: Row = {}, key = newKey()): Promise<Row> {
-    try { return await post('staff/do/' + op, input, { 'idempotency-key': key }) } catch (e) { if (e instanceof ApiError && e.code === 'STEP_UP' && await hooks.stepUp()) return post('staff/do/' + op, input, { 'idempotency-key': key }); throw e }
+    const send = async () => { const r = await post('staff/do/' + op, input, { 'idempotency-key': key }); hooks.changed(); return r }
+    try { return await send() } catch (e) { if (e instanceof ApiError && e.code === 'STEP_UP' && await hooks.stepUp()) return send(); throw e }
   }
 }
 
