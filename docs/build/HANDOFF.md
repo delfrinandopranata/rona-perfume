@@ -4,9 +4,11 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 
 ## State
 
-- Server for all 30 modules is written in `platform/server`, with migrations in `platform/migrations` and fictional data for both markets in `platform/tools/seed.ts`.
-- `npx tsc -p platform` passes. The two-market seed runs on a real D1 engine and every journal balances.
-- Acceptance tests for the platform are not written yet, so every requirement is still unverified.
+- The server covers all 30 modules, with 40 staff screens and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
+- All 355 server tests and 76 browser, screen and release tests pass, with none pending.
+- `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`; never edit it by hand to a better state.
+- Each blocked or waiting requirement names its reason and next action in that file.
+- The staff phone tests take two minutes per language. They are one file each, so run them side by side.
 
 ## Conventions
 
@@ -33,4 +35,4 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 ## Blocked outside this repository
 
 - Live marketplace calls: no partner app credentials or seller grants exist. `docs/commerce/SELLER_ACCESS.md` lists what the owner supplies. The build environment cannot reach the vendor sites, so their pages were read in a normal browser. `docs/commerce/VENDOR_APIS.md` has the facts, and Shopee's signature is unproven until a sandbox or live call succeeds.
-- Cloudflare deployment: the account plan could not be read, and the kit stops deployment until it is confirmed Free.
+- Cloudflare deployment: the account is on the Free plan. `npm run platform:deploy` proves that again before it creates anything. It waits for the owner to sign Wrangler in. Nothing has been deployed yet.
