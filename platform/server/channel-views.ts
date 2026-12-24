@@ -15,7 +15,7 @@ export const channelViews: Record<string, View> = {
         c.db.all("SELECT id,subject FROM doc WHERE entity=? AND kind='issue' AND state<>'closed' AND subject LIKE 'poolstop:%'", c.entity),
         c.db.all("SELECT json_extract(data,'$.provider') provider,expires FROM doc WHERE entity=? AND kind='contract' AND state='approved' AND expires>? AND json_extract(data,'$.market')=?", c.entity, c.now, c.actor.market),
         c.db.all('SELECT a.*,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 200', c.entity),
-        c.db.all('SELECT * FROM listing WHERE entity=? ORDER BY state DESC LIMIT 100', c.entity),
+        c.db.all('SELECT g.*,k.code,k.volume_ul own_ul,s.name own FROM listing g LEFT JOIN sku k ON k.id=g.sku LEFT JOIN scent s ON s.id=k.scent WHERE g.entity=? ORDER BY g.state DESC LIMIT 100', c.entity),
         c.db.all("SELECT * FROM outbox WHERE entity=? AND state<>'confirmed' AND receipt<>'superseded' ORDER BY at DESC LIMIT 60", c.entity),
         c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity),
         c.db.all("SELECT r.id,r.state,r.due,o.number,o.origin FROM rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=? AND o.pay='external' AND r.state IN ('requested','received')", c.entity)])
