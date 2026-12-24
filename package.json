@@ -14,6 +14,7 @@
     "budget": "node tools/budget.mjs",
     "typecheck": "tsc -p platform && tsc -p platform/web",
     "test:platform": "node platform/tests/prepare.ts && node --test --test-concurrency=4 \"platform/tests/*.test.ts\" \"tests/acceptance/server/*.test.ts\"",
+    "test:screens": "npm run platform:build && node --test \"platform/tests/screens/*.test.mjs\"",
     "platform:build": "vite build --config platform/web/vite.config.ts",
     "platform:dev": "node platform/tools/dev.ts",
     "platform:gate": "node platform/tools/gate.ts",

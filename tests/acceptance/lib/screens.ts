@@ -1,0 +1,34 @@
+// The built site under its production headers, driven by a real browser.
+import { spawn } from 'node:child_process'
+import type { ChildProcess } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import assert from 'node:assert/strict'
+import type { Browser, Page } from 'playwright-core'
+import { audit, overflow, unreachable } from './browser.mjs'
+
+const root = import.meta.dirname + '/../../../', { chromium } = createRequire(import.meta.url)('playwright') as { chromium: { launch(): Promise<Browser> } }
+export interface Site { base: string; browser: Browser; page(o?: Record<string, unknown>): Promise<Page>; staff(who: string, market: string, to?: string, o?: Record<string, unknown>): Promise<Page>; close(): Promise<void> }
+
+export async function site(port: number): Promise<Site> {
+  if (!existsSync(root + 'platform/web/dist/index.html')) throw new Error('Run npm run platform:build first')
+  const child: ChildProcess = spawn(process.execPath, ['platform/tools/dev.ts', '--dist'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  await new Promise<void>((ok, no) => { let out = ''; const see = (b: Buffer) => { out += b; if (/staff: http/.test(out)) ok() }; child.stdout!.on('data', see); child.stderr!.on('data', see); child.on('exit', c => no(new Error(`server stopped (${c}): ${out}`))) })
+  const base = `http://localhost:${port}`, browser = await chromium.launch()
+  const page = async (o: Record<string, unknown> = {}) => { const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', ...o })).newPage(); p.setDefaultTimeout(8000); return p }
+  return { base, browser, page, async staff(who, market, to = '/staff', o) { const p = await page(o); await p.goto(`${base}/__dev/login?as=${who}&market=${market}&to=${to}`); await p.locator('main h1').first().waitFor(); return p }, async close() { await browser.close(); child.kill() } }
+}
+/** No WCAG A or AA failure, nothing wider than the screen, no control outside it or too small. */
+export async function sound(page: Page, where: string) {
+  const found = [...(await audit(page)), ...((await overflow(page)) > 0 ? ['wider than the screen'] : []), ...(await unreachable(page)).map((x: string) => 'out of reach: ' + x)]
+  return found.map(x => `${where}: ${x}`)
+}
+/** Tabs until the control matching the test has focus, as a keyboard user would. */
+export async function tabTo(page: Page, match: RegExp, most = 80) {
+  for (let i = 0; i < most; i++) {
+    await page.keyboard.press('Tab')
+    const e = await page.evaluate(() => { const e = document.activeElement as HTMLElement, l = (e as HTMLInputElement).labels?.[0]; return (e.getAttribute('aria-label') ?? '') + '|' + (l?.textContent ?? '') + '|' + (/SELECT/.test(e.tagName) ? '' : e.textContent ?? '').trim() })
+    if (match.test(e)) return
+  }
+  assert.fail(`No keyboard path to ${match}`)
+}
