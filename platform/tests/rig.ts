@@ -61,3 +61,5 @@ export async function open(at = T0) {
 export type Rig = Awaited<ReturnType<typeof open>>
 export const refuses = (p: Promise<unknown>, code: string) => assert.rejects(p, (e: any) => { assert(e instanceof Fail, String(e?.stack ?? e)); assert.equal(e.code, code, JSON.stringify(e.detail)); return true })
 export const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
+/** An empty database with no schema, for restores. */
+export async function blank() { const dir = mkdtempSync(tmpdir() + '/rona-blank-'), mf = new Miniflare(config(dir)), env = await envFor(mf); return { env, close: async () => { await mf.dispose(); rmSync(dir, { recursive: true, force: true }) } } }

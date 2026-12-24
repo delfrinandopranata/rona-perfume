@@ -19,7 +19,7 @@ export class Ctx {
   async location(id: string) { return this.db.must('LOCATION', "SELECT * FROM location WHERE id=? AND entity=? AND state='active'", id, this.entity) }
   async day(location: string, at = this.now) { return localDay((await this.location(location)).tz, at) }
   /** Allocate the next document number inside the batch and read it back with number(). */
-  number(kind: string) { return this.add('INSERT INTO counter VALUES(?,?,1) ON CONFLICT(entity,kind) DO UPDATE SET n=n+1', this.entity, kind) }
+  number(kind: string) { return this.add('INSERT INTO counter(entity,kind,n) VALUES(?,?,1) ON CONFLICT(entity,kind) DO UPDATE SET n=n+1', this.entity, kind) }
 }
 export const numberSql = (prefix: string) => `(SELECT '${prefix}-'||printf('%06d',n) FROM counter WHERE entity=? AND kind='${prefix}')`
 
@@ -67,7 +67,7 @@ export async function run(env: Env, actor: Actor, op: string, raw: any, key: str
   }
   const result: Row = (await cmd.run(c, input)) ?? {}
   if (!approval) c.stmts.unshift(c.db.guard('SESSION', "EXISTS(SELECT 1 FROM session s JOIN staff t ON t.id=s.staff JOIN entity e ON e.id=t.entity WHERE s.hash=? AND s.revoked=0 AND s.expires>? AND t.state='active' AND e.state='active')", actor.session, now))
-  c.add('INSERT INTO idem VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), now)
+  c.add('INSERT INTO idem(scope,op,k,digest,result,at) VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), now)
   c.add('INSERT INTO audit(id,at,entity,person,op,object,reason,revision,detail) VALUES(?,?,?,?,?,?,?,?,?)', newId('a'), now, actor.entity, actor.person, op, c.object || String(input.id ?? result.id ?? ''),
     String(input.reason ?? input.note ?? '').slice(0, 300), c.revision ?? null, JSON.stringify({ input: redact(input), ...redact(c.detail), ...(approval ? { approval: approval.id, approver: approval.by } : {}) }))
   try { await c.db.batch(c.stmts) } catch (e) {
@@ -83,7 +83,7 @@ async function ask(c: Ctx, op: string, input: Row, digest: string, key: string, 
   await c.db.batch([
     c.db.q("INSERT INTO approval(id,entity,op,object,digest,input,summary,requester,requester_staff,state,created,expires) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)", id, c.entity, op, String(input.id ?? ''), digest, JSON.stringify(input),
       JSON.stringify({ approvers, input: redact(input) }), c.actor.person, c.actor.staff, c.now, c.now + 3 * 86400000),
-    c.db.q('INSERT INTO idem VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), c.now),
+    c.db.q('INSERT INTO idem(scope,op,k,digest,result,at) VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), c.now),
     c.db.q('INSERT INTO audit(id,at,entity,person,op,object,reason,detail) VALUES(?,?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, c.actor.person, 'approval.request', id, op, JSON.stringify({ input: redact(input) }))
   ])
   return result
