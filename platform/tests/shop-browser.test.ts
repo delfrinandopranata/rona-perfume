@@ -129,6 +129,21 @@ test('the opening scent changes by key, tab and swipe, and never by itself', { s
   await tab('Bara').click(); assert.equal(await ground(), 'woody'); await page.getByRole('button', { name: /^Add to bag: Bara/ }).waitFor(); await sound(page, 'home-bara@390'); const box = (await page.locator('main section > div').first().boundingBox())!
   await page.mouse.move(box.x + 100, box.y + 100); await page.mouse.down(); await page.mouse.move(box.x + 220, box.y + 100); await page.mouse.up(); assert.equal(await chosen(), 'Sela'); await page.waitForTimeout(1500); assert.equal(await chosen(), 'Sela'); assert.deepEqual(wrong, []); await ctx.close()
 })
+test('the first picture starts, on its own colour, before a slow catalogue answers', { skip }, async () => {
+  for (const [path, file, ground] of [['', 'bottle-fresh', 'rgb(230, 198, 92)'], ['my/ms/scent/bara', 'bottle-woody', 'rgb(63, 18, 16)']] as const) {
+    const { ctx, page, wrong } = await visit(390); let answered = 0, picture = 0; page.on('request', r => { if (r.url().includes(file)) picture ||= Date.now() })
+    await page.addInitScript("window.moved = 0; new PerformanceObserver(l => l.getEntries().forEach(e => { window.moved += e.value })).observe({ type: 'layout-shift', buffered: true })")
+    await page.route('**/shop/catalogue**', async r => { await new Promise(f => setTimeout(f, 1500)); answered = Date.now(); await r.continue() }); await page.goto(`${x.base}/${path}`, { waitUntil: 'commit' }); await page.getByRole('status').first().waitFor()
+    assert.equal(answered, 0, 'still waiting for the catalogue'); assert.equal(await page.evaluate('getComputedStyle(document.documentElement).backgroundColor'), ground); await sound(page, `waiting-${file}@390`)
+    await ready(page); assert(picture > 0 && picture < answered - 500, `picture ${picture}, catalogue ${answered}`); assert.equal(await page.evaluate('document.documentElement.dataset.field ?? ""'), ''); assert(await page.evaluate<number>('window.moved') < 0.02, 'nothing jumps'); assert.deepEqual(wrong, []); await ctx.close()
+  }
+})
+test('the first picture is asked for early and loaded once', { skip }, async () => {
+  for (const [path, file] of [['id/en', 'bottle-fresh'], ['my/ms/scent/sela', 'bottle-floral']] as const) {
+    const { ctx, page, wrong } = await visit(390), seen: string[] = []; page.on('request', r => { if (r.serviceWorker()) return; seen.push(new URL(r.url()).pathname) }); await page.goto(`${x.base}/${path}`); await ready(page); await page.locator('main img').first().evaluate(async (i: any) => i.decode())
+    assert.equal(seen.filter(u => u.includes(file)).length, 1, seen.join(' ')); assert.equal(seen.filter(u => u.endsWith('/shop/catalogue')).length, 1); assert.deepEqual(wrong, []); await ctx.close()
+  }
+})
 test('the home screen button appears only when the browser offers it', { skip }, async () => {
   const { ctx, page } = await visit(390); await page.goto(`${x.base}/id/id`); await ready(page); const add = page.getByRole('button', { name: copy.home_add[0] }); assert.equal(await add.count(), 0)
   await page.evaluate("dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: async () => { window.asked = true; return { outcome: 'accepted' } } }))"); await add.click(); assert.equal(await page.evaluate('window.asked'), true); await add.waitFor({ state: 'detached' }); await ctx.close()

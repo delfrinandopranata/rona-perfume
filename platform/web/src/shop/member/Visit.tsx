@@ -7,7 +7,8 @@ import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import * as device from '../lib/device.ts'
 import type { Slot, Visit as Booked } from '../lib/types.ts'
-import { Copy, Head } from '../parts.tsx'
+import { Copy } from '../parts.tsx'
+import { Band } from '../stage.tsx'
 
 const mine = () => device.loadKeys(sessionStorage, localStorage, 'visits')
 /** Book, see and cancel a store visit without an account. The key is the only way back to it. */
@@ -22,10 +23,10 @@ export function Visit() {
   }
   async function find() { const k = device.readKey(typed); if (!k) { setError(s('key_bad')); return } setError(''); try { const v = await shop.post('book', { secret: k }) as Booked; add(k, v.market, false); setTyped('') } catch (e) { setError(explain(asError(e))) } }
   const items = got.data?.items ?? []
-  return <><Head title={s('vi_t')} lead={s('vi_b')} /><div className="grid gap-12">
+  return <><Band field="house" name={s('vi_t')} lead={s('vi_b')} /><div className="grid gap-12 pt-12">
     {here.length > 0 && <Section title={s('vi_mine')}>{here.map(k => <Card key={k.key} secret={k.key} onChange={got.reload} />)}</Section>}
     {!got.data ? got.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice> : <p role="status">{s('loading')}</p> : !items.length ? <p className="text-lg">{s('vi_none')}</p>
-      : <form noValidate className="grid max-w-2xl gap-5" onSubmit={e => { e.preventDefault(); book() }}><fieldset className="grid gap-2"><legend className="pb-3 font-display text-3xl text-wine">{s('vi_pick')}</legend>{items.map(x => <label key={x.id} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-edge bg-surface px-3 py-2 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine"><input type="radio" name="slot" className="size-5 shrink-0 accent-wine" checked={slot === x.id} onChange={() => setSlot(x.id)} /><span><b className="block">{dateTime(x.starts, x.tz)}, {x.store}</b><span className="text-sm text-soft">{s(`vi_${x.service}`)}. {x.langs.split(',').map(n => langs[Number(n)]?.name).filter(Boolean).join(', ')}</span></span></label>)}</fieldset>
+      : <form noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); book() }}><fieldset className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><legend className="pb-4 font-display text-4xl text-wine">{s('vi_pick')}</legend>{items.map(x => <label key={x.id} className="flex min-h-24 cursor-pointer items-center gap-4 rounded-md border border-edge bg-surface px-4 py-3 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine"><input type="radio" name="slot" className="size-5 shrink-0 accent-wine" checked={slot === x.id} onChange={() => setSlot(x.id)} /><span><b className="block">{dateTime(x.starts, x.tz)}, {x.store}</b><span className="text-sm text-soft">{s(`vi_${x.service}`)}. {x.langs.split(',').map(n => langs[Number(n)]?.name).filter(Boolean).join(', ')}</span></span></label>)}</fieldset>
         <Field label={s('name')} className="max-w-md"><Input autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></Field><Check label={<>{s('key_keep')}. <span className="text-soft">{s('key_shared')}</span></>} checked={keep} onChange={e => setKeep(e.target.checked)} /><Button type="submit" busy={busy} className="justify-self-start">{s('vi_book')}</Button></form>}
     {error && <Notice tone="bad">{error}</Notice>}
     <details className="border-t border-line pt-5"><summary className="min-h-11 cursor-pointer font-bold text-wine">{s('vi_find')}</summary><form noValidate className="grid max-w-2xl gap-3 pt-3" onSubmit={e => { e.preventDefault(); find() }}><Field label={s('vi_key')}><Input autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={80} value={typed} onChange={e => setTyped(e.target.value)} /></Field><Button type="submit" look="plain" className="justify-self-start">{s('vi_find')}</Button></form></details></div></>

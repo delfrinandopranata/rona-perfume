@@ -9,8 +9,10 @@ export const hooks = { stepUp: async () => false as boolean, signedOut: () => {}
 export const contact = { at: 0, failed: false, subs: new Set<() => void>() }
 export const heard = (ok: boolean) => { if (ok) contact.at = Date.now(); if (contact.failed === ok || !contact.at) { contact.failed = !ok; contact.subs.forEach(f => f()) } }
 
+/** An answer that assets/early.js already asked for. It is used once. */
+function early(url: string) { const w = window as unknown as { ronaEarly?: Record<string, Promise<Response>> }, r = w.ronaEarly?.[url]; delete w.ronaEarly; return r }
 async function call(path: string, init?: RequestInit): Promise<any> {
-  let r: Response; try { r = await fetch('/api/v1/' + path, { credentials: 'same-origin', ...init }) } catch { heard(false); throw new ApiError('OFFLINE') }
+  let r: Response; try { const url = '/api/v1/' + path; r = await ((!init && early(url)) || fetch(url, { credentials: 'same-origin', ...init })) } catch { heard(false); throw new ApiError('OFFLINE') }
   heard(true); const body = await r.json().catch(() => ({})); if (!r.ok) throw new ApiError(body.code ?? 'UNAVAILABLE', r.status, body.detail ?? { ref: body.ref }); return body
 }
 export const get = (path: string, q: Record<string, string | number | undefined> = {}) => { const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString(); return call(path + (s ? '?' + s : '')) }

@@ -31,6 +31,7 @@
 @layer base {
   html { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-text-size-adjust: 100% }
   html:has([data-buy]) { scroll-padding-bottom: 5rem }
+  :root[data-field] { background: var(--field) }
   body { min-height: 100dvh }
   h1, h2, h3, b, strong, th { font-weight: 700 }
   :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
