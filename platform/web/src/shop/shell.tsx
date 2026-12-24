@@ -1,10 +1,11 @@
 // Storefront shell: address, country, language, bag and what is kept on the device.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { shop, useLoad } from '../lib/api.ts'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { contact, shop, useLoad } from '../lib/api.ts'
+import { install, useApp } from '../lib/app.ts'
 import { langs, lang, setLang, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
 import { Link, go, useUrl } from '../lib/router.tsx'
-import { Button, Notice } from '../ui/index.tsx'
+import { Button, Notice, cn } from '../ui/index.tsx'
 import { ShopContext, explain } from './context.tsx'
 import type { Shop } from './context.tsx'
 import { s } from './lang.ts'
@@ -49,9 +50,9 @@ function useHead(route: Route | null, cat: Catalogue | null) {
   })
 }
 export default function ShopShell() {
-  const url = useUrl(), [path = '/', query = ''] = url.split('?'), current = useLang(), route = parse(path, query, { market: 'ID', lang: lang() })
+  const url = useUrl(), [path = '/', query = ''] = url.split('?'), current = useLang(), route = parse(path, query, { market: device.loadMarket(kept), lang: lang() })
   const market: Market = route?.market ?? (path.startsWith('/my') ? 'MY' : 'ID')
-  useEffect(() => { if (path === '/') go(href({ market: 'ID', lang: current }), true) }, [path])
+  useEffect(() => { if (path === '/') go(href({ market: device.loadMarket(kept), lang: current }), true) }, [path])
   useEffect(() => { if (route && path !== '/' && route.lang !== current) setLang(route.lang) }, [route?.lang, path])
   const cat = useLoad<Catalogue>(() => shop.get('catalogue', market) as Promise<Catalogue>, [market])
   const [bags, setBags] = useState(() => device.loadBaskets(kept)), [groups, setGroups] = useState(() => device.loadSets(kept)), [list, setList] = useState(() => device.loadList(kept)), [keys, setKeys] = useState(() => device.loadKeys(visit, kept)), [stores, setStores] = useState<Partial<Record<Market, string>>>({})
@@ -60,6 +61,9 @@ export default function ShopShell() {
   const data = cat.data?.market === market ? cat.data : null, scents = useMemo(() => (data ? group(data.items) : []), [data])
   const announce = useCallback((text: string) => { clearTimeout(timer.current); say(x => ({ text, n: x.n + 1 })); timer.current = window.setTimeout(() => say(x => ({ ...x, text: '' })), 8000) }, [])
   useEffect(() => announce(''), [path])
+  useEffect(() => { if (route && path !== '/') device.saveMarket(kept, market) }, [market, path])
+  const app = useApp(), lost = useSyncExternalStore(f => { contact.subs.add(f); addEventListener('offline', f); addEventListener('online', f); return () => { contact.subs.delete(f); removeEventListener('offline', f); removeEventListener('online', f) } }, () => contact.failed || !navigator.onLine)
+  useEffect(() => { addEventListener('online', cat.reload); return () => removeEventListener('online', cat.reload) }, [cat.reload])
   useHead(route, data)
   if (path === '/') return null
   const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
@@ -69,31 +73,34 @@ export default function ShopShell() {
     bags, setQty: (sku, qty) => setBags(b => setQty(b, market, sku, qty)), clearBag: () => setBags(b => ({ ...b, [market]: [] })), say: announce, sets: fit(bags[market], groups[market]), setSets: v => setGroups(g => ({ ...g, [market]: v })),
     list, toggle: slug => setList(l => (l.includes(slug) ? l.filter(x => x !== slug) : [...l, slug])), to,
     keys, hold: (key, m, keep) => { device.addKey(visit, kept, { key, market: m, at: Date.now() }, keep); setKeys(device.loadKeys(visit, kept)) },
-    forgetAll: () => { device.forget(visit, kept); setBags(emptyBaskets()); setGroups(noSets()); setList([]); setKeys([]) },
+    forgetAll: () => { device.forget(visit, kept); setBags(emptyBaskets()); setGroups(noSets()); setList([]); setKeys([]); setStores({}) },
   } : null
   const nav: [Page, string][] = [['collection', s('nav_collection')], ['sets', s('nav_sets')], ['finder', s('nav_finder')], ['journal', s('nav_journal')]]
   const swap = (m: Market, l: Lang) => { setLang(l); go(route ? href({ market: m, lang: l }, route.page, route.slug, m === market ? route.query : '') : href({ market: m, lang: l }), true) }
-  const choice = 'min-h-11 max-w-[6.75rem] rounded-md min-[360px]:max-w-36 border border-edge bg-surface px-2 text-sm'
-  return <>
+  return <div className="flex min-h-dvh flex-col">
     <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-paper focus:p-3">{s('skip')}</a>
-    {(!data || data.synthetic) && <aside aria-label={s('demo')} className="bg-wine px-4 py-2 text-center text-sm text-paper">{s('demo')}</aside>}
-    <header className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-8 gap-y-2 px-4 py-4 sm:px-8">
-      <Link href={to()} className="mr-auto font-display text-4xl leading-none tracking-[.18em] text-wine lg:mr-0">RONA</Link>
+    {(!data || data.synthetic) && <aside aria-label={s('demo')} className="grid min-h-14 content-center bg-wine px-4 py-2 text-center text-sm text-paper sm:min-h-9">{s('demo')}</aside>}
+    <header className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-4 sm:gap-x-8 pb-2 sm:pb-4 sm:px-8">
+      <Link href={to()} className="mr-auto font-display text-3xl leading-11 tracking-[.12em] min-[360px]:text-4xl min-[360px]:tracking-[.18em] text-wine lg:mr-0">RONA</Link>
       <nav aria-label={s('nav_main')} className="order-last -mx-1 flex w-full flex-wrap gap-x-1 lg:order-none lg:mr-auto lg:w-auto lg:gap-x-3">{nav.map(([p, name]) => <Link key={p} href={to(p)} aria-current={route?.page === p ? 'page' : undefined} className="inline-flex min-h-11 items-center px-1 text-sm underline-offset-8 sm:text-[.9375rem] hover:underline aria-[current=page]:font-bold aria-[current=page]:text-wine aria-[current=page]:underline sm:px-2">{name}</Link>)}</nav>
       <div className="flex flex-wrap items-center gap-2">
-        <select aria-label={s('country')} className={choice} value={market} onChange={e => swap(e.target.value as Market, at.lang)}><option value="ID">Indonesia, Rp</option><option value="MY">Malaysia, RM</option></select>
-        <select aria-label={s('language')} className={choice} value={at.lang} onChange={e => swap(market, Number(e.target.value) as Lang)}>{langs.map(l => <option key={l.code} value={l.lang} lang={l.code}>{l.name}</option>)}</select>
+        <Choice name={s('country')} short={market === 'ID' ? 'Rp' : 'RM'} value={market} onChange={v => swap(v as Market, at.lang)}><option value="ID">Indonesia, Rp</option><option value="MY">Malaysia, RM</option></Choice>
+        <Choice name={s('language')} short={langs[at.lang].code.toUpperCase()} value={at.lang} onChange={v => swap(market, Number(v) as Lang)}>{langs.map(l => <option key={l.code} value={l.lang} lang={l.code}>{l.name}</option>)}</Choice>
         <Button asChild><Link href={to('bag')} aria-label={s('bag_n', { n })}>{s('bag')} {n > 0 && <span className="tabular-nums">{n}</span>}</Link></Button>
       </div>
     </header>
-    <main id="main" tabIndex={-1} className="mx-auto min-h-[60vh] max-w-7xl px-4 pb-20 outline-none sm:px-8">
-      {cat.error && data && <div className="py-3"><Notice tone="warn" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div>}
+    <main id="main" tabIndex={-1} className={cn('mx-auto w-full max-w-7xl flex-1 px-4 pb-20 outline-none sm:px-8', data || cat.error ? 'min-h-[60vh]' : 'min-h-dvh')}>
+      {(lost || cat.error) && data && <div className="py-3"><Notice tone="warn" title={s('off_t')} action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{cat.error && !lost ? explain(cat.error) : s('off_b')}</Notice></div>}
       {!route ? <Missing to={to} /> : value && Screen ? <ShopContext value={value}><Screen key={market + route.page + (route.page === 'scent' ? route.slug : '')} /></ShopContext>
         : cat.error ? <div className="grid gap-4 py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div> : <p role="status" className="py-24 text-soft">{s('loading')}</p>}
     </main>
-    <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">{said.text && <p key={said.n} className="pointer-events-auto flex items-center gap-4 rounded-md bg-ink px-4 py-2 text-sm text-paper shadow-lg">{said.text}<Link href={to('bag')} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{s('view_bag')}</Link></p>}</div>
-    <footer className="bg-wash"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:px-8"><div className="grid content-start gap-1 text-sm">{data && <p className="font-bold">{s('sold_by', { x: data.seller })}</p>}<p className="text-soft">{s('impression')}</p></div>
+    <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-10 flex justify-center px-4">{said.text && <p key={said.n} className="pointer-events-auto flex items-center gap-4 rounded-md bg-ink px-4 py-2 text-sm text-paper shadow-lg">{said.text}<Link href={to('bag')} className="inline-flex min-h-11 shrink-0 items-center font-bold whitespace-nowrap underline underline-offset-4">{s('view_bag')}</Link></p>}</div>
+    <footer className="bg-wash"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:px-8"><div className="grid content-start gap-1 text-sm">{data && <p className="font-bold">{s('sold_by', { x: data.seller })}</p>}<p className="text-soft">{s('impression')}</p>
+      {app.install === 'ask' ? <Button look="plain" className="mt-3 justify-self-start" onClick={install}>{s('home_add')}</Button> : app.install === 'manual' && <details><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{s('home_add')}</summary><p>{s('home_how')}</p></details>}</div>
       <nav aria-label={s('nav_foot')} className="flex flex-wrap gap-x-6">{([['order', s('nav_order')], ['member', s('nav_member')], ['gift', s('nav_gift')], ['visit', s('nav_visit')], ['compare', s('nav_compare')]] as [Page, string][]).map(([p, name]) => <Link key={p} href={to(p)} className="inline-flex min-h-11 items-center text-sm font-bold text-wine underline-offset-4 hover:underline">{name}</Link>)}</nav></div></footer>
-  </>
+  </div>
 }
+/** A phone has no room for both full names, so it shows short ones over the same control. The list and its spoken name stay complete. */
+const Choice = ({ name, short, value, onChange, children }: { name: string; short: string; value: string | number; onChange: (v: string) => void; children: React.ReactNode }) => <span className="relative inline-grid min-h-11 min-w-11 place-items-center rounded-md border border-edge bg-surface text-sm has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus sm:block sm:border-0 sm:bg-transparent">
+  <span aria-hidden className="font-bold sm:hidden">{short}</span><select aria-label={name} className="absolute inset-0 w-full cursor-pointer opacity-0 sm:static sm:min-h-11 sm:max-w-36 sm:rounded-md sm:border sm:border-edge sm:bg-surface sm:px-2 sm:opacity-100" value={value} onChange={e => onChange(e.target.value)}>{children}</select></span>
 export const Missing = ({ to }: { to: Shop['to'] }) => <Head title={s('missing_t')} lead={s('missing_b')}><Button asChild className="justify-self-start"><Link href={to('collection')}>{s('see_collection')}</Link></Button></Head>

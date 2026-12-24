@@ -43,3 +43,7 @@ test('R028 goods are owed to, and go back to, a supplier that exists', async () 
 })
 
 test('every journal balances and no stock is negative', () => t.balanced())
+test('R036 a recount replaces only the waiting count of the same person', async () => {
+  const w = t.w.ID, count = (who: string, counted: number) => t.do('ID', who, 'count.submit', { location: w.store, lot: w.lot.S01, counted }), open = async () => (await t.db.all("SELECT counted FROM stock_count WHERE lot=? AND state='open' ORDER BY counted", w.lot.S01)).map(x => x.counted)
+  await count('warehouse', 1); await count('manager', 2); assert.deepEqual(await open(), [1, 2]); await count('warehouse', 3); assert.deepEqual(await open(), [2, 3])
+})

@@ -155,8 +155,8 @@ export const office: Record<string, View> = {
   },
   audit: {
     roles: ['owner', 'admin', 'finance', 'safety', 'manager'], async run(c, p) {
-      const [items, seal, waiting] = await Promise.all([c.db.all("SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail FROM audit a WHERE a.entity=? AND (?='' OR a.object=?) AND (?=0 OR a.seq<?) ORDER BY a.seq DESC LIMIT 60", c.entity, p.object ?? '', p.object ?? '', +(p.before ?? 0), +(p.before ?? 0)),
-        c.db.one('SELECT upto,digest,at FROM audit_seal ORDER BY upto DESC LIMIT 1'), c.db.one('SELECT count(*) n FROM audit WHERE seq>COALESCE((SELECT max(upto) FROM audit_seal),0)')])
+      const [items, seal, waiting] = await Promise.all([c.db.all("SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail,a.correlation FROM audit a WHERE a.entity=? AND (?='' OR a.object=? OR a.correlation=?) AND (?=0 OR a.seq<?) ORDER BY a.seq DESC LIMIT 60", c.entity, p.object ?? '', p.object ?? '', p.object ?? '', +(p.before ?? 0), +(p.before ?? 0)),
+        c.db.one('SELECT upto,digest,at FROM audit_seal ORDER BY upto DESC LIMIT 1'), c.db.one('SELECT count(*) n FROM audit WHERE seq>COALESCE((SELECT max(upto) FROM audit_seal),0) AND entity=?', c.entity)])
       return { items, seal, unsealed: waiting!.n }
     }
   },

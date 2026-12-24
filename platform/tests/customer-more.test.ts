@@ -19,7 +19,7 @@ const lane = () => t.approve('ID', 'warehouse', 'safety', 'lane', 'example-road'
 test('R099 the recipient gives the address, the sender never sees it, and packing waits for it', async () => {
   const id = await lane(), extra = { fulfil: 'delivery', lane: id }; await refuses(t.web('ID', kit('ID'), extra, who), 'ADDRESS')
   const w = await t.web('ID', kit('ID'), extra, { ...who, gift: { wrap: true, message: 'Salam', recipient: 'Friend', ask_address: true } }), o = await see(w.secret); assert.equal(o.gift_address, 'waiting'); assert(o.gift_code)
-  await t.pay('ID', w.o.id, w.q.total); await t.pick('ID', w.o.id); const holds = (await t.db.all("SELECT id FROM hold WHERE order_id=?", w.o.id)).map(h => h.id), pack = () => t.do('ID', 'warehouse', 'parcel.pack', { order: w.o.id, holds, lane: id }); await refuses(pack(), 'ADDRESS_WAITING')
+  await t.pay('ID', w.o.id, w.q.total); await t.pick('ID', w.o.id); const holds = (await t.db.all("SELECT id FROM hold WHERE order_id=?", w.o.id)).map(h => h.id), pack = () => t.do('ID', 'warehouse', 'parcel.pack', { documents: 'Example form', order: w.o.id, holds, lane: id }); await refuses(pack(), 'ADDRESS_WAITING')
   const before = await gift(o.gift_code); assert.equal(before.address, 'waiting'); assert.equal(before.open, true); assert(!JSON.stringify(before).includes(String(w.q.total)) && !JSON.stringify(before).includes(who.name))
   const people = (await t.db.one('SELECT (SELECT count(*) FROM customer) c,(SELECT count(*) FROM consent) s'))!, after = await gift(o.gift_code.toLowerCase(), { address: home, name: 'Example friend' }); assert.equal(after.address, 'given'); assert(!JSON.stringify(after).includes(home))
   assert.deepEqual(await t.db.one('SELECT (SELECT count(*) FROM customer) c,(SELECT count(*) FROM consent) s'), people, 'the recipient joins nothing')
@@ -49,7 +49,7 @@ test('R047 only a buyer reviews, a person publishes it, and the words are never 
 })
 test('R047 a parcel on its way cannot be reviewed until it is delivered', async () => {
   const id = await lane(), w = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }], { fulfil: 'delivery', lane: id }, { ...who, address: home }), send = () => pub.review(t.env, { secret: w.secret, slug: 'pagi', rating: 4, text: 'Bright pomelo, then quiet tea.' }, '1.1.1.1', t.now), can = async () => (await see(w.secret)).lines[0].reviewable
-  await t.pay('ID', w.o.id, w.q.total); await t.pick('ID', w.o.id); const p = await t.do('ID', 'warehouse', 'parcel.pack', { order: w.o.id, holds: (await t.db.all('SELECT id FROM hold WHERE order_id=?', w.o.id)).map(h => h.id), lane: id }), to = (state: string) => t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: state, tracking: 'TRACK-1', evidence: 'Example' })
+  await t.pay('ID', w.o.id, w.q.total); await t.pick('ID', w.o.id); const p = await t.do('ID', 'warehouse', 'parcel.pack', { documents: 'Example form', order: w.o.id, holds: (await t.db.all('SELECT id FROM hold WHERE order_id=?', w.o.id)).map(h => h.id), lane: id }), to = (state: string) => t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to: state, tracking: 'TRACK-1', evidence: 'Example' })
   await to('labelled'); await to('accepted'); assert.equal(await can(), false); await refuses(send(), 'NOT_BOUGHT'); await to('delivered'); assert.equal(await can(), true); await send()
 })
 test('R096 erasing a profile takes its reviews down', async () => {
