@@ -1,6 +1,6 @@
 // R010: every word exists in three languages, and no two screens fight over one key.
 import assert from 'node:assert/strict'
-import { readdirSync, existsSync } from 'node:fs'
+import { readdirSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { registry } from '../server/bus.ts'
@@ -18,3 +18,7 @@ test('R010 one key means one thing', () => {
   assert.deepEqual(bad, [])
 })
 test('Every command has a name people can read', () => { const all = Object.assign({}, ...packs.map(p => p[1])); assert.deepEqual(Object.keys(registry).filter(op => !(('op.' + op) in all) && !(('did.' + op) in all)), []) })
+test('every reason a record check can refuse with has a sentence', async () => {
+  const all = Object.assign({}, ...packs.map(p => p[1])), shared = readFileSync(join(staff, '../words.ts'), 'utf8'), text = readFileSync(join(import.meta.dirname, '../server/kinds.ts'), 'utf8'), codes = new Set([...text.matchAll(/[?:]\s*'([A-Z][A-Z_]{4,})'/g)].map(m => m[1]))
+  assert.ok(codes.size >= 20); assert.deepEqual([...codes].filter(c => !(('err.' + c) in all) && !shared.includes(`'err.${c}':`)), [])
+})
