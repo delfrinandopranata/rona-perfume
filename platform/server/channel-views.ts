@@ -21,7 +21,7 @@ export const earned = (r: Row) => ({ sales: Math.floor(r.net * r.fulfilled / r.q
 export const channelViews: Record<string, View> = {
   channels: {
     roles: ['channels', 'owner', 'manager', 'finance'], async run(c) {
-      const [conns, waiting, grants, stops, contracts, allocations, listings, outbox, oversell, batches, returns, shopreturns, looks] = await Promise.all([
+      const [conns, waiting, grants, stops, contracts, allocations, listings, outbox, oversell, batches, returns, shopreturns, looks, due] = await Promise.all([
         c.db.all('SELECT * FROM connection WHERE entity=? ORDER BY route', c.entity),
         c.db.all("SELECT i.connection,sum(i.state='new') queued,sum(i.state='review') held,min(CASE WHEN i.state='new' THEN i.at END) oldest FROM inbox i JOIN connection n ON n.id=i.connection WHERE n.entity=? AND i.state IN ('new','review') GROUP BY i.connection", c.entity),
         c.db.all('SELECT namespace,shop,access_until,refresh_until FROM channel_grant WHERE entity=?', c.entity),
@@ -32,10 +32,11 @@ export const channelViews: Record<string, View> = {
         c.db.all("SELECT * FROM outbox WHERE entity=? AND state<>'confirmed' AND receipt<>'superseded' ORDER BY at DESC LIMIT 60", c.entity),
         c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity),
         c.db.all("SELECT r.id,r.state,r.due,o.number,o.origin FROM rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=? AND o.pay='external' AND r.state IN ('requested','received')", c.entity),
-        c.db.all("SELECT id,subject,data,updated FROM doc WHERE entity=? AND kind='shopreturn' AND state='open' ORDER BY updated DESC LIMIT 60", c.entity), c.db.all("SELECT key,value FROM setting WHERE entity=? AND substr(key,1,8)='returns:'", c.entity)])
+        c.db.all("SELECT id,subject,data,updated FROM doc WHERE entity=? AND kind='shopreturn' AND state='open' ORDER BY updated DESC LIMIT 60", c.entity), c.db.all("SELECT key,value FROM setting WHERE entity=? AND substr(key,1,8)='returns:'", c.entity),
+        c.db.all("SELECT connection,sum(deadline<?1) late,sum(deadline>=?1 AND deadline<?1+86400000) due,sum(deadline IS NULL) undated FROM (SELECT e.connection,o.id,min(e.deadline) deadline FROM orders o JOIN ext_line e ON e.order_id=o.id WHERE o.entity=?2 AND o.state IN ('open','held') AND e.state='accepted' AND (o.state='held' OR EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state IN ('held','picked'))) GROUP BY e.connection,o.id) GROUP BY connection", c.now, c.entity).then(r => r.map(d => ({ connection: d.connection, late: d.late ?? 0, due: d.due ?? 0, undated: d.undated ?? 0 })))])
       const look = (id: string) => { const s = looks.find(l => l.key === 'returns:' + id); return s && JSON.parse(s.value) }
       return {
-        connections: conns.map(x => {
+        now: c.now, due, connections: conns.map(x => {
           const q = waiting.find(w => w.connection === x.id), g = grants.find(y => y.namespace === x.namespace && y.shop === x.shop), t = transports[x.provider]
           return { ...x, ops: JSON.parse(x.ops), coverage: x.last_ok ? 'known' : 'unknown', age: x.last_ok ? c.now - x.last_ok : null, queued: q?.queued ?? 0, held: q?.held ?? 0, oldest: q?.oldest ?? null, renew_by: g?.refresh_until ?? null, contract: contracts.some(d => d.provider === x.provider), stopped: stops.find(d => d.subject === 'poolstop:' + x.pool)?.id ?? null, sign_in: !!t?.signIn, missing: t ? t.missing?.(c, routes[x.route].market) ?? [] : null, returns_read: look(x.id)?.at ?? null, returns_error: look(x.id)?.error || '' }
         }), allocations, listings, outbox, oversell, batches, returns, shopreturns: shopreturns.map(d => ({ id: d.id, connection: d.subject.split(':')[0], updated: d.updated, ...JSON.parse(d.data) }))
