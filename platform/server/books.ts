@@ -118,11 +118,26 @@ export async function fulfil(c: Ctx, o: Row, holds: Row[], known?: Row[]) {
   post(c, day, 'fulfil:' + holds[0].id, 'Goods handed over', [[receivable, due + fee], ['revenue', -revenue], ['tax_payable', -tax], ['shipping_income', -fee], ...Object.entries(cost)])
   bump(c, o, finished ? { state: 'done' } : {})
   if (o.pay !== 'external') for (const l of lines) if (l.kind === 'kit' && l.hk === 'own' && done.get(l.id)) await grantCredit(c, o, l, done.get(l.id)!)
-  if (finished && o.customer && o.pay !== 'external') {
-    const unit = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='points_unit'", c.entity))?.value ?? 0), n = unit ? Math.floor(o.total / unit) : 0
+  if (finished) await earn(c, o, lines.map(l => ({ ...l, fulfilled: l.fulfilled + (done.get(l.id) ?? 0) })))
+  return finished
+}
+/** Points count what was handed over, never units that were cancelled on the way. */
+async function earn(c: Ctx, o: Row, lines: Row[]) {
+  if (o.customer && o.pay !== 'external') {
+    const unit = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='points_unit'", c.entity))?.value ?? 0), n = unit ? Math.floor((lines.reduce((a, l) => a + part(l.net, l.qty, l.fulfilled), 0) + o.fee) / unit) : 0
     if (n) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'earned',?,?)", c.entity, await memberOf(c, o.customer), n, o.id, c.now)
   }
-  return finished
+}
+/** Cancel some units of a paid order. When nothing is left to send, the order finishes as if the last parcel had gone. */
+export async function cancelUnits(c: Ctx, o: Row, line: string, qty: number) {
+  const lines = await c.db.all('SELECT * FROM order_line WHERE order_id=?', o.id), l = lines.find(x => x.id === line); need(l, 'LINE', 404)
+  need(qty <= l.qty - l.cancelled - l.fulfilled, 'QUANTITY')
+  if (lines.every(x => !x.fulfilled) && lines.reduce((a, x) => a + x.qty - x.cancelled, 0) === qty) { await closeOrder(c, o, 'cancelled', 'cancel'); return 'cancelled' }
+  await release(c, o, new Map([[line, qty]]), 'cancel units')
+  const after = lines.map(x => x.id === line ? { ...x, cancelled: x.cancelled + qty } : x), finished = after.every(x => x.fulfilled + x.cancelled === x.qty)
+  bump(c, o, finished ? { state: 'done' } : {})
+  if (finished) { post(c, await c.day(o.location), 'finish:' + o.id, 'Delivery charge earned', [['deposits', o.fee], ['shipping_income', -o.fee]]); await earn(c, o, after) }
+  return finished ? 'done' : o.state as string
 }
 async function grantCredit(c: Ctx, o: Row, l: Row, units: number) {
   const value = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='discovery_value'", c.entity))?.value ?? 0)
