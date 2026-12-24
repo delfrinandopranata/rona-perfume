@@ -10,7 +10,7 @@ const allowed: Record<string, (v: any) => boolean> = {
   $schema: () => true, name: v => /^rona-/.test(v), main: v => v === 'server/index.ts', compatibility_date: () => true, workers_dev: v => typeof v === 'boolean', preview_urls: v => v === false, account_id: () => true,
   assets: v => Object.keys(v).every(k => ['directory', 'not_found_handling', 'run_worker_first'].includes(k)) && v.directory === 'web/dist' && v.run_worker_first?.join() === '/api/*',
   d1_databases: v => v.length === 1 && v[0].binding === 'DB' && /^rona-/.test(v[0].database_name), triggers: v => Object.keys(v).join() === 'crons' && v.crons.length <= 1,
-  vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION'].includes(k)) && v.PROFILE === 'synthetic'
+  vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION', 'ORIGIN'].includes(k)) && v.PROFILE === 'synthetic' && (v.ORIGIN === undefined || /^https:\/\/rona-synthetic\.[\w-]+\.workers\.dev$/.test(v.ORIGIN))
 }
 export function checkConfig(c: Record<string, any>) { return Object.entries(c).flatMap(([k, v]) => !allowed[k] ? [`${k}: not classified as free`] : allowed[k](v) ? [] : [`${k}: value not allowed`]) }
 /** Hosts the Worker may call. Empty until a marketplace contract is verified. */
