@@ -7,6 +7,7 @@ import type { Page } from 'playwright-core'
 import { browserPath, site } from './site.ts'
 import type { Site } from './site.ts'
 import { sha } from '../server/core.ts'
+import { iso } from './rig.ts'
 import { copy } from '../web/src/shop/copy.ts'
 
 const axe = readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8'), shots = process.env.SHOTS
@@ -63,6 +64,13 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1
   assert.deepEqual(wrong, []); await ctx.close()
 })
 
+test('delivery appears only with an approved carrier, needs an address and charges its fee', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2), rig = x.rig; await page.goto(`${x.base}/id/en/scent/ember`); await ready(page); await page.locator('form button').first().click(); await page.goto(`${x.base}/id/en/checkout`); await page.getByText(s('no_delivery')).waitFor()
+  rig.now = Date.now(); await rig.approve('ID', 'warehouse', 'safety', 'lane', 'example-road', { carrier: 'Example', service: 'Road', direction: 'outward', mode: 'road', from: 'Jakarta', to: 'Jakarta', max_ml: 100, max_units: 4, fee: 18000, classification: 'Fictional', contract: 'EXAMPLE', accepted: true, promise_days: 3, expires: iso(rig.now + 200 * 86400000) })
+  await page.reload(); const way = page.getByRole('radio', { name: new RegExp(s('delivery')) }); await way.check(); await page.getByText(s('shipping'), { exact: true }).waitFor(); const place = page.locator('button[type=submit]'); await place.click(); await page.getByRole('alert').first().waitFor(); await sound(page, 'id-en-delivery@390')
+  await page.getByLabel(s('address')).fill('Example street 1, Jakarta 10000'); await place.click(); await page.locator('[data-key]').waitFor(); const o = (await rig.db.one('SELECT * FROM orders WHERE lookup_hash=?', await sha((await page.locator('[data-key]').textContent())!.replaceAll('-', ''))))!
+  assert.equal(o.fulfil, 'delivery'); assert.equal(o.fee, 18000); assert(!o.gift.includes('Example street'), 'the address is stored sealed'); assert.deepEqual(wrong, []); await ctx.close()
+})
 test('bags stay with their country and the language never changes the price', { skip }, async () => {
   const { ctx, page } = await visit(1024); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); await page.locator('form button').first().click(); const digits = async () => (await page.locator('form fieldset b').first().textContent())!.replace(/\D/g, ''), was = await digits()
   await page.getByLabel(copy.language[2]).selectOption('1'); await page.waitForURL('**/id/ms/scent/pagi'); assert.equal(await digits(), was); await page.getByLabel(copy.country[1]).selectOption('MY'); await page.waitForURL('**/my/ms/scent/pagi'); await ready(page); assert.notEqual(await digits(), was)
