@@ -41,4 +41,19 @@ test('R036 one incoming delivery is not counted for two stores', async () => {
   const far = (await t.view('ID', 'far', 'reorder')).items; assert(far.length); assert(far.every((x: any) => x.location === w.second))
 })
 
+test('R061 a parcel cannot go over the limits its carrier accepted', async () => {
+  const w = t.w.ID, lane = (max_units: number, max_ml: number) => t.approve('ID', 'warehouse', 'safety', 'lane', '', { carrier: 'Fictional carrier', service: 'Road', direction: 'outward', mode: 'road', from: 'Jakarta', to: 'Bandung', max_ml, max_units, fee: 18000, classification: 'Example', contract: 'Example', accepted: true, promise_days: 3, expires: '2027-06-01' })
+  const wide = await lane(10, 100), few = await lane(1, 100), small = await lane(10, 1), { o, q } = await t.web('ID', [{ sku: w.sku.S01, qty: 2 }], { fulfil: 'delivery', lane: wide }, { address: 'Jalan Contoh 1, Bandung 40111' })
+  await t.pay('ID', o.id, q.total); await t.pick('ID', o.id); const holds = (await t.db.all('SELECT id FROM hold WHERE order_id=?', o.id)).map(h => h.id), pack = (lane: string) => t.do('ID', 'warehouse', 'parcel.pack', { order: o.id, holds, lane })
+  await refuses(pack(few), 'LANE_LIMIT'); await refuses(pack(small), 'LANE_LIMIT'); assert((await pack(wide)).id)
+})
+
+test('R053 a till cannot give out more cash than it holds, and managers see only their own till differences', async () => {
+  const w = t.w.ID, spare = await t.do('ID', 'far', 'till.save', { location: w.second, name: 'Far till' }), far = await t.do('ID', 'far', 'shift.open', { till: spare.id, float: 1000 })
+  for (const kind of ['drop', 'paid_out']) await refuses(t.do('ID', 'far', 'shift.cash', { shift: far.id, kind, amount: 1001, reason: 'Safe' }), 'CASH_SHORT')
+  await t.do('ID', 'far', 'shift.cash', { shift: far.id, kind: 'drop', amount: 1000, reason: 'Safe' }); await t.do('ID', 'far', 'shift.close', { shift: far.id, counted: 5 })
+  const seen = async (who: string) => (await t.view('ID', who, 'till')).variance.some((v: any) => v.id === far.id)
+  assert(await seen('far')); assert(!(await seen('manager')))
+})
+
 test('every journal balances and no stock is negative', () => t.balanced())

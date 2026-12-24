@@ -27,6 +27,8 @@ const EXPECTED = `(SELECT s.float_amount FROM shift s WHERE s.id=?1)
   -COALESCE((SELECT sum(r.amount) FROM refund r JOIN tender t ON t.id=r.tender WHERE r.shift=?1 AND t.kind='cash' AND r.state='confirmed'),0)
   +COALESCE((SELECT sum(CASE kind WHEN 'paid_in' THEN amount ELSE -amount END) FROM cash_move WHERE shift=?1 AND kind<>'late_adjust'),0)`
 const expectedCash = async (c: Ctx, sh: Row) => (await c.db.one(`SELECT ${EXPECTED} n`, sh.id))!.n as number
+/** Cash can leave a drawer only while it is in there. */
+const inDrawer = (c: Ctx, shift: string, amount: number) => c.guard('CASH_SHORT', `${EXPECTED}>=?2`, shift, amount)
 /** Once a stray payment is settled, the order it blocked goes back to what its confirmed money says. */
 async function unblock(c: Ctx, orderId: string | null, tenderId: string) {
   const o = orderId ? await order(c, orderId) : null
@@ -57,7 +59,7 @@ define({
     roles: ['cashier', 'manager'], place: async (i, c) => (await c.db.one('SELECT location FROM till WHERE id=? AND entity=?', i.till, c.entity))?.location, input: { till: id, float: int() },
     async run(c, i) { const t = await c.db.must('TILL', 'SELECT * FROM till WHERE id=? AND entity=?', i.till, c.entity), x = newId('sh'); c.add("INSERT INTO shift(id,entity,till,location,staff,state,day,float_amount,opened) VALUES(?,?,?,?,?,'open',?,?,?)", x, c.entity, i.till, t.location, c.actor.staff, await c.day(t.location), i.float, c.now); return { id: x } }
   },
-  'shift.cash': { roles: ['cashier', 'manager'], input: { shift: id, kind: oneOf('drop', 'paid_out', 'paid_in'), amount: int(1), reason: s() }, async run(c, i) { const sh = await openShift(c, i.shift); shiftGuard(c, i.shift); const m = newId('cm'); c.add('INSERT INTO cash_move(id,entity,shift,kind,amount,reason,person,at) VALUES(?,?,?,?,?,?,?,?)', m, c.entity, i.shift, i.kind, i.amount, i.reason, c.actor.person, c.now); post(c, sh.day, 'cash:' + m, 'Till ' + i.kind, i.kind === 'drop' ? [['safe', i.amount], ['cash', -i.amount]] : i.kind === 'paid_out' ? [['expense:petty', i.amount], ['cash', -i.amount]] : [['cash', i.amount], ['safe', -i.amount]]) } },
+  'shift.cash': { roles: ['cashier', 'manager'], input: { shift: id, kind: oneOf('drop', 'paid_out', 'paid_in'), amount: int(1), reason: s() }, async run(c, i) { const sh = await openShift(c, i.shift); shiftGuard(c, i.shift); if (i.kind !== 'paid_in') inDrawer(c, i.shift, i.amount); const m = newId('cm'); c.add('INSERT INTO cash_move(id,entity,shift,kind,amount,reason,person,at) VALUES(?,?,?,?,?,?,?,?)', m, c.entity, i.shift, i.kind, i.amount, i.reason, c.actor.person, c.now); post(c, sh.day, 'cash:' + m, 'Till ' + i.kind, i.kind === 'drop' ? [['safe', i.amount], ['cash', -i.amount]] : i.kind === 'paid_out' ? [['expense:petty', i.amount], ['cash', -i.amount]] : [['cash', i.amount], ['safe', -i.amount]]) } },
   'shift.close': {
     roles: ['cashier', 'manager'], input: { shift: id, counted: int() },
     async run(c, i) {
@@ -175,7 +177,7 @@ define({
       // Cash leaves the caller's own till. Everything else belongs to the store that sold the goods.
       if (r.kind !== 'cash' || i.outcome === 'failed') c.at(r.location, 'finance', 'manager', 'cashier')
       if (i.outcome === 'failed') { need(i.reason, 'REASON', 400); c.add("UPDATE refund SET state='failed' WHERE id=?", r.id); return }
-      if (r.kind === 'cash') { need(i.shift, 'SHIFT', 400); await openShift(c, i.shift); shiftGuard(c, i.shift) } else { need(i.reference, 'REFERENCE_REQUIRED', 400); need(c.has('finance', 'manager'), 'FORBIDDEN', 403) }
+      if (r.kind === 'cash') { need(i.shift, 'SHIFT', 400); await openShift(c, i.shift); shiftGuard(c, i.shift); inDrawer(c, i.shift, r.amount) } else { need(i.reference, 'REFERENCE_REQUIRED', 400); need(c.has('finance', 'manager'), 'FORBIDDEN', 403) }
       c.add("UPDATE refund SET state='confirmed',reference=?,shift=? WHERE id=?", i.reference ?? null, i.shift ?? null, r.id)
       let tax = 0
       if (r.rma) { const l = await c.db.must('LINE', 'SELECT l.net,l.tax FROM rma x JOIN order_line l ON l.id=x.line WHERE x.id=?', r.rma); tax = l.net ? Math.round(r.amount * l.tax / l.net) : 0 }
@@ -244,7 +246,12 @@ define({
     roles: ['warehouse', 'manager'], input: { order: id, holds: list(id, 60, 1), lane: opt(id), documents: opt(s(200), '') },
     async run(c, i) {
       const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && ['delivery', 'marketplace'].includes(o.fulfil), 'ORDER_STATE'); need(['paid', 'external'].includes(o.pay), 'UNPAID')
-      if (o.fulfil === 'delivery') { need(i.lane, 'LANE', 400); c.guard('LANE_NOT_ACCEPTED', "EXISTS(SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward')", i.lane, c.entity, c.now) }
+      if (o.fulfil === 'delivery') {
+        need(i.lane, 'LANE', 400)
+        c.guard('LANE_NOT_ACCEPTED', "EXISTS(SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward')", i.lane, c.entity, c.now)
+        // The carrier accepted a bottle size and a number of units. The quote kept to them, and another lane may be tighter.
+        c.guard('LANE_LIMIT', "EXISTS(SELECT 1 FROM doc d WHERE d.id=?1 AND json_extract(d.data,'$.max_units')>=(SELECT sum(qty) FROM hold WHERE id IN (SELECT value FROM json_each(?2))) AND json_extract(d.data,'$.max_ml')*1000>=(SELECT max(k.volume_ul) FROM hold h JOIN order_line x ON x.id=h.line JOIN sku k ON k.id=x.sku WHERE h.id IN (SELECT value FROM json_each(?2))))", i.lane, JSON.stringify(i.holds))
+      }
       need(o.fulfil !== 'delivery' || !JSON.parse(o.gift ?? '{}').ask_address || JSON.parse(o.gift).address, 'ADDRESS_WAITING')
       cleared(c, o.id)
       const p = newId('pa'); c.add("INSERT INTO parcel(id,entity,order_id,lane,state,evidence,at) VALUES(?,?,?,?,'packed',?,?)", p, c.entity, o.id, i.lane ?? null, JSON.stringify({ documents: i.documents }), c.now)

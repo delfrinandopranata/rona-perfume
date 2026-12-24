@@ -16,6 +16,8 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   REFUND_PENDING: ['Pengembalian dana masih berjalan.', 'Bayaran balik masih berjalan.', 'A refund is still in progress.'],
   ORDER_CHANGED: ['Pesanan berubah. Muat ulang.', 'Pesanan berubah. Muat semula.', 'The order changed. Reload.'],
   // Till
+  CASH_SHORT: ['Uang tunai di laci tidak cukup.', 'Wang tunai dalam laci tidak mencukupi.', 'There is not enough cash in the drawer.'],
+  LANE_LIMIT: ['Paket melebihi batas ukuran atau jumlah jalur kurir ini.', 'Bungkusan melebihi had saiz atau bilangan laluan kurier ini.', 'The parcel is over the size or unit limit of this carrier lane.'],
   // Stock
   ALLOCATED: ['Stok ini sudah dijanjikan untuk pesanan lain.', 'Stok ini sudah diperuntukkan untuk pesanan lain.', 'This stock is promised to another order.'],
   LOT_HELD: ['Lot ini ditahan. Pisahkan dan hubungi bagian keamanan produk.', 'Lot ini ditahan. Asingkan dan hubungi bahagian keselamatan produk.', 'This lot is on hold. Set it aside and tell product safety.'],
