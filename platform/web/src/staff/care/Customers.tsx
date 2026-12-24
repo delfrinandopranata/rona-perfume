@@ -1,0 +1,14 @@
+// Profiles this outlet has served. Contacts are never listed.
+import { useState } from 'react'
+import { useView } from '../../lib/api.ts'
+import type { Row } from '../../lib/api.ts'
+import { date, num } from '../../lib/format.ts'
+import { t, useLang } from '../../lib/lang.ts'
+import { go } from '../../lib/router.tsx'
+import { Badge, Button, Field, Input, Page, Ready, State, Table } from '../../ui/index.tsx'
+
+export default function Customers() {
+  useLang(); const [typed, type] = useState(''), [q, set] = useState(''), d = useView('customers', { q })
+  return <Page title={t('nav.customers')} lead={t('cu.lead')}><form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); set(typed.trim()) }}><Field label={t('cu.search')} className="w-72 max-w-full"><Input type="search" value={typed} onChange={e => type(e.target.value)} /></Field><Button type="submit" look="plain">{t('search')}</Button></form>
+    <Ready of={d} empty={x => !x.items.length && t(q ? 'cu.nobody' : 'none')}>{x => <Table caption={t('nav.customers')} rows={x.items as Row[]} id={c => c.id} onOpen={c => go('/staff/customers/' + encodeURIComponent(c.id))} cols={[{ head: t('f.name'), cell: c => c.name || t('cu.noname') }, { head: t('cu.checked'), cell: c => c.verified ? <Badge tone="good">{t('yes')}</Badge> : <Badge>{t('no')}</Badge> }, { head: t('of.status'), cell: c => <State of={c.state} /> }, { head: t('cu.orders'), num: true, cell: c => num(c.orders) }, { head: t('cu.points'), num: true, cell: c => num(c.points) }, { head: t('cu.since'), cell: c => date(c.at) }]} />}</Ready></Page>
+}

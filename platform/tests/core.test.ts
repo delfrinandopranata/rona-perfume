@@ -98,7 +98,7 @@ test('R008 a failed audit write undoes the change, and entries cannot be edited'
   await assert.rejects(t.do('ID', 'buyer', 'house.save', { name: 'Ghost', kind: 'partner' })); assert.equal(await t.db.one("SELECT 1 FROM house WHERE name='Ghost'"), null); await t.env.DB.exec('DROP TRIGGER broken')
   await refuses(t.db.batch([t.db.q("UPDATE audit SET person='x'")]), 'APPEND_ONLY'); await refuses(t.db.batch([t.db.q('DELETE FROM audit')]), 'APPEND_ONLY')
   await t.do('ID', 'owner', 'audit.seal', {}); assert.equal((await t.db.all('SELECT 1 FROM audit_seal')).length, 1)
-  const seen = JSON.stringify(await t.view('ID', 'manager', 'audit')); assert(!/[a-f0-9]{48}/.test(seen))
+  const seen = JSON.stringify((await t.view('ID', 'manager', 'audit')).items); assert(!/[a-f0-9]{48}/.test(seen))
 })
 test('A repeated command runs once, even when both copies arrive together', async () => {
   const input = { name: 'Twice', kind: 'partner' }, [a, b] = await Promise.all([t.do('ID', 'buyer', 'house.save', input, 'same-key-000001'), t.do('ID', 'buyer', 'house.save', input, 'same-key-000001')])
@@ -126,6 +126,13 @@ test('No customer request or staff read comes near the 50 database calls the Fre
 test('R016 the current Worker keeps working on a database that already has the next additive migration', async () => {
   for (const x of await t.db.all("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf%'")) await t.env.DB.exec(`ALTER TABLE "${x.name}" ADD COLUMN next_release TEXT`)
   const { o } = await t.web('MY', [{ sku: t.w.MY.sku.S02, qty: 1 }]); await t.pay('MY', o.id, 12900); await t.pick('MY', o.id); await t.do('MY', 'buyer', 'house.save', { name: 'Later', kind: 'partner' }); await t.sale('MY', t.w.MY.sku.V01); await t.balanced()
+})
+test('R005 a stranger who knows a name cannot lock its owner out, and an administrator cannot suspend an owner', async () => {
+  for (let i = 0; i < 12; i++) await http('/api/v1/login', { handle: 'my.owner', key: 'wrong', code: '000000' }, { headers: { 'cf-connecting-ip': '9.9.9.' + i } })
+  assert.equal((await http('/api/v1/login', { handle: 'my.owner', key: 'wrong', code: '000000' }, { headers: { 'cf-connecting-ip': '9.9.8.1' } })).body.code, 'SLOW_DOWN')
+  const key = 'k'.repeat(40), owner = (await t.db.one("SELECT id FROM staff WHERE handle='my.owner'"))!.id, { sha } = await import('../server/core.ts'); await t.db.batch([t.db.q('UPDATE staff SET key_hash=? WHERE id=?', await sha(key), owner)])
+  assert.equal((await http('/api/v1/login', { handle: 'my.owner', key, code: '000000' }, { headers: { 'cf-connecting-ip': '9.9.8.2' } })).body.code, 'SIGN_IN', 'the right key is still heard')
+  await t.do('MY', 'owner', 'staff.grants', { id: t.w.MY.who.manager.staff, grants: ['admin'], reason: 'Cover' }); await refuses(t.do('MY', 'manager', 'staff.suspend', { id: owner, reason: 'x' }), 'FORBIDDEN'); await t.do('MY', 'owner', 'staff.grants', { id: t.w.MY.who.manager.staff, grants: ['manager'], reason: 'Back' })
 })
 test('R016 the health check names the build that answers and the release on record', async () => {
   const read = async () => (await handle(new Request('https://rona.test/api/v1/health'), { ...t.env, VERSION: 'abc1234' }, t.now)).json() as Promise<any>
