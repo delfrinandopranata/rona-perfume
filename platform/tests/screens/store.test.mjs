@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
-import { refusals } from '../../web/src/staff/refusals.ts'
+import { words as refusals } from '../../web/src/staff/parts/lang.ts'
 import { gtinCheckDigit } from '../../web/src/staff/store/scan.ts'
 
 const port = 5190 + process.pid % 400, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), people = {}, trouble = []
@@ -102,7 +102,7 @@ test('a recall blocks the lot, lists what it touched and closes only when all is
   const p = await as('safety', '/staff/lots'); await p.getByRole('link', { name: /^S01-A/ }).first().click(); await button(p, 'Start a recall').click(); await fill(dialog(p), { Reason: 'Pump leak reports' }); await button(dialog(p), 'Start a recall').click(); await see(p, 'People who have it'); await see(p, 'items still need a decision')
   assert.equal(await button(p, 'Close recall').count(), 0)
   // A walk-in buyer cannot be reached, but someone still has to write down that decision.
-  for (const rows = p.locator('main tr').filter({ has: button(p, 'Decide') }).filter({ has: p.locator('td:nth-child(4)').getByText('–', { exact: true }) }); await p.getByText('items still need a decision').count();) { await rows.first().getByRole('button', { name: 'Decide' }).click(); const d = dialog(p); await fill(d, { Result: 'Resolved', Decision: 'Isolated and counted' }); await button(d, 'Decide').click(); await d.waitFor({ state: 'detached' }); await p.waitForTimeout(150) }
+  for (const rows = p.locator('main tr').filter({ has: button(p, 'Decide') }).filter({ has: p.locator('td:nth-child(4)').getByText('–', { exact: true }) }); await p.getByText('items still need a decision').count();) { await rows.first().getByRole('button', { name: 'Decide' }).click(); const d = dialog(p); await fill(d, { Status: 'Resolved', Decision: 'Isolated and counted' }); await button(d, 'Decide').click(); await d.waitFor({ state: 'detached' }); await p.waitForTimeout(150) }
   await button(p, 'Close recall').click(); await fill(dialog(p), { 'Preventive action': 'Pump supplier audit' }); await button(dialog(p), 'Close recall').click(); await see(p, 'Waiting for approval')
   const c = await as('cashier2', '/staff/till'); assert.ok(c)
 })
@@ -129,7 +129,7 @@ test('a delivery order goes out only on an approved lane and leaves stock when t
   await post(w0, 'staff/do/doc.move', { id: lane.id, rev: lane.rev ?? 1, to: 'review', reason: 'Ready' }); await post(s, 'staff/do/doc.move', { id: lane.id, rev: lane.rev ?? 1, to: 'approved', reason: 'Checked' })
   const m = await as('manager', '/staff', 'MY'), o = await shopOrder(m, 'delivery', { lane: lane.id }, { address: '12 Jalan Contoh, 59000 Kuala Lumpur' })
   const w = await payAndPick(o); await see(w, 'Selamat hari jadi'); await button(w, 'Pack a parcel').click(); let d = dialog(w); await fill(d, { 'Carrier lane': 1 }); await button(d, 'Pack a parcel').click(); await d.waitFor({ state: 'detached' })
-  for (const [to, x] of [['Labelled', { 'Tracking number': 'TRK-1' }], ['Accepted by carrier', {}]]) { await button(w, 'Update').click(); d = dialog(w); await fill(d, { To: to, ...x, Evidence: 'Manifest 1' }); await button(d, 'Update').click(); await d.waitFor({ state: 'detached' }) }
+  for (const [to, x] of [['Labelled', { 'Tracking code': 'TRK-1' }], ['Accepted by carrier', {}]]) { await button(w, 'Update').click(); d = dialog(w); await fill(d, { To: to, ...x, Evidence: 'Manifest 1' }); await button(d, 'Update').click(); await d.waitFor({ state: 'detached' }) }
   await see(w, 'With the carrier'); assert.equal((await api(w, 'order?id=' + o.id)).state, 'done')
 })
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))
