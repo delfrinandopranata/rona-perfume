@@ -10,7 +10,7 @@ const who = { name: 'Dewi', contact: 'dewi@example.test', contact_kind: 'email' 
 const count = async (r: Rig, sql: string, ...a: unknown[]) => (await r.db.one('SELECT count(*) n FROM ' + sql, ...a))!.n as number
 const packable = async (r: Rig, order: Row = {}) => { const l = await lane(r), x = await r.web('ID', [{ sku: r.w.ID.sku.S01, qty: 1 }], { fulfil: 'delivery', lane: l }, { address: home, ...who, ...order }); await r.pay('ID', x.o.id, x.q.total); return { ...x, lane: l } }
 
-check('X01 X03', 'a delivery address is read only by the team that packs it', async r => {
+check('X01', 'a delivery address is read only by the team that packs it', async r => {
   const x = await packable(r), other = (await r.db.one("SELECT id FROM location WHERE entity=? AND id<>? LIMIT 1", r.w.ID.entity, r.w.ID.store))!.id
   await hire(r, 'ID', 'elsewhere', [['warehouse', other]]); const ask = async (m: 'ID' | 'MY', w: string, order = x.o.id, k = key()) => http(r, 'POST', '/api/v1/staff/do/order.address', { cookie: await cookieFor(r, m, w), body: { order }, headers: { 'idempotency-key': k } })
   for (const [m, w] of [['MY', 'warehouse'], ['MY', 'manager'], ['ID', 'cashier'], ['ID', 'finance'], ['ID', 'marketing'], ['ID', 'elsewhere']] as const) { const a = await ask(m, w); assert(a.status >= 400 && a.status < 500, `${m} ${w}: ${a.status}`); assert(!a.text.includes('Rahasia')) }
