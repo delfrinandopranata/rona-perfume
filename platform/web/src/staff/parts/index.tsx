@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { num } from '../../lib/format.ts'
+import { num, volume } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import { ShapeForm } from '../../ui/form.tsx'
@@ -23,7 +23,7 @@ export const yes: Shape = { t: 'bool' }
 export const why: Shapes = { reason: text() }
 
 /** 30000 µl reads as "30 ml". */
-export const volume = (ul: number) => num(ul / 1000) + ' ml'
+export { volume }
 export const skuName = (k: Row) => [k.name, k.volume_ul ? volume(k.volume_ul) : '', k.kind && !['bottle', 'partner'].includes(k.kind) ? t('v.kind.' + k.kind) : ''].filter(Boolean).join(' ')
 export const To = ({ href, children }: { href: string; children: ReactNode }) => <Link href={href} className="inline-flex min-h-6 items-center font-bold text-wine underline underline-offset-4">{children}</Link>
 /** Page part links that keep the open part in the address, so Back works and a part can be shared. */

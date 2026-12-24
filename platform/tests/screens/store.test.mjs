@@ -133,3 +133,18 @@ test('a delivery order goes out only on an approved lane and leaves stock when t
   await see(w, 'With the carrier'); assert.equal((await api(w, 'order?id=' + o.id)).state, 'done')
 })
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))
+test('a refill needs both approvals, is entered in millilitres and uses up its lot', async () => {
+  const post = (p, op, input) => p.evaluate(async ([op, input]) => { const r = await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) }), j = await r.json(); if (!r.ok) throw Error(op + ' ' + JSON.stringify(j)); return j }, [op, input])
+  const w = await as('warehouse', '/staff'), c = (await api(w, 'catalogue')).items, store = (await api(w, 'organisation')).locations.find(l => l.name === 'Senopati').id, lot = await post(w, 'lot.receive', { location: store, sku: c.find(k => k.code === 'R01').id, code: 'RF-01', ownership: 'own', unit_cost: 1000, expiry: '2028-01-01', good: 500, damaged: 0 })
+  const st = await as('studio', '/staff'), sf = await as('safety', '/staff'), f = await post(st, 'doc.save', { kind: 'lotfile', subject: lot.id, data: { batch: 'B', quality: 'pass', retention_sample: 'S', packaging_copy: '1', documents: ['x'] } })
+  await post(st, 'doc.move', { id: f.id, rev: 1, to: 'review', reason: 'Ready' }); await post(sf, 'doc.move', { id: f.id, rev: 1, to: 'approved', reason: 'Checked' }); await post(sf, 'lot.release', { id: lot.id, reason: 'Checked' })
+  const m = await as('manager', '/staff/visits?part=approvals'); await button(m, 'New record').click(); await fill(dialog(m), { About: 'Pagi 30 ml · S01', Market: 'Indonesia', Process: 'Example process', Location: 'Senopati', Evidence: 'Example letter', 'Valid until': '2027-06-01' })
+  await dialog(m).getByLabel('Manufacturer allows refills').check(); await dialog(m).getByLabel('Safety assessment passed').check(); await button(dialog(m), 'Save').click()
+  const move = async (p, to) => { await p.locator('main tr').filter({ hasText: 'Example process' }).first().getByRole('button').first().click(); await see(dialog(p), 'Senopati'); assert.ok(!/(lo|k|sk)_[a-z0-9]{6}/.test(await dialog(p).innerText()), 'names, not ids'); await dialog(p).getByLabel('Reason').fill('Checked'); await dialog(p).getByRole('button', { name: to }).click(); await dialog(p).waitFor({ state: 'detached' }) }
+  await move(m, /review/i); const s = await as('safety', '/staff/visits?part=approvals'); await move(s, /approve/i)
+  const p = await as('adviser', '/staff/visits?part=refills', 'ID', 375); await button(p, 'New record').click()
+  await fill(dialog(p), { SKU: 'Pagi 30 ml · S01', 'Bottle brand': 'Rona', 'Bottle size': '30', 'Bottle condition': 'Good', 'Refill lot': 1, 'Number on the bottle': 'OLD-1', 'Measured fill': '29,8', Lost: '0.4', Inspection: 'Passed' }); await dialog(p).getByLabel('Owner agreed').check(); await button(dialog(p), 'Save').click()
+  await button(p, 'Finish refill').click(); await fill(dialog(p), { Location: 'Senopati', Reason: 'Inspected' }); await dialog(p).getByRole('checkbox').check(); await dialog(p).locator('button[type=submit]').click(); await p.waitForTimeout(800)
+  const job = (await api(p, 'docs?kind=refill_job')).items[0]; assert.equal(job.state, 'ready'); assert.equal(job.data.measured_ul, 29800); assert.equal(job.data.loss_ul, 400)
+  const left = (await api(await as('warehouse', '/staff'), 'lot?id=' + lot.id)).stock.find(x => x.bucket === 'available').qty; assert.equal(left, 469, '30.2 ml measured and lost takes 31 ml')
+})

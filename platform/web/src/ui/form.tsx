@@ -9,13 +9,18 @@ import { Button, Check, Field, Input, Select, Textarea, fieldName, problem } fro
 export interface Shape { t: 'text' | 'id' | 'int' | 'time' | 'bool' | 'one' | 'list' | 'day' | 'obj' | 'any'; min?: number; max?: number; of?: any; optional?: boolean }
 export type Shapes = Record<string, Shape>
 export type Picks = Record<string, { value: string; label: string }[]>
-const cash = new Set(['amount', 'unit_cost', 'fee', 'freight', 'budget', 'credit_limit', 'deposit', 'min_basket', 'cost_target', 'float', 'price'])
-const word = (field: string, v: unknown) => { const k = `v.${field}.${v}`; return has(k) ? t(k) : String(v).replaceAll('_', ' ') }
+export const cash = new Set(['amount', 'unit_cost', 'fee', 'freight', 'budget', 'credit_limit', 'deposit', 'min_basket', 'cost_target', 'float', 'price'])
+export const word = (field: string, v: unknown) => { const k = `v.${field}.${v}`; return has(k) ? t(k) : String(v).replaceAll('_', ' ') }
 const pad = (n: number) => String(n).padStart(2, '0')
 /** Amount entry in whole currency units. Emits the server's smallest unit, or null while the text is unclear. */
 export function MoneyInput({ value, onChange, currency, ...p }: { value: number | null | undefined; onChange: (n: number | null) => void; currency: string; id?: string }) {
   const [text, set] = useState(value == null ? '' : currency === 'MYR' ? (value / scale(currency)).toFixed(2) : String(value))
   return <div className="relative"><span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-soft" aria-hidden>{currency === 'MYR' ? 'RM' : 'Rp'}</span><Input {...p} inputMode={currency === 'MYR' ? 'decimal' : 'numeric'} className="pl-10" value={text} onChange={e => { set(e.target.value); onChange(parseMoney(e.target.value, currency)) }} onBlur={() => { const n = parseMoney(text, currency); if (n != null) set(money(n, currency).replace(/[^\d.,-]/g, '')) }} /></div>
+}
+/** Volume in millilitres, with a comma or a point. Emits whole microlitres, or null while the text is unclear. */
+export function VolumeInput({ value, onChange, ...p }: { value: number | null | undefined; onChange: (n: number | null) => void; id?: string }) {
+  const [text, set] = useState(value == null ? '' : String(value / 1000))
+  return <Input {...p} inputMode="decimal" value={text} onChange={e => { set(e.target.value); const s = e.target.value.trim().replace(',', '.'); onChange(/^\d{1,5}(\.\d{1,3})?$/.test(s) ? Math.round(Number(s) * 1000) : null) }} />
 }
 function One({ name, shape, value, onChange, picks, currency, error, hint }: { name: string; shape: Shape; value: any; onChange: (v: any) => void; picks: Picks; currency: string; error?: string; hint?: ReactNode }) {
   const f = { label: fieldName(name), optional: shape.optional, error, hint }
@@ -25,6 +30,7 @@ function One({ name, shape, value, onChange, picks, currency, error, hint }: { n
   if (shape.t === 'day') return <Field {...f}><Input type="date" value={value ?? ''} onChange={e => onChange(e.target.value)} /></Field>
   if (shape.t === 'time') { const d = value ? new Date(value) : null; return <Field {...f}><Input type="datetime-local" value={d ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}` : ''} onChange={e => onChange(e.target.value ? new Date(e.target.value).getTime() : undefined)} /></Field> }
   if (shape.t === 'int' && cash.has(name)) return <Field {...f}><MoneyInput value={value} onChange={onChange} currency={currency} /></Field>
+  if (shape.t === 'int' && name.endsWith('_ul')) return <Field {...f}><VolumeInput value={value} onChange={onChange} /></Field>
   if (shape.t === 'int') return <Field {...f}><Input type="number" inputMode="numeric" step={1} min={shape.min} max={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value === '' ? undefined : Number(e.target.value))} /></Field>
   if (shape.t === 'list') {
     const options = shape.of?.t === 'one' ? shape.of.of.map((x: string) => ({ value: x, label: word(name, x) })) : picks[name], now: any[] = value ?? []
