@@ -24,16 +24,19 @@ define({
   'customer.erase': {
     roles: ['care', 'admin'], step: true, input: { id, basis: s(200) },
     async run(c, i) {
-      const x = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state<>'erased'", i.id, c.entity)
-      if (x.contact_hash) c.add('INSERT INTO suppression(entity,contact_hash,reason,at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', c.entity, x.contact_hash, 'erased', c.now)
+      await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state<>'erased'", i.id, c.entity)
+      // Merged profiles keep their own name and contact, so the request covers every profile of this person.
+      const all = await c.db.all("WITH RECURSIVE g(id) AS (SELECT ?1 UNION SELECT CASE WHEN x.id=g.id THEN x.merged_into ELSE x.id END FROM g JOIN customer x ON x.entity=?2 AND (x.merged_into=g.id OR (x.id=g.id AND x.merged_into IS NOT NULL))) SELECT x.id,x.contact_hash,x.lang FROM g JOIN customer x ON x.id=g.id WHERE x.entity=?2 AND x.state<>'erased'", i.id, c.entity), ids = JSON.stringify(all.map(x => x.id)), group = '(SELECT value FROM json_each(?))'
+      c.guard('CUSTOMER', `NOT EXISTS(SELECT 1 FROM customer WHERE entity=? AND merged_into IN ${group} AND state<>'erased' AND id NOT IN ${group})`, c.entity, ids, ids)
+      for (const x of all) if (x.contact_hash) c.add('INSERT INTO suppression(entity,contact_hash,reason,at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', c.entity, x.contact_hash, 'erased', c.now)
       // A parcel still to be sent needs its address, so it is sent or cancelled first.
-      c.guard('DELIVERY_OPEN', "NOT EXISTS(SELECT 1 FROM orders WHERE customer=? AND entity=? AND state='open' AND fulfil='delivery')", i.id, c.entity)
-      c.add("UPDATE orders SET gift=json_remove(gift,'$.name','$.to','$.recipient','$.message','$.address') WHERE customer=? AND entity=?", i.id, c.entity)
-      c.add("UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id=?", i.id)
-      for (const p of ['marketing', 'reminder', 'journal', 'attribution']) c.add("INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,?,?,channel,'withdrawn','erasure',?,? FROM (SELECT DISTINCT channel FROM consent WHERE customer=? AND purpose=?)", c.entity, i.id, p, x.lang, c.now, i.id, p)
-      c.add("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=?", i.id)
-      const mine = "SELECT d.id FROM doc d WHERE d.entity=? AND d.kind='review' AND json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer=?)"
-      c.add(`UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id IN (${mine})`, c.entity, i.id).add(`UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id IN (${mine})`, c.now, c.entity, i.id)
+      c.guard('DELIVERY_OPEN', `NOT EXISTS(SELECT 1 FROM orders WHERE customer IN ${group} AND entity=? AND state='open' AND fulfil='delivery')`, ids, c.entity)
+      c.add(`UPDATE orders SET gift=json_remove(gift,'$.name','$.to','$.recipient','$.message','$.address') WHERE customer IN ${group} AND entity=?`, ids, c.entity)
+      c.add(`UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id IN ${group}`, ids)
+      c.add(`INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,n.customer,n.purpose,n.channel,'withdrawn','erasure',x.lang,? FROM (SELECT DISTINCT customer,purpose,channel FROM consent WHERE customer IN ${group} AND purpose IN ('marketing','reminder','journal','attribution')) n JOIN customer x ON x.id=n.customer`, c.entity, c.now, ids)
+      c.add(`UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer IN ${group}`, ids)
+      const mine = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind='review' AND json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group})`
+      c.add(`UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id IN (${mine})`, c.entity, ids).add(`UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id IN (${mine})`, c.now, c.entity, ids)
       return { kept: 'Receipts and tax records stay under financial retention' }
     }
   },

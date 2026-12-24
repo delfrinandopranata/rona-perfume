@@ -6,6 +6,7 @@ import type { Ctx, Role } from '../bus.ts'
 import { kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, post } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
+import { packet } from '../filing.ts'
 import { filingOk, openIssue } from './shared.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -143,6 +144,7 @@ define({
       c.revision = d.rev
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
       c.add(`UPDATE doc SET state=?,reviewer=?,updated=?${reviewed ? ',live_rev=rev' : ['suspended', 'retired', 'rejected'].includes(i.to) ? ',live_rev=NULL' : ''} WHERE id=?`, i.to, reviewed ? c.actor.person : d.reviewer, c.now, d.id)
+      if (d.kind === 'filing' && i.to === 'pending') c.add('INSERT INTO filing_packet(doc,entity,body,at) VALUES(?,?,?,?)', d.id, c.entity, JSON.stringify(await packet(c, data)), c.now)
       c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev, i.to, d.data, c.actor.person, i.reason, c.now)
       return { id: d.id, state: i.to }
     }

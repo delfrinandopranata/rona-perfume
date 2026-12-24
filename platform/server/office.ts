@@ -4,6 +4,8 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { quoteLines, standing } from './commands/trade.ts'
+import { packet } from './filing.ts'
+import type { Packet } from './filing.ts'
 import { limits, modeFor } from './usage.ts'
 
 interface View { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -100,8 +102,8 @@ export const office: Record<string, View> = {
     roles: ['finance', 'owner'], async run(c, p) {
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='filing'", p.id, c.entity), j = JSON.parse(d.data), all = await c.db.all("SELECT id,state,updated,json_extract(data,'$.corrects') corrects,json_extract(data,'$.acknowledgement') reference,json_extract(data,'$.rejection') rejection FROM doc WHERE entity=? AND kind='filing' ORDER BY updated", c.entity)
       const chain = [all.find(x => x.id === d.id)!]; for (let x = chain[0]; x?.corrects && chain.length < 20;) { x = all.find(y => y.id === x.corrects)!; if (x) chain.unshift(x) } for (let x: Row | undefined = chain.at(-1); x && chain.length < 20;) { x = all.find(y => y.corrects === x!.id); if (x) chain.push(x) }
-      const o = j.order ? await c.db.one('SELECT id,number,day,currency,total,tax,fee,state FROM orders WHERE id=? AND entity=?', j.order, c.entity) : null
-      return { id: d.id, rev: d.rev, state: d.state, chain, packet: { template: j.template, template_version: j.template_version, seller: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, party_fields: j.party_fields, applicability: j.applicability, original: j.corrects ?? null, document: o, lines: o ? (await c.db.all('SELECT snapshot,qty,cancelled,unit,discount,net,tax FROM order_line WHERE order_id=? ORDER BY id', o.id)).map(({ snapshot, ...l }) => { const s = JSON.parse(snapshot); return { code: s.code, name: s.name, tax_rule: s.taxRule, ...l } }) : [] } }
+      const kept = await c.db.one('SELECT body FROM filing_packet WHERE doc=?', d.id), x: Packet = kept ? JSON.parse(kept.body) : await packet(c, j)
+      return { id: d.id, rev: d.rev, state: d.state, chain, findings: x.findings, file: x.file, packet: { ...j, seller: x.seller?.legal_name ?? (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, seller_details: x.seller, market: c.actor.market, original: j.corrects ?? null, document: x.document, lines: x.lines } }
     }
   },
   customers: {
