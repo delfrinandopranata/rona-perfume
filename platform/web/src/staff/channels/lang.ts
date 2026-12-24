@@ -1,5 +1,4 @@
 import type { Pack } from '../../lib/lang.ts'
-
 export const words: Pack = {
   'nav.shops': ['Toko marketplace', 'Kedai marketplace', 'Marketplace shops'],
   'nav.settlement': ['Pembayaran marketplace', 'Bayaran marketplace', 'Marketplace payouts'],
@@ -278,7 +277,6 @@ export const words: Pack = {
   'err.MONEY': ['Ada jumlah uang yang tidak pas dalam rupiah atau sen.', 'Ada jumlah wang yang tidak tepat dalam sen atau rupiah.', 'An amount does not fit whole rupiah or sen.'],
   'err.FORMAT': ['Berkas terlalu besar atau memakai tanda kutip.', 'Fail terlalu besar atau menggunakan tanda petik.', 'The file is too large or uses quotation marks.'],
   'err.ROWS': ['Berkas harus berisi 1 sampai 250 baris.', 'Fail mesti mengandungi 1 hingga 250 baris.', 'The file needs 1 to 250 rows.'],
-  'err.OVER_MATCHED': ['Jumlah ini melebihi sisa pembayaran.', 'Jumlah ini melebihi baki bayaran.', 'That is more than is left on the payout.'],
   'err.OBSERVED': ['Isi jumlah yang terlihat di toko.', 'Isi jumlah yang dilihat di kedai.', 'Give the quantity you see in the shop.'],
   'st.lead': ['Yang dibayar marketplace, dibandingkan dengan pesanan dan bank. Selisih satu rupiah pun tetap terlihat.', 'Yang dibayar marketplace, dibandingkan dengan pesanan dan bank. Beza satu sen pun tetap kelihatan.', 'What marketplaces paid, compared with the orders and the bank. Even one sen or rupiah stays visible.'],
   'st.read': ['Baca dari marketplace', 'Baca daripada marketplace', 'Read from the marketplace'],
