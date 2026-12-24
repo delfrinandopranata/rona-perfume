@@ -14,6 +14,8 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   NOT_RELEASED: ['Barang ini belum dilepas untuk dijual di pasar ini.', 'Barang ini belum dilepaskan untuk jualan di pasaran ini.', 'This item is not released for sale in this market.'],
   KIND_NOT_SELLABLE: ['Jenis barang ini tidak dijual.', 'Jenis barang ini tidak dijual.', 'This kind of item is not for sale.'],
   NOT_AVAILABLE: ['Tidak tersedia sekarang.', 'Tidak tersedia sekarang.', 'Not available right now.'],
+  DOSSIER_BLOCKED: ['Izin edar barang ini sedang ditangguhkan. Jangan diserahkan.', 'Kelulusan edaran barang ini sedang digantung. Jangan serahkan.', 'The market dossier for this item is suspended. Do not hand it over.'],
+  EXCHANGED: ['Barang ini sudah ditukar.', 'Barang ini sudah ditukar.', 'This item was already exchanged.'],
   ASK_STORE: ['Tanyakan ketersediaan ke toko.', 'Tanya kedai tentang ketersediaan.', 'Ask the store about availability.'],
   UNPAID: ['Pesanan belum dibayar.', 'Pesanan belum dibayar.', 'The order is not paid yet.'],
   AMOUNT: ['Jumlah tidak cocok atau tidak sah.', 'Jumlah tidak sepadan atau tidak sah.', 'The amount does not match or is not valid.'],

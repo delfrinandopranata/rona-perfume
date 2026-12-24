@@ -30,8 +30,8 @@ export function post(c: Ctx, day: string, ref: string, memo: string, lines: [str
   if (!real.length) return
   need(real.every(l => Number.isSafeInteger(l[1])) && real.reduce((a, l) => a + l[1], 0) === 0, 'UNBALANCED')
   const id = newId('j')
-  c.add('INSERT INTO journal VALUES(?,?,?,?,?,?,?,?)', id, c.entity, day, ref, memo, link.reverses ?? null, link.original ?? null, c.now)
-  real.forEach(([a, n], i) => c.add('INSERT INTO journal_line VALUES(?,?,?,?,?)', id, i + 1, a, n, c.actor.currency))
+  c.add('INSERT INTO journal(id,entity,day,ref,memo,reverses,original_ym,at) VALUES(?,?,?,?,?,?,?,?)', id, c.entity, day, ref, memo, link.reverses ?? null, link.original ?? null, c.now)
+  real.forEach(([a, n], i) => c.add('INSERT INTO journal_line(journal,n,account,amount,currency) VALUES(?,?,?,?,?)', id, i + 1, a, n, c.actor.currency))
 }
 /** Lots by id in one read, so a long basket stays inside the Free limit on database calls. */
 const lotsOf = async (c: Ctx, holds: Row[]) => new Map((await c.db.all('SELECT * FROM lot WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(holds.map(h => h.lot)))).map(l => [l.id as string, l]))
@@ -70,14 +70,14 @@ export async function placeOrder(c: Ctx, n: NewOrder) {
       move(c, p.lot, p.qty, [n.location, 'available'], [n.location, 'reserved'], 'reserve', id)
       c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", p.lot)
       const h = newId('h'); holds.push({ id: h, line, lot: p.lot, location: n.location, qty: p.qty, state: 'held' })
-      c.add("INSERT INTO hold VALUES(?,?,?,?,?,?,?,'held',NULL)", h, c.entity, id, line, p.lot, n.location, p.qty)
+      c.add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", h, c.entity, id, line, p.lot, n.location, p.qty)
     }
     const taken = l.qty - got.short
     if (taken) {
       c.add('UPDATE allocation SET target=max(0,target-?1),confirmed=max(0,confirmed-?1),updated=?2 WHERE entity=?3 AND sku=?4 AND location=?5 AND slice=?6', taken, c.now, c.entity, l.sku, n.location, n.slice)
       if (n.fulfil !== 'marketplace') c.guard('ALLOCATED', "COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3 AND slice<>?4),0)+CASE WHEN ?4='web' THEN COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=?1 AND key='safety_units'),0) ELSE 0 END", c.entity, n.location, l.sku, n.slice)
     }
-    if (got.short) { short += got.short; c.add("INSERT INTO oversell VALUES(?,?,?,?,?,?,'open','',?)", newId('ov'), c.entity, l.sku, n.location, id, got.short, c.now) }
+    if (got.short) { short += got.short; c.add("INSERT INTO oversell(id,entity,sku,location,order_id,qty,state,owner,at) VALUES(?,?,?,?,?,?,'open','',?)", newId('ov'), c.entity, l.sku, n.location, id, got.short, c.now) }
     out.push({ id: line, sku: l.sku, qty: l.qty, net: l.net, tax: l.tax, fulfilled: 0, cancelled: 0, kind: l.kind, hk: l.own ? 'own' : 'partner' })
   }
   if (short) c.add("UPDATE orders SET state='held' WHERE id=?", id)
@@ -144,7 +144,7 @@ async function grantCredit(c: Ctx, o: Row, l: Row, units: number) {
   if (!value) return
   for (let n = l.fulfilled + 1; n <= l.fulfilled + units; n++) {
     const id = newId('bn')
-    c.add("INSERT INTO benefit VALUES(?,?,'discovery',?,?,?,1,?,?,?,?,?,'granted',NULL)", id, c.entity, o.currency, value, await sha(await creditCode(c.env, id)), o.id, l.id, n, o.customer ?? null, c.now + 60 * DAY)
+    c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'discovery',?,?,?,1,?,?,?,?,?,'granted',NULL)", id, c.entity, o.currency, value, await sha(await creditCode(c.env, id)), o.id, l.id, n, o.customer ?? null, c.now + 60 * DAY)
     c.add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', id, 'granted', o.id, c.now)
   }
 }
