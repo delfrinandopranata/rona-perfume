@@ -1,0 +1,86 @@
+import './commands/supply.ts'
+import './commands/sales.ts'
+import './commands/channels.ts'
+import './commands/care.ts'
+import './usage.ts'
+import { Db, Fail, need, translate } from './core.ts'
+import type { Env, Row } from './core.ts'
+import { Ctx, run } from './bus.ts'
+import * as auth from './auth.ts'
+import * as pub from './public.ts'
+import { view } from './views.ts'
+import { applyImport, connection, ingest } from './commands/channels.ts'
+import { sweep, systemCtx } from './jobs.ts'
+import { currentMode, flush } from './usage.ts'
+import { transports } from './adapters.ts'
+
+const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" }
+const reply = (body: any, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers: { ...headers, ...extra } })
+const cookieName = '__Host-rona'
+const cookie = (req: Request) => /(?:^|;\s*)__Host-rona=([a-f0-9]{64})/.exec(req.headers.get('cookie') ?? '')?.[1] ?? null
+const setCookie = (v: string, age: number) => `${cookieName}=${v}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=${age}`
+
+async function body(req: Request) {
+  need((req.headers.get('content-type') ?? '').startsWith('application/json'), 'CONTENT_TYPE', 415)
+  need(Number(req.headers.get('content-length') ?? 0) <= 150000, 'TOO_LARGE', 413); const t = await req.text(); need(t.length <= 150000, 'TOO_LARGE', 413)
+  try { const v = JSON.parse(t); need(v && typeof v === 'object' && !Array.isArray(v), 'JSON', 400); return v as Row } catch (e) { if (e instanceof Fail) throw e; throw new Fail('JSON', 400) }
+}
+export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
+  const url = new URL(req.url), path = url.pathname, ip = req.headers.get('cf-connecting-ip') ?? 'local', get = req.method === 'GET'
+  need(get || req.method === 'POST', 'METHOD', 405)
+  const event = /^\/api\/v1\/events\/([\w]+)$/.exec(path)
+  if (event && !get) {
+    // Vendor notifications: verified against the raw bytes, stored, acknowledged, then confirmed from the order source.
+    const db = new Db(env.DB), x = await db.one('SELECT * FROM connection WHERE id=?', event[1]), t = x && transports[x.provider]; need(t?.verifyEvent, 'NOT_FOUND', 404)
+    const e = await t.verifyEvent(x!.id, await req.text(), req.headers); need(e, 'NOT_FOUND', 404); await db.batch([db.q("INSERT INTO inbox VALUES(?,?,?,?,?,'new',?) ON CONFLICT DO NOTHING", x!.id, e.event, e.kind, e.ext, e.revision, now)])
+    if (['limited', 'monitored'].includes(x!.mode)) { const c = await systemCtx(env, x!.entity, now); await ingest(c, x!, await t.getOrder(x!.id, e.ext)); c.add("UPDATE inbox SET state='done' WHERE connection=? AND event=?", x!.id, e.event); await db.batch(c.stmts) }
+    return reply({ ok: true })
+  }
+  if (!get) { const o = req.headers.get('origin'); need(o === url.origin && req.headers.get('x-rona') === '1', 'ORIGIN', 403) }
+  if (path.startsWith('/api/v1/shop/')) {
+    const act = path.slice(13), m = url.searchParams.get('market') ?? '', mode = await currentMode(env, now)
+    if (get) {
+      if (act === 'catalogue') return reply({ ...(await pub.catalogue(env, m, now)), checkout: !['PRESERVE', 'BLOCK'].includes(mode) })
+      if (act === 'journal') return reply(await pub.journal(env, m, now))
+      if (act === 'slots') return reply(await pub.slots(env, m, now))
+      throw new Fail('NOT_FOUND', 404)
+    }
+    const b = await body(req)
+    if (act === 'quote' || act === 'order' || act === 'book') need(!['PRESERVE', 'BLOCK'].includes(mode), 'CHECKOUT_PAUSED', 503)
+    if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') return reply(await pub.submit(env, b, ip, now)); if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now))
+    if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b)) }
+    if (act === 'book') return reply(await pub.book(env, b, ip, now)); if (act === 'unbook') return reply(await pub.unbook(env, b)); if (act === 'profile') { await auth.throttle(new Db(env.DB), 'profile:' + ip, 60, 600000, now); return reply(await pub.profile(env, b, now)) }
+    throw new Fail('NOT_FOUND', 404)
+  }
+  if (path === '/api/v1/enrol' && !get) { await auth.throttle(new Db(env.DB), 'enrol:' + ip, 20, 3600000, now); return reply(await auth.enrol(env, await body(req), now)) }
+  if (path === '/api/v1/recover' && !get) return reply(await auth.recover(env, await body(req), ip, now))
+  if (path === '/api/v1/login' && !get) return reply({ ok: true }, 200, { 'set-cookie': setCookie(await auth.login(env, await body(req), ip, now), 36000) })
+  if (!path.startsWith('/api/v1/staff/')) throw new Fail('NOT_FOUND', 404)
+  const actor = await auth.session(env, cookie(req), now); need(actor, 'SIGN_IN', 401); const act = path.slice(14)
+  if (get) return reply(await view(new Ctx(env, actor, now), act, Object.fromEntries(url.searchParams)))
+  if (act === 'logout') { await auth.logout(env, actor); return reply({ ok: true }, 200, { 'set-cookie': setCookie('', 0), 'clear-site-data': '"cache", "storage"' }) }
+  const b = await body(req)
+  if (act === 'step-up') return reply(await auth.stepUp(env, actor, b.code, now))
+  if (act === 'import-apply') { need(!['PAUSE_BULK', 'PRESERVE', 'BLOCK'].includes(await currentMode(env, now)), 'BULK_PAUSED', 503); return reply(await applyImport(env, actor, String(b.id), now)) }
+  if (act.startsWith('do/')) {
+    const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
+    if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
+    if (op === 'trade.address') { const { unseal } = await import('./core.ts'), p = await new Db(env.DB).must('PARCEL', 'SELECT recipient_enc FROM trade_parcel WHERE id=? AND entity=?', b.parcel, actor.entity); return reply({ address: p.recipient_enc ? await unseal(env, 'address', p.recipient_enc) : null }) }
+    return reply(out)
+  }
+  throw new Fail('NOT_FOUND', 404)
+}
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext) {
+    const now = Date.now(); let res: Response
+    try { res = await handle(req, env, now) } catch (e) {
+      const f = translate(e)
+      if (f instanceof Fail) res = reply({ code: f.code, detail: f.detail }, f.status)
+      else { const ref = crypto.randomUUID().slice(0, 8); console.error(JSON.stringify({ ref, at: now, path: new URL(req.url).pathname.split('/').slice(0, 5).join('/'), type: f.name, message: f.message.replace(/'[^']*'/g, "'…'").slice(0, 200) })); res = reply({ code: 'UNAVAILABLE', ref }, 503) }
+    }
+    ctx.waitUntil(flush(env, now).catch(() => {}))
+    return res
+  },
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) { const now = Date.now(); ctx.waitUntil((async () => { await sweep(env, now, await currentMode(env, now)); await flush(env, now, true) })()) }
+} satisfies ExportedHandler<Env>
+export { connection }

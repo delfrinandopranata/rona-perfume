@@ -1,14 +1,44 @@
 {
-  "name":"rona-perfume",
-  "private":true,
-  "version":"0.1.0",
-  "type":"module",
-  "engines":{"node":">=24"},
-  "scripts":{
-    "test":"node --test tests/*.test.mjs",
-    "start":"node tools/serve.mjs",
-    "check":"node tools/check.mjs && node --test tests/*.test.mjs",
-    "import:demo":"node tools/rehearse.mjs fixtures/channel-orders.csv",
-    "budget":"node tools/budget.mjs"
+  "name": "rona-perfume",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node tools/serve.mjs",
+    "check": "node tools/check.mjs && node --test tests/*.test.mjs",
+    "import:demo": "node tools/rehearse.mjs fixtures/channel-orders.csv",
+    "budget": "node tools/budget.mjs",
+    "typecheck": "tsc -p platform && tsc -p platform/web",
+    "test:platform": "node --test platform/tests/*.test.ts",
+    "platform:build": "vite build --config platform/web/vite.config.ts",
+    "platform:dev": "node platform/tools/dev.ts",
+    "platform:gate": "node platform/tools/gate.ts",
+    "verify": "npm run check && npm run typecheck && npm run platform:build && npm run platform:gate && npm run test:platform"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "axe-core": "4.14.1",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.96.0",
+    "miniflare": "5.20261217.1",
+    "playwright-core": "1.66.1",
+    "radix-ui": "1.9.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "wrangler": "4.177.0"
   }
 }
