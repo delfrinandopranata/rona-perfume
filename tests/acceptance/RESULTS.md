@@ -1,8 +1,8 @@
 # Independent acceptance results
 
-Revision cf83dd4, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
+Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 198 pass · ❌ 28 fail · ⏳ 26 pending, out of 252 checks
+✅ 213 pass · ❌ 16 fail · ⏳ 23 pending, out of 252 checks
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -44,8 +44,8 @@ Revision cf83dd4, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R014.1 | At simulated quota loss checkout stops and a stale stock notice shows |  |
 | ⏳ | R014.2 | The stop-sale checklist opens without the database | the stop-sale checklist is a screen that is not built yet |
 | ✅ | R014.3 | Background work slows before orders stop |  |
-| ⏳ | R015.1 | A restored copy starts with all sending off | needs an export and restore tool: platform/tools holds only seed.ts |
-| ⏳ | R015.2 | A later refund and deletion replay onto the restored copy and balances agree | needs an export and restore tool: platform/tools holds only seed.ts |
+| ✅ | R015.1 | A restored copy starts with all sending off |  |
+| ❌ | R015.2 | A later refund and deletion replay onto the restored copy and balances agree | an order placed and refunded after the copy is not lost |
 | ⏳ | R016.1 | The earlier Worker reads the newer schema | needs a second release and migration to compare |
 | ⏳ | R016.2 | Migrations only add. A destructive downgrade does not run by itself | needs a second release and migration to compare |
 | ✅ | R017.1 | Searching jasmine, melati and melur finds the approved description |  |
@@ -75,8 +75,8 @@ Revision cf83dd4, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R030.2 | An unverified halal badge is not shown |  |
 | ✅ | R031.1 | A therapeutic claim is refused in all three languages, landing pages and feeds |  |
 | ✅ | R031.2 | A duration claim without support is refused |  |
-| ❌ | R032.1 | Suspending a document blocks new fulfilment at once | a suspended dossier stops fulfilment and keeps delisting open; pickup is refused once the product approval is suspended |
-| ❌ | R032.2 | External delisting stays open until verified | a suspended dossier stops fulfilment and keeps delisting open |
+| ✅ | R032.1 | Suspending a document blocks new fulfilment at once |  |
+| ✅ | R032.2 | External delisting stays open until verified |  |
 | ✅ | R033.1 | 12 received with 2 damaged gives 10 awaiting release and 2 quarantined |  |
 | ✅ | R034.1 | Sending 12 and receiving 11 opens a transit exception for 1 |  |
 | ✅ | R034.2 | The sum of all stock states never changes except by receipt or disposal |  |
@@ -106,14 +106,14 @@ Revision cf83dd4, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ⏳ | R045.2 | A disliked note lowers rank | the customer screens are built on another branch |
 | ⏳ | R045.3 | No allergy assurance appears in any language | the customer screens are built on another branch |
 | ✅ | R046.1 | A tester is never offered for purchase in a comparison |  |
-| ❌ | R046.2 | Removing a saved scent cancels its reminders | removing a saved scent or the permission cancels its reminder |
+| ✅ | R046.2 | Removing a saved scent cancels its reminders |  |
 | ✅ | R047.1 | A withdrawn scent cannot be bought through an old link |  |
 | ⏳ | R047.2 | Reviews are separate from claims | the customer screens are built on another branch |
 | ✅ | R048.1 | Facets, search and sitemap never reveal hidden or restricted variants |  |
 | ⏳ | R048.2 | An empty search offers removable filters | the customer screens are built on another branch |
 | ⏳ | R048.3 | A misspelling still finds the scent | the customer screens are built on another branch |
 | ⏳ | R049.1 | Changing market keeps the earlier basket apart | the customer screens are built on another branch |
-| ❌ | R049.2 | A changed price or stock level requires a fresh review | a price change after the quote needs a new review |
+| ✅ | R049.2 | A changed price or stock level requires a fresh review |  |
 | ✅ | R050.1 | Two buyers of the last bottle give one order |  |
 | ✅ | R050.2 | A network retry returns the first result with no second order |  |
 | ✅ | R050.3 | The same key with a different body is refused |  |
@@ -136,12 +136,12 @@ Revision cf83dd4, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R060.1 | A match with a missing fee stays open |  |
 | ✅ | R060.2 | Posting the same settlement again changes nothing |  |
 | ✅ | R061.1 | An unverified air lane offers no shipping |  |
-| ❌ | R061.2 | Pickup still checks product release | pickup is refused once the product approval is suspended |
-| ❌ | R062.1 | A held lot or wrong size blocks the label | a suspended product is not handed to a carrier |
+| ✅ | R061.2 | Pickup still checks product release |  |
+| ✅ | R062.1 | A held lot or wrong size blocks the label |  |
 | ✅ | R062.2 | A replacement needs a new scan |  |
 | ✅ | R063.1 | A used pickup code cannot release a second order |  |
 | ✅ | R063.2 | An uncollected order is not recorded as collected |  |
-| ❌ | R064.1 | A created label does not count as dispatched | a suspended product is not handed to a carrier |
+| ✅ | R064.1 | A created label does not count as dispatched |  |
 | ✅ | R064.2 | Return routes are judged separately from outward routes |  |
 | ✅ | R064.3 | Tracking shows no customer address |  |
 | ✅ | R065.1 | Revoking one shop pauses that shop only |  |
@@ -198,18 +198,18 @@ Revision cf83dd4, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R092.1 | A recall cannot close with unlocated units or undecided actions |  |
 | ✅ | R093.1 | Two people sharing a phone number do not see each other's history |  |
 | ✅ | R093.2 | Guest checkout needs no account |  |
-| ❌ | R094.1 | SMS consent does not allow email | permission is per channel, and withdrawal and unapproved campaigns stop sending |
-| ❌ | R094.2 | A withdrawn customer is out of the next export and pending sends stop | permission is per channel, and withdrawal and unapproved campaigns stop sending; a withdrawal covers another profile made with the same address |
+| ✅ | R094.1 | SMS consent does not allow email |  |
+| ❌ | R094.2 | A withdrawn customer is out of the next export and pending sends stop | a withdrawal covers another profile made with the same address |
 | ✅ | R095.1 | Changing store access removes the former adviser's access to attachments at once |  |
 | ❌ | R096.1 | Deleting a marketing profile keeps the required tax record | erasing a profile also removes the name kept beside the order |
-| ⏳ | R096.2 | A restored copy does not switch consent back on | needs the restore tool, which does not exist yet |
+| ✅ | R096.2 | A restored copy does not switch consent back on |  |
 | ✅ | R097.1 | A return after redemption creates one balancing entry |  |
 | ✅ | R097.2 | Changing country never turns points into cash |  |
 | ✅ | R098.1 | Two bottles from one kit count as one conversion |  |
 | ✅ | R098.2 | Refunding the qualifying purchase reverses the conversion |  |
 | ✅ | R099.1 | The recipient sees no payment detail |  |
-| ❌ | R099.2 | A sender cannot enrol the recipient in marketing | permission is per channel, and withdrawal and unapproved campaigns stop sending |
-| ❌ | R100.1 | No reminder is prepared for withdrawn products, opted-out customers or restricted marketplace buyers | no reminder goes out for withdrawn scents or people who said no |
+| ✅ | R099.2 | A sender cannot enrol the recipient in marketing |  |
+| ✅ | R100.1 | No reminder is prepared for withdrawn products, opted-out customers or restricted marketplace buyers |  |
 | ✅ | R101.1 | Two guests cannot both take the last slot |  |
 | ✅ | R101.2 | Cancelling frees exactly one slot |  |
 | ✅ | R102.1 | Refill is off by default |  |
@@ -228,8 +228,8 @@ Revision cf83dd4, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R109.1 | Settlement moves the receivable to bank and fees and records no second sale |  |
 | ✅ | R109.2 | Every journal balances per entity and currency |  |
 | ✅ | R109.3 | An unbalanced or mixed-currency journal is refused |  |
-| ❌ | R110.1 | An export stays pending until acknowledged | a filing waits for its acknowledgement and a rejection stays |
-| ❌ | R110.2 | A rejected submission keeps its original reference and corrections | a filing waits for its acknowledgement and a rejection stays |
+| ✅ | R110.1 | An export stays pending until acknowledged |  |
+| ✅ | R110.2 | A rejected submission keeps its original reference and corrections |  |
 | ✅ | R111.1 | Charts open only lines the viewer may see |  |
 | ✅ | R111.2 | A zero denominator shows unavailable |  |
 | ✅ | R111.3 | Mixed currencies are never summed |  |
@@ -238,7 +238,7 @@ Revision cf83dd4, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R113.1 | Draft and embargoed items are absent from search and public output |  |
 | ✅ | R113.2 | A correction removes the obsolete wording |  |
 | ✅ | R114.1 | Expired creative leaves owned channels and enters a takedown queue |  |
-| ❌ | R115.1 | A blocked campaign sends nothing | permission is per channel, and withdrawal and unapproved campaigns stop sending |
+| ✅ | R115.1 | A blocked campaign sends nothing |  |
 | ❌ | R115.2 | Tracking parameters hold no address or sensitive segment | tracking carries nothing personal |
 | ✅ | R116.1 | A new adapter starts disabled |  |
 | ✅ | R116.2 | Passing an import test does not enable stock writes or messaging |  |

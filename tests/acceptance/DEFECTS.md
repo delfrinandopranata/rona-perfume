@@ -1,6 +1,6 @@
 # Open defects
 
-Found by the independent tests on 24 December 2026 against `build/platform` 85901f0. Each line names the failing test. Run one with:
+Found by the independent tests on 24 December 2026 against `build/platform` a947146. Each line names the failing test. Run one with:
 
     node --test --test-name-pattern='R071.2' "tests/acceptance/server/*.test.ts"
 
@@ -9,7 +9,6 @@ Found by the independent tests on 24 December 2026 against `build/platform` 8590
 | High | X01 | A store manager of one seller can run `ops.mode` BLOCK and stop checkout for every seller. The setting is stored for `*` | A seller's staff change only their own seller |
 | High | X01, R007.2 | A manager of Seminyak approves a refund raised at Senopati | The approver must cover the outlet of the request |
 | High | R015.2 | Restoring a copy fails with `REFUND_CEILING` when an order was placed and refunded after the copy. `later()` carries the refund and journal and not the order, tender or lines | The later sale and its refund are carried over, or the run names what it cannot carry |
-| High | R032.1, R061.2, R062.1, R064.1 | After a dossier is suspended, paid orders can still be picked, packed for a carrier and collected | A suspended document blocks new fulfilment at once |
 | High | R071.2 | A cancellation row for 1 unit of a 3-unit line releases all 3 units | Only the cancelled quantity is released, or the row is held for review |
 | High | X09 | Importing one 40-line order makes 131 database calls. Workers Free allows 50 | Every accepted file can be applied within the limit |
 | Medium | R080.2 | After an origin conflict between Tokopedia and TikTok, stock is still written to the shared pool | Both writes stop until someone compares them |
@@ -22,4 +21,4 @@ Found by the independent tests on 24 December 2026 against `build/platform` 8590
 | Low | R096.1 | The encrypted name stays in `orders.gift` after a customer is erased | The name is cleared, and the receipt stays |
 | Low | R115.2 | Campaign tracking accepts `jalan-rahasia-12` | No address or sensitive segment in tracking |
 | Low | X04 | `do/constructor`, `do/toString`, `do/__proto__`, `docs?kind=__proto__`, `export?table=__proto__` and an object as login handle return 503 | A client error |
-| Release | R013.1 | `npm run platform:gate` fails: 12 server files insert without a column list | The gate passes |
+| Release | R013.1 | `npm run platform:gate` fails: 5 server files insert without a column list (channels, launch, shared, index, jobs) | The gate passes |
