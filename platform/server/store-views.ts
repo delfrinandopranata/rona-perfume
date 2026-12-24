@@ -8,7 +8,7 @@ const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehou
 const costRoles: Role[] = ['finance', 'owner', 'buyer', 'studio'], sellable = "('bottle','partner','vial','kit')"
 /** Outlet filter for a view's roles, as SQL plus its one JSON parameter. */
 const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return p === null ? { sql: '(1=1 OR ?=0)', arg: '' } : { sql: `${col} IN (SELECT value FROM json_each(?))`, arg: JSON.stringify(p) } }
-const dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
+const countRoles: Role[] = ['warehouse', 'manager', 'cashier'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
 export const storeViews: Record<string, View> = {
   scent: {
@@ -92,6 +92,15 @@ export const storeViews: Record<string, View> = {
     roles: returnRoles, async run(c) {
       const f = within(c, returnRoles, 'o.location')
       return { now: c.now, items: await c.db.all(`SELECT r.id,r.qty,r.reason,r.seal,r.state,r.disposition,r.value,r.due,r.at,r.lot,r.line,o.id order_id,o.number,o.origin,o.currency,o.location,k.code,k.volume_ul,s.name,l.code lot_code,(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1) place,(SELECT json_group_array(json_object('lot',t.id,'code',t.code)) FROM (SELECT DISTINCT t.id,t.code FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=r.line AND h.state='done') t) sold FROM rma r JOIN orders o ON o.id=r.order_id JOIN order_line x ON x.id=r.line JOIN sku k ON k.id=x.sku JOIN scent s ON s.id=k.scent LEFT JOIN lot l ON l.id=r.lot WHERE r.entity=? AND ${f.sql} ORDER BY CASE r.state WHEN 'requested' THEN 0 WHEN 'received' THEN 1 ELSE 2 END,r.due LIMIT 100`, c.entity, f.arg).then(rows => rows.map(r => ({ ...r, sold: JSON.parse(r.sold) }))) }
+    }
+  },
+  /** What to count at one place. It names the lots and leaves the quantities out, so the count stays blind. */
+  sheet: {
+    roles: countRoles, async run(c, p) {
+      if (!p.location) return { items: [] }
+      c.at(p.location, ...countRoles)
+      const rows = await c.db.all("SELECT l.id,l.code,l.expiry,k.id sku,k.code sku_code,k.kind,k.volume_ul,n.name,(SELECT json_group_array(value) FROM alias a WHERE a.entity=l.entity AND a.kind='barcode' AND a.state='active' AND a.target=k.id) codes FROM stock s JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 ORDER BY n.name,k.volume_ul,l.code LIMIT 400", c.entity, p.location)
+      return { items: rows.map(r => ({ ...r, codes: JSON.parse(r.codes) })) }
     }
   },
   shifts: {

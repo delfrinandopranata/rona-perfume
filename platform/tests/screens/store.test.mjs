@@ -128,7 +128,7 @@ test('a delivery order goes out only on an approved lane and leaves stock when t
   const lane = await post(w0, 'staff/do/doc.save', { kind: 'lane', subject: '', data: { carrier: 'Example Road', service: 'Standard', direction: 'outward', mode: 'road', from: 'Bangsar', to: 'MY', max_ml: 500, max_units: 5, fee: 900, classification: 'UN1266 LQ', contract: 'Synthetic', accepted: true, promise_days: 3, expires: day } }), s = await as('safety', '/staff', 'MY')
   await post(w0, 'staff/do/doc.move', { id: lane.id, rev: lane.rev ?? 1, to: 'review', reason: 'Ready' }); await post(s, 'staff/do/doc.move', { id: lane.id, rev: lane.rev ?? 1, to: 'approved', reason: 'Checked' })
   const m = await as('manager', '/staff', 'MY'), o = await shopOrder(m, 'delivery', { lane: lane.id }, { address: '12 Jalan Contoh, 59000 Kuala Lumpur' })
-  const w = await payAndPick(o); await see(w, 'Selamat hari jadi'); await button(w, 'Pack a parcel').click(); let d = dialog(w); await fill(d, { 'Carrier lane': 1 }); await button(d, 'Pack a parcel').click(); await d.waitFor({ state: 'detached' })
+  const w = await payAndPick(o); await see(w, 'Selamat hari jadi'); await button(w, 'Pack a parcel').click(); let d = dialog(w); await fill(d, { 'Carrier lane': 1, 'Dangerous goods papers': 'Example form 1' }); await button(d, 'Pack a parcel').click(); await d.waitFor({ state: 'detached' })
   for (const [to, x] of [['Labelled', { 'Tracking code': 'TRK-1' }], ['Accepted by carrier', {}]]) { await button(w, 'Update').click(); d = dialog(w); await fill(d, { To: to, ...x, Evidence: 'Manifest 1' }); await button(d, 'Update').click(); await d.waitFor({ state: 'detached' }) }
   await see(w, 'With the carrier'); assert.equal((await api(w, 'order?id=' + o.id)).state, 'done')
 })

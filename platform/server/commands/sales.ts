@@ -49,10 +49,11 @@ const cleared = (c: Ctx, orderId: string) => c.guard('DOSSIER_BLOCKED', "NOT EXI
 const noParcel = (c: Ctx, where: string, arg: string) => c.guard('PARCEL_OPEN', `NOT EXISTS(SELECT 1 FROM hold h JOIN parcel p ON p.id=h.parcel WHERE ${where} AND h.state IN ('held','picked') AND p.state IN ('packed','label_unknown','labelled'))`, arg)
 const basketLines = list(obj({ sku: id, qty: int(1, 99) }), 30, 1)
 
-/** Resolve scans in one read. A tester, a held code or an unknown code never becomes a sale line. */
+/** Resolve scans in one read. A 12-digit UPC and the same number with a leading zero are one code, because scanners differ. A tester, a held code or an unknown code never becomes a sale line. */
+const twin = (code: string) => /^\d{12}$/.test(code) ? '0' + code : /^0\d{12}$/.test(code) ? code.slice(1) : code
 export async function scanner(c: Ctx, codes: string[]) {
-  const rows = await c.db.all("SELECT a.value,a.state,k.* FROM alias a JOIN sku k ON k.id=a.target WHERE a.entity=? AND a.kind='barcode' AND a.value IN (SELECT value FROM json_each(?)) AND a.state<>'retired'", c.entity, JSON.stringify(codes))
-  return (code: string) => oneScan(rows.filter(r => r.value === code))
+  const rows = await c.db.all("SELECT a.value,a.state,k.* FROM alias a JOIN sku k ON k.id=a.target WHERE a.entity=? AND a.kind='barcode' AND a.value IN (SELECT value FROM json_each(?)) AND a.state<>'retired'", c.entity, JSON.stringify(codes.flatMap(x => [x, twin(x)])))
+  return (code: string) => oneScan([...new Map(rows.filter(r => r.value === code || r.value === twin(code)).map(r => [r.id + r.state, r])).values()])
 }
 export const resolveScan = async (c: Ctx, code: string) => (await scanner(c, [code]))(code)
 function oneScan(rows: Row[]) {
@@ -260,7 +261,7 @@ define({
     async run(c, i) {
       const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && ['delivery', 'marketplace'].includes(o.fulfil), 'ORDER_STATE'); need(['paid', 'external'].includes(o.pay), 'UNPAID')
       if (o.fulfil === 'delivery') {
-        need(i.lane, 'LANE', 400)
+        need(i.lane, 'LANE', 400); need(i.documents.trim(), 'DOCUMENTS', 400)
         c.guard('LANE_NOT_ACCEPTED', "EXISTS(SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward')", i.lane, c.entity, c.now)
         // The carrier accepted a bottle size and a number of units. The quote kept to them, and another lane may be tighter.
         c.guard('LANE_LIMIT', "EXISTS(SELECT 1 FROM doc d WHERE d.id=?1 AND json_extract(d.data,'$.max_units')>=(SELECT sum(qty) FROM hold WHERE id IN (SELECT value FROM json_each(?2))) AND json_extract(d.data,'$.max_ml')*1000>=(SELECT max(k.volume_ul) FROM hold h JOIN order_line x ON x.id=h.line JOIN sku k ON k.id=x.sku WHERE h.id IN (SELECT value FROM json_each(?2))))", i.lane, JSON.stringify(i.holds))

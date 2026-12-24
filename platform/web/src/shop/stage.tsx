@@ -21,10 +21,11 @@ export function Bottle({ scent, kind, sizes, eager, className }: { scent: Scent;
   const set = isSet(scent), vial = kind === 'vial', prop = !set && !vial ? beside[scent.slug] : undefined, file = `/assets/scent/bottle-${scent.family}`, item = scent.items.find(i => i.kind === kind) ?? scent.items[0]!, alt = s('art_alt', { x: `${scent.name}, ${kindName(item)}` }), load = { decoding: 'async', loading: eager ? 'eager' : 'lazy', fetchPriority: eager ? 'high' : 'auto' } as const
   return <div className={cn('relative', set ? 'aspect-[520/953]' : vial ? 'aspect-[242/1459]' : 'aspect-[998/1174]', className)}>
     <span aria-hidden className="absolute inset-x-[-6%] bottom-[-4%] h-[12%] bg-[radial-gradient(closest-side,rgb(30_6_8/.42),transparent)]" />
-    {set ? <img src="/assets/scent/trio.webp" width={520} height={953} alt={alt} {...load} className="relative size-full object-contain" />
-      : vial ? <img src={`/assets/scent/vial-${scent.family === 'mixed' ? 'amber' : scent.family}.webp`} width={200} height={1206} alt={alt} {...load} className="relative size-full object-contain" />
-        : <img src={`${file}-480.webp`} srcSet={`${file}-480.webp 480w, ${file}.webp 998w`} sizes={sizes} width={998} height={1174} alt={alt} {...load} className="relative size-full object-contain" />}
-    {prop && <img src={`/assets/scent/${prop.file}.webp`} width={prop.w} height={prop.h} alt="" loading={load.loading} decoding="async" className={cn('absolute h-auto', prop.at)} />}
+    {set ? <img draggable={false} src="/assets/scent/trio.webp" width={520} height={953} alt={alt} {...load} className="relative size-full object-contain" />
+      : vial ? <img draggable={false} src={`/assets/scent/vial-${scent.family === 'mixed' ? 'amber' : scent.family}.webp`} width={200} height={1206} alt={alt} {...load} className="relative size-full object-contain" />
+        : <img draggable={false} src={`${file}-480.webp`} srcSet={`${file}-480.webp 480w, ${file}.webp 998w`} sizes={sizes} width={998} height={1174} alt={alt} {...load} className="relative size-full object-contain" />}
+    {prop && <img draggable={false} src={`/assets/scent/${prop.file}.webp`} width={prop.w} height={prop.h} alt="" loading={load.loading} decoding="async" className={cn('absolute h-auto', prop.at)} />}
   </div>
 }
+/** A name standing behind its bottle. */
 export const Word = ({ children, name, share, high, as: H = 'p', className }: { children?: ReactNode; name: string; share?: number; high?: string; as?: 'h1' | 'h2' | 'h3' | 'p'; className?: string }) => <H aria-hidden={H === 'p' || undefined} style={wordSize(name, share, high)} className={cn('text-center font-display leading-[.78] tracking-[-.02em] whitespace-nowrap text-(--word) uppercase', className)}>{children ?? name}</H>

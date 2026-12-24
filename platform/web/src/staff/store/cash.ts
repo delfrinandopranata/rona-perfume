@@ -23,3 +23,10 @@ export function countCash(currency: Currency, counts: Readonly<Record<string, nu
   if (!Number.isSafeInteger(total)) throw new RangeError('TOTAL')
   return total
 }
+
+/** What a customer is likely to hand over: the exact amount, then the next round sums that notes make. */
+export function handed(currency: Currency, total: number): number[] {
+  if (total <= 0) return []
+  const up = denominations[currency].filter(d => d.form === 'note' && d.minor >= (currency === 'IDR' ? 10000 : 500)).map(d => Math.ceil(total / d.minor) * d.minor)
+  return [total, ...[...new Set(up)].filter(n => n > total).sort((a, b) => a - b).slice(0, 3)]
+}

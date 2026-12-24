@@ -6,6 +6,7 @@ import { dateTime } from '../lib/format.ts'
 import { langs, setLang, t, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
 import { Link, go, match, useUrl } from '../lib/router.tsx'
+import { install, useApp } from '../lib/app.ts'
 import { Button, Dialog, Field, Input, Notice, Select, cn, problem } from '../ui/index.tsx'
 import { Door } from './Door.tsx'
 import { MeContext, holds } from './me.ts'
@@ -44,13 +45,13 @@ export default function Shell() {
   // Screens that failed to load get a second chance when contact returns.
   const lost = useRef(false)
   useEffect(() => { const f = () => { if (contact.failed) lost.current = true; else if (lost.current) { lost.current = false; for (const r of routes) screens.set(r.path, screen(r.load)); again(n => n + 1) } }; contact.subs.add(f); return () => { contact.subs.delete(f) } }, [])
-  const mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles)) : [], [me])
+  const app = useApp(), mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles)) : [], [me])
   if (down) return <main className="mx-auto max-w-lg p-6"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={enter}>{t('retry')}</Button>}>{t('err.OFFLINE')}</Notice></main>
   if (me === undefined) return null
   if (!me) return <Door onIn={enter} />
   const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!
   const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center rounded-md px-3 text-sm lg:min-h-9', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}>{t(r.nav!.label)}</Link></li> })}</ul></div> })}</nav>
-  const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" /><Button look="plain" onClick={async () => { await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button></div>
+  const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" /><Button look="plain" onClick={async () => { await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button>{app.install === 'ask' && <Button look="plain" onClick={install}>{t('app.install')}</Button>}{app.install === 'manual' && <p className="text-soft">{t('app.install.ios')}</p>}</div>
   return <MeContext.Provider value={me}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:p-3">{t('nav.skip')}</a>
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
