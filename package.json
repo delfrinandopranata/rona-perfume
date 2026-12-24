@@ -13,7 +13,7 @@
     "import:demo": "node tools/rehearse.mjs fixtures/channel-orders.csv",
     "budget": "node tools/budget.mjs",
     "typecheck": "tsc -p platform && tsc -p platform/web",
-    "test:platform": "node --test platform/tests/*.test.ts",
+    "test:platform": "node platform/tests/prepare.ts && node --test --test-concurrency=4 \"platform/tests/*.test.ts\" \"tests/acceptance/server/*.test.ts\"",
     "platform:build": "vite build --config platform/web/vite.config.ts",
     "platform:dev": "node platform/tools/dev.ts",
     "platform:gate": "node platform/tools/gate.ts",
