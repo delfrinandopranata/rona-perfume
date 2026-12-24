@@ -1,8 +1,8 @@
 # Independent acceptance results
 
-Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
+Revision ef3adc2, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 213 pass · ❌ 16 fail · ⏳ 23 pending, out of 252 checks
+✅ 241 pass · ❌ 6 fail · ⏳ 5 pending, out of 252 checks
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -24,32 +24,32 @@ Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R006.2 | Suspending a shop refuses its next API and export request |  |
 | ✅ | R006.3 | Every role is refused each action outside its scope |  |
 | ✅ | R007.1 | A requester cannot approve their own refund, including from a second login |  |
-| ❌ | R007.2 | Changing an amount after approval invalidates the approval | a manager of another store cannot approve this store |
+| ✅ | R007.2 | Changing an amount after approval invalidates the approval |  |
 | ✅ | R007.3 | An approval cannot be used twice |  |
 | ✅ | R008.1 | When the audit write fails the business change is not saved |  |
 | ✅ | R008.2 | A manager can follow a reversal and no token or private field appears |  |
 | ✅ | R008.3 | Audit rows cannot be changed or deleted |  |
-| ⏳ | R009.1 | Every primary action is reachable at 320 px | No test yet |
+| ✅ | R009.1 | Every primary action is reachable at 320 px |  |
 | ⏳ | R009.2 | Each keyboard shortcut has a labelled touch alternative | No test yet |
-| ⏳ | R010.1 | English in Indonesia keeps IDR amounts | No test yet |
+| ✅ | R010.1 | English in Indonesia keeps IDR amounts |  |
 | ✅ | R010.2 | Publication is refused while mandatory wording is missing in a required language |  |
-| ⏳ | R010.3 | All three language packs hold the same keys with the same placeholders | No test yet |
+| ✅ | R010.3 | All three language packs hold the same keys with the same placeholders |  |
 | ⏳ | R011.1 | A return can be completed by keyboard alone | No test yet |
-| ⏳ | R011.2 | A checkout works at 200% zoom with named controls | No test yet |
-| ⏳ | R011.3 | Focus returns to the control that opened a dialog | No test yet |
-| ⏳ | R011.4 | Basket changes are announced | No test yet |
-| ⏳ | R012.1 | After sign-out and loss of network no customer, till or account data can be read | No test yet |
+| ✅ | R011.2 | A checkout works at 200% zoom with named controls |  |
+| ✅ | R011.3 | Focus returns to the control that opened a dialog |  |
+| ✅ | R011.4 | Basket changes are announced |  |
+| ✅ | R012.1 | After sign-out and loss of network no customer, till or account data can be read |  |
 | ✅ | R012.2 | API responses are marked no-store |  |
-| ⏳ | R013.1 | A paid binding, a trial or an unclassified host fails the release check | No test yet |
+| ❌ | R013.1 | A paid binding, a trial or an unclassified host fails the release check | the release gate accepts the code as it stands |
 | ✅ | R014.1 | At simulated quota loss checkout stops and a stale stock notice shows |  |
-| ⏳ | R014.2 | The stop-sale checklist opens without the database | the stop-sale checklist is a screen that is not built yet |
+| ✅ | R014.2 | The stop-sale checklist opens without the database |  |
 | ✅ | R014.3 | Background work slows before orders stop |  |
 | ✅ | R015.1 | A restored copy starts with all sending off |  |
-| ❌ | R015.2 | A later refund and deletion replay onto the restored copy and balances agree | an order placed and refunded after the copy is not lost |
-| ⏳ | R016.1 | The earlier Worker reads the newer schema | needs a second release and migration to compare |
-| ⏳ | R016.2 | Migrations only add. A destructive downgrade does not run by itself | needs a second release and migration to compare |
+| ✅ | R015.2 | A later refund and deletion replay onto the restored copy and balances agree |  |
+| ⏳ | R016.1 | The earlier Worker reads the newer schema | needs a released version to compare |
+| ❌ | R016.2 | Migrations only add. A destructive downgrade does not run by itself | migrations only add, and the gate refuses one that removes |
 | ✅ | R017.1 | Searching jasmine, melati and melur finds the approved description |  |
-| ⏳ | R017.2 | A scent note is never presented as an ingredient | a storefront product page is needed to see how notes are labelled |
+| ✅ | R017.2 | A scent note is never presented as an ingredient |  |
 | ✅ | R018.1 | Scanning a 2 ml tester cannot sell a 50 ml bottle |  |
 | ✅ | R018.2 | A duplicate active barcode blocks both mappings until review |  |
 | ✅ | R019.1 | A consigned sale creates a payable to its owner |  |
@@ -102,17 +102,17 @@ Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R043.1 | An unapproved new tax rate prevents affected sales |  |
 | ✅ | R043.2 | An issued receipt keeps its original tax rule |  |
 | ✅ | R044.1 | An unknown platform fee is labelled missing or estimated and profit is not shown as settled |  |
-| ⏳ | R045.1 | Skipping every question still returns the catalogue | the customer screens are built on another branch |
-| ⏳ | R045.2 | A disliked note lowers rank | the customer screens are built on another branch |
-| ⏳ | R045.3 | No allergy assurance appears in any language | the customer screens are built on another branch |
+| ✅ | R045.1 | Skipping every question still returns the catalogue |  |
+| ✅ | R045.2 | A disliked note lowers rank |  |
+| ✅ | R045.3 | No allergy assurance appears in any language |  |
 | ✅ | R046.1 | A tester is never offered for purchase in a comparison |  |
 | ✅ | R046.2 | Removing a saved scent cancels its reminders |  |
 | ✅ | R047.1 | A withdrawn scent cannot be bought through an old link |  |
-| ⏳ | R047.2 | Reviews are separate from claims | the customer screens are built on another branch |
+| ✅ | R047.2 | Reviews are separate from claims |  |
 | ✅ | R048.1 | Facets, search and sitemap never reveal hidden or restricted variants |  |
-| ⏳ | R048.2 | An empty search offers removable filters | the customer screens are built on another branch |
-| ⏳ | R048.3 | A misspelling still finds the scent | the customer screens are built on another branch |
-| ⏳ | R049.1 | Changing market keeps the earlier basket apart | the customer screens are built on another branch |
+| ✅ | R048.2 | An empty search offers removable filters |  |
+| ✅ | R048.3 | A misspelling still finds the scent |  |
+| ✅ | R049.1 | Changing market keeps the earlier basket apart |  |
 | ✅ | R049.2 | A changed price or stock level requires a fresh review |  |
 | ✅ | R050.1 | Two buyers of the last bottle give one order |  |
 | ✅ | R050.2 | A network retry returns the first result with no second order |  |
@@ -122,7 +122,7 @@ Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R053.1 | A stale login cannot resume another cashier's shift |  |
 | ✅ | R053.2 | A tester scan offers a sample action |  |
 | ✅ | R054.1 | A bottle reserved at the counter cannot be sold online |  |
-| ⏳ | R054.2 | An offline draft has no completed receipt | the customer screens are built on another branch |
+| ⏳ | R054.2 | An offline draft has no completed receipt | the till screen is not built yet |
 | ✅ | R055.1 | A reprint changes no tender or stock |  |
 | ✅ | R055.2 | One unit cannot be refunded twice |  |
 | ✅ | R056.1 | An unresolved cash variance needs a supervisor |  |
@@ -172,11 +172,11 @@ Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R078.2 | An uncertain alias is never merged |  |
 | ✅ | R079.1 | Tokopedia and TikTok totals stay separate |  |
 | ✅ | R079.2 | Missing attribution stays unknown |  |
-| ❌ | R080.1 | A mirrored listing uses one budget slice | a shared pool is spent and written once, and a conflict stops both shops |
-| ❌ | R080.2 | A status conflict stops both writes | a shared pool is spent and written once, and a conflict stops both shops |
+| ✅ | R080.1 | A mirrored listing uses one budget slice |  |
+| ❌ | R080.2 | A status conflict stops both writes | a conflict about one order stops stock writes to both shops |
 | ✅ | R081.1 | An unregistered client cannot use API mode |  |
-| ❌ | R081.2 | A Malaysian Blibli mapping is refused | Blibli stays in Indonesia and needs a known pickup point |
-| ❌ | R082.1 | A missing pickup point sends the line to review and moves no stock | Blibli stays in Indonesia and needs a known pickup point |
+| ✅ | R081.2 | A Malaysian Blibli mapping is refused |  |
+| ❌ | R082.1 | A missing pickup point sends the line to review and moves no stock | a Blibli order needs a known pickup point |
 | ✅ | R083.1 | A repeated page in another order adds no picks |  |
 | ✅ | R083.2 | A line cancelled late cannot be packed |  |
 | ✅ | R084.1 | An order paid across two statements closes only after both agree |  |
@@ -199,9 +199,9 @@ Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R093.1 | Two people sharing a phone number do not see each other's history |  |
 | ✅ | R093.2 | Guest checkout needs no account |  |
 | ✅ | R094.1 | SMS consent does not allow email |  |
-| ❌ | R094.2 | A withdrawn customer is out of the next export and pending sends stop | a withdrawal covers another profile made with the same address |
+| ✅ | R094.2 | A withdrawn customer is out of the next export and pending sends stop |  |
 | ✅ | R095.1 | Changing store access removes the former adviser's access to attachments at once |  |
-| ❌ | R096.1 | Deleting a marketing profile keeps the required tax record | erasing a profile also removes the name kept beside the order |
+| ✅ | R096.1 | Deleting a marketing profile keeps the required tax record |  |
 | ✅ | R096.2 | A restored copy does not switch consent back on |  |
 | ✅ | R097.1 | A return after redemption creates one balancing entry |  |
 | ✅ | R097.2 | Changing country never turns points into cash |  |
@@ -214,7 +214,7 @@ Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R101.2 | Cancelling frees exactly one slot |  |
 | ✅ | R102.1 | Refill is off by default |  |
 | ✅ | R102.2 | A sealed resale bottle or an uncertain identity is refused with a replacement offered |  |
-| ❌ | R103.1 | A mismatched source lot prevents collection | nobody can mark a refill ready without the finishing checks |
+| ✅ | R103.1 | A mismatched source lot prevents collection |  |
 | ✅ | R103.2 | A quantity variance opens an investigation |  |
 | ✅ | R104.1 | Unsupported characters and unreviewed changes block printing |  |
 | ✅ | R104.2 | Mandatory warnings survive personalisation |  |
@@ -239,7 +239,7 @@ Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R113.2 | A correction removes the obsolete wording |  |
 | ✅ | R114.1 | Expired creative leaves owned channels and enters a takedown queue |  |
 | ✅ | R115.1 | A blocked campaign sends nothing |  |
-| ❌ | R115.2 | Tracking parameters hold no address or sensitive segment | tracking carries nothing personal |
+| ✅ | R115.2 | Tracking parameters hold no address or sensitive segment |  |
 | ✅ | R116.1 | A new adapter starts disabled |  |
 | ✅ | R116.2 | Passing an import test does not enable stock writes or messaging |  |
 | ✅ | R117.1 | Accepted, quarantined and excluded rows add up to the source rows |  |
@@ -249,12 +249,12 @@ Revision 50c6ef5, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 | ✅ | R119.1 | A passing storefront build does not enable a stalled seller route |  |
 | ✅ | R119.2 | A failed smoke test stops promotion |  |
 | ✅ | R120.1 | Detected drift suspends one channel and the others keep their confirmed allocations |  |
-| ❌ | X01 | Staff of one seller learn nothing of another through reads, counts, errors, exports or identifiers | one seller cannot stop or probe another through shared settings; a manager of another store cannot approve this store |
+| ✅ | X01 | Staff of one seller learn nothing of another through reads, counts, errors, exports or identifiers |  |
 | ✅ | X02 | Every private endpoint refuses a request with no session |  |
 | ✅ | X03 | Changes from a foreign origin are refused |  |
-| ❌ | X04 | Malformed, oversized and hostile input gives a client error, never a server error or a leak | hostile input is refused without a server error or a leak |
-| ❌ | X05 | Error replies hold no SQL, stack trace or table name | hostile input is refused without a server error or a leak; a duplicate does not name the table and column |
+| ✅ | X04 | Malformed, oversized and hostile input gives a client error, never a server error or a leak |  |
+| ✅ | X05 | Error replies hold no SQL, stack trace or table name |  |
 | ✅ | X06 | Session cookies are HttpOnly, Secure and SameSite |  |
 | ✅ | X07 | Repeated failed logins are slowed |  |
-| ❌ | X08 | No business table lets a unit or amount become fractional | no money or unit column holds a fraction |
+| ✅ | X08 | No business table lets a unit or amount become fractional |  |
 | ❌ | X09 | Each request stays inside the Free plan limits for queries and rows | a 40-line marketplace order is imported and picked within one request each |
