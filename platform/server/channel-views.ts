@@ -15,7 +15,7 @@ export const channelViews: Record<string, View> = {
         c.db.all("SELECT id,subject FROM doc WHERE entity=? AND kind='issue' AND state<>'closed' AND subject LIKE 'poolstop:%'", c.entity),
         c.db.all("SELECT json_extract(data,'$.provider') provider,expires FROM doc WHERE entity=? AND kind='contract' AND state='approved' AND expires>? AND json_extract(data,'$.market')=?", c.entity, c.now, c.actor.market),
         c.db.all('SELECT a.*,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 200', c.entity),
-        c.db.all('SELECT * FROM listing WHERE entity=? ORDER BY state DESC LIMIT 100', c.entity),
+        c.db.all('SELECT g.*,k.code,k.volume_ul own_ul,s.name own FROM listing g LEFT JOIN sku k ON k.id=g.sku LEFT JOIN scent s ON s.id=k.scent WHERE g.entity=? ORDER BY g.state DESC LIMIT 100', c.entity),
         c.db.all("SELECT * FROM outbox WHERE entity=? AND state<>'confirmed' AND receipt<>'superseded' ORDER BY at DESC LIMIT 60", c.entity),
         c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity),
         c.db.all("SELECT r.id,r.state,r.due,o.number,o.origin FROM rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=? AND o.pay='external' AND r.state IN ('requested','received')", c.entity)])
@@ -33,6 +33,9 @@ export const channelViews: Record<string, View> = {
       items: await c.db.all("SELECT e.ext_order,e.origin,e.shop,o.id,o.number,o.state,o.day,min(e.deadline) deadline,count(*) lines,sum(e.state='cancelled') cancelled,group_concat(DISTINCT e.attribution) attribution,o.total FROM ext_line e JOIN orders o ON o.id=e.order_id WHERE e.entity=?1 AND (?2='' OR e.connection=?2) GROUP BY o.id ORDER BY o.at DESC LIMIT 100", c.entity, p.connection ?? '')
     })
   },
+  /** Who changed a connection, listing, slice or message, newest first. Words only, no vendor payloads. */
+  channeltrail: { roles: ['channels', 'owner', 'manager', 'finance'], run: async (c, p) => ({ items: await c.db.all("SELECT a.at,a.op,a.reason,a.detail,COALESCE((SELECT name FROM staff f WHERE f.person=a.person AND f.entity=a.entity LIMIT 1),a.person) name FROM audit a WHERE a.entity=? AND a.object=? AND substr(a.op,1,instr(a.op,'.')-1) IN ('connection','listing','allocation','outbox','oversell','statement','bank','variance','import') ORDER BY a.seq DESC LIMIT 40", c.entity, p.id ?? '') }) },
+  statement: { roles: ['finance', 'owner', 'channels'], async run(c, p) { const x = await c.db.must('STATEMENT', 'SELECT s.*,n.route,n.shop FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id=? AND s.entity=?', p.id ?? '', c.entity); return { ...x, lines: await c.db.all('SELECT l.*,o.number FROM statement_line l LEFT JOIN orders o ON o.id=l.order_id WHERE l.statement=? ORDER BY l.n', x.id), revisions: await c.db.all('SELECT id,rev,net,declared,day,state FROM statement WHERE entity=? AND connection=? AND ext=? ORDER BY rev DESC', c.entity, x.connection, x.ext), bank: await c.db.all("SELECT b.reference,b.day,m.amount FROM bank_match m JOIN bank_entry b ON b.id=m.bank WHERE m.kind='statement' AND m.target=?", x.id) } } },
   /** Reads the vendor's own statements and books nothing. A person imports each one after looking at it. */
   payouts: {
     roles: ['finance', 'channels', 'owner'], async run(c, p) {

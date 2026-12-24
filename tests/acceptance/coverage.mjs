@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { readdirSync, writeFileSync } from 'node:fs'
 import { all } from './checks.mjs'
 const at = import.meta.dirname, list = d => readdirSync(`${at}/${d}`).filter(f => /\.test\.(ts|mjs)$/.test(f)).map(f => `${at}/${d}/${f}`)
-const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...process.argv.slice(2).length ? process.argv.slice(2).flatMap(list) : list('server')], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, NODE_TEST_CONTEXT: undefined } })
+const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...process.argv.slice(2).length ? process.argv.slice(2).flatMap(list) : ['server', 'platform', 'screens'].flatMap(list)], { encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, NODE_TEST_CONTEXT: undefined } })
 const state = new Map(all.map(c => [c.id, { passed: 0, failed: [], pending: '' }]))
 for (const m of run.stdout.matchAll(/^\s*(not ok|ok) \d+ - \[([^\]]+)\] (.*)$/gm)) for (const id of m[2].split(' ')) {
   const s = state.get(id); if (!s) continue

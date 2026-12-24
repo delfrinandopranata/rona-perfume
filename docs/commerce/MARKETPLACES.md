@@ -2,7 +2,7 @@
 
 ## Coverage and partner evidence
 
-These are planned adapters. The executable fixture processes a common internal CSV format. It makes no vendor request. File access, API eligibility and charges must be established separately for every seller. Use legitimate partner onboarding. Never ask for seller passwords, scrape a dashboard, reproduce a private signature from an example or rely on a market’s API contract in another country.
+The connections in `platform/server/vendors` are written and switched off. [Vendor API facts](VENDOR_APIS.md) and [what the owner supplies](SELLER_ACCESS.md) hold the current findings. The rest of this section describes the original plan and the executable fixture. The executable fixture processes a common internal CSV format. It makes no vendor request. File access, API eligibility and charges must be established separately for every seller. Use legitimate partner onboarding. Never ask for seller passwords, scrape a dashboard, reproduce a private signature from an example or rely on a market’s API contract in another country.
 
 | Route | Access research and first implementation | Prove before enabling writes |
 |---|---|---|

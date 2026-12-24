@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
-import { refusals } from '../../web/src/staff/refusals.ts'
+import { words as refusals } from '../../web/src/staff/parts/lang.ts'
 import { gtinCheckDigit } from '../../web/src/staff/store/scan.ts'
 
 const port = 5190 + process.pid % 400, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), people = {}, trouble = []

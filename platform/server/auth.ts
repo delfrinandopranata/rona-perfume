@@ -40,7 +40,7 @@ export async function enrol(env: Env, body: Row, now: number) {
   }
   const t = await db.must('INVITE', 'SELECT * FROM staff WHERE id=?', inv.staff)
   need(t.totp, 'INVITE', 403)
-  const step = await matchStep(await unseal(env, 'totp', t.totp), String(body.code), t.totp_last, now)
+  const step = await matchStep(await unseal(env, 'totp', t.totp), text(body.code), t.totp_last, now)
   need(step, 'CODE', 403)
   const key = secret(20), recovery = secret(20)
   await db.batch([
@@ -54,9 +54,10 @@ export async function enrol(env: Env, body: Row, now: number) {
 export async function login(env: Env, body: Row, ip: string, now: number) {
   const db = new Db(env.DB), handle = text(body.handle).toLowerCase().slice(0, 60)
   await throttle(db, 'login:' + await mac(env, 'ip', ip), 30, 15 * 60000, now)
-  await throttle(db, 'login:' + handle, 8, 15 * 60000, now)
   const t = await db.one('SELECT * FROM staff WHERE handle=?', handle)
   const keyOk = same2(await sha(text(body.key)), t?.key_hash ?? '0'.repeat(64))
+  // Wrong keys count against the name, and wrong codes against the account. A stranger who knows a name cannot lock its owner out.
+  await throttle(db, keyOk ? 'code:' + t!.id : 'login:' + handle, 8, 15 * 60000, now)
   const step = t?.totp && t.state === 'active' ? await matchStep(await unseal(env, 'totp', t.totp), text(body.code), t.totp_last, now) : 0
   if (!keyOk || !step) throw new Fail('SIGN_IN', 403)
   const token = secret(32), hash = await sha(token)
@@ -97,7 +98,7 @@ export async function logout(env: Env, actor: Actor) { const db = new Db(env.DB)
 export async function stepUp(env: Env, actor: Actor, code: string, now: number) {
   const db = new Db(env.DB); await throttle(db, 'step:' + actor.staff, 8, 15 * 60000, now)
   const t = await db.must('STAFF', 'SELECT * FROM staff WHERE id=?', actor.staff)
-  const step = await matchStep(await unseal(env, 'totp', t.totp), String(code ?? ''), t.totp_last, now)
+  const step = await matchStep(await unseal(env, 'totp', t.totp), text(code), t.totp_last, now)
   need(step, 'CODE', 403)
   await db.batch([db.guard('CODE', 'EXISTS(SELECT 1 FROM staff WHERE id=? AND totp_last<?)', actor.staff, step), db.q('UPDATE staff SET totp_last=? WHERE id=?', step, actor.staff), db.q('UPDATE session SET step_up=? WHERE hash=?', now + 5 * 60000, actor.session)])
   return { until: now + 5 * 60000 }
@@ -126,7 +127,7 @@ define({
     roles: ['owner', 'admin'], step: true, input: { id, reason: s() },
     async run(c, i) {
       const t = await c.db.must('STAFF', 'SELECT * FROM staff WHERE id=? AND entity=?', i.id, c.entity)
-      need(t.person !== c.actor.person, 'SELF', 403)
+      need(t.person !== c.actor.person, 'SELF', 403); need(c.has('owner') || !await c.db.one("SELECT 1 FROM staff_grant WHERE staff=? AND role='owner'", i.id), 'FORBIDDEN', 403)
       c.add("UPDATE staff SET state='suspended',key_hash=NULL WHERE id=?", i.id).add('UPDATE session SET revoked=1 WHERE staff=?', i.id).add('UPDATE invite SET used=1 WHERE staff=?', i.id)
       return { id: i.id }
     }
