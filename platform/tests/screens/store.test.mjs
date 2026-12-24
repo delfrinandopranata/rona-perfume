@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
+import { words as refusals } from '../../web/src/staff/parts/lang.ts'
 import { gtinCheckDigit } from '../../web/src/staff/store/scan.ts'
 
 const port = 5190 + process.pid % 400, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), people = {}, trouble = []
@@ -101,8 +102,34 @@ test('a recall blocks the lot, lists what it touched and closes only when all is
   const p = await as('safety', '/staff/lots'); await p.getByRole('link', { name: /^S01-A/ }).first().click(); await button(p, 'Start a recall').click(); await fill(dialog(p), { Reason: 'Pump leak reports' }); await button(dialog(p), 'Start a recall').click(); await see(p, 'People who have it'); await see(p, 'items still need a decision')
   assert.equal(await button(p, 'Close recall').count(), 0)
   // A walk-in buyer cannot be reached, but someone still has to write down that decision.
-  for (const rows = p.locator('main tr').filter({ has: button(p, 'Decide') }).filter({ has: p.locator('td:nth-child(4)').getByText('–', { exact: true }) }); await p.getByText('items still need a decision').count();) { await rows.first().getByRole('button', { name: 'Decide' }).click(); const d = dialog(p); await fill(d, { Result: 'Resolved', Decision: 'Isolated and counted' }); await button(d, 'Decide').click(); await d.waitFor({ state: 'detached' }); await p.waitForTimeout(150) }
+  for (const rows = p.locator('main tr').filter({ has: button(p, 'Decide') }).filter({ has: p.locator('td:nth-child(4)').getByText('–', { exact: true }) }); await p.getByText('items still need a decision').count();) { await rows.first().getByRole('button', { name: 'Decide' }).click(); const d = dialog(p); await fill(d, { Status: 'Resolved', Decision: 'Isolated and counted' }); await button(d, 'Decide').click(); await d.waitFor({ state: 'detached' }); await p.waitForTimeout(150) }
   await button(p, 'Close recall').click(); await fill(dialog(p), { 'Preventive action': 'Pump supplier audit' }); await button(dialog(p), 'Close recall').click(); await see(p, 'Waiting for approval')
   const c = await as('cashier2', '/staff/till'); assert.ok(c)
+})
+const post = (p, path, body) => p.evaluate(async ([path, body]) => { const r = await fetch('/api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw Error(path + ' ' + JSON.stringify(j)); return j }, [path, body])
+/** An order placed the way the shop places it. */
+async function shopOrder(p, fulfil, extra = {}, place = {}) {
+  const c = await api(p, 'catalogue'), store = (await api(p, 'organisation')).locations.find(l => l.kind === 'store'), q = await post(p, 'shop/quote', { market: 'MY', location: store.id, lines: [{ sku: c.items.find(k => k.code === 'S02').id, qty: 1 }], fulfil, ...extra }), secret = 'ab'.repeat(24)
+  const o = await post(p, 'shop/order', { quote: q.id, secret: secret + fulfil, total: q.total, lang: 2, gift: { wrap: true, message: 'Selamat hari jadi', recipient: 'Aina' }, ...place }); return { ...o, total: q.total, secret: secret + fulfil }
+}
+/** Payment seen in the bank, then every lot scanned: pack, lot label, seal, leak. */
+async function payAndPick(order) {
+  const m = await as('manager', '/staff/orders/' + order.id, 'MY'); await button(m, 'Record payment').click(); await fill(dialog(m), { Kind: 'Bank transfer', Evidence: 'Seen in the bank or provider app', Reference: 'TRF-' + order.id.slice(-6) }); await button(dialog(m), 'Record payment').click(); await m.locator('header').getByText('paid', { exact: true }).waitFor()
+  const w = await as('warehouse', '/staff/orders/' + order.id, 'MY', 375), h = (await api(w, 'order?id=' + order.id)).holds[0], b = await as('buyer', '/staff', 'MY'), barcode = async c => (await api(b, 'sku?id=' + (await api(b, 'catalogue')).items.find(k => k.code === c).id)).aliases.find(a => a.kind === 'barcode').value, code = await barcode('S02'), other = await barcode('S01')
+  await button(w, 'Start picking').click(); const d = dialog(w); await scan(d, other); await see(d, refusals['err.WRONG_PACK'][2]); await scan(d, code); await d.getByLabel('Scan or type the lot number').waitFor(); await scan(d, 'OTHER-1'); await see(d, refusals['err.WRONG_LOT'][2]); await scan(d, h.lot_code); await d.getByLabel('Seal is intact').check(); assert.ok(await button(d, 'Goods are ready').isDisabled()); await d.getByLabel('No leak').click(); await button(d, 'Goods are ready').click(); await d.waitFor({ state: 'detached' }); return w
+}
+test('a paid pickup order in Malaysia is scanned, then handed over once against its code', async () => {
+  const m = await as('manager', '/staff', 'MY'), o = await shopOrder(m, 'pickup'); await payAndPick(o)
+  const found = await post(m, 'shop/lookup', { secret: o.secret }), code = found.pickup; assert.ok(code)
+  const c = await as('cashier', '/staff/orders', 'MY'); await button(c, 'Hand over order').click(); await fill(dialog(c), { Code: 'WRONG12345' }); await button(dialog(c), 'Hand over order').click(); await see(c, refusals['err.PICKUP_CODE'][2]); await fill(dialog(c), { Code: code }); await button(dialog(c), 'Hand over order').click(); await c.waitForURL(/orders\/or_/); await c.locator('header').getByText('done', { exact: true }).waitFor(); await see(c, 'RM')
+})
+test('a delivery order goes out only on an approved lane and leaves stock when the carrier accepts it', async () => {
+  const w0 = await as('warehouse', '/staff/dispatch', 'MY', 375), day = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10)
+  const lane = await post(w0, 'staff/do/doc.save', { kind: 'lane', subject: '', data: { carrier: 'Example Road', service: 'Standard', direction: 'outward', mode: 'road', from: 'Bangsar', to: 'MY', max_ml: 500, max_units: 5, fee: 900, classification: 'UN1266 LQ', contract: 'Synthetic', accepted: true, promise_days: 3, expires: day } }), s = await as('safety', '/staff', 'MY')
+  await post(w0, 'staff/do/doc.move', { id: lane.id, rev: lane.rev ?? 1, to: 'review', reason: 'Ready' }); await post(s, 'staff/do/doc.move', { id: lane.id, rev: lane.rev ?? 1, to: 'approved', reason: 'Checked' })
+  const m = await as('manager', '/staff', 'MY'), o = await shopOrder(m, 'delivery', { lane: lane.id }, { address: '12 Jalan Contoh, 59000 Kuala Lumpur' })
+  const w = await payAndPick(o); await see(w, 'Selamat hari jadi'); await button(w, 'Pack a parcel').click(); let d = dialog(w); await fill(d, { 'Carrier lane': 1 }); await button(d, 'Pack a parcel').click(); await d.waitFor({ state: 'detached' })
+  for (const [to, x] of [['Labelled', { 'Tracking code': 'TRK-1' }], ['Accepted by carrier', {}]]) { await button(w, 'Update').click(); d = dialog(w); await fill(d, { To: to, ...x, Evidence: 'Manifest 1' }); await button(d, 'Update').click(); await d.waitFor({ state: 'detached' }) }
+  await see(w, 'With the carrier'); assert.equal((await api(w, 'order?id=' + o.id)).state, 'done')
 })
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))

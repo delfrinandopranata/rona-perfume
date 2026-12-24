@@ -2,7 +2,7 @@ import type { Lang, Market } from './types.ts'
 
 /** /my/en/scent/pagi. Country and language are independent parts of the address. */
 export interface Route { market: Market; lang: Lang; page: Page; slug: string; query: string }
-export const pages = ['', 'collection', 'scent', 'finder', 'compare', 'sets', 'bag', 'checkout', 'order', 'member', 'journal', 'gift'] as const
+export const pages = ['', 'collection', 'scent', 'finder', 'compare', 'sets', 'bag', 'checkout', 'order', 'member', 'journal', 'gift', 'visit'] as const
 export type Page = (typeof pages)[number]
 export const codes = ['id', 'ms', 'en'] as const
 

@@ -5,11 +5,12 @@ import { t, useLang } from '../../lib/lang.ts'
 import type { Params } from '../../lib/router.tsx'
 import { Badge, Button, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
 import { Act, Figures, Row2, To, one, text, useChoices } from '../parts/index.tsx'
+import { channel } from '../products/Variant.tsx'
 
 const parts = ['lot', 'order', 'transfer', 'listing', 'contact']
 export default function Recall({ params }: { params: Params }) {
   useLang(); const d = useView('recall', { id: params.id }), pick = useChoices()
-  const what = (i: Row) => { if (i.number) return <To href={'/staff/orders/' + i.target}>{i.number}</To>; if (i.lot_code) { const [, place, bucket] = /@(.*)#(.*)$/.exec(i.target) ?? []; return `${i.lot_code} · ${pick.place(place)} · ${t('bucket.' + bucket)}` } const m = /^(sample|refill|trade):(.*)$/.exec(i.target); return m ? `${t('rcl.' + m[1])} ${m[2]}` : i.target }
+  const what = (i: Row) => { if (i.number) return <To href={'/staff/orders/' + i.target}>{i.number}</To>; if (i.lot_code) { const [, place, bucket] = /@(.*)#(.*)$/.exec(i.target) ?? []; return `${i.lot_code} · ${pick.place(place)} · ${t('bucket.' + bucket)}` } if (i.origin) return `${channel(i.origin)} · ${i.shop} · ${i.target.split('/').slice(1).filter(Boolean).join(' / ')}`; const m = /^(sample|refill|trade):(.*)$/.exec(i.target); return m ? `${t('rcl.' + m[1])} ${m[2]}` : i.target }
   return <Ready of={d}>{r => { const items = r.items as Row[], open = items.filter(i => i.state === 'open'), missed = items.filter(i => i.state === 'unreachable'), undecided = items.filter(i => i.state === 'open' || !i.decision)
     return <Page title={t('rcl.of', { lot: r.lot_code })} lead={r.reason} action={<Row2><State of={r.state} /><Button look="plain" onClick={() => window.print()}>{t('print')}</Button></Row2>}><p className="text-sm text-soft">{t('rcl.opened', { at: dateTime(r.at) })} · <To href={'/staff/lots/' + r.lot}>{t('rcl.trace')}</To></p>
       <Figures items={[[t('rcl.affected'), num(items.length)], [t('rcl.openitems'), num(open.length), open.length > 0], [t('rcl.unreachable'), num(missed.length), missed.length > 0], [t('rcl.resolved'), num(items.filter(i => i.state === 'resolved').length)]]} /><Notice tone="warn">{t('rcl.nocontact')}</Notice>

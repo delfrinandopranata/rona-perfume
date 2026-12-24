@@ -55,7 +55,7 @@ test('one key opens one order and one profile, and a matching contact joins noth
 })
 test('R099 the gift page shows the gift and nothing about money or the buyer', async () => {
   const w = await t.web('MY', kit('MY'), {}, { ...who, gift: { wrap: true, message: 'Selamat hari jadi', recipient: 'Friend' } }); await t.pay('MY', w.o.id, w.q.total); await t.pick('MY', w.o.id)
-  const g = await pub.giftView(t.env, { code: (await see(w.secret)).pickup }); assert.deepEqual(Object.keys(g).sort(), ['items', 'message', 'ready', 'recipient', 'store']); assert(!JSON.stringify(g).includes(String(w.q.total))); assert(!JSON.stringify(g).includes(who.name)); await refuses(pub.giftView(t.env, { code: 'AAAAAAAAAA' }), 'ORDER')
+  const g = await pub.giftView(t.env, { code: (await see(w.secret)).pickup }); assert.deepEqual(Object.keys(g).sort(), ['address', 'fulfil', 'items', 'message', 'open', 'ready', 'recipient', 'state', 'store']); assert(!JSON.stringify(g).includes(String(w.q.total))); assert(!JSON.stringify(g).includes(who.name)); await refuses(pub.giftView(t.env, { code: 'AAAAAAAAAA' }), 'ORDER')
 })
 test('stock set aside for a marketplace is never quoted on the website', async () => {
   const sku = t.w.ID.sku.S03!, store = t.w.ID.store, ask = (qty: number) => pub.quote(t.env, { market: 'ID', location: store, lines: [{ sku, qty }], fulfil: 'pickup' }, '8.8.8.8', t.now), free = await t.free(sku)
