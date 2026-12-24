@@ -21,7 +21,7 @@ async function matchStep(secret32: string, code: string, after: number, now: num
 }
 export async function throttle(db: Db, k: string, limit: number, windowMs: number, now: number) {
   const bucket = Math.floor(now / windowMs)
-  const r = await db.one('INSERT INTO throttle VALUES(?,?,1) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN bucket=excluded.bucket THEN n+1 ELSE 1 END,bucket=excluded.bucket RETURNING n', k, bucket)
+  const r = await db.one('INSERT INTO throttle(k,bucket,n) VALUES(?,?,1) ON CONFLICT(k) DO UPDATE SET n=CASE WHEN bucket=excluded.bucket THEN n+1 ELSE 1 END,bucket=excluded.bucket RETURNING n', k, bucket)
   need(r!.n <= limit, 'SLOW_DOWN', 429)
 }
 const SESSION = 10 * 3600000, IDLE = 45 * 60000
@@ -112,7 +112,7 @@ define({
       // A known person keeps one identity across logins, so dual control compares people and not accounts.
       if (i.person) await c.db.must('PERSON', 'SELECT 1 FROM staff WHERE person=? AND entity=?', i.person, c.entity)
       c.add("INSERT INTO staff(id,person,entity,handle,name,state) VALUES(?,?,?,?,?,'invited')", sid, i.person ?? newId('pe'), c.entity, i.handle.toLowerCase(), i.name)
-      for (const g of i.grants) c.add('INSERT INTO staff_grant VALUES(?,?,?)', sid, g.role, g.location)
+      for (const g of i.grants) c.add('INSERT INTO staff_grant(staff,role,location) VALUES(?,?,?)', sid, g.role, g.location)
       c.add('INSERT INTO invite(hash,staff,expires) VALUES(?,?,?)', await sha(invite), sid, c.now + 2 * DAY)
       c.object = sid
       // The raw link is derived again on replay from the same request only by issuing a new invite. It is never stored.
@@ -135,7 +135,7 @@ define({
       await c.db.must('STAFF', 'SELECT 1 FROM staff WHERE id=? AND entity=?', i.id, c.entity)
       for (const g of i.grants) if (g.location !== '*') await c.location(g.location)
       c.add('DELETE FROM staff_grant WHERE staff=?', i.id)
-      for (const g of i.grants) c.add('INSERT INTO staff_grant VALUES(?,?,?)', i.id, g.role, g.location)
+      for (const g of i.grants) c.add('INSERT INTO staff_grant(staff,role,location) VALUES(?,?,?)', i.id, g.role, g.location)
       return { id: i.id }
     }
   },
@@ -149,7 +149,7 @@ define({
       const t = await c.db.must('STAFF', 'SELECT factor_at FROM staff WHERE id=?', c.actor.staff)
       need(t.factor_at, 'FACTOR', 403)
       const mid = newId('mc'); c.add("UPDATE merchant SET state='paused' WHERE entity=? AND kind=?", c.entity, i.kind)
-      c.add("INSERT INTO merchant VALUES(?,?,?,?,?,'active')", mid, c.entity, i.kind, i.label, i.reference); return { id: mid }
+      c.add("INSERT INTO merchant(id,entity,kind,label,reference,state) VALUES(?,?,?,?,?,'active')", mid, c.entity, i.kind, i.label, i.reference); return { id: mid }
     }
   }
 })

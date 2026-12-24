@@ -58,7 +58,7 @@ export function applyPromotions(lines: { sku: string; gross: number }[], promos:
   let used = 0, exclusive = false
   for (const p of [...promos].sort((a, b) => a.data.priority - b.data.priority || (a.id < b.id ? -1 : 1))) {
     const d = p.data
-    if (exclusive || (used && !d.stackable) || d.starts > day || d.expires < day || basket < d.min_basket || (d.code && d.code !== code) || !(d.channels.includes('*') || d.channels.includes(channel))) continue
+    if (exclusive || (used && !d.stackable) || d.starts > day || d.expires < day || basket < d.min_basket || (d.code && d.code.toUpperCase() !== code.trim().toUpperCase()) || !(d.channels.includes('*') || d.channels.includes(channel))) continue
     const eligible = [...left.keys()].sort().filter(k => (!d.skus.length || d.skus.includes(k)) && !d.exclude.includes(k) && left.get(k)! > 0)
     if (!eligible.length) continue
     const room = eligible.map(k => left.get(k)!)
@@ -116,9 +116,13 @@ export function quoteGuards(db: Db, entity: string, location: string, channel: s
 }
 
 /** Earliest suitable life date first, then oldest receipt. Units inside the 30-day buffer are skipped. */
-export async function pickLots(db: Db, entity: string, sku: string, location: string, qty: number, now: number) {
-  const rows = await db.all("SELECT s.lot,s.qty,l.unit_cost,l.ownership,l.supplier FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 AND l.sku=? AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) ORDER BY l.expiry IS NULL,l.expiry,l.received_at,l.id LIMIT 60", entity, location, sku, now + 30 * DAY)
-  const out: { lot: string; qty: number }[] = []; let left = qty
-  for (const r of rows) { if (!left) break; const n = Math.min(left, r.qty); out.push({ lot: r.lot, qty: n }); left -= n }
-  return { picks: out, short: left }
+export async function lotPicker(db: Db, entity: string, skus: string[], location: string, now: number) {
+  const rows = await db.all("SELECT l.sku,s.lot,s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=?1 AND s.location=?2 AND s.bucket='available' AND s.qty>0 AND l.sku IN (SELECT value FROM json_each(?3)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?4) ORDER BY l.expiry IS NULL,l.expiry,l.received_at,l.id", entity, location, JSON.stringify([...new Set(skus)]), now + 30 * DAY)
+  /** Units handed out once are not offered again, so two lines may ask for the same SKU. */
+  return (sku: string, qty: number) => {
+    const picks: { lot: string; qty: number }[] = []; let left = qty
+    for (const r of rows) { if (!left) break; if (r.sku !== sku || !r.qty) continue; const n = Math.min(left, r.qty); picks.push({ lot: r.lot, qty: n }); r.qty -= n; left -= n }
+    return { picks, short: left }
+  }
 }
+export const pickLots = async (db: Db, entity: string, sku: string, location: string, qty: number, now: number) => (await lotPicker(db, entity, [sku], location, now))(sku, qty)
