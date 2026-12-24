@@ -23,6 +23,13 @@ export function shapeDoc(c: Ctx, d: Row) {
 }
 const canRead = (c: Ctx, kind: string) => { const k = kinds[kind]; need(k, 'KIND', 404); return c.has(...(k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])])) }
 
+/** Requests the caller made or may decide. Owners and administrators see all. Amounts in a request can reveal cost, so nobody else gets a row. */
+async function approvalsFor(c: Ctx): Promise<Row[]> {
+  return (await c.db.all('SELECT id,op,object,summary,requester,state,created,expires,approver FROM approval WHERE entity=? ORDER BY created DESC LIMIT 60', c.entity)).flatMap(a => {
+    const s = JSON.parse(a.summary), mine = a.requester === c.actor.person, places = c.places(...s.approvers), covers = c.has(...s.approvers) && (places === null || !s.place || s.place === '*' || places.includes(s.place))
+    return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: s.input, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
+  })
+}
 export const views: Record<string, View> = {
   me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, can: Object.keys(registry).filter(op => c.has(...registry[op].roles)), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: c.has(...v.write) })) }) },
   console: {
@@ -36,13 +43,13 @@ export const views: Record<string, View> = {
         c.has(...back) ? c.db.all('SELECT id,route,shop,mode,last_ok,last_error FROM connection WHERE entity=? ORDER BY route', c.entity) : [],
         c.has(...back) ? c.db.all("SELECT kind,count(*) n FROM doc WHERE entity=? AND kind IN ('issue','takedown') AND state<>'closed' GROUP BY kind", c.entity) : [],
         c.has(...back) ? c.db.one("SELECT count(*) n FROM oversell WHERE entity=? AND state='open'", c.entity) : null,
-        c.db.one("SELECT count(*) n FROM approval WHERE entity=? AND state='pending' AND expires>?", c.entity, c.now)])
-      return { orders, stock, holds, deposits: dep?.n ?? null, channels: conns.map(x => ({ ...x, coverage: x.last_ok ? 'known' : 'unknown' })), cases, oversell: over?.n ?? null, approvals: ap?.n }
+        approvalsFor(c)])
+      return { orders, stock, holds, deposits: dep?.n ?? null, channels: conns.map(x => ({ ...x, coverage: x.last_ok ? 'known' : 'unknown' })), cases, oversell: over?.n ?? null, approvals: ap.filter(a => a.can || (a.mine && a.state === 'pending' && a.expires > c.now)).length }
     }
   },
   docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); let rows = (await c.db.all('SELECT * FROM doc WHERE entity=? AND kind=? AND (?=\'\' OR subject=?) ORDER BY updated DESC LIMIT 100', c.entity, p.kind, p.subject ?? '', p.subject ?? '')).map(d => shapeDoc(c, d)); if (p.kind === 'care') { const pl = c.places('care', 'manager', 'adviser'); if (pl) rows = rows.filter(d => pl.includes(d.data.location)) } return { items: rows } } },
   doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d); if (d.kind === 'care') { const pl = c.places('care', 'manager', 'adviser'); need(!pl || pl.includes(x.data.location), 'FORBIDDEN', 403) } return { ...x, history: await c.db.all('SELECT rev,state,person,note,at FROM doc_rev WHERE id=? ORDER BY at DESC LIMIT 50', d.id) } } },
-  approvals: { roles: all, run: async c => ({ items: (await c.db.all('SELECT id,op,object,summary,requester,state,created,expires,approver FROM approval WHERE entity=? ORDER BY created DESC LIMIT 60', c.entity)).map(a => { const s = JSON.parse(a.summary); return { ...a, summary: s.input, mine: a.requester === c.actor.person, can: a.state === 'pending' && a.expires > c.now && a.requester !== c.actor.person && c.has(...s.approvers) } }) }) },
+  approvals: { roles: all, run: async c => ({ items: await approvalsFor(c) }) },
   audit: { roles: ['owner', 'admin', 'finance', 'safety', 'manager'], run: async (c, p) => ({ items: (await c.db.all("SELECT seq,at,person,op,object,reason,revision,detail FROM audit WHERE entity=? AND (?='' OR object=?) AND (?=0 OR seq<?) ORDER BY seq DESC LIMIT 60", c.entity, p.object ?? '', p.object ?? '', +(p.before ?? 0), +(p.before ?? 0))) }) },
   staff: { roles: ['owner', 'admin'], run: async c => ({ items: await c.db.all("SELECT t.id,t.person,t.handle,t.name,t.state,(SELECT group_concat(role||'@'||location,', ') FROM staff_grant g WHERE g.staff=t.id) grants FROM staff t WHERE t.entity=? ORDER BY t.name", c.entity) }) },
   organisation: { roles: all, run: async c => ({ locations: await c.db.all('SELECT l.*,(SELECT group_concat(warehouse) FROM store_source s WHERE s.store=l.id) sources FROM location l WHERE entity=?', c.entity), switches: c.has(...back) ? await c.db.all('SELECT * FROM launch_switch WHERE entity=? ORDER BY seq DESC LIMIT 40', c.entity) : [], settings: c.has('owner', 'finance', 'manager') ? await c.db.all('SELECT key,value FROM setting WHERE entity=?', c.entity) : [], merchants: c.has('owner', 'finance', 'manager') ? await c.db.all('SELECT id,kind,label,reference,state FROM merchant WHERE entity=?', c.entity) : [], tills: await c.db.all('SELECT * FROM till WHERE entity=?', c.entity) }) },
