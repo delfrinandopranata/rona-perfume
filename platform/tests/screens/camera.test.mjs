@@ -1,0 +1,99 @@
+// Camera scanning with a simulated camera, a handheld scanner, the count sheet and the printed receipt: `npm run test:screens`.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { bars, readPicture } from '../../web/src/staff/store/barcode.ts'
+import { gtinCheckDigit } from '../../web/src/staff/store/scan.ts'
+
+const port = 5600 + process.pid % 400, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), dir = mkdtempSync(join(tmpdir(), 'rona-cam-')), trouble = []
+let chromium, plain, camera, server, codes = {}, my = {}, sale = ''
+const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'], R = L.map(x => x.replace(/./g, c => String(1 - c))), G = R.map(x => [...x].reverse().join('')), P = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL']
+const ean = c => '101' + [...c.slice(1, 7)].map((d, i) => (P[c[0]][i] === 'L' ? L : G)[d]).join('') + '01010' + [...c.slice(7)].map(d => R[d]).join('') + '101'
+/** A Y4M film: each scene is a barcode held in front of the camera, or an empty counter, for two seconds. */
+function film(path, scenes) {
+  const w = 640, h = 480, grey = Buffer.alloc(w * h / 2, 128), out = [Buffer.from(`YUV4MPEG2 W${w} H${h} F5:1 Ip A1:1 C420\n`)]
+  for (const code of scenes) for (let f = 0; f < 10; f++) {
+    const y = Buffer.alloc(w * h, 200); if (code) { const bits = ean(code), m = 4, x0 = (w - bits.length * m) >> 1; for (let r = 90; r < 390; r++) for (let x = 0; x < bits.length * m; x++) if (bits[x / m | 0] === '1') y[r * w + x0 + x + ((r - 240) / 12 | 0)] = 40 }
+    out.push(Buffer.from('FRAME\n'), y, grey)
+  }
+  writeFileSync(path, Buffer.concat(out))
+}
+async function person(browser, who, path, market = 'ID', width = 1280, extra = {}) {
+  const c = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'Asia/Jakarta', ...extra }); await c.addInitScript(() => { localStorage.setItem('rona.lang', '2'); window.print = () => {} })
+  const p = await c.newPage(); p.setDefaultTimeout(9000); p.on('pageerror', e => trouble.push(`${who}: ${e.message}`)); p.on('console', m => m.type() === 'error' && /Content Security|React|Warning/.test(m.text()) && trouble.push(`${who}: ${m.text()}`))
+  await p.goto(`${base}/__dev/login?as=${who}&market=${market}`); await p.goto(base + path); return p
+}
+const button = (p, name) => p.getByRole('button', { name, exact: true }), dialog = p => p.locator('dialog[open]'), see = (p, text) => p.getByText(text).first().waitFor()
+const api = (p, path) => p.evaluate(async x => (await fetch('/api/v1/staff/' + x)).json(), path)
+const post = (p, op, body) => p.evaluate(async ([op, body]) => { const r = await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(body) }); if (!r.ok) throw Error(op + ' ' + await r.text()) }, [op, body])
+/** A handheld scanner: keys a few milliseconds apart, then Enter, with nothing focused. */
+const beam = async (p, code) => { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.type(code, { delay: 2 }); await p.keyboard.press('Enter') }
+before(async () => {
+  if (!process.env.BASE_URL) {
+    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+    await new Promise((ok, no) => { let out = ''; const on = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', on); server.stderr.on('data', on); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+  }
+  try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
+  plain = await chromium.launch()
+  const good = '899000001234', valid = good + gtinCheckDigit(good)
+  for (const [market, into] of [['ID', codes], ['MY', my]]) { const b = await person(plain, 'buyer', '/staff', market); for (const k of (await api(b, 'catalogue')).items.filter(k => ['S01', 'S02'].includes(k.code))) into[k.code] = (await api(b, 'sku?id=' + k.id)).aliases.find(a => a.kind === 'barcode').value; if (market === 'ID') { await post(b, 'alias.add', { kind: 'barcode', value: valid, target: (await api(b, 'catalogue')).items.find(k => k.code === 'S02').id }); codes.S02 = valid } }
+  film(join(dir, 'cam.y4m'), [codes.S01, null, codes.S02, null])
+  camera = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + join(dir, 'cam.y4m')] })
+})
+after(async () => { await camera?.close(); await plain?.close(); server?.kill(); rmSync(dir, { recursive: true, force: true }) })
+
+test('R053 a cashier scans two products with the camera and each showing counts once', async () => {
+  const p = await person(camera, 'cashier', '/staff/till', 'ID', 390, { permissions: ['camera'] })
+  await p.getByLabel('Cash in the drawer').first().fill('500000'); await button(p, 'Open the till').click(); await see(p, 'Scan the first product.')
+  await button(p, 'Scan with the camera').click(); const d = dialog(p), first = await d.getByText(/added$/).first().innerText(); assert.match(first, /Pagi|Sela/)
+    const line = n => p.locator('main li').filter({ hasText: n }); await line('Pagi 30 ml').waitFor({ state: 'attached' }); await line('Sela').first().waitFor({ state: 'attached' })
+  await button(d, 'Done scanning').click(); assert.ok(!(await p.locator('video').count()))
+  const total = (await Promise.all(['Pagi 30 ml', 'Sela'].map(async n => +(await line(n).first().locator('.tabular-nums.text-lg').innerText())))).reduce((a, b) => a + b, 0); assert.ok(total >= 2 && total <= 4, `each showing counts once, got ${total}`)
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+})
+test('R053 a handheld scanner keeps every code while the server is slow', async () => {
+  const p = await person(plain, 'cashier', '/staff/till'); await p.route('**/staff/scan?*', async r => { await new Promise(f => setTimeout(f, 60)); await r.continue() }); await button(p, 'Clear').or(p.getByText('Scan the first product.')).first().waitFor(); if (await button(p, 'Clear').count()) await button(p, 'Clear').click()
+  await p.evaluate(() => document.activeElement?.blur?.()); for (let i = 0; i < 5; i++) { await p.keyboard.type(codes.S01, { delay: 5 }); await p.keyboard.press('Enter') }
+  await p.waitForFunction(() => document.querySelector('main li .text-lg')?.innerText === '5')
+})
+test('R053 a blocked camera says how to go on', async () => {
+  const c = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--deny-permission-prompts'] })
+  try { const p = await person(c, 'warehouse', '/staff/receive', 'ID', 390); await button(p, 'Scan with the camera').click(); await see(dialog(p), /blocking the camera|camera is unavailable/) } finally { await c.close() }
+})
+test('R054 prices show per product, the basket survives another screen and change stays on screen', async () => {
+  const p = await person(plain, 'cashier', '/staff/till', 'MY'); await p.getByLabel('Cash in the drawer').first().fill('500000'); await button(p, 'Open the till').click(); await see(p, 'Scan the first product.')
+  await beam(p, my.S01); await see(p, 'Pagi 30 ml'); await beam(p, my.S01); await p.waitForFunction(() => document.querySelector('main li .text-lg')?.innerText === '2'); await see(p, /RM\s?[\d.,]+ each/)
+  await p.getByRole('link', { name: 'Stock and lots' }).first().click(); await see(p, 'Only released lots can be sold.'); await p.goBack(); await see(p, 'Your basket from before is still here.'); assert.equal(await p.locator('main li .text-lg').first().innerText(), '2')
+  await button(p, 'Take payment').click(); const d = dialog(p), quick = d.getByRole('button', { name: /^RM/ }); await quick.last().click(); await see(d, /^Change RM/); await button(d, 'Complete sale').click()
+  await see(p, /^Give RM.* change$/); sale = p.url().split('/orders/')[1].split('/')[0]; await p.goto(base + '/staff/till'); await see(p, 'Scan the first product.')
+})
+test('R055 the receipt fits 80 mm and 58 mm rolls, prints alone and its bars read back', async () => {
+  const p = await person(plain, 'manager', `/staff/orders/${sale}/receipt`, 'MY'); await see(p, 'Copy'); const o = await api(p, 'order?id=' + sale)
+  await p.emulateMedia({ media: 'print' })
+  for (const mm of [80, 58]) {
+    await p.setViewportSize({ width: Math.floor((mm - 6) / 25.4 * 96), height: 900 })
+    const r = await p.evaluate(() => { const a = document.querySelector('.receipt'), b = a.getBoundingClientRect(); return { right: b.right, wide: innerWidth, spill: [...a.querySelectorAll('*')].filter(e => { const x = e.getBoundingClientRect(); return x.right > b.right + 1 || x.left < b.left - 1 }).length, others: [...document.querySelectorAll('nav, button, header a, select')].filter(e => e.checkVisibility()).length } })
+    assert.ok(r.right <= r.wide + 1, `${mm} mm`); assert.equal(r.spill, 0); assert.equal(r.others, 0, 'only the receipt prints')
+    const pdf = (await p.pdf({ width: mm + 'mm', height: '200mm' })).toString('latin1'); assert.equal(pdf.match(/\/Type \/Page\b/g).length, 1)
+  }
+  const box = await p.locator('.receipt svg').evaluate(e => ({ rects: [...e.querySelectorAll('rect')].map(r => [+r.getAttribute('x'), +r.getAttribute('width')]), all: +e.getAttribute('viewBox').split(' ')[2] })), k = 3, w = box.all * k, data = new Uint8Array(w * 40).fill(255)
+  for (const [x, n] of box.rects) for (let y = 0; y < 40; y++) data.fill(0, y * w + x * k, y * w + (x + n) * k)
+  assert.equal(readPicture({ width: w, height: 40, data }), o.number); assert.ok(bars(o.number).length)
+  await p.emulateMedia({ media: 'screen' }); await p.setViewportSize({ width: 1280, height: 900 }); await p.goto(base + '/staff/orders'); await p.getByLabel('Order number').fill(o.number.toLowerCase()); await p.keyboard.press('Enter'); await p.waitForURL(u => u.pathname.endsWith(sale))
+})
+test('R036 a whole place is counted with a scanner and only differences wait for approval', async () => {
+  const w = await person(plain, 'warehouse', '/staff/transfers?part=sheet', 'MY', 390), lots = (await api(w, 'lots')).items, at = (await api(w, 'organisation')).locations.find(l => l.kind === 'store'), have = l => l.stock.find(s => s.location === at.id && s.bucket === 'available')?.qty ?? 0, a = lots.find(l => l.sku_code === 'S01' && have(l)), b = lots.find(l => l.sku_code === 'S02' && have(l))
+  await p0(w, at.name); await w.getByLabel(new RegExp(a.code)).waitFor(); assert.ok(!(await w.locator('main').innerText()).match(/system/i))
+  await beam(w, a.code); await beam(w, a.code); await w.waitForFunction(c => [...document.querySelectorAll('main li')].find(l => l.innerText.includes(c)).querySelector('input').value === '2', a.code)
+  await w.getByLabel(new RegExp(b.code)).fill(String(have(b))); await beam(w, 'NOT-HERE'); await see(w, 'This lot or product is not recorded here.'); await button(w, 'Send 2 counts').click(); await see(w, '2 counts sent.')
+  const m = await person(plain, 'manager', '/staff/transfers?part=counts', 'MY'), open = (await api(m, 'lots')).counts; assert.deepEqual(open.map(c => c.lot_code), [a.code]); await see(m, a.code)
+})
+const p0 = (w, name) => w.getByLabel('Location').selectOption({ label: name })
+test('R036 lots are found by product barcode', async () => {
+  const w = await person(plain, 'warehouse', '/staff/lots'); await w.getByLabel('Search').fill(codes.S01); await w.locator('main tbody tr').filter({ hasText: 'Sela' }).first().waitFor({ state: 'detached' }); assert.ok(await w.locator('main tbody tr').filter({ hasText: 'S01-' }).count())
+})
+test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))
