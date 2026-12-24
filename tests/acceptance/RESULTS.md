@@ -1,10 +1,10 @@
 # Independent acceptance results
 
-`build/platform` 538a04d with the third round of tests, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
+Revision 4dd9366, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
 ✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
 
-The full run gave 289 of 289. Fifteen of the 18 tests written after it started (`server/parts.test.ts`, `server/packing.test.ts`, `screens/redesign.test.ts`) also pass when run by themselves. The other three fail and turn R110.1 red.
+The full run gave 289 of 289. The tests written after it, `server/start.test.ts`, `screens/phone390-*.test.ts` and `screens/roles-*.test.ts`, were run on their own on the same revision. One of them fails, and R006.3 is marked with it.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -25,7 +25,7 @@ The full run gave 289 of 289. Fifteen of the 18 tests written after it started (
 | ✅ | R005.4 | An expired session is refused |  |
 | ✅ | R006.1 | Finance reads landed cost and a picker gets no cost field at all |  |
 | ✅ | R006.2 | Suspending a shop refuses its next API and export request |  |
-| ✅ | R006.3 | Every role is refused each action outside its scope |  |
+| ❌ | R006.3 | Every role is refused each action outside its scope | staff of one store see the work of that store only, on the start page and in the list |
 | ✅ | R007.1 | A requester cannot approve their own refund, including from a second login |  |
 | ✅ | R007.2 | Changing an amount after approval invalidates the approval |  |
 | ✅ | R007.3 | An approval cannot be used twice |  |
@@ -249,7 +249,7 @@ The full run gave 289 of 289. Fifteen of the 18 tests written after it started (
 | ✅ | R109.1 | Settlement moves the receivable to bank and fees and records no second sale |  |
 | ✅ | R109.2 | Every journal balances per entity and currency |  |
 | ✅ | R109.3 | An unbalanced or mixed-currency journal is refused |  |
-| ❌ | R110.1 | An export stays pending until acknowledged | A receipt with two products can block the Indonesian month file, and one sale can be declared twice |
+| ✅ | R110.1 | An export stays pending until acknowledged |  |
 | ✅ | R110.2 | A rejected submission keeps its original reference and corrections |  |
 | ✅ | R111.1 | Charts open only lines the viewer may see |  |
 | ✅ | R111.2 | A zero denominator shows unavailable |  |
