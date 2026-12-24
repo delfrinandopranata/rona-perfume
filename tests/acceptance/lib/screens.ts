@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import type { ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Browser, Page } from 'playwright-core'
 import { audit, overflow, unreachable } from './browser.mjs'
@@ -31,4 +32,18 @@ export async function tabTo(page: Page, match: RegExp, most = 80) {
     if (match.test(e)) return
   }
   assert.fail(`No keyboard path to ${match}`)
+}
+export const small = { viewport: { width: 320, height: 640 } }
+export const setLang = (p: Page, l: number) => p.evaluate(l => localStorage.setItem('rona.lang', String(l)), l)
+/** Every page, part and tab of the workspace on a small phone, in one language. Each language has its own file so they run side by side. */
+export function phone(lang: number, code: string, port: number) {
+  let x: Site; before(async () => { x = await site(port) }); after(() => x?.close())
+  test(`[R009.1] every staff page works at 320 px: ${code}`, { timeout: 240000 }, async () => {
+    const p = await x.staff('owner', 'ID', '/staff', small), bad: string[] = []; await setLang(p, lang); await p.reload(); await p.locator('main h1').first().waitFor()
+    const menu = p.locator('header button').first(); await menu.click(); const links: string[] = await p.locator('dialog a[href^="/staff"], [role=dialog] a[href^="/staff"]').evaluateAll((e: any[]) => [...new Set(e.map(a => a.getAttribute('href')))]); assert.ok(links.length > 0); bad.push(...await sound(p, 'menu'))
+    for (const to of links) { await p.goto(x.base + to); await p.locator('main h1').first().waitFor(); await p.waitForTimeout(300); assert.equal(await p.evaluate(() => document.documentElement.lang), code); bad.push(...await sound(p, to))
+      for (const part of await p.locator('main a[href*="?part="]').evaluateAll((e: any[]) => e.map(a => a.getAttribute('href')))) { await p.goto(x.base + part); await p.locator('main h1').first().waitFor(); await p.waitForTimeout(300); bad.push(...await sound(p, part)) }
+      for (const tab of await p.locator('main [role=tab][data-state=inactive]').all()) { await tab.click(); await p.waitForTimeout(300); bad.push(...await sound(p, `${to} ${await tab.innerText()}`)) } }
+    assert.deepEqual([...new Set(bad)], [])
+  })
 }
