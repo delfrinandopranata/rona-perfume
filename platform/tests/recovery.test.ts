@@ -21,9 +21,11 @@ test('R015 restore, carry a later refund and erasure, and reconcile before reope
     const file = sealCopy(await take(t.env.DB, t.now), key); assert(!file.includes('Sari')); assert.throws(() => openCopy(file, 'cd'.repeat(32))); const copy = openCopy(file, key)
     assert(!('session' in copy.tables)); assert(!('key_hash' in copy.tables.staff[0])); assert(!('totp' in copy.tables.staff[0]))
     // After the copy: money goes back and the customer asks to be forgotten.
-    t.now += 600000; const tender = (await t.db.one('SELECT * FROM tender WHERE order_id=?', sale.id))!, ask = await t.do('ID', 'manager', 'refund.request', { order: sale.id, tender: tender.id, amount: tender.amount, shift: undefined, reason: 'Wrong scent' })
+    t.now += 600000; const tender = (await t.db.one('SELECT * FROM tender WHERE order_id=?', sale.id))!, line = (await t.db.one('SELECT l.id,h.lot FROM order_line l JOIN hold h ON h.line=l.id WHERE l.order_id=?', sale.id))!
+    const back = await t.do('ID', 'manager', 'rma.open', { order: sale.id, line: line.id, qty: 1, reason: 'Wrong scent', seal: 'sealed' }); await t.do('ID', 'manager', 'rma.receive', { id: back.id, lot: line.lot, location: w.store, seal: 'sealed' })
+    const ask = await t.do('ID', 'manager', 'refund.request', { order: sale.id, tender: tender.id, amount: tender.amount, rma: back.id, reason: 'Wrong scent' })
     const refund = ask.pending ? (await t.do('ID', 'finance', 'approval.decide', { id: ask.pending, accept: true, reason: 'Checked' })).result.id : ask.id
-    await t.do('ID', 'finance', 'refund.confirm', { id: refund, outcome: 'confirmed', reference: 'R-1', shift: sale.shift })
+    await t.do('ID', 'cashier', 'refund.confirm', { id: refund, outcome: 'confirmed', reference: 'REF-0001', shift: sale.shift })
     const person = (await t.db.one('SELECT customer FROM orders WHERE id=?', o.id))!.customer; await t.do('ID', 'care', 'customer.erase', { id: person, basis: 'Verified request' })
     await restore(target.env.DB, copy, schemaFiles().flatMap(statements)); assert.deepEqual(await reconcile(target.env.DB, copy.totals), [])
     await assert.rejects(restore(target.env.DB, copy, []), /already holds data/)
