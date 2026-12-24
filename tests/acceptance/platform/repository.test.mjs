@@ -41,10 +41,10 @@ test('email addresses in source are reserved example domains', () => {
 })
 
 test('public assets hold no source, data, documents or maps', () => {
-  const pub = files('app', 'public', 'dist').filter(f => !f.includes('/fonts/'))
+  const pub = files('app', 'public', 'dist', 'platform/web/public').filter(f => !f.includes('/fonts/'))
   assert.deepEqual(pub.filter(f => /\.(ts|tsx|map|sql|csv|md|jsonc|log|env)$/.test(f)), [])
 })
 
 test('every static asset is within the 25 MiB file limit', () => {
-  for (const f of files('app', 'public')) assert(statSync(path.join(root, f)).size <= 25 * 1024 * 1024, f)
+  for (const f of files('app', 'public', 'platform/web/public')) assert(statSync(path.join(root, f)).size <= 25 * 1024 * 1024, f)
 })
