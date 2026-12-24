@@ -32,7 +32,7 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 - The style policy forbids injected style elements and inline style attributes in HTML. Use classes. Do not use Radix Select or Dialog, which inject styles.
 - Every command, read and record kind with its input is listed in `docs/platform/CONTRACTS.md`. Regenerate it with `node platform/tools/contracts.ts`.
 
-## Blocked outside this repository
+## Outside this repository
 
 - Live marketplace calls: no partner app credentials or seller grants exist. `docs/commerce/SELLER_ACCESS.md` lists what the owner supplies. The build environment cannot reach the vendor sites, so their pages were read in a normal browser. `docs/commerce/VENDOR_APIS.md` has the facts, and Shopee's signature is unproven until a sandbox or live call succeeds.
-- Cloudflare deployment: the account is on the Free plan. `npm run platform:deploy` proves that again before it creates anything. It waits for the owner to sign Wrangler in. Nothing has been deployed yet. `npm run platform:build && npm run platform:rehearse` runs the same bundle, migrations and data in the local Workers runtime in about 15 seconds, and passes.
+- Cloudflare deployment: the synthetic build (version `08c30a8`) is live on Workers Free as `rona-synthetic`, with its own D1 database. A pickup order was placed, looked up and cancelled there in both markets on 2026-12-24. Owner sign-in, delivery, payment and load are not tested on the live site. `npm run platform:deploy` publishes a new version from the computer where Wrangler is signed in. Run `npm run platform:build && npm run platform:rehearse` first.
