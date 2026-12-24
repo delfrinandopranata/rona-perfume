@@ -34,6 +34,7 @@ One idea carries the shop. A Rona scent stands on its own colour, with its name 
 - Motion: `--ease-pour` is cubic-bezier(.22, 1, .36, 1). The bottle is set down once on arrival, in one second. After that only the visitor's own choice moves anything: the next colour wipes across and its bottle slides in. Nothing plays by itself. Reduced motion shows the end state.
 - Staff screens keep paper grounds. They may use a field colour to mark a scent, never for a state: good, warn and bad keep their own tones.
 - The bottle, vial and ingredient pictures in `platform/web/public/assets/scent` are cut from or drawn for the campaign concept. They are illustrations, and their alternative text says so. Replace them with approved photographs before launch.
+- Staff screens open with one focus: the figure that decides today's work, set large in DM Sans, with supporting figures small beside it (`Focus` in `platform/web/src/staff/office/parts.tsx`). It turns red only when something is wrong. A scent in a list carries a small round mark in its field colour, always beside its name (`Scent`). On a phone the first cell of a table row is the heading of its card.
 - Method: one reference, one signature, reviewed by screenshot, after the MIT-licensed Motionsites-AI web builder guide. None of its code or media is in this repository.
 
 ## Customer journey

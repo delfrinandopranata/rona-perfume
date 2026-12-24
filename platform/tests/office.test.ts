@@ -30,6 +30,7 @@ for (const m of markets) test(`${m}: trade order from deposit to dispatch keeps 
     const free = await r.free(r.w[m].sku.S01), before = await r.account(m, 'inventory')
     assert.deepEqual(await send(r, m, q, [1, 2]), { held: 0, reserved: 2 }); assert.equal(await r.free(r.w[m].sku.S01), free - 3)
     const parcels = (await r.view(m, 'warehouse', 'trade')).parcels as Row[], big = parcels.find(p => p.qty === 2)!, small = parcels.find(p => p.qty === 1)!
+    assert(parcels.every(p => ['fresh', 'floral', 'woody', 'amber', 'mixed'].includes(p.field)), 'an own scent is known by its family colour')
     assert.deepEqual(await r.do(m, 'warehouse', 'trade.dispatch', { parcel: small.id, evidence: 'Signed' }), { id: small.id, invoiced: unit, deposit_used: unit })
     await r.do(m, 'warehouse', 'trade.dispatch', { parcel: big.id, evidence: 'Signed' })
     assert.equal(await r.account(m, 'deposits:trade:' + acc), 0); assert.equal(await r.account(m, 'receivable:trade:' + acc), unit)
