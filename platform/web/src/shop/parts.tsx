@@ -1,7 +1,6 @@
 import { useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { money } from '../lib/format.ts'
-import { Link } from '../lib/router.tsx'
 import { Badge, Button, cn } from '../ui/index.tsx'
 import { useShop } from './context.tsx'
 import { s } from './lang.ts'
@@ -48,23 +47,10 @@ export function PerMl({ item }: { item: Item }) { const { currency } = useShop()
 export function StorePick({ className }: { className?: string }) {
   const { cat, store, setStore } = useShop(), id = useId()
   if (cat.stores.length < 2) return null
-  return <div className={cn('flex items-center gap-2 text-sm', className)}><label htmlFor={id} className="font-bold">{s('store')}</label><select id={id} value={store} onChange={e => setStore(e.target.value)} className="min-h-11 rounded-md border border-edge bg-surface px-3">{cat.stores.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+  return <div className={cn('flex items-center gap-2 text-sm', className)}><label htmlFor={id} className="font-bold">{s('store')}</label><select id={id} value={store} onChange={e => setStore(e.target.value)} className="min-h-11 rounded-md border border-edge bg-surface px-3 text-ink">{cat.stores.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
 }
-/** One scent across the page: name, vial, then what it costs. */
-export function ScentRow({ scent, note, heading: H = 'h2' }: { scent: Scent; note?: ReactNode; heading?: 'h2' | 'h3' }) {
-  const { to, route, currency, list, toggle } = useShop(), main = scent.items[0]!, vial = scent.items.find(i => i.kind === 'vial'), on = list.includes(scent.slug)
-  return <article className="grid gap-x-10 gap-y-4 border-t border-line py-7 md:grid-cols-[11rem_minmax(0,1fr)] lg:grid-cols-[13rem_minmax(0,1fr)_17.5rem]" data-scent={scent.slug}>
-    <div className="min-w-0"><H className="font-display text-4xl leading-none text-wine lg:text-5xl"><Link href={to('scent', scent.slug)} className="underline-offset-8 hover:underline">{scent.name}</Link></H>
-      <p className="mt-2 text-sm">{scent.house}</p><p className="text-sm text-soft">{s(`fam_${scent.family}`)}, {s(`int_${strength(scent.intensity)}`).toLowerCase()}</p></div>
-    <div className="grid min-w-0 content-start gap-3"><Vial scent={scent} lang={route.lang} />{note}</div>
-    <div className="grid content-start gap-2 md:col-start-2 lg:col-start-3">
-      <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="text-sm">{kindName(main)}</span><b className="text-lg tabular-nums">{money(main.price, currency)}</b></p>
-      <Stock item={main} /><div className="flex flex-wrap gap-2"><AddButton item={main} className="flex-auto" />{!isSet(scent) && <Button look="plain" aria-pressed={on} aria-label={`${s(on ? 'shortlist_on' : 'nav_compare')}: ${scent.name}`} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'nav_compare')}</Button>}</div>
-      {vial && vial !== main && <p className="text-sm text-soft">{kindName(vial)}, <span className="tabular-nums">{money(vial.price, currency)}</span></p>}
-    </div>
-  </article>
-}
-export const Head = ({ title, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-3 pt-10 pb-8"><h1 className="max-w-3xl font-display text-5xl leading-[.95] tracking-tight text-wine sm:text-6xl">{title}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
+export const title = 'font-display text-5xl leading-[.92] tracking-tight break-words sm:text-7xl'
+export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-4 pt-10 pb-8 lg:pt-14 lg:pb-10"><h1 className={cn(title, 'max-w-4xl text-wine')}>{name}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
 export function Copy({ text, label }: { text: string; label: string }) {
   const [done, set] = useState(false)
   return <Button look="plain" size="sm" aria-label={`${s('copy')}: ${label}`} onClick={() => { navigator.clipboard?.writeText(text).then(() => set(true)).catch(() => {}) }}><span aria-live="polite">{s(done ? 'copied' : 'copy')}</span></Button>

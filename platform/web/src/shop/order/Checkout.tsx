@@ -12,6 +12,7 @@ import { zone } from '../lib/money.ts'
 import { findItem } from '../lib/catalogue.ts'
 import type { ContactKind, Quote } from '../lib/types.ts'
 import { Head, StorePick, kindName } from '../parts.tsx'
+import { Thumb } from '../stage.tsx'
 
 const unsure = (e: ApiError) => e.code === 'OFFLINE' || e.status >= 500
 export function Checkout() {
@@ -61,7 +62,7 @@ export function Checkout() {
     })
   }
   if (!lines.length && !sending) return <Head title={s('bag_t')} lead={s('bag_empty')}><Button asChild className="justify-self-start"><Link href={to('collection')}>{s('see_collection')}</Link></Button></Head>
-  const locked = sending || !!open, box = 'grid min-w-0 gap-4 border-t border-line pt-6 disabled:opacity-60', h = 'float-left w-full pb-4 font-display text-3xl text-wine', less = quote?.lines.reduce((a, l) => a + l.discount, 0) ?? 0, credit = quote?.lines.reduce((a, l) => a + l.credit, 0) ?? 0
+  const locked = sending || !!open, box = 'grid min-w-0 gap-4 border-t border-line pt-6 disabled:opacity-60', h = 'float-left w-full pb-4 font-display text-4xl text-wine', less = quote?.lines.reduce((a, l) => a + l.discount, 0) ?? 0, credit = quote?.lines.reduce((a, l) => a + l.credit, 0) ?? 0
   const option = 'flex min-h-14 cursor-pointer items-start gap-3 rounded-md border border-edge bg-surface p-3 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine has-disabled:cursor-not-allowed has-disabled:bg-wash', radio = 'mt-0.5 size-5 shrink-0 accent-wine'
   return <><Head title={s('co_t')} />
     <form noValidate className="grid items-start gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_24rem] max-lg:[&_:is(input,select,textarea,button)]:scroll-mb-24" onSubmit={e => { e.preventDefault(); submit() }}>
@@ -86,9 +87,9 @@ export function Checkout() {
         {/* On a phone the summary is below the form, so the total stays in view until it is reached. */}
         {quote && <div className="sticky bottom-0 z-[5] -mx-4 flex items-center justify-between gap-4 border-t border-line bg-paper px-4 py-2 sm:-mx-8 sm:px-8 lg:hidden"><span>{s('total')} <b className="text-lg tabular-nums">{money(quote.total, currency)}</b></span><Button look="plain" onClick={() => document.getElementById('sum')?.focus()}>{s('see_sum')}</Button></div>}
       </div>
-      <section aria-labelledby="sum" className="grid min-w-0 gap-4 bg-wash p-5 sm:p-6 lg:sticky lg:top-4"><h2 id="sum" tabIndex={-1} className="scroll-mt-6 font-display text-3xl text-wine">{s('summary')}</h2>
+      <section aria-labelledby="sum" className="grid min-w-0 gap-4 bg-wash p-5 sm:p-6 lg:sticky lg:top-4"><h2 id="sum" tabIndex={-1} className="scroll-mt-6 font-display text-4xl text-wine">{s('summary')}</h2>
         <div aria-busy={busy} className="grid gap-4">
-          {quote ? <><ul className="grid gap-2">{quote.lines.map(l => { const i = findItem(scents, l.sku); return <li key={l.sku} className="flex justify-between gap-4"><span>{l.qty} × {l.name}{i && `, ${kindName(i)}`}</span><span className="tabular-nums">{money(l.unit * l.qty, currency)}</span></li> })}</ul>
+          {quote ? <><ul className="grid gap-2">{quote.lines.map(l => { const i = findItem(scents, l.sku); const x = i && scents.find(y => y.slug === i.slug); return <li key={l.sku} className="flex items-center gap-3">{x && <Thumb scent={x} kind={i.kind} className="w-14 shrink-0" />}<span className="min-w-0 flex-1">{l.qty} × {l.name}{i && `, ${kindName(i)}`}</span><span className="tabular-nums">{money(l.unit * l.qty, currency)}</span></li> })}</ul>
             <dl className="grid gap-1 border-t border-line pt-3">{([[s('discount'), -less], [s('credit'), -credit], [s('shipping'), quote.fee]] as [string, number][]).filter(x => x[1]).map(([k, v]) => <div key={k} className="flex justify-between"><dt>{k}</dt><dd className="tabular-nums">{money(v, currency)}</dd></div>)}<div className="flex justify-between text-xl font-bold"><dt>{s('total')}</dt><dd className="tabular-nums">{money(quote.total, currency)}</dd></div>{quote.tax > 0 && <div className="flex justify-between text-sm text-soft"><dt>{s('tax_in')}</dt><dd className="tabular-nums">{money(quote.tax, currency)}</dd></div>}</dl>
             {sets.map((x, n) => <p key={n} className="text-sm">{s('own_set', { x: x.map(k => findItem(scents, k)?.name ?? '').join(', ') })}</p>)}{!late && <p className="text-sm text-soft">{s('valid', { x: dateTime(quote.expires, tz) })}</p>}</> : busy && <p role="status">{s('loading')}</p>}
         </div>

@@ -8,10 +8,9 @@ import { s } from '../lang.ts'
 import { isSet } from '../lib/catalogue.ts'
 import { facets } from '../lib/search.ts'
 import type { Scent } from '../lib/types.ts'
-import { AddButton, Stock, kindName } from '../parts.tsx'
+import { AddButton, Stock, kindName, title as big } from '../parts.tsx'
 import { Bottle, Word, fieldOf, onField, onFieldPlain } from '../stage.tsx'
 
-const big = 'font-display text-5xl leading-[.92] tracking-tight sm:text-7xl'
 /** One scent at a time. It changes only when the visitor picks another by tab, arrow key or swipe. */
 function Stage({ own }: { own: Scent[] }) {
   const { to, route, currency } = useShop(), [[at, was], setAt] = useState<[number, number | null]>([0, null]), tabs = useRef<HTMLDivElement>(null), from = useRef<number | null>(null)

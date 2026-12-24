@@ -1,5 +1,5 @@
 // Storefront shell: address, country, language, bag and what is kept on the device.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { contact, shop, useLoad } from '../lib/api.ts'
 import { install, useApp } from '../lib/app.ts'
 import { langs, lang, setLang, useLang } from '../lib/lang.ts'
@@ -18,20 +18,17 @@ import { alternates, href, indexable, parse } from './lib/route.ts'
 import type { Page, Route } from './lib/route.ts'
 import type { Catalogue, Market } from './lib/types.ts'
 import { Collection } from './browse/Collection.tsx'
-import { Compare } from './browse/Compare.tsx'
 import { Finder } from './browse/Finder.tsx'
 import { Home } from './browse/Home.tsx'
 import { Product } from './browse/Product.tsx'
 import { Sets } from './browse/Sets.tsx'
 import { Bag } from './order/Bag.tsx'
-import { Checkout } from './order/Checkout.tsx'
-import { Gift } from './order/Gift.tsx'
-import { Orders } from './order/Orders.tsx'
-import { Journal } from './journal/Journal.tsx'
-import { Member } from './member/Member.tsx'
-import { Visit } from './member/Visit.tsx'
 
-const screens: Record<Page, () => React.ReactNode> = { '': Home, collection: Collection, scent: Product, finder: Finder, compare: Compare, sets: Sets, bag: Bag, checkout: Checkout, order: Orders, member: Member, journal: Journal, gift: Gift, visit: Visit }
+/** Pages after the choice itself. Their code comes once the first page stands, so it never holds up a picture. */
+const loads: (() => Promise<unknown>)[] = [], Lost = () => <div className="py-16"><Notice tone="warn" action={<Button look="plain" size="sm" onClick={() => location.reload()}>{s('retry')}</Button>}>{s('e_OFFLINE')}</Notice></div>
+function later(load: () => Promise<() => React.ReactNode>) { loads.push(load); return lazy(() => load().then(x => ({ default: x }), () => ({ default: Lost }))) }
+const Compare = later(() => import('./browse/Compare.tsx').then(x => x.Compare)), Checkout = later(() => import('./order/Checkout.tsx').then(x => x.Checkout)), Gift = later(() => import('./order/Gift.tsx').then(x => x.Gift)), Orders = later(() => import('./order/Orders.tsx').then(x => x.Orders)), Journal = later(() => import('./journal/Journal.tsx').then(x => x.Journal)), Member = later(() => import('./member/Member.tsx').then(x => x.Member)), Visit = later(() => import('./member/Visit.tsx').then(x => x.Visit))
+const screens: Record<Page, React.ComponentType> = { '': Home, collection: Collection, scent: Product, finder: Finder, compare: Compare, sets: Sets, bag: Bag, checkout: Checkout, order: Orders, member: Member, journal: Journal, gift: Gift, visit: Visit }
 const titles: Record<Exclude<Page, '' | 'scent'>, Parameters<typeof s>[0]> = { collection: 'col_t', finder: 'quiz_t', compare: 'cmp_t', sets: 'sets_t', bag: 'bag_t', checkout: 'co_t', order: 'or_t', member: 'me_t', journal: 'jr_t', gift: 'gf_t', visit: 'vi_t' }
 const kept = window.localStorage, visit = window.sessionStorage
 
@@ -65,6 +62,7 @@ export default function ShopShell() {
   useEffect(() => { if (route && path !== '/') device.saveMarket(kept, market) }, [market, path])
   const app = useApp(), lost = useSyncExternalStore(f => { contact.subs.add(f); addEventListener('offline', f); addEventListener('online', f); return () => { contact.subs.delete(f); removeEventListener('offline', f); removeEventListener('online', f) } }, () => contact.failed || !navigator.onLine)
   useEffect(() => { addEventListener('online', cat.reload); return () => removeEventListener('online', cat.reload) }, [cat.reload])
+  useEffect(() => { if (!data) return; const h = setTimeout(() => { for (const f of loads) f().catch(() => {}) }, 2500); return () => clearTimeout(h) }, [!data])
   useHead(route, data)
   if (path === '/') return null
   const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
@@ -92,7 +90,7 @@ export default function ShopShell() {
     </header></div>
     <main id="main" tabIndex={-1} className={cn('mx-auto w-full max-w-7xl flex-1 px-4 pb-20 outline-none sm:px-8', data || cat.error ? 'min-h-[60vh]' : 'min-h-dvh')}>
       {(lost || cat.error) && data && <div className="py-3"><Notice tone="warn" title={s('off_t')} action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{cat.error && !lost ? explain(cat.error) : s('off_b')}</Notice></div>}
-      {!route ? <Missing to={to} /> : value && Screen ? <ShopContext value={value}><Screen key={market + route.page + (route.page === 'scent' ? route.slug : '')} /></ShopContext>
+      {!route ? <Missing to={to} /> : value && Screen ? <ShopContext value={value}><Suspense fallback={<p role="status" className="min-h-dvh py-24 text-soft">{s('loading')}</p>}><Screen key={market + route.page + (route.page === 'scent' ? route.slug : '')} /></Suspense></ShopContext>
         : cat.error ? <div className="grid gap-4 py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div> : <p role="status" className="py-24 text-soft">{s('loading')}</p>}
     </main>
     <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-10 [body:has([data-buy])_&]:bottom-24 flex justify-center px-4">{said.text && <p key={said.n} className="pointer-events-auto flex items-center gap-4 rounded-md bg-ink px-4 py-2 text-sm text-paper shadow-lg">{said.text}<Link href={to('bag')} className="inline-flex min-h-11 shrink-0 items-center font-bold whitespace-nowrap underline underline-offset-4">{s('view_bag')}</Link></p>}</div>
