@@ -1,17 +1,19 @@
 # Independent acceptance results
 
-Build tested, 2026-12-24: `build/platform` 2277413 with txm798 422ca65, q46xhc f3ad3c0 and oy8tgp 758b49a merged locally. `Till.tsx` conflicts there and kept the oy8tgp side, so the gift value button was missing in this run. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
+`build/platform` 538a04d with the third round of tests, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 283 pass · ❌ 6 fail · ⏳ 0 pending, out of 289 checks
+✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
+
+The full run gave 289 of 289. Fifteen of the 18 tests written after it started (`server/parts.test.ts`, `server/packing.test.ts`, `screens/redesign.test.ts`) also pass when run by themselves. The other three fail and turn R110.1 red.
 
 | | Check | Expected | Note |
 |---|---|---|---|
 | ✅ | R001.1 | 16:30 UTC on 24 December is 25 December for a Bali store, 24 December for Jakarta and 25 December for Jayapura and Kuala Lumpur |  |
 | ✅ | R001.2 | A Malaysian store is refused stock from an Indonesian warehouse and neither balance moves |  |
 | ✅ | R001.3 | A store cannot be created with a currency or time zone that does not fit its market |  |
-| ❌ | R002.1 | Withdrawing Malaysian partner listings hides them there and leaves the Indonesian Rona listing visible | a hold on a misspelled channel is refused, because it would stop nothing |
+| ✅ | R002.1 | Withdrawing Malaysian partner listings hides them there and leaves the Indonesian Rona listing visible |  |
 | ✅ | R002.2 | A direct order request for the held variant is refused |  |
-| ❌ | R002.3 | A hold shows its owner, reason, evidence and next review date | a hold on a misspelled channel is refused, because it would stop nothing |
+| ✅ | R002.3 | A hold shows its owner, reason, evidence and next review date |  |
 | ✅ | R002.4 | A hold with a later start date begins on that date and not before |  |
 | ✅ | R003.1 | Identifiers with leading zeroes come back unchanged |  |
 | ✅ | R003.2 | A supplier code used again for another lot opens a review and leaves two lots |  |
@@ -91,7 +93,7 @@ Build tested, 2026-12-24: `build/platform` 2277413 with txm798 422ca65, q46xhc f
 | ✅ | R035.1 | A nearer but held lot is skipped |  |
 | ✅ | R035.2 | Competing picks never take eligible stock below zero |  |
 | ✅ | R035.3 | Units inside the expiry buffer are not shown as in stock, promised to a channel or counted as free |  |
-| ❌ | R036.1 | An unapproved count variance leaves stock unchanged | a count changes stock only after another person agrees, and a second count cannot hide a loss |
+| ✅ | R036.1 | An unapproved count variance leaves stock unchanged |  |
 | ✅ | R036.2 | Recalled stock and testers are left out of purchase suggestions |  |
 | ✅ | R036.3 | Discounted sales do not raise a purchase suggestion |  |
 | ✅ | R037.1 | A three-vial kit cannot be built from two vials and consumes nothing |  |
@@ -225,7 +227,7 @@ Build tested, 2026-12-24: `build/platform` 2277413 with txm798 422ca65, q46xhc f
 | ✅ | R098.2 | Refunding the qualifying purchase reverses the conversion |  |
 | ✅ | R099.1 | The recipient sees no payment detail |  |
 | ✅ | R099.2 | A sender cannot enrol the recipient in marketing |  |
-| ❌ | R099.3 | A digital value product needs its own approval | gift value appears at the till only after finance and the owner signed, and then pays for a sale . It failed only because of that conflict and passes on q46xhc f3ad3c0 alone |
+| ✅ | R099.3 | A digital value product needs its own approval |  |
 | ✅ | R100.1 | No reminder is prepared for withdrawn products, opted-out customers or restricted marketplace buyers |  |
 | ✅ | R100.2 | No reminder is prepared during quiet hours |  |
 | ✅ | R101.1 | Two guests cannot both take the last slot |  |
@@ -239,7 +241,7 @@ Build tested, 2026-12-24: `build/platform` 2277413 with txm798 422ca65, q46xhc f
 | ✅ | R105.1 | An expired authorisation blocks a new wholesale order and keeps existing ones |  |
 | ✅ | R106.1 | An expired quote needs repricing |  |
 | ✅ | R106.2 | Approval of old artwork does not cover a new edition |  |
-| ❌ | R106.3 | A quote holds tier prices and shows tax | a quote shows tax and holds tier prices |
+| ✅ | R106.3 | A quote holds tier prices and shows tax |  |
 | ✅ | R107.1 | A late approval visibly moves the promised date |  |
 | ✅ | R107.2 | Unlicensed imagery cannot be queued for printing |  |
 | ✅ | R108.1 | An invalid address holds that parcel only when partial release is agreed, otherwise the whole order |  |
@@ -247,7 +249,7 @@ Build tested, 2026-12-24: `build/platform` 2277413 with txm798 422ca65, q46xhc f
 | ✅ | R109.1 | Settlement moves the receivable to bank and fees and records no second sale |  |
 | ✅ | R109.2 | Every journal balances per entity and currency |  |
 | ✅ | R109.3 | An unbalanced or mixed-currency journal is refused |  |
-| ✅ | R110.1 | An export stays pending until acknowledged |  |
+| ❌ | R110.1 | An export stays pending until acknowledged | A receipt with two products can block the Indonesian month file, and one sale can be declared twice |
 | ✅ | R110.2 | A rejected submission keeps its original reference and corrections |  |
 | ✅ | R111.1 | Charts open only lines the viewer may see |  |
 | ✅ | R111.2 | A zero denominator shows unavailable |  |
@@ -260,7 +262,7 @@ Build tested, 2026-12-24: `build/platform` 2277413 with txm798 422ca65, q46xhc f
 | ✅ | R114.1 | Expired creative leaves owned channels and enters a takedown queue |  |
 | ✅ | R115.1 | A blocked campaign sends nothing |  |
 | ✅ | R115.2 | Tracking parameters hold no address or sensitive segment |  |
-| ❌ | R115.3 | A campaign shows its margin after returns against its holdout | a campaign result is margin after returns |
+| ✅ | R115.3 | A campaign shows its margin after returns against its holdout |  |
 | ✅ | R116.1 | A new adapter starts disabled |  |
 | ✅ | R116.2 | Passing an import test does not enable stock writes or messaging |  |
 | ✅ | R117.1 | Accepted, quarantined and excluded rows add up to the source rows |  |
