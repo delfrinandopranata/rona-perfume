@@ -240,7 +240,7 @@ define({
       const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), acc: Record<string, number> = {}; let sum = 0
       need(!i.fee || i.note, 'NOTE', 400)
       for (const t of i.targets) {
-        const x = t.kind === 'statement' ? await c.db.must('TARGET', "SELECT net amount,'marketplace' kind FROM statement WHERE id=? AND entity=? AND state='current'", t.id, c.entity) : await c.db.must('TARGET', "SELECT amount,kind FROM tender WHERE id=? AND entity=? AND state='confirmed' AND kind<>'cash'", t.id, c.entity)
+        const x = t.kind === 'statement' ? await c.db.must('TARGET', "SELECT net amount,'marketplace' kind FROM statement WHERE id=? AND entity=? AND state='current'", t.id, c.entity) : await c.db.must('TARGET', "SELECT amount,kind FROM tender WHERE id=? AND entity=? AND state='confirmed' AND kind NOT IN ('cash','gift_value')", t.id, c.entity)
         c.add('INSERT INTO bank_match(bank,kind,target,amount) VALUES(?,?,?,?)', b.id, t.kind, t.id, t.amount); c.guard('OVER_MATCHED', '(SELECT sum(amount) FROM bank_match WHERE kind=? AND target=?)<=?', t.kind, t.id, x.amount); acc['clearing:' + x.kind] = (acc['clearing:' + x.kind] ?? 0) - t.amount; sum += t.amount
       }
       const gap = sum - i.fee - b.amount

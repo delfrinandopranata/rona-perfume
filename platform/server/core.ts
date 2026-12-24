@@ -69,7 +69,7 @@ export function translate(e: unknown): Error {
   const m = String((e as Error)?.message ?? e)
   const guard = /bad JSON path: '([A-Z_0-9]+)'/.exec(m)
   if (guard) return new Fail(guard[1])
-  const raised = /\b(APPEND_ONLY|STOCK|WHOLE_UNITS|CURRENCY|MARKET|OVERPAID|REFUND_CEILING|RETURN_CEILING|PERIOD_CLOSED)\b/.exec(m)
+  const raised = /\b(APPEND_ONLY|STOCK|WHOLE_UNITS|CURRENCY|MARKET|OVERPAID|REFUND_CEILING|RETURN_CEILING|GIFT_BALANCE|PERIOD_CLOSED)\b/.exec(m)
   if (raised) return new Fail(raised[1])
   if (/UNIQUE constraint/.test(m)) return new Fail(/staff\.handle|connection\.route/.test(m) ? 'TAKEN' : 'DUPLICATE')
   if (/CHECK constraint/.test(m)) return new Fail('INVARIANT')

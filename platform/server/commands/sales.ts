@@ -5,21 +5,28 @@ import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { priceQuote } from '../policy.ts'
 import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, placeOrder, post, returnable } from '../books.ts'
+import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
-const kindsOfTender = oneOf('cash', 'transfer', 'qris', 'duitnow')
-const account = (kind: string) => kind === 'cash' ? 'cash' : 'clearing:' + kind
-const openShift = (c: Ctx, sid: string) => c.db.must('SHIFT', "SELECT * FROM shift WHERE id=? AND entity=? AND staff=? AND state='open'", sid, c.entity, c.actor.staff)
-const shiftGuard = (c: Ctx, sid: string) => c.guard('SHIFT', "EXISTS(SELECT 1 FROM shift WHERE id=? AND staff=? AND state='open')", sid, c.actor.staff)
+export const kindsOfTender = oneOf('cash', 'transfer', 'qris', 'duitnow')
+export const account = (kind: string) => kind === 'cash' ? 'cash' : kind === 'gift_value' ? OWED : 'clearing:' + kind
+export const openShift = (c: Ctx, sid: string) => c.db.must('SHIFT', "SELECT * FROM shift WHERE id=? AND entity=? AND staff=? AND state='open'", sid, c.entity, c.actor.staff)
+export const shiftGuard = (c: Ctx, sid: string) => c.guard('SHIFT', "EXISTS(SELECT 1 FROM shift WHERE id=? AND staff=? AND state='open')", sid, c.actor.staff)
 const merchant = (c: Ctx, kind: string) => c.db.must('PAYMENT_ROUTE', "SELECT * FROM merchant WHERE entity=? AND kind=? AND state='active'", c.entity, kind)
-async function tender(c: Ctx, o: Row, t: Row, state: 'confirmed' | 'review', d: string, shift: string | null = null, note = '') {
+export async function tender(c: Ctx, o: Row, t: Row, state: 'confirmed' | 'review', d: string, shift: string | null = null, note = '', credit = 'deposits') {
   const m = await merchant(c, t.kind), tid = newId('tn')
   if (t.kind === 'cash') need(shift, 'SHIFT'); else need(t.reference || state === 'review', 'REFERENCE_REQUIRED', 400)
   c.add('INSERT INTO tender(id,entity,order_id,merchant,kind,amount,currency,reference,state,note,shift,day,person,at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', tid, c.entity, o.id ?? null, m.id, t.kind, t.amount, c.actor.currency, t.reference ?? null, state, note, shift, d, c.actor.person, c.now)
-  if (state === 'confirmed') post(c, d, 'tender:' + tid, 'Payment received', [[account(t.kind), t.amount], ['deposits', -t.amount]])
+  if (state === 'confirmed') post(c, d, 'tender:' + tid, 'Payment received', [[account(t.kind), t.amount], [credit, -t.amount]])
   else if (note !== 'unverified') post(c, d, 'tender:' + tid, 'Payment held for review', [[account(t.kind), t.amount], ['unallocated', -t.amount]])
   return tid
+}
+/** Pays part of a sale with gift value. The liability falls by what is used, and only the sale itself earns revenue. */
+async function spend(c: Ctx, o: Row, t: Row, d: string, shift: string) {
+  const g = await byCode(c, t.code), tid = newId('tn'); need(!g.expires || g.expires > c.now, 'GIFT_EXPIRED'); need(g.balance >= t.amount, 'GIFT_BALANCE')
+  c.add("INSERT INTO tender(id,entity,order_id,merchant,kind,amount,currency,reference,state,note,shift,day,person,at) VALUES(?,?,?,?,'gift_value',?,?,NULL,'confirmed','',?,?,?,?)", tid, c.entity, o.id, g.merchant, t.amount, c.actor.currency, shift, d, c.actor.person, c.now)
+  enter(c, g.id, 'used', -t.amount, tid); post(c, d, 'tender:' + tid, 'Gift value used', [[OWED, t.amount], ['deposits', -t.amount]])
 }
 /** Cash the drawer should hold. Param: shift */
 const EXPECTED = `(SELECT s.float_amount FROM shift s WHERE s.id=?1)
@@ -28,7 +35,7 @@ const EXPECTED = `(SELECT s.float_amount FROM shift s WHERE s.id=?1)
   +COALESCE((SELECT sum(CASE kind WHEN 'paid_in' THEN amount ELSE -amount END) FROM cash_move WHERE shift=?1 AND kind<>'late_adjust'),0)`
 const expectedCash = async (c: Ctx, sh: Row) => (await c.db.one(`SELECT ${EXPECTED} n`, sh.id))!.n as number
 /** Cash can leave a drawer only while it is in there. */
-const inDrawer = (c: Ctx, shift: string, amount: number) => c.guard('CASH_SHORT', `${EXPECTED}>=?2`, shift, amount)
+export const inDrawer = (c: Ctx, shift: string, amount: number) => c.guard('CASH_SHORT', `${EXPECTED}>=?2`, shift, amount)
 /** Once a stray payment is settled, the order it blocked goes back to what its confirmed money says. */
 async function unblock(c: Ctx, orderId: string | null, tenderId: string) {
   const o = orderId ? await order(c, orderId) : null
@@ -89,11 +96,12 @@ define({
   'basket.drop': { roles: ['cashier', 'manager'], input: { id }, async run(c, i) { await c.db.must('BASKET', "SELECT 1 FROM basket b JOIN shift s ON s.id=b.shift WHERE b.id=? AND b.entity=? AND s.staff=? AND s.state='open'", i.id, c.entity, c.actor.staff); c.add('DELETE FROM basket WHERE id=? AND entity=?', i.id, c.entity) } },
   'pos.sale': {
     roles: ['cashier', 'manager'],
-    input: { shift: id, lines: basketLines, expect: int(), discount: opt(int(), 0), reason: opt(s(), ''), tenders: list(obj({ kind: kindsOfTender, amount: int(1), reference: opt(s(80, 4)) }), 5), credit: opt(s(40)), customer: opt(id), exchange: opt(id) },
-    dual: (c, i) => i.discount && !c.has('manager', 'owner') ? ['manager', 'owner'] : null,
+    input: { shift: id, lines: basketLines, expect: int(), discount: opt(int(), 0), reason: opt(s(), ''), tenders: list(obj({ kind: oneOf('cash', 'transfer', 'qris', 'duitnow', 'gift_value'), amount: int(1), reference: opt(s(80, 4)), code: opt(s(40, 8)) }), 5), credit: opt(s(40)), customer: opt(id), exchange: opt(id) },
+    // An input that waits for approval is stored as typed, and a gift code is worth money, so the two never mix.
+    dual: (c, i) => { const ask = i.discount && !c.has('manager', 'owner'); need(!ask || !i.tenders.some((t: Row) => t.code), 'GIFT_DISCOUNT'); return ask ? ['manager', 'owner'] : null },
     async run(c, i) {
       const sh = await openShift(c, i.shift); shiftGuard(c, i.shift)
-      need(!i.discount || i.reason, 'REASON', 400)
+      need(!i.discount || i.reason, 'REASON', 400); need(i.tenders.every((t: Row) => (t.kind === 'gift_value') === !!t.code), 'GIFT_CODE', 400); if (i.tenders.some((t: Row) => t.code)) await needApproval(c)
       if (i.exchange) await c.db.must('RETURN', "SELECT 1 FROM rma WHERE id=? AND entity=? AND state<>'refused'", i.exchange, c.entity), c.guard('EXCHANGED', 'NOT EXISTS(SELECT 1 FROM orders WHERE entity=? AND exchange_of=?)', c.entity, i.exchange)
       if (i.customer) await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity)
       const benefit = i.credit ? await c.db.must('CREDIT', "SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", c.entity, await sha(i.credit.trim().toUpperCase()), c.now) : null
@@ -101,7 +109,7 @@ define({
       const q = await priceQuote(c.db, { entity: c.entity, market: c.actor.market, currency: c.actor.currency, location: sh.location, channel: 'pos', lines: i.lines as any, benefit, counterDiscount: i.discount, now: c.now, day: d })
       need(q.total === i.expect, 'PRICE_CHANGED', 409, { total: q.total }); need(i.tenders.reduce((a: number, t: Row) => a + t.amount, 0) === q.total, 'TENDER_TOTAL', 400)
       const placed = await placeOrder(c, { channel: 'pos', origin: 'pos', location: sh.location, fulfil: 'counter', lines: q.lines, total: q.total, tax: q.tax, fee: 0, pay: 'paid', slice: 'pos', benefit, customer: i.customer, exchangeOf: i.exchange })
-      for (const t of i.tenders) await tender(c, placed, t, 'confirmed', d, sh.id)
+      for (const t of i.tenders) await (t.code ? spend(c, placed, t, d, sh.id) : tender(c, placed, t, 'confirmed', d, sh.id))
       await fulfil(c, { id: placed.id, location: sh.location, pay: 'paid', origin: 'pos', fee: 0, total: q.total, currency: c.actor.currency, customer: i.customer, version: 1 }, placed.holds, placed.lines)
       return { id: placed.id, total: q.total }
     }
@@ -178,8 +186,13 @@ define({
       // Cash leaves the caller's own till. Everything else belongs to the store that sold the goods.
       if (r.kind !== 'cash' || i.outcome === 'failed') c.at(r.location, 'finance', 'manager', 'cashier')
       if (i.outcome === 'failed') { need(i.reason, 'REASON', 400); c.add("UPDATE refund SET state='failed' WHERE id=?", r.id); return }
-      if (r.kind === 'cash') { need(i.shift, 'SHIFT', 400); await openShift(c, i.shift); shiftGuard(c, i.shift); inDrawer(c, i.shift, r.amount) } else { need(i.reference, 'REFERENCE_REQUIRED', 400); need(c.has('finance', 'manager'), 'FORBIDDEN', 403) }
+      if (r.kind === 'cash') { need(i.shift, 'SHIFT', 400); await openShift(c, i.shift); shiftGuard(c, i.shift); inDrawer(c, i.shift, r.amount) } else { need(i.reference || r.kind === 'gift_value', 'REFERENCE_REQUIRED', 400); need(c.has('finance', 'manager'), 'FORBIDDEN', 403) }
       c.add("UPDATE refund SET state='confirmed',reference=?,shift=? WHERE id=?", i.reference ?? null, i.shift ?? null, r.id)
+      if (r.kind === 'gift_value') {
+        // Back to the same gift. An ended one opens again for the approved term, so the holder can use what was returned.
+        const g = await c.db.must('GIFT_CODE', "SELECT g.id,json_extract(d.data,'$.valid_days') days FROM gift_value_entry e JOIN gift_value g ON g.id=e.gift JOIN doc d ON d.id=g.approval WHERE e.kind='used' AND e.ref=? AND g.entity=?", r.tender, c.entity)
+        enter(c, g.id, 'returned', r.amount, r.id); if (g.days) c.add('UPDATE gift_value SET expires=max(expires,?) WHERE id=?', until(c.now, g.days), g.id)
+      }
       let tax = 0
       if (r.rma) { const l = await c.db.must('LINE', 'SELECT l.net,l.tax FROM rma x JOIN order_line l ON l.id=x.line WHERE x.id=?', r.rma); tax = l.net ? Math.round(r.amount * l.tax / l.net) : 0 }
       post(c, await c.day(r.location), 'refund:' + r.id, 'Refund', r.rma ? [['sales_returns', r.amount - tax], ['tax_payable', tax], [account(r.kind), -r.amount]] : [['deposits', r.amount], [account(r.kind), -r.amount]])
@@ -248,7 +261,7 @@ define({
     async run(c, i) {
       const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && ['delivery', 'marketplace'].includes(o.fulfil), 'ORDER_STATE'); need(['paid', 'external'].includes(o.pay), 'UNPAID')
       if (o.fulfil === 'delivery') {
-        need(i.lane, 'LANE', 400); need(i.documents.trim(), 'DOCUMENTS', 400)
+        need(i.lane, 'LANE', 400); need(i.documents.trim(), 'PARCEL_DOCUMENTS', 400)
         c.guard('LANE_NOT_ACCEPTED', "EXISTS(SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward')", i.lane, c.entity, c.now)
         // The carrier accepted a bottle size and a number of units. The quote kept to them, and another lane may be tighter.
         c.guard('LANE_LIMIT', "EXISTS(SELECT 1 FROM doc d WHERE d.id=?1 AND json_extract(d.data,'$.max_units')>=(SELECT sum(qty) FROM hold WHERE id IN (SELECT value FROM json_each(?2))) AND json_extract(d.data,'$.max_ml')*1000>=(SELECT max(k.volume_ul) FROM hold h JOIN order_line x ON x.id=h.line JOIN sku k ON k.id=x.sku WHERE h.id IN (SELECT value FROM json_each(?2))))", i.lane, JSON.stringify(i.holds))

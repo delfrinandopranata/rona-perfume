@@ -3,7 +3,8 @@ import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { Badge, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
+import { Link } from '../../lib/router.tsx'
+import { Badge, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { Act, Figures, one, word } from '../office/parts.tsx'
 
@@ -14,5 +15,6 @@ export default function Membership() {
       <Section title={t('og.rules')}><ul className="grid gap-1 text-sm"><li>{r.points_unit ? t('me.rule.earn', { n: cash(r.points_unit) }) : t('me.rule.earn.off')}</li><li>{r.reward_points && r.reward_value ? t('me.rule.spend', { n: num(r.reward_points), value: cash(r.reward_value) }) : t('me.rule.spend.off')}</li><li>{r.discovery_value ? t('me.rule.kit', { value: cash(r.discovery_value) }) : t('me.rule.kit.off')}</li></ul><p className="text-sm text-soft">{t('me.rules.where')}</p></Section>
       <div className="grid items-start gap-x-10 gap-y-5 lg:grid-cols-2"><Section title={t('me.points')}>{m.points.length ? <Table caption={t('me.points')} rows={m.points as Row[]} id={p => p.kind} cols={[{ head: t('f.kind'), cell: p => word('points', p.kind) }, { head: t('cu.points'), num: true, cell: p => num(p.n) }, { head: t('me.entries'), num: true, cell: p => num(p.entries) }]} /> : <p className="text-soft">{t('none')}</p>}</Section>
         <Section title={t('me.benefits')}>{m.benefits.length ? <Table caption={t('me.benefits')} rows={m.benefits as Row[]} id={b => b.kind + b.state} cols={[{ head: t('f.kind'), cell: b => word('benefit', b.kind) }, { head: t('of.status'), cell: b => <State of={b.state} /> }, { head: t('me.count'), num: true, cell: b => num(b.n) }, { head: t('f.amount'), num: true, cell: b => cash(b.value) }]} /> : <p className="text-soft">{t('none')}</p>}</Section></div>
+      <Section title={t('me.gift')}>{!m.gift.approved && <Notice tone="warn">{t('me.gift.off')}</Notice>}{m.gift.n > 0 && <Figures items={[{ label: t('me.gift.owed'), value: cash(m.gift.owed) }, { label: t('me.gift.sold'), value: cash(m.gift.sold) }, { label: t('me.gift.used'), value: cash(m.gift.used) }, { label: t('me.gift.back'), value: cash(m.gift.cancelled) }]} />}{me.kinds.some(k => k.kind === 'digital_value') && <Link href="/staff/records/digital_value" className="inline-flex min-h-11 items-center justify-self-start text-wine underline underline-offset-4">{t('me.gift.record')}</Link>}</Section>
       {m.events.length > 0 && <Section title={t('history')}><Table caption={t('history')} rows={m.events as Row[]} id={e => String(e.seq)} cols={[{ head: t('f.kind'), cell: e => <>{word('benefit', e.benefit)} <Badge>{word('event', e.kind)}</Badge></> }, { head: t('f.amount'), num: true, cell: e => cash(e.value) }, { head: t('f.order'), cell: e => e.number ?? '–' }, { head: t('of.when'), cell: e => dateTime(e.at) }]} /></Section>}</> }}</Ready></Page>
 }
