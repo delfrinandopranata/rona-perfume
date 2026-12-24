@@ -1,4 +1,4 @@
-import type { Item, Level, Scent } from './types.ts'
+import type { Catalogue, Item, Level, Scent } from './types.ts'
 
 /** Groups the server's SKU list into fragrances. Anything outside the four sellable kinds is dropped again here. */
 export function group(items: Item[]): Scent[] {
@@ -16,3 +16,6 @@ export const level = (item: Item, store: string): Level => item.stock.find(s => 
 export const findItem = (all: Scent[], sku: string): Item | null => all.flatMap(s => s.items).find(i => i.id === sku) ?? null
 export const isSet = (s: Pick<Scent, 'family' | 'items'>): boolean => s.items.some(i => i.kind === 'kit')
 export const mainItem = (s: Scent): Item => s.items[0]!
+/** The store that can sell the most of the range now, so a first visit does not open on an empty shelf. */
+export const bestStore = (c: Pick<Catalogue, 'stores' | 'items'>): string =>
+  c.stores.map(x => ({ id: x.id, n: c.items.filter(i => level(i, x.id) !== 'none').length })).sort((a, b) => b.n - a.n)[0]?.id ?? ''

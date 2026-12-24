@@ -1,0 +1,32 @@
+// The built site with its production headers, the real API and a fresh two-market seed, for browser tests.
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { extname } from 'node:path'
+import { chromium } from 'playwright-core'
+import worker from '../server/index.ts'
+import { open } from './rig.ts'
+
+const dist = import.meta.dirname + '/../web/dist'
+export const browserPath = process.env.CHROMIUM ?? ['/opt/pw-browsers/chromium', '/usr/bin/chromium', '/usr/bin/google-chrome'].find(existsSync)
+export async function site() {
+  if (!existsSync(dist + '/index.html')) throw new Error('Run npm run platform:build first')
+  const rig = await open(Math.floor(Date.now() / 86400000) * 86400000), types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' }
+  const rules: { path: RegExp; set: [string, string][] }[] = []
+  for (const l of String(readFileSync(dist + '/_headers')).split('\n')) if (/^\S/.test(l)) rules.push({ path: new RegExp('^' + l.trim().replace(/\./g, '\\.').replace(/\*/g, '.*') + '$'), set: [] }); else if (l.trim()) { const i = l.indexOf(':'); rules.at(-1)!.set.push([l.slice(0, i).trim(), l.slice(i + 1).trim()]) }
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
+    if (url.pathname.startsWith('/api/')) {
+      const parts: Buffer[] = []; for await (const c of req) parts.push(c as Buffer)
+      const r = await worker.fetch(new Request(url, { method: req.method, headers: req.headers as Record<string, string>, body: parts.length ? Buffer.concat(parts) : undefined }) as any, rig.env, { waitUntil() {}, passThroughOnException() {} } as any), out = Buffer.from(await r.arrayBuffer())
+      res.writeHead(r.status, Object.fromEntries(r.headers)).end(out); return
+    }
+    let file = dist + url.pathname; if (url.pathname.includes('..') || !existsSync(file) || statSync(file).isDirectory()) file = dist + '/index.html'
+    for (const r of rules) if (r.path.test(url.pathname)) for (const [k, v] of r.set) res.setHeader(k, v)
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file))
+  })
+  await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
+  const browser = await chromium.launch({ executablePath: browserPath, args: ['--no-sandbox'] })
+  return { rig, browser, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
+}
+export type Site = Awaited<ReturnType<typeof site>>
