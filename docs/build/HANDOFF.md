@@ -14,9 +14,9 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 
 `.github/workflows/checks.yml` checks every pull request on GitHub: `npm run verify`, the recovery rehearsal, and all browser and phone tests in four parts. When all of them pass, a pull request into `build/platform` merges by itself. Nothing merges into `master` by itself.
 
-- Keep a pull request as a draft while it must not merge. Marking it ready runs the checks and merges it.
+- Keep a pull request as a draft while it must not merge. Marking it ready runs the checks, about nine minutes, and merges it.
 - If the target branch moved while the checks ran, the merge step stops and says so. Merge the target branch in and push.
-- A pull request from a copy of the repository is checked but never merged by itself. GitHub also refuses the automatic merge of a change to the workflow file.
+- A pull request from a copy of the repository is checked but never merged by itself. A change to the workflow file itself merges like any other, so read it with care.
 - Merging publishes nothing. `npm run platform:deploy` stays a separate step.
 
 ## Store limits
