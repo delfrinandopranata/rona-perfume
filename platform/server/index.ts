@@ -32,16 +32,19 @@ async function body(req: Request) {
   need(Number(req.headers.get('content-length') ?? 0) <= 150000, 'TOO_LARGE', 413); const t = await req.text(); need(t.length <= 150000, 'TOO_LARGE', 413)
   try { const v = JSON.parse(t); need(v && typeof v === 'object' && !Array.isArray(v), 'JSON', 400); return v as Row } catch (e) { if (e instanceof Fail) throw e; throw new Fail('JSON', 400) }
 }
-/** The shop's product list is the most visited read and by far the largest, so one copy serves everybody for ten minutes. A stock level can be that late here, never in a quote or an order. */
+/** The shop's product list is the most visited read and by far the largest, so one copy serves everybody for ten minutes. A stock level can be that late here, never in a quote or an order. After that only the products that moved are read again, and all of them once an hour. */
 async function shopPage(env: Env, m: string, now: number) {
-  const db = new Db(env.DB), kept = await db.one("SELECT entity,body FROM shop_page WHERE market=? AND body<>'' AND at BETWEEN ? AND ?", m, now - 600000, now)
+  const db = new Db(env.DB), kept = await db.one("SELECT entity,body,at,built FROM shop_page WHERE market=? AND body<>'' AND at BETWEEN ? AND ?", m, now - 3600000, now)
   const say = (body: string, open: boolean) => `{"checkout":${open},` + body.slice(1)
-  if (kept) return say(kept.body, !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, kept.entity)))
+  const open = async (entity: string) => !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, entity))
+  if (kept && kept.at >= now - 600000) return say(kept.body, await open(kept.entity))
   const shut = await pub.closed(env, m, now); if (shut) return JSON.stringify(shut)
-  const { checkout, ...page } = await pub.catalogue(env, m, now), body = JSON.stringify(page)
+  // An older version of the Worker keeps a list without saying how it was made. Its time then does not match.
+  const was = kept?.built ? JSON.parse(kept.built) as pub.Built : null, next = was?.at === kept?.at && was ? await pub.restock(env, kept!.entity, kept!.body, was, now) : null
+  const made = next ? { ...next, entity: kept!.entity as string } : await pub.build(env, m, now), { checkout, ...page } = made.page, body = JSON.stringify(page)
   // A change made while this was being read has marked the copy with a later time, and then this one is not kept.
-  if (body.length < 1500000) await db.batch([db.q('INSERT INTO shop_page(market,entity,at,body) VALUES(?,?,?,?) ON CONFLICT(market) DO UPDATE SET entity=excluded.entity,at=excluded.at,body=excluded.body WHERE excluded.at>shop_page.at', m, (await pub.seller(db, m)).id, now, body)])
-  return say(body, checkout)
+  if (body.length < 1500000) await db.batch([db.q('INSERT INTO shop_page(market,entity,at,body,built) VALUES(?,?,?,?,?) ON CONFLICT(market) DO UPDATE SET entity=excluded.entity,at=excluded.at,body=excluded.body,built=excluded.built WHERE excluded.at>shop_page.at', m, made.entity, now, body, JSON.stringify(made.built))])
+  return say(body, checkout ?? await open(made.entity))
 }
 /** Commands that change what the shop lists. After one of them the next visitor gets a new copy. */
 const relists = /^(price|doc|sku|scent|house|recipe|switch|recall|lot|location|setting|allocation|approval|entity|shop|onboard)\./

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import * as pub from '../server/public.ts'
 import { sweep } from '../server/jobs.ts'
 import { handle } from '../server/index.ts'
-import { DAY } from '../server/core.ts'
+import { DAY, meter } from '../server/core.ts'
 import { measure, prepare } from '../tools/load.ts'
 import { open } from './rig.ts'
 
@@ -32,7 +32,30 @@ test('R014 one copy of the product list serves every visitor, and a price change
     const cookie = 'ab'.repeat(32), { sha } = await import('../server/core.ts'); await t.db.batch([t.db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(cookie), t.w.ID.who.finance.staff, t.now, t.now + DAY, t.now, t.now)])
     t.now += 1000; const set = await handle(new Request('https://rona.example/api/v1/staff/do/price.set', { method: 'POST', headers: { cookie: '__Host-rona=' + cookie, origin: 'https://rona.example', 'x-rona': '1', 'content-type': 'application/json', 'idempotency-key': 'history-price-01' }, body: JSON.stringify({ sku: t.w.ID.sku.S01, amount: was + 5000, reason: 'New price' }) }), t.env, t.now); assert.equal(set.status, 200)
     assert.deepEqual(await copies(), ['MY']); t.now -= 500; await list(); assert.deepEqual(await copies(), ['MY'], 'a reading from before the change was kept')
-    t.now += 60000; await list(); assert.deepEqual(await copies(), ['ID', 'MY']); t.now += 600001; await t.db.batch([t.db.q("UPDATE price SET amount=777000 WHERE entity=? AND sku=?", t.w.ID.entity, t.w.ID.sku.S01)]); assert.equal(price(await list()), 777000, 'ten minutes later')
+    t.now += 60000; await list(); assert.deepEqual(await copies(), ['ID', 'MY']); t.now += 3600001; await t.db.batch([t.db.q("UPDATE price SET amount=777000 WHERE entity=? AND sku=?", t.w.ID.entity, t.w.ID.sku.S01)]); assert.equal(price(await list()), 777000, 'an hour later')
+  } finally { await t.close() }
+})
+test('R014 after ten minutes only the products that moved are read again, and the list is the same as one read in full', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, ask = async () => { const was = meter.read, l = JSON.parse(await (await handle(new Request('https://rona.example/api/v1/shop/catalogue?market=ID'), t.env, t.now)).text()); return { l, read: meter.read - was } }
+    const plain = (l: any) => ({ ...l, items: l.items.map((x: any) => ({ ...x, stock: [...x.stock].sort((a: any, b: any) => a.store < b.store ? -1 : 1) })) }), built = async () => JSON.parse((await t.db.one("SELECT built FROM shop_page WHERE market='ID'"))!.built), later = (ms = 600001) => { t.now += ms }
+    const same = async (what: string) => { later(); const { l, read } = await ask(), full = (await built()).full; assert.deepEqual(plain(l), plain(await pub.catalogue(t.env, 'ID', t.now)), what); return { l, read, part: full < t.now } }
+    const level = (l: any, sku: string) => l.items.find((x: any) => x.id === sku).stock.find((x: any) => x.store === w.store)?.level
+    const first = await ask(), quiet = await same('nothing moved'); assert(quiet.part); assert(quiet.read < 60 && quiet.read < first.read / 3, `${first.read} then ${quiet.read}`)
+    const free = (await t.db.one("SELECT qty n FROM stock WHERE lot=? AND location=? AND bucket='available'", w.lot.S01, w.store))!.n; assert.equal(level(quiet.l, w.sku.S01), 'ready')
+    await t.do('ID', 'warehouse', 'stock.move', { lot: w.lot.S01, location: w.store, from: 'available', to: 'damaged', qty: free - 1, reason: 'Water damage' }); const low = await same('stock left'); assert(low.part); assert.equal(level(low.l, w.sku.S01), 'low')
+    await t.sale('ID', w.sku.S01); const none = await same('the last one was sold'); assert(none.part); assert.equal(level(none.l, w.sku.S01), 'none')
+    // Set aside for a marketplace, which moves no bottle.
+    const other = w.sku.P01; assert.equal(level(none.l, other), 'ready'); await t.db.batch([t.db.q("INSERT INTO allocation(entity,sku,location,slice,target,confirmed,updated) VALUES(?,?,?,'shopee',100000,0,?)", w.entity, other, w.store, t.now)]); const aside = await same('set aside'); assert(aside.part); assert.equal(level(aside.l, other), 'none')
+    // Whatever takes effect by the clock ends the hour early.
+    const stops = async (what: string, sql: string, ...a: any[]) => { await t.db.batch([t.db.q('DELETE FROM shop_page'), t.db.q(sql, ...a)]); await ask(); assert((await built()).until <= t.now + 900000, what); await same(what); const { l, part } = await same(what); assert(!part, what); return l }
+    await stops('price', "INSERT INTO price(id,entity,sku,amount,currency,starts,state) VALUES('pr_soon',?,?,123000,'IDR',?,'approved')", w.entity, other, t.now + 900000)
+    await stops('approval', "UPDATE doc SET expires=? WHERE entity=? AND subject=? AND kind='dossier.ID' AND state='approved'", t.now + 900000, w.entity, w.sku.S01)
+    await stops('planned stop', "INSERT INTO launch_switch(entity,scope,target,channel,state,starts,reason,owner,evidence) VALUES(?,'sku',?,'*','held',?,'Label check','x','x')", w.entity, other, t.now + 900000)
+    for (let i = 0; i < 6; i++) later(), await ask(); assert(t.now - (await built()).full <= 3600000 + 600001)
+    // A list kept by an older Worker, which did not say how it was made, is read in full.
+    await t.db.batch([t.db.q("UPDATE shop_page SET at=at+1")]); later(700000); await ask(); assert.equal((await built()).full, t.now)
   } finally { await t.close() }
 })
 test('R014 replay keys go after two months and everything newer stays', async () => {
