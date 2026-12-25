@@ -50,6 +50,10 @@ test('a range of 700 products is listed, priced and checked in full, and an old 
     await db.batch(Array.from({ length: 90 }, (_, i) => db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,'A',?,100,'MYR',?,?)", 'bk_many' + i, e, 'LL-' + i, i ? '2026-02-01' : '2026-01-01', i ? 'matched' : 'open')))
     await db.batch(ids.map(id => db.q("INSERT INTO stock(entity,lot,location,bucket,qty) VALUES(?,?,?,'available',1)", e, 'lt_' + id, w.store)))
     has((await t.view('MY', 'warehouse', 'sheet', { location: w.store })).items, 'sku', 'count sheet')
+    // Two of these run short, one of them far down the list by name. What has enough stock is cut, never what has to be bought.
+    const sold = await t.sale('MY', w.sku.P01), order = (await db.one('SELECT * FROM order_line WHERE order_id=?', sold.id))!, cols = Object.keys(order), short = ['sk_many3', 'sk_many699']
+    await db.batch(short.map(sku => { const v: Row = { ...order, id: 'ol_' + sku, sku, qty: 90, fulfilled: 90, returned: 0, cancelled: 0, discount: 0 }; return db.q(`INSERT INTO order_line(${cols.join(',')}) VALUES(${cols.map(() => '?').join(',')})`, ...cols.map(k => v[k])) }))
+    const buy = await t.view('MY', 'buyer', 'reorder'); assert.deepEqual(buy.items.filter((x: Row) => short.includes(x.sku) && x.suggest > 0).map((x: Row) => x.sku).sort(), short); assert(buy.enough > 300); assert(buy.items.length < 320)
     const shop = w.conn['shopee-my']
     await db.batch(Array.from({ length: 90 }, (_, i) => db.q("INSERT INTO statement(id,entity,connection,ext,rev,digest,currency,net,declared,day,state) VALUES(?,?,?,?,1,?,'MYR',?,?,?,'current')", 'sm_many' + i, e, shop, 'LS' + i, 'd' + i, i ? 0 : 500, i ? 0 : 500, i ? '2026-02-01' : '2026-01-01')))
     assert.equal((await t.view('MY', 'finance', 'settlements')).statements.filter((s: Row) => s.id === 'sm_many0').length, 1, 'an old payout that never reached the bank fell off the list')
