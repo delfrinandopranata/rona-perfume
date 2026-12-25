@@ -218,11 +218,19 @@ define({
     }
   },
   'po.invoice': {
-    roles: ['finance', 'buyer'], input: { po: id, number: s(64), amount: int(1) },
+    roles: ['finance', 'buyer'], input: { po: id, number: s(64), amount: int(1), due: opt(day) },
     async run(c, i) {
       const p = await c.db.must('PO', 'SELECT * FROM po WHERE id=? AND entity=?', i.po, c.entity)
       if (await c.db.one('SELECT 1 FROM supplier_invoice WHERE entity=? AND supplier=? AND number=?', c.entity, p.supplier, i.number)) { await openIssue(c, 'Duplicate supplier invoice ' + i.number, `invoice:${p.supplier}:${i.number}`); return { duplicate: true } }
-      c.add('INSERT INTO supplier_invoice(entity,supplier,number,po,amount) VALUES(?,?,?,?,?)', c.entity, p.supplier, i.number, i.po, i.amount); return { duplicate: false }
+      const n = newId('si'); c.object = n; c.add('INSERT INTO supplier_invoice(id,entity,supplier,number,po,amount,due,at) VALUES(?,?,?,?,?,?,?,?)', n, c.entity, p.supplier, i.number, i.po, i.amount, i.due ?? null, c.now); return { id: n, duplicate: false }
+    }
+  },
+  // A bill typed wrongly is put right until it is paid. An amount of 0 withdraws it, and its number stays taken.
+  'po.invoice_fix': {
+    roles: ['finance'], input: { id, amount: int(), due: opt(day), reason: s() },
+    async run(c, i) {
+      const b = await c.db.must('BILL', 'SELECT id,paid FROM supplier_invoice WHERE id=? AND entity=?', i.id, c.entity); need(!b.paid, 'BILL_PAID'); c.object = b.id
+      c.guard('BILL_PAID', 'EXISTS(SELECT 1 FROM supplier_invoice WHERE id=? AND paid IS NULL)', b.id); c.add('UPDATE supplier_invoice SET amount=?,due=? WHERE id=?', i.amount, i.due ?? null, b.id)
     }
   },
   'lot.receive': {
