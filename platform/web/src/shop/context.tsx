@@ -7,10 +7,14 @@ import type { Route, Page } from './lib/route.ts'
 import type { Catalogue, Market, Scent } from './lib/types.ts'
 import { isKey, s } from './lang.ts'
 
+/** A short message can offer one thing to do about it. */
+export interface Act { label: string; run: () => void }
 export interface Shop {
   route: Route; market: Market; currency: string; cat: Catalogue; scents: Scent[]; reload: () => void
   store: string; storeName: string; setStore: (id: string) => void
-  bags: Baskets; setQty: (sku: string, qty: number) => void; clearBag: () => void; sets: string[][]; setSets: (sets: string[][]) => void; say: (text: string) => void
+  bags: Baskets; setQty: (sku: string, qty: number) => void; clearBag: () => void; sets: string[][]; setSets: (sets: string[][]) => void; say: (text: string, act?: Act) => void
+  /** What was typed at checkout. It lives in memory only, so going back to the bag loses nothing and a closed page keeps nothing. */
+  draft: { current: Record<string, any> }
   list: string[]; toggle: (slug: string) => void
   keys: Held[]; hold: (key: string, market: Market, keep: boolean) => void; forgetAll: () => void
   to: (page?: Page, slug?: string, query?: string) => string

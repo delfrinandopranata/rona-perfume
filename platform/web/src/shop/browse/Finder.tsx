@@ -6,7 +6,7 @@ import type { Key } from '../lang.ts'
 import { allNotes, answered, recommend } from '../lib/quiz.ts'
 import type { Answers, Match } from '../lib/quiz.ts'
 import type { Family } from '../lib/types.ts'
-import { title } from '../parts.tsx'
+import { CompareBar, title } from '../parts.tsx'
 import { Band } from '../stage.tsx'
 import { ScentTile } from '../tile.tsx'
 
@@ -30,6 +30,6 @@ export function Finder() {
       <fieldset className="md:col-span-2"><legend className="font-bold">{s('q_dislikes')}</legend><div className="flex flex-wrap gap-x-6">{notes.map(n => <Check key={n.id} label={n.label} checked={a.dislikes.includes(n.id)} onChange={e => set({ dislikes: e.target.checked ? [...a.dislikes, n.id] : a.dislikes.filter(x => x !== n.id) })} />)}</div></fieldset>
       <p className="text-sm text-soft md:col-span-2">{s('quiz_note')}</p>{any && <Button look="plain" className="justify-self-start" onClick={() => setA({ dislikes: [] })}>{s('reset')}</Button>}
     </form>
-    <section className="pt-12"><h2 className={`pb-8 text-wine ${title}`} aria-live="polite">{s(any ? 'quiz_out' : 'quiz_all')}</h2><div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{ranked.map(m => <ScentTile key={m.scent.slug} scent={m.scent} heading="h3" note={reason(m)} />)}</div></section>
+    <section className="pt-12"><h2 className={`pb-8 text-wine ${title}`} aria-live="polite">{s(any ? 'quiz_out' : 'quiz_all')}</h2><div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{ranked.map(m => <ScentTile key={m.scent.slug} scent={m.scent} heading="h3" note={reason(m)} />)}</div></section><CompareBar />
   </>
 }

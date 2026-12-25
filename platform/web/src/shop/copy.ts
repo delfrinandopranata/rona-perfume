@@ -149,7 +149,6 @@ export const copy = {
   vi_pick: ['Pilih waktu', 'Pilih masa', 'Choose a time'],
   vi_consultation: ['Konsultasi aroma', 'Konsultasi haruman', 'Scent consultation'],
   vi_refill: ['Isi ulang', 'Isi semula', 'Refill'],
-  vi_need: ['Pilih waktu dan tulis namamu.', 'Pilih masa dan tulis nama anda.', 'Choose a time and enter your name.'],
   vi_book: ['Pesan waktu ini', 'Tempah masa ini', 'Book this time'],
   vi_find: ['Buka kunjungan dengan kunci', 'Buka lawatan dengan kunci', 'Open a visit with its key'],
   vi_key: ['Kunci kunjungan', 'Kunci lawatan', 'Visit key'],
@@ -164,4 +163,19 @@ export const copy = {
   see_sum: ['Lihat ringkasan', 'Lihat ringkasan', 'See the summary'],
   home_add: ['Pasang Rona di layar utama', 'Pasang Rona pada skrin utama', 'Add Rona to your home screen'],
   home_how: ['Ketuk tombol Bagikan di Safari, lalu pilih Tambah ke Layar Utama.', 'Ketik butang Kongsi dalam Safari, kemudian pilih Tambah ke Skrin Utama.', 'Tap the Share button in Safari, then choose Add to Home Screen.'],
+  // Way-finding: what to do next, and how to undo it
+  removed: ['{x} dihapus', '{x} dibuang', '{x} removed'], undo: ['Urungkan', 'Buat asal', 'Undo'], else_at: ['Tersedia di {x}. Pakai toko ini', 'Tersedia di {x}. Guna kedai ini', 'In stock at {x}. Use this store'],
+  cmp_go: ['Bandingkan {n}', 'Bandingkan {n}', 'Compare {n}'], cmp_more: ['Simpan satu lagi untuk membandingkan.', 'Simpan satu lagi untuk membandingkan.', 'Save one more to compare.'], cmp_add: ['Tambahkan ke perbandingan', 'Tambah pada perbandingan', 'Add to the comparison'],
+  co_edit: ['Ubah isi tas', 'Ubah isi beg', 'Change your bag'], code_on: ['Kode dipakai. Totalnya sekarang {x}.', 'Kod digunakan. Jumlahnya sekarang {x}.', 'Code applied. The total is now {x}.'],
+  code_off: ['Hapus kode ini', 'Buang kod ini', 'Remove this code'],
+  st_placed: ['Dipesan', 'Dipesan', 'Placed'], st_paid: ['Dibayar', 'Dibayar', 'Paid'], st_done: ['selesai', 'selesai', 'done'], nx_wait: ['Halaman ini berubah sendiri begitu pesananmu siap. Simpan kuncinya untuk kembali ke sini.', 'Halaman ini berubah sendiri sebaik sahaja pesanan anda sedia. Simpan kuncinya untuk kembali ke sini.', 'This page updates by itself once your order is ready. Keep the key to come back to it.'],
+  again: ['Pesan lagi', 'Pesan lagi', 'Order again'], credit_use: ['Pilih botol untuk kredit ini', 'Pilih botol untuk kredit ini', 'Choose a bottle for this credit'], jr_more: ['Baca juga', 'Baca juga', 'Read next'],
+  vi_need_slot: ['Pilih salah satu waktu.', 'Pilih salah satu masa.', 'Choose one of the times.'], vi_need_name: ['Tulis namamu.', 'Tulis nama anda.', 'Enter your name.'],
+  // Return request
+  rt_t: ['Pengembalian', 'Pemulangan', 'Returns'], rt_open: ['Ajukan pengembalian', 'Minta pemulangan', 'Ask for a return'],
+  rt_b: ['Toko membaca permintaanmu dulu, lalu menjawab lewat kontak di pesanan ini. Tanpa kontak, bawa nomor pesanan ke toko. Jangan kirim barangnya sebelum ada jawaban.', 'Kedai membaca permintaan anda dahulu, kemudian menjawab melalui maklumat hubungan pada pesanan ini. Tanpa maklumat hubungan, bawa nombor pesanan ke kedai. Jangan hantar barang sebelum ada jawapan.', 'The store reads your request first, then replies using the contact on this order. Without a contact, bring the order number to the store. Do not send anything back before you have a reply.'],
+  rt_what: ['Produk yang mana?', 'Produk yang mana?', 'Which product?'], rt_why: ['Alasannya', 'Sebabnya', 'Reason'], rt_seal: ['Keadaan segel', 'Keadaan meterai', 'Seal'], rt_note: ['Ceritakan yang terjadi', 'Ceritakan apa yang berlaku', 'Tell us what happened'], rt_need: ['Pilih salah satu.', 'Pilih salah satu.', 'Choose one.'], rt_send: ['Kirim permintaan', 'Hantar permintaan', 'Send request'],
+  rt_damaged: ['Rusak atau bocor', 'Rosak atau bocor', 'Damaged or leaking'], rt_wrong: ['Barang yang salah', 'Barang yang salah', 'Wrong item'], rt_reaction: ['Reaksi kulit', 'Reaksi kulit', 'A skin reaction'], rt_mind: ['Berubah pikiran', 'Berubah fikiran', 'Changed my mind'], rt_other: ['Lainnya', 'Lain-lain', 'Something else'], rt_sealed: ['Masih tersegel', 'Masih bermeterai', 'Still sealed'], rt_opened: ['Sudah dibuka', 'Sudah dibuka', 'Opened'],
+  rt_sent: ['Permintaan terkirim {x}', 'Permintaan dihantar {x}', 'Request sent {x}'], rt_next: ['Toko sedang meninjaunya. Belum ada barang atau uang yang berpindah.', 'Kedai sedang menyemaknya. Belum ada barang atau wang yang berpindah.', 'The store is looking at it. No goods or money have moved yet.'], t_return: ['Pengembalian', 'Pemulangan', 'A return'],
+  e_RETURN_NONE: ['Barang ini tidak bisa diajukan dari pesanan ini. Muat ulang halaman lalu coba lagi.', 'Barang ini tidak boleh diminta daripada pesanan ini. Muat semula halaman dan cuba lagi.', 'This item cannot be returned from this order. Reload the page and try again.'], e_RETURN_ASKED: ['Permintaan pengembalian untuk pesanan ini masih ditinjau.', 'Permintaan pemulangan untuk pesanan ini masih disemak.', 'A return request for this order is still being looked at.'],
 } satisfies Record<string, Text>
