@@ -2,16 +2,16 @@
 
 Revision 4dd9366, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 287 pass · ❌ 2 fail · ⏳ 0 pending, out of 289 checks
+✅ 285 pass · ❌ 4 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on 4dd9366 gave 289 of 289. It was not repeated on 7eca339. On 7eca339 these files were run: `server/acts.test.ts` (7 of 7), `server/scope.test.ts` (4 of 4), `server/start.test.ts` (4 of 4), `server/oldlist.test.ts` (12 of 14) and `server/anystore.test.ts` (2 of 4). R002.1 and R089.1 are marked with the tests that fail.
+The full run on 4dd9366 gave 289 of 289. It was not repeated on f7dea5a (25 December 2026). On f7dea5a these files were run: `server/oldlist.test.ts` (14 of 14), `server/anystore.test.ts` (4 of 4), `server/askreturn.test.ts` (10 of 11), `server/month.test.ts` (4 of 14) and `server/oldyear.test.ts` (3 of 3). The other checks carry the result of the last run that covered them. The four marked checks also have older tests that pass; the new cases fail.
 
 | | Check | Expected | Note |
 |---|---|---|---|
 | ✅ | R001.1 | 16:30 UTC on 24 December is 25 December for a Bali store, 24 December for Jakarta and 25 December for Jayapura and Kuala Lumpur |  |
 | ✅ | R001.2 | A Malaysian store is refused stock from an Indonesian warehouse and neither balance moves |  |
 | ✅ | R001.3 | A store cannot be created with a currency or time zone that does not fit its market |  |
-| ❌ | R002.1 | Withdrawing Malaysian partner listings hides them there and leaves the Indonesian Rona listing visible | a stop made while a visitor loads the list leaves the product on it for ten minutes |
+| ✅ | R002.1 | Withdrawing Malaysian partner listings hides them there and leaves the Indonesian Rona listing visible |  |
 | ✅ | R002.2 | A direct order request for the held variant is refused |  |
 | ✅ | R002.3 | A hold shows its owner, reason, evidence and next review date |  |
 | ✅ | R002.4 | A hold with a later start date begins on that date and not before |  |
@@ -205,7 +205,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on 7eca339. On 7eca
 | ✅ | R087.2 | A reopened dispute links to its original period |  |
 | ✅ | R088.1 | IDR and MYR are never added together |  |
 | ✅ | R088.2 | A return updates its cohort and leaves the original sale |  |
-| ❌ | R089.1 | An opened bottle goes to quarantine | the store that holds returned goods does not see them waiting when another store sold them |
+| ❌ | R089.1 | An opened bottle goes to quarantine | taking back part of an order fails in Indonesia when the buyer earned points on it |
 | ✅ | R089.2 | A platform refund does not restock by itself |  |
 | ✅ | R090.1 | A marketing user cannot read health notes |  |
 | ✅ | R090.2 | Missing identifiers open an investigation and no diagnosis is stored |  |
@@ -221,7 +221,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on 7eca339. On 7eca
 | ✅ | R096.1 | Deleting a marketing profile keeps the required tax record |  |
 | ✅ | R096.2 | A restored copy does not switch consent back on |  |
 | ✅ | R096.3 | A customer can read what is held about them and ask for a correction |  |
-| ✅ | R097.1 | A return after redemption creates one balancing entry |  |
+| ❌ | R097.1 | A return after redemption creates one balancing entry | the same return is refused, so no balancing entry is made |
 | ✅ | R097.2 | Changing country never turns points into cash |  |
 | ✅ | R098.1 | Two bottles from one kit count as one conversion |  |
 | ✅ | R098.2 | Refunding the qualifying purchase reverses the conversion |  |
@@ -249,14 +249,14 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on 7eca339. On 7eca
 | ✅ | R109.1 | Settlement moves the receivable to bank and fees and records no second sale |  |
 | ✅ | R109.2 | Every journal balances per entity and currency |  |
 | ✅ | R109.3 | An unbalanced or mixed-currency journal is refused |  |
-| ✅ | R110.1 | An export stays pending until acknowledged |  |
+| ❌ | R110.1 | An export stays pending until acknowledged | the month path does not name a closed month whose tax file is missing once a later month is due |
 | ✅ | R110.2 | A rejected submission keeps its original reference and corrections |  |
 | ✅ | R111.1 | Charts open only lines the viewer may see |  |
 | ✅ | R111.2 | A zero denominator shows unavailable |  |
 | ✅ | R111.3 | Mixed currencies are never summed |  |
 | ✅ | R112.1 | A backdated return makes a controlled adjustment |  |
 | ✅ | R112.2 | Changing a cost cannot restate a sealed report |  |
-| ✅ | R112.3 | A month with an unexplained difference, a pending refund or an open till cannot close |  |
+| ❌ | R112.3 | A month with an unexplained difference, a pending refund or an open till cannot close | a month can close although a payout of that month has an unexplained difference that arrived later |
 | ✅ | R113.1 | Draft and embargoed items are absent from search and public output |  |
 | ✅ | R113.2 | A correction removes the obsolete wording |  |
 | ✅ | R114.1 | Expired creative leaves owned channels and enters a takedown queue |  |
