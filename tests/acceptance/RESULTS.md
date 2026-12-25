@@ -2,9 +2,9 @@
 
 Revision af5e8cb, 2026-12-25. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 283 pass · ❌ 6 fail · ⏳ 0 pending, out of 289 checks
+✅ 289 pass · ❌ 0 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only new and changed files were run, on eb86154. `server/names`, `previews` and `bankcharge` passed 22 of 22, so defects 39 to 42 are fixed. The new files `server/bankbook` and `additions` passed 20 of 32. The 12 failures are defects 43 to 48 in DEFECTS.md, each in both countries.
+The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only new and changed files were run, first on eb86154. `server/names`, `previews` and `bankcharge` passed 22 of 22, so defects 39 to 42 are fixed. The new files `server/bankbook` and `additions` passed 20 of 32 there. The 12 failures were defects 43 to 48, and all 12 pass on 64565a8. `server/selling`, which had one date changed, passed 23 of 23 on 64565a8. The full set has not been run on 64565a8 by this test thread.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -57,7 +57,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only n
 | ✅ | R017.2 | A scent note is never presented as an ingredient |  |
 | ✅ | R018.1 | Scanning a 2 ml tester cannot sell a 50 ml bottle |  |
 | ✅ | R018.2 | A duplicate active barcode blocks both mappings until review |  |
-| ❌ | R019.1 | A consigned sale creates a payable to its owner | the expected result itself still passes; a settlement that the supplier pays cannot be tied to its bank line (45) |
+| ✅ | R019.1 | A consigned sale creates a payable to its owner |  |
 | ✅ | R019.2 | A reseller role cannot read confidential Rona specifications |  |
 | ✅ | R020.1 | Expired imagery leaves search, catalogue and feeds |  |
 | ✅ | R020.2 | A safe fallback image is returned while republishing is pending |  |
@@ -139,16 +139,16 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only n
 | ✅ | R054.2 | An offline draft has no completed receipt |  |
 | ✅ | R055.1 | A reprint changes no tender or stock |  |
 | ✅ | R055.2 | One unit cannot be refunded twice |  |
-| ❌ | R056.1 | An unresolved cash variance needs a supervisor | the expected result itself still passes; cash of an open till can be booked as brought to the bank (44) |
+| ✅ | R056.1 | An unresolved cash variance needs a supervisor |  |
 | ✅ | R056.2 | A late reconciliation posts a dated adjustment to the sealed shift |  |
 | ✅ | R057.1 | A screenshot alone cannot mark an order paid |  |
 | ✅ | R057.2 | A cashier records provider confirmation with its reference |  |
 | ✅ | R058.1 | Two equal transfers on one day are not matched by amount alone |  |
 | ✅ | R058.2 | An unknown payment result blocks another charge |  |
-| ❌ | R059.1 | Simultaneous partial refunds never exceed the captured amount | the expected result itself still passes; only the 60 newest open refunds can be tied to their bank line (46) |
+| ✅ | R059.1 | Simultaneous partial refunds never exceed the captured amount |  |
 | ✅ | R059.2 | A provider timeout stays pending |  |
 | ✅ | R060.1 | A match with a missing fee stays open |  |
-| ❌ | R060.2 | Posting the same settlement again changes nothing | the expected result itself still passes; a bank line can be used twice when two people handle it at once (43) |
+| ✅ | R060.2 | Posting the same settlement again changes nothing |  |
 | ✅ | R061.1 | An unverified air lane offers no shipping |  |
 | ✅ | R061.2 | Pickup still checks product release |  |
 | ✅ | R062.1 | A held lot or wrong size blocks the label |  |
@@ -170,7 +170,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only n
 | ✅ | R068.1 | A vendor timeout shows unknown and starts a read-back |  |
 | ✅ | R068.2 | A stale event cannot reopen a cancelled line |  |
 | ✅ | R069.1 | With no verified access the file rehearsal still works |  |
-| ❌ | R069.2 | Expired access stops only that shop | the expected result itself still passes; First steps shows the shop as on for up to 15 minutes more (48) |
+| ✅ | R069.2 | Expired access stops only that shop |  |
 | ✅ | R070.1 | A similar name with another size is not mapped automatically |  |
 | ✅ | R070.2 | A locked campaign price enters review |  |
 | ✅ | R071.1 | An order both polled and notified reserves once |  |
@@ -254,7 +254,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only n
 | ✅ | R111.1 | Charts open only lines the viewer may see |  |
 | ✅ | R111.2 | A zero denominator shows unavailable |  |
 | ✅ | R111.3 | Mixed currencies are never summed |  |
-| ❌ | R112.1 | A backdated return makes a controlled adjustment | the expected result itself still passes; a bank line with a future day is accepted (47) |
+| ✅ | R112.1 | A backdated return makes a controlled adjustment |  |
 | ✅ | R112.2 | Changing a cost cannot restate a sealed report |  |
 | ✅ | R112.3 | A month with an unexplained difference, a pending refund or an open till cannot close |  |
 | ✅ | R113.1 | Draft and embargoed items are absent from search and public output |  |
