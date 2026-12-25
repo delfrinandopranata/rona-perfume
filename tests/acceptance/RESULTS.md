@@ -2,9 +2,11 @@
 
 Revision 4dd9366, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 289 pass · ❌ 0 fail · ⏳ 0 pending, out of 289 checks
+✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on 4dd9366 gave 289 of 289. It was not repeated on 62c80f3 (25 December 2026). On 62c80f3 `server/together.test.ts` was run (28 of 28). The other checks carry the result of the last run that covered them.
+The full run on 4dd9366 gave 289 of 289. It was not repeated on e621ab2 (25 December 2026). On e621ab2 the new and changed tests were run, with those whose code changed: `server/terms`, `oldyear`, `oldlist`, `month`, `together`, `recovery`, `askreturn`, `lostanswer`, `oldmonth` and `carriers`, and `screens/archive`, `shop`, `staff`, `office` and `carriers`. 131 of 133 tests passed.
+
+**57 of the 289 checks have a result from e621ab2.** The other 232 keep the result of an earlier version. A check on this list may also have tests that were not repeated. Run on e621ab2: R002.1, R002.2, R003.1, R006.3, R007.3, R008.2, R008.4, R009.1, R009.2, R010.1, R011.1, R011.2, R011.3, R011.4, R012.1, R014.1, R014.2, R015.1, R015.2, R017.2, R026.1, R026.3, R028.1, R028.2, R045.1, R045.2, R045.3, R047.2, R048.2, R048.3, R049.1, R049.2, R050.1, R050.2, R051.1, R052.1, R052.2, R054.1, R054.2, R055.1, R055.2, R056.1, R059.1, R059.2, R061.1, R061.2, R089.1, R096.2, R097.1, R099.3, R110.1, R112.1, R112.3, R118.2, X02, X04, J13.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -32,7 +34,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on 62c80f3 (25 Dece
 | ✅ | R008.1 | When the audit write fails the business change is not saved |  |
 | ✅ | R008.2 | A manager can follow a reversal and no token or private field appears |  |
 | ✅ | R008.3 | Audit rows cannot be changed or deleted |  |
-| ✅ | R008.4 | Every audit row carries a correlation reference, and a data export leaves its own row |  |
+| ❌ | R008.4 | Every audit row carries a correlation reference, and a data export leaves its own row | a bookkeeping download loses lines when old records move while it runs |
 | ✅ | R009.1 | Every primary action is reachable at 320 px |  |
 | ✅ | R009.2 | Each keyboard shortcut has a labelled touch alternative |  |
 | ✅ | R010.1 | English in Indonesia keeps IDR amounts |  |
