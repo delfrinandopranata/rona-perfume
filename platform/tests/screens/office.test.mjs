@@ -1,20 +1,19 @@
 // The daily office jobs, on a phone and at a desk: bank lines, purchase orders, lot releases, prices, records and slots in another time zone.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
+import { serve } from '../server.ts'
 
-const port = 6300 + process.pid % 260, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = [], day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
-let browser, server, sku, at
+const require = createRequire(import.meta.url), trouble = [], day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+let base = process.env.BASE_URL, browser, server, sku, at
 before(async () => {
   if (!process.env.BASE_URL) {
-    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
-    await new Promise((ok, no) => { let out = ''; const see = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', see); server.stderr.on('data', see); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+    server = await serve(); base = server.base
   }
   let chromium; try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
   browser = await chromium.launch(); const m = await person('manager'), items = (await api(m, 'catalogue')).items; sku = Object.fromEntries(items.map(k => [k.code, k.id])); at = (await api(m, 'organisation')).locations.find(l => l.kind === 'store').id; await m.context().close()
 })
-after(async () => { await browser?.close(); server?.kill() })
+after(async () => { await browser?.close(); server?.stop() })
 async function person(role, path = '/staff', width = 390, market = 'MY') {
   const c = await browser.newContext({ viewport: { width, height: 844 }, timezoneId: 'Asia/Jakarta' }); await c.addInitScript(() => localStorage.setItem('rona.lang', '2'))
   const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(`${role}: ${e.message}`)); p.on('console', m => m.type() === 'error' && /Content Security|React|Warning/.test(m.text()) && trouble.push(`${role}: ${m.text()}`))

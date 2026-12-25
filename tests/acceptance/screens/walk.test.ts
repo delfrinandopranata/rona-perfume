@@ -7,7 +7,7 @@ import { setLang, site, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5392, ['--empty']) }); after(() => x?.close())
+before(async () => { x = await site(['--empty']) }); after(() => x?.close())
 const shots = process.env.SHOTS, today = new Date().toISOString().slice(0, 10), later = new Date(Date.now() + 300 * 86400000).toISOString().slice(0, 10), exact = (name: string | RegExp) => typeof name === 'string' ? { name, exact: true } : { name }
 
 /** The code n half minutes from now. One read just before the half minute ends would be too old when it arrives, so that moment is waited out. */
@@ -96,7 +96,7 @@ test('[R117] a new company reaches its first sale by hand', { timeout: 240000 },
 })
 
 for (const [lang, handle, name] of [[0, 'id.owner', 'Indonesian'], [1, 'my.owner', 'Malay']] as [number, string, string][]) test(`[R117] an owner signs in for the first time on a phone in ${name}`, { timeout: 60000 }, async () => {
-  const fresh = await site(5394 + lang, ['--empty']); try {
+  const fresh = await site(['--empty']); try {
     const link = new RegExp(handle.replace('.', '\\.') + ': (\\S+)').exec(fresh.said)![1].replace(/^http:\/\/[^/]+/, fresh.base), p = await fresh.page({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }), look = async (n: string) => { assert.deepEqual(await sound(p, `${n}, ${name}`), []); if (shots) await p.screenshot({ path: `${shots}/first-${lang}-${n}.png`, fullPage: true }) }
     const words = [['Lanjut', 'Kode QR untuk aplikasi autentikator'], ['Teruskan', 'Kod QR untuk aplikasi pengesah']][lang], go = p.locator('button[type=submit]')
     await p.goto(fresh.base + '/staff'); await setLang(p, lang); await p.goto('about:blank'); await p.goto(link); await look('invitation'); await go.click(); await p.locator('code').waitFor(); await look('authenticator')

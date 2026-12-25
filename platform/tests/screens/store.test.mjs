@@ -1,23 +1,22 @@
 // Store and stock work done through the real screens, one person at a time: `npm run test:screens`.
 // Runs the built files under the production security headers with fictional data.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
 import { words as refusals } from '../../web/src/staff/parts/lang.ts'
 import { gtinCheckDigit } from '../../web/src/staff/store/scan.ts'
+import { serve } from '../server.ts'
 
-const port = 5190 + process.pid % 400, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), people = {}, trouble = []
-let browser, server
+const require = createRequire(import.meta.url), people = {}, trouble = []
+let base = process.env.BASE_URL, browser, server
 before(async () => {
   if (!process.env.BASE_URL) {
-    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
-    await new Promise((ok, no) => { let out = ''; const see = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', see); server.stderr.on('data', see); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+    server = await serve(); base = server.base
   }
   let chromium; try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
   browser = await chromium.launch()
 })
-after(async () => { await browser?.close(); server?.kill() })
+after(async () => { await browser?.close(); server?.stop() })
 /** A signed-in person with their own browser window. `cashier@second` holds the role in that one place only. */
 async function as(who, path, market = 'ID', width = 1280) {
   const key = who + market + width, [role, at] = who.split('@')

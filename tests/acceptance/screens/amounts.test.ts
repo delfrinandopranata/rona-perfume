@@ -5,7 +5,7 @@ import { setLang, site, small } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5393) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 const dialog = (p: any) => p.locator('dialog[open]').first(), digits = (s: string) => s.replace(/\D/g, '')
 /** A purchase order for one unit, so that its total is the amount that was understood. */
 async function form(market: string, size?: Record<string, unknown>) {

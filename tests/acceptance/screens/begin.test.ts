@@ -5,7 +5,7 @@ import { setLang, site, small, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5357) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 const ids = ['people', 'place', 'pay', 'tax', 'goods', 'words', 'files', 'price', 'stock', 'till', 'shop'], shots = process.env.SHOTS
 /** The page as a company sees it that has just begun, or that has done some of the work. */
 const stage = (n: number) => ({ steps: ids.map((id, i) => ({ id, n: i < n ? 1 : i === n && id === 'words' ? 3 : 0, of: id === 'people' && i >= n ? 8 : id === 'words' && i >= n ? 12 : 1, needed: id !== 'shop' })), next: ids[n], ready: 0, open: false, missing: n ? [] : ['manager', 'cashier', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'studio'] })

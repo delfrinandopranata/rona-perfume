@@ -5,7 +5,7 @@ import { setLang, site, small, sound, tabTo } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5321) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 
 test('[R011.3] focus returns to the control that opened a dialog', async () => { const p = await x.staff('manager', 'ID', '/staff', small), b = p.locator('header button').first(); await b.focus(); await p.keyboard.press('Enter'); await p.locator('dialog[open], [role=dialog]').first().waitFor(); assert(await p.evaluate(() => !!document.activeElement!.closest('dialog,[role=dialog]')), 'focus moves into the dialog'); await p.keyboard.press('Escape'); await p.waitForTimeout(300); assert(await b.evaluate((e: any) => e === document.activeElement)) })
 test('[R012.1] after sign-out and loss of network nothing of the workspace can be read', async () => {
