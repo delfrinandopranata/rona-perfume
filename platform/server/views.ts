@@ -71,11 +71,12 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
   // Some requests name only a row. Whoever decides needs what stands in it: the amount, the lot, the shop as it is now.
   const facts: Record<string, [string, string]> = {
     'tender.return': ['id', "SELECT order_id 'order',amount,kind FROM tender WHERE id=? AND entity=?"], 'gift_value.cancel': ['id', 'SELECT g.value amount,t.kind FROM gift_value g JOIN tender t ON t.id=g.tender WHERE g.id=? AND g.entity=?'],
+    'lot.correct': ['id', "SELECT id lot,code was_code,date(expiry/1000,'unixepoch') was_expiry FROM lot WHERE id=? AND entity=?"], 'lot.cost': ['id', 'SELECT id lot,unit_cost was_cost FROM lot WHERE id=? AND entity=?'],
     'recall.close': ['id', 'SELECT lot,affected FROM recall WHERE id=? AND entity=?'], 'connection.mode': ['id', "SELECT id 'connection',mode 'from' FROM connection WHERE id=? AND entity=?"], 'customer.merge': ['from', 'SELECT COALESCE(sum(delta),0) points FROM points WHERE customer=? AND entity=?']
   }
   await Promise.all(rows.map(async (a: Row) => { const f = facts[a.op]; if (!f) return; const x = await c.db.one(f[1], a.summary[f[0]], c.entity); if (!x) return; const { id, ...rest } = a.summary; a.summary = { ...x, ...rest }; a.said = Object.keys(x) }))
-  // Once a shop has moved on, its mode of today says nothing about what was asked.
-  for (const a of rows as Row[]) if (a.op === 'connection.mode' && a.state !== 'pending') delete a.summary.from
+  // Once a shop or lot has moved on, what it is today says nothing about what was asked.
+  for (const a of rows as Row[]) if (a.state !== 'pending') { if (a.op === 'connection.mode') delete a.summary.from; for (const k of ['was_code', 'was_expiry', 'was_cost']) delete a.summary[k] }
   // The person deciding sees an order number and a product, not the key of a row.
   // Only fields that hold a key count, so a key written as a reason stays text, and an order of another store stays a key.
   const own = (a: Row): string[] => Object.entries(a.summary ?? {}).flatMap(([k, v]) => typeof v === 'string' && /^[a-z]{2,4}_\w+$/.test(v) && (registry[a.op]?.input[k]?.shape?.t === 'id' || a.said?.includes(k)) ? [v] : [])

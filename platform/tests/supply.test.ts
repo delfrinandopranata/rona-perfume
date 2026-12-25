@@ -75,6 +75,21 @@ test('units set aside go back on sale with a second person, but never those of a
   await t.dual('ID', 'warehouse', 'safety', 'stock.move', { ...at, from: 'quarantine', to: 'available', qty: 1, reason: 'Only the box' }); assert.deepEqual([await t.qty(id, 'available'), await t.qty(id, 'quarantine')], [4, 1])
 })
 
+test('a lot code or date typed wrong is corrected at once before release, and with safety afterwards', async () => {
+  const w = t.w.ID, code = 'TYPO-' + ++n, id = (await t.do('ID', 'warehouse', 'lot.receive', { location: w.store, sku: w.sku.S02, code, ownership: 'own', unit_cost: 1000, expiry: iso(t.now + 10 * DAY), good: 3, damaged: 0 })).id, row = () => t.db.one('SELECT * FROM lot WHERE id=?', id), fix = (o: any) => ({ id, reason: 'Typed wrong', ...o })
+  await refuses(t.do('ID', 'warehouse', 'lot.correct', fix({ code })), 'SAME_FACTS'); await t.do('ID', 'warehouse', 'lot.correct', fix({ expiry: iso(t.now + 20 * DAY) })); assert.equal((await row())!.expiry, Date.parse(iso(t.now + 20 * DAY)))
+  await t.approve('ID', 'studio', 'safety', 'lotfile', id, { batch: 'x', quality: 'pass', retention_sample: 'A', packaging_copy: '1', documents: ['x'] }); await t.do('ID', 'safety', 'lot.release', { id, reason: 'Complete' })
+  const free = await t.free(w.sku.S02), ask = await t.do('ID', 'warehouse', 'lot.correct', fix({ code: code + 'B', expiry: iso(t.now + 400 * DAY) })); assert(ask.pending); assert.equal((await row())!.code, code, 'nothing changes before the second person')
+  const seen = (await t.view('ID', 'safety', 'approvals')).items.find((a: any) => a.id === ask.pending).summary; assert.deepEqual([seen.was_code, seen.was_expiry], [code, iso(t.now + 20 * DAY)])
+  await t.do('ID', 'safety', 'approval.decide', { id: ask.pending, accept: true, reason: 'Read on the box' }); assert.equal((await row())!.code, code + 'B'); assert.equal(await t.free(w.sku.S02), free + 3, 'with its real date the lot can be sold')
+})
+
+test('a cost typed wrong moves stock value and supplier debt together, and only while every unit is here', async () => {
+  const w = t.w.ID, id = await lot('S02', 4), was = [await t.account('ID', 'inventory'), await t.account('ID', 'payable:supplier')], set = (unit_cost: number, by = 'controller') => t.dual('ID', 'finance', by, 'lot.cost', { id, unit_cost, reason: 'Extra zero' })
+  await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.store, from: 'available', to: 'damaged', qty: 1, reason: 'Broken' }); await set(1500); assert.deepEqual([await t.account('ID', 'inventory'), await t.account('ID', 'payable:supplier')], [was[0] + 2000, was[1] - 2000]); await set(1000); assert.equal(await t.account('ID', 'inventory'), was[0])
+  await refuses(t.do('ID', 'warehouse', 'lot.cost', { id, unit_cost: 1, reason: 'x' }), 'FORBIDDEN'); await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.store, from: 'damaged', to: 'disposed', qty: 1, reason: 'Broken' }); await refuses(set(1500), 'COST_FIXED')
+})
+
 test('a case about missing units names the lot, the product and the store', async () => {
   const w = t.w.ID, id = await lot('S02', 4), code = (await t.db.one('SELECT code FROM lot WHERE id=?', id))!.code, tr = await t.do('ID', 'warehouse', 'transfer.send', { lot: id, from: w.store, to: w.warehouse, qty: 4 }); await t.do('ID', 'warehouse', 'transfer.receive', { id: tr.id, received: 3 })
   const k = (await t.view('ID', 'manager', 'docs', { kind: 'issue' })).items.find((d: any) => d.subject === 'transfer:' + tr.id), places = Object.fromEntries((await t.db.all('SELECT id,name FROM location')).map(l => [l.id, l.name]))

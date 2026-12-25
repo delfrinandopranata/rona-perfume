@@ -14,7 +14,7 @@ export type Picks = Record<string, { value: string; label: string }[]>
 /** Words already in use for a text field, offered while typing. Any other text stays possible. */
 export const Known = createContext<Record<string, string[]>>({})
 function Words({ known, ...p }: ComponentProps<typeof Input> & { known: string[] }) { const id = useId(); return <><Input {...p} list={id} autoComplete="off" /><datalist id={id}>{[...new Set(known)].map(x => <option key={x} value={x} />)}</datalist></> }
-export const cash = new Set(['amount', 'unit_cost', 'fee', 'freight', 'budget', 'credit_limit', 'deposit', 'min_basket', 'cost_target', 'float', 'price', 'expect', 'discount'])
+export const cash = new Set(['amount', 'unit_cost', 'was_cost', 'fee', 'freight', 'budget', 'credit_limit', 'deposit', 'min_basket', 'cost_target', 'float', 'price', 'expect', 'discount'])
 export const word = (field: string, v: unknown) => { const k = `v.${field}.${v}`; return has(k) ? t(k) : String(v).replaceAll('_', ' ') }
 const device = Intl.DateTimeFormat().resolvedOptions().timeZone
 const grouped = (digits: string) => digits.replace(/\D/g, '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, '.')
