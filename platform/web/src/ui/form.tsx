@@ -1,6 +1,6 @@
 // Draws a form from the input shape the server publishes for a command or a record kind.
 import { ChevronRight } from 'lucide-react'
-import { Fragment, useState } from 'react'
+import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ApiError, Row } from '../lib/api.ts'
 import { fromWall, money, parseMoney, scale, wall, zoneName } from '../lib/format.ts'
@@ -13,10 +13,25 @@ export type Picks = Record<string, { value: string; label: string }[]>
 export const cash = new Set(['amount', 'unit_cost', 'fee', 'freight', 'budget', 'credit_limit', 'deposit', 'min_basket', 'cost_target', 'float', 'price'])
 export const word = (field: string, v: unknown) => { const k = `v.${field}.${v}`; return has(k) ? t(k) : String(v).replaceAll('_', ' ') }
 const device = Intl.DateTimeFormat().resolvedOptions().timeZone
-/** Amount entry in whole currency units. Emits the server's smallest unit, or null while the text is unclear. */
+const grouped = (digits: string) => digits.replace(/\D/g, '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, '.'), dots = (x: string) => x.split('.').length
+/**
+ * Amount entry in whole currency units. Emits the server's smallest unit, or null while the text is unclear.
+ * Rupiah gets its points as it is typed, so 50.000 and 500.000 are told apart before the money is counted. A point that the person typed or pasted is left alone, because "12.50" must stay unclear.
+ */
 export function MoneyInput({ value, onChange, currency, ...p }: { value: number | null | undefined; onChange: (n: number | null) => void; currency: string; id?: string }) {
-  const [text, set] = useState(value == null ? '' : currency === 'MYR' ? (value / scale(currency)).toFixed(2) : String(value))
-  return <div className="relative"><span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-soft" aria-hidden>{currency === 'MYR' ? 'RM' : 'Rp'}</span><Input {...p} inputMode={currency === 'MYR' ? 'decimal' : 'numeric'} className="pl-10" value={text} onChange={e => { set(e.target.value); onChange(parseMoney(e.target.value, currency)) }} onBlur={() => { const n = parseMoney(text, currency); if (n != null) set(money(n, currency).replace(/[^\d.,-]/g, '')) }} /></div>
+  const rupiah = currency === 'IDR', [{ text }, show] = useState(() => ({ text: value == null ? '' : rupiah && value >= 0 ? grouped(String(value)) : rupiah ? String(value) : (value / scale(currency)).toFixed(2) })), ours = useRef(text), caret = useRef<[HTMLInputElement, number] | null>(null)
+  const type = (box: HTMLInputElement, ahead: boolean) => {
+    const now = box.value, plain = /^\d*$/.test(now), next = rupiah && (plain || text === ours.current && /^[\d.]*$/.test(now) && dots(now) <= dots(text) && Math.abs(now.length - text.length) === 1) ? grouped(now) : now
+    if (next !== now || plain) {
+      ours.current = next
+      // The caret keeps the digits that stood to its right, and rests before a point. The Delete key passes over it.
+      let left = now.slice(box.selectionEnd ?? now.length).replace(/\D/g, '').length, at = next.length; while (left > 0 && at > 0) if (next[--at] !== '.') left--
+      caret.current = [box, next[at - 1] === '.' && !ahead ? at - 1 : at]
+    }
+    show({ text: next }); onChange(parseMoney(next, currency))
+  }
+  useLayoutEffect(() => { const c = caret.current; caret.current = null; if (c && document.activeElement === c[0]) c[0].setSelectionRange(c[1], c[1]) })
+  return <div className="relative"><span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-soft" aria-hidden>{currency === 'MYR' ? 'RM' : 'Rp'}</span><Input {...p} inputMode={currency === 'MYR' ? 'decimal' : 'numeric'} className="pl-10" value={text} onChange={e => type(e.target, (e.nativeEvent as InputEvent).inputType === 'deleteContentForward')} onBlur={() => { const n = parseMoney(text, currency); if (n != null) { ours.current = money(n, currency).replace(/[^\d.,-]/g, ''); show({ text: ours.current }) } }} /></div>
 }
 /** Volume in millilitres, with a comma or a point. Emits whole microlitres, or null while the text is unclear. */
 export function VolumeInput({ value, onChange, ...p }: { value: number | null | undefined; onChange: (n: number | null) => void; id?: string }) {

@@ -175,8 +175,8 @@ test('an adviser finds, opens and closes a tester on a phone', async () => {
 })
 test('the start page opens the till and the pickup code in one tap, and card money starts at what is due', async () => {
   const p = await as('cashier', '/staff', 'ID', 390); const links = p.getByRole('navigation', { name: 'Start' }); await links.getByRole('link', { name: 'Hand over order' }).click(); await dialog(p).getByLabel('Code').waitFor()
-  await p.goto(base + '/staff'); await links.getByRole('link', { name: 'Till' }).click(); if (await button(p, 'Open the till').or(button(p, 'Find a product')).first().waitFor().then(() => button(p, 'Open the till').count())) { await fill(p, { 'Cash in the drawer': '500000' }); await button(p, 'Open the till').click() }
-  await button(p, 'Find a product').click(); await button(dialog(p), /Pagi 30 ml/).click(); await button(p, 'Take payment').click(); const d = dialog(p); await d.getByRole('radio', { name: 'QRIS' }).check({ force: true }); await see(d, 'Exact'); assert.ok(await button(d, 'Complete sale').isDisabled(), 'a reference is still needed')
+  await p.goto(base + '/staff'); await links.getByRole('link', { name: 'Till' }).click(); if (await button(p, 'Open the till').or(p.locator('#till-find')).first().waitFor().then(() => button(p, 'Open the till').count())) { await fill(p, { 'Cash in the drawer': '500000' }); await button(p, 'Open the till').click() }
+  await p.locator('#till-find').waitFor(); assert.equal(await button(p, 'Find a product').count(), 0, 'the products are already on the page'); await button(p, /Pagi 30 ml/).click(); await button(p, 'Find a product').click(); await button(dialog(p), /Pagi 30 ml/).click(); await button(p, /^One less Pagi/).click(); await button(p, 'Take payment').click(); const d = dialog(p); await d.getByRole('radio', { name: 'QRIS' }).check({ force: true }); await see(d, 'Exact'); assert.ok(await button(d, 'Complete sale').isDisabled(), 'a reference is still needed')
 })
 
 /** Counts taps the way a thumb makes them. Choosing from a list is two. */
@@ -214,4 +214,12 @@ test('goods sold by another store are taken back on a phone from the receipt num
   const buy = (await d.innerText()); assert.ok(buy.includes(o.number)); assert.ok(!/RM/.test(buy), 'no price or payment is shown')
   await d.getByRole('radio', { name: /can come back/ }).first().check(); await d.locator('label:has(input[name=lot])').first().click(); await d.getByText('Sealed', { exact: true }).click(); await d.getByText('Changed mind', { exact: true }).click(); await button(d, 'Receive goods').click(); await see(d, 'Goods received into quarantine'); await see(d, 'makes the refund')
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+})
+test('rupiah gets its points while it is typed, the caret stays put, and an unclear amount stays unclear', async () => {
+  const p = await as('finance', '/staff/prices', 'ID', 390); await button(p, /^Change price/).first().click(); const box = dialog(p).getByLabel('Amount'), now = () => box.evaluate(e => [e.value, e.selectionStart])
+  await box.fill(''); await box.pressSequentially('1500000'); assert.deepEqual(await now(), ['1.500.000', 9])
+  for (const [key, want] of [['ArrowLeft', ['1.500.000', 8]], ['ArrowLeft', ['1.500.000', 7]], ['ArrowLeft', ['1.500.000', 6]], ['Backspace', ['1.500.000', 5]], ['Backspace', ['150.000', 3]], ['7', ['1.507.000', 5]], ['Home', ['1.507.000', 0]], ['ArrowRight', ['1.507.000', 1]], ['Delete', ['1.507.000', 2]], ['Delete', ['107.000', 1]]]) { await p.keyboard.press(key); assert.deepEqual(await now(), want, key) }
+  await box.press('Control+a'); await box.press('Backspace'); await box.pressSequentially('12.50'); assert.equal((await now())[0], '12.50', 'a point typed by hand is kept'); await dialog(p).getByLabel('Reason').fill('Test'); await dialog(p).locator('button[type=submit]').click(); await dialog(p).getByRole('alert').first().waitFor(); assert.equal((await now())[0], '12.50', 'and it is not taken for 1.250')
+  await box.fill(''); await box.pressSequentially('12.500'); await dialog(p).getByLabel('Reason').focus(); assert.equal((await now())[0], '12.500'); await p.context().close()
+  const m = await as('finance', '/staff/prices', 'MY', 390); await button(m, /^Change price/).first().click(); const rm = dialog(m).getByLabel('Amount'); await rm.fill(''); await rm.pressSequentially('1250.5'); assert.equal(await rm.inputValue(), '1250.5'); await dialog(m).getByLabel('Reason').focus(); assert.equal(await rm.inputValue(), '1,250.50'); await m.context().close()
 })
