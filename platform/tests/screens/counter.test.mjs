@@ -48,6 +48,20 @@ test('opening: the start page says the till is shut, and a half-finished count s
 test('the start page keeps its jobs in reach when the figures can not be read', async () => {
   const p = await person('cashier'); await p.route('**/api/v1/staff/console**', r => r.abort()); await p.reload(); await p.getByRole('navigation', { name: 'Start' }).getByRole('link', { name: 'Take goods back' }).waitFor(); await button(p, 'Try again').waitFor(); await wide(p); await p.context().close()
 })
+for (const width of [390, 1024]) test(`a web order at ${width} px is announced, rings once the sound is on, and counts on the tab`, async () => {
+  const f = await person('finance'), item = { market: 'MY', location: s.at, lines: [{ sku: s.sku, qty: 1 }], fulfil: 'pickup' }
+  const order = async () => { const q = await send(f, 'shop/quote', item), o = await send(f, 'shop/order', { quote: q.id, secret: crypto.randomUUID() + crypto.randomUUID(), total: q.total, lang: 2, name: 'Aina', contact: 'aina@example.com', contact_kind: 'email' }); assert.ok(o.id, JSON.stringify([q, o])); const paid = await send(f, 'staff/do/tender.record', { order: o.id, kind: 'transfer', amount: q.total, reference: 'AL-' + o.id, evidence: 'provider_confirmed' }); assert.ok(paid.id ?? paid.ok ?? !paid.code, JSON.stringify(paid)) }
+  const x = await browser.newContext({ viewport: { width, height: 844 }, hasTouch: true }); await x.addInitScript(() => { localStorage.setItem('rona.lang', '2'); window.rung = 0; window.badge = []; const start = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.rung++; return start.apply(this, a) }; navigator.setAppBadge = async n => { window.badge.push(n) } })
+  const p = await x.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push('alert: ' + e.message)); await p.clock.install()
+  await p.goto(`${base}/__dev/login?as=warehouse&market=MY&to=/staff/lots`); await p.locator('main h1').waitFor(); await p.waitForLoadState('networkidle'); const waiting = async () => +(/^\((\d+)\) /.exec(await p.title())?.[1] ?? 0), before = await waiting(), news = p.getByRole('status').filter({ hasText: 'New order to prepare' }), minutes = async () => { await p.clock.runFor(4 * 60000); await p.waitForLoadState('networkidle') }
+  assert.match(await p.title(), /· Rona$/); assert.equal(await news.count(), 0, 'what was there already is not news'); await order(); await minutes(); await news.waitFor(); assert.equal(await waiting(), before + 1); assert.equal(await p.evaluate(() => window.badge.at(-1)), before + 1); assert.equal(await p.evaluate(() => window.rung), 0, 'silent until it is turned on'); await wide(p)
+  if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/alert-${width}.png` })
+  await button(p, 'Later').click(); await news.waitFor({ state: 'detached' }); if (width < 1000) await button(p, 'Menu').click()
+  const sound = p.getByRole('button', { name: /New order sound/ }).last(); await sound.click(); assert.equal(await sound.getAttribute('aria-pressed'), 'true'); assert.equal(await p.evaluate(() => window.rung), 2, 'it plays once so the person knows it'); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/sound-${width}.png` }); if (width < 1000) await button(dialog(p), 'Close').click()
+  // In the background too, because nobody may be looking.
+  await p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }) }); await order(); await minutes(); await news.waitFor(); assert.equal(await p.evaluate(() => window.rung), 4)
+  await news.getByRole('link', { name: 'Prepare orders' }).click(); await p.waitForURL('**/staff/dispatch'); await news.waitFor({ state: 'detached' }); assert.match(await p.title(), /Prepare orders · Rona$/); await x.close(); await f.context().close()
+})
 let sold
 test('refund: asked for straight from the return, approved with names and money, then paid back at the till', async () => {
   sold = await sell(); const d = await back(sold), total = 'RM ' + (sold.total / 100).toFixed(2); await wide(c); await d.getByRole('link', { name: 'Request refund' }).click()
