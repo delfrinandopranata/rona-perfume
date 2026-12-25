@@ -11,7 +11,7 @@ import { Button, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Sect
 import { Records } from '../core/Records.tsx'
 import { show } from '../../ui/form.tsx'
 import { useMe } from '../me.ts'
-import { Act, Dyed, Parts, Row2, To, one, partOf, ref, useChoices, volume, whole, why } from '../parts/index.tsx'
+import { Act, Dyed, Parts, Row2, To, dayOf, one, partOf, ref, text, useChoices, volume, whole, why } from '../parts/index.tsx'
 
 const leaves: Record<string, string[]> = { available: ['quarantine', 'damaged', 'disposed', 'supplier_return'], quarantine: ['available', 'damaged', 'disposed', 'supplier_return'], damaged: ['quarantine', 'disposed', 'supplier_return'], exception: ['available', 'quarantine', 'damaged', 'disposed'], recall: ['disposed', 'supplier_return'] }
 export default function Lot({ params }: { params: Params }) {
@@ -21,6 +21,8 @@ export default function Lot({ params }: { params: Params }) {
     <Parts base={base} on={part} label={x.code} items={[{ id: '', label: t('lot.where') }, ...(x.deep ? [{ id: 'trace', label: t('lot.trace') }] : []), ...(reads(file) ? [{ id: 'file', label: t('kind.' + file) }] : [])]} />
     {part === '' && <><Decision x={x} file={file} reads={reads(file)} base={base} done={d.reload} />{x.state === 'recalled' && <Notice tone="bad">{t('lot.recalled')}</Notice>}
       <Facts items={[[t('f.received'), dateTime(x.received_at)], [t('f.expiry'), date(x.expiry)], ...('unit_cost' in x ? [[t('f.unit_cost'), money(x.unit_cost, me.currency)] as [string, string]] : [])]} />
+      <Row2>{['quarantine', 'held', 'released'].includes(x.state) && <Act op="lot.correct" size="sm" label={t('lot.fix')} shapes={{ code: text(64), expiry: dayOf(!x.expiry), ...why }} initial={{ code: x.code, ...(x.expiry ? { expiry: new Date(x.expiry).toISOString().slice(0, 10) } : {}) }} fixed={{ id: x.id }} about={t(x.state === 'quarantine' ? 'lot.fix.now' : 'lot.fix.ask')} done={d.reload} />}
+        {'unit_cost' in x && x.ownership !== 'consignment' && !x.po && <Act op="lot.cost" size="sm" label={t('lot.cost')} shapes={{ unit_cost: whole(), ...why }} initial={{ unit_cost: x.unit_cost }} fixed={{ id: x.id }} about={t('lot.cost.what')} done={d.reload} />}</Row2>
       {live.length ? <Table caption={t('lot.where')} rows={live} id={r => r.location + r.bucket} cols={[{ at: 'lead', head: t('f.location'), cell: r => r.place }, { at: 'note', head: t('f.bucket'), cell: r => t('bucket.' + r.bucket) }, { at: 'side', head: t('f.units'), cell: r => <b>{num(r.qty)}</b>, num: true }, { at: 'end', head: '', cell: r => <Row2>
         {leaves[r.bucket] && <Act op="stock.move" size="sm" label={t('lot.move')} shapes={{ to: one(leaves[r.bucket].filter(b => (b !== 'supplier_return' || x.ownership !== 'own') && (b !== 'available' || x.state === 'released'))), qty: whole(1, false, r.qty), ...why }} fixed={{ lot: x.id, location: r.location, from: r.bucket }} about={<>{t('lot.move.what', { n: num(r.qty), bucket: t('bucket.' + r.bucket), place: r.place })}{r.bucket === 'exception' && x.state === 'released' && ' ' + t('lot.found')}{r.bucket === 'quarantine' && x.state === 'released' && ' ' + t('lot.fine')}</>} done={d.reload} />}
         {r.bucket === 'available' && x.state === 'released' && pick.targets(r.location).length > 0 && <Act op="transfer.send" size="sm" label={t('tr.send')} shapes={{ to: ref(), qty: whole(1, false, r.qty) }} picks={{ to: pick.targets(r.location) }} fixed={{ lot: x.id, from: r.location }} about={t('tr.send.what')} done={d.reload} />}

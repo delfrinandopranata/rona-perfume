@@ -269,3 +269,8 @@ test('whoever sent a transfer by mistake cancels it from the list', async () => 
   await w.goto(base + '/staff/transfers'); const row = w.locator('main tbody tr').filter({ hasText: l.code }).first(); await row.waitFor(); await wide(w); await row.getByRole('button', { name: 'Cancel transfer', exact: true }).click(); await dialog(w).getByText(/2 units go back to/).waitFor(); await dialog(w).getByLabel('Reason').fill('Wrong store'); await dialog(w).getByRole('button', { name: 'Cancel transfer', exact: true }).last().click()
   await gone(w).catch(() => {}); assert.ok(!(await api(w, 'lots')).transfers.some(x => x.id === sent.id)); await w.context().close()
 })
+test('a date typed wrong on receipt is corrected on the lot page', async () => {
+  const w = await person('warehouse', '/staff'), code = 'FIX-' + Date.now().toString(36), r = await act(w, 'lot.receive', { location: at, sku: sku.S02, code, ownership: 'own', unit_cost: 1000, expiry: day(40), good: 2, damaged: 0 }); assert.ok(r.id, JSON.stringify(r))
+  await w.goto(base + '/staff/lots/' + r.id); await w.getByRole('button', { name: 'Correct code or date' }).click(); assert.equal(await dialog(w).getByLabel('Lot code').or(dialog(w).getByLabel('Code')).first().inputValue(), code); await dialog(w).locator('input[type=date]').fill(day(400)); await dialog(w).getByLabel('Reason').fill('Read again'); await wide(w); await dialog(w).getByRole('button', { name: 'Correct code or date' }).click(); await gone(w)
+  assert.equal(new Date((await api(w, 'lot?id=' + r.id)).expiry).toISOString().slice(0, 10), day(400)); assert.equal(await w.getByRole('button', { name: 'Correct the cost' }).count(), 0, 'the warehouse sees no cost'); await w.context().close()
+})

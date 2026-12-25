@@ -3,6 +3,8 @@
 import type { Pack } from '../lib/lang.ts'
 export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
+  SAME_FACTS: ['Isinya masih sama dengan yang tersimpan.', 'Kandungannya masih sama dengan yang disimpan.', 'This is what is saved already.'],
+  COST_FIXED: ['Biaya lot ini tidak bisa diubah di sini. Biayanya berasal dari pesanan pembelian, set, konsinyasi atau stok awal, atau sebagian unit sudah keluar.', 'Kos lot ini tidak boleh diubah di sini. Kosnya datang daripada pesanan belian, set, konsainan atau stok awal, atau sebahagian unit sudah keluar.', 'The cost of this lot cannot be changed here. It comes from a purchase order, a set, consignment or opening stock, or some units have already left.'],
   PERIOD: ['Waktu selesai harus sesudah waktu mulai.', 'Masa tamat mesti selepas masa mula.', 'The end has to come after the start.'],
   ALIAS: ['Kedua kode ini sama.', 'Kedua-dua kod ini sama.', 'These two codes are the same.'],
   ORIGIN_UNRESOLVED: ['Asal pesanan ini tidak cocok dengan toko marketplace yang dipilih.', 'Asal pesanan ini tidak sepadan dengan kedai marketplace yang dipilih.', 'This order does not come from the marketplace shop that was chosen.'],

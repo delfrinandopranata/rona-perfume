@@ -265,6 +265,30 @@ define({
       return { id: l, review: !!repeat }
     }
   },
+  'lot.correct': {
+    // A code or date typed wrong on receipt. Before the release safety still compares the lot with its file. Afterwards safety agrees to the change itself.
+    roles: ['warehouse', 'manager', 'safety'], input: { id, code: opt(s(64)), expiry: opt(day), reason: s() },
+    dual: async (c, i) => (await lotOf(c, i.id)).state === 'quarantine' ? null : ['safety'],
+    async run(c, i) {
+      const l = await lotOf(c, i.id), code = i.code ?? l.code, expiry = i.expiry ? isoToMs(i.expiry) : l.expiry; need(['quarantine', 'held', 'released'].includes(l.state), 'LOT_STATE'); need(code !== l.code || expiry !== l.expiry, 'SAME_FACTS')
+      c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.revision = l.rev + 1; c.detail = { was: { code: l.code, expiry: l.expiry } }
+      c.add('UPDATE lot SET code=?,expiry=?,rev=rev+1 WHERE id=?', code, expiry, l.id)
+      if (code !== l.code && await c.db.one('SELECT 1 FROM lot WHERE entity=? AND code=? AND supplier=? AND id<>?', c.entity, code, l.supplier, l.id)) await openIssue(c, 'Supplier lot code used again: ' + code, 'lotcode:' + l.id)
+    }
+  },
+  'lot.cost': {
+    // Only while every unit received is still here. What has left was already booked at the old cost.
+    roles: ['finance', 'buyer'], wide: true, dual: () => ['finance', 'owner'], input: { id, unit_cost: int(), reason: s() },
+    async run(c, i) {
+      const l = await lotOf(c, i.id); need(l.unit_cost !== i.unit_cost, 'SAME_FACTS'); need(l.ownership !== 'consignment' && !l.po, 'COST_FIXED')
+      const from = await c.db.must('COST_FIXED', "SELECT to_loc FROM movement WHERE entity=? AND lot=? AND reason='receive' ORDER BY seq LIMIT 1", c.entity, l.id), n = (await c.db.one("SELECT sum(qty) n FROM stock WHERE entity=? AND lot=? AND bucket IN ('available','reserved','picked','transit','quarantine','damaged','exception','recall')", c.entity, l.id))?.n ?? 0
+      c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.revision = l.rev + 1; c.detail = { was: { unit_cost: l.unit_cost } }
+      c.guard('COST_FIXED', "EXISTS(SELECT 1 FROM journal WHERE entity=?1 AND ref='receive:'||?2) AND NOT EXISTS(SELECT 1 FROM stock WHERE entity=?1 AND lot=?2 AND qty>0 AND bucket NOT IN ('available','reserved','picked','transit','quarantine','damaged','exception','recall')) AND NOT EXISTS(SELECT 1 FROM rma WHERE entity=?1 AND lot=?2)", c.entity, l.id)
+      c.guard('COST_FIXED', "COALESCE((SELECT sum(qty) FROM stock WHERE entity=? AND lot=? AND qty>0),0)=?", c.entity, l.id, n)
+      const more = (i.unit_cost - l.unit_cost) * n; post(c, await c.day(from.to_loc), `cost:${l.id}:${l.rev}`, 'Lot cost corrected', [['inventory', more], ['payable:supplier', -more]])
+      c.add('UPDATE lot SET unit_cost=?,rev=rev+1 WHERE id=?', i.unit_cost, l.id)
+    }
+  },
   'lot.release': {
     roles: ['safety'], input: { id, reason: s() },
     async run(c, i) {
