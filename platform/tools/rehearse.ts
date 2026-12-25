@@ -28,6 +28,7 @@ try {
   let up = false; for (let i = 0; i < 60 && !up; i++) { up = await get('/api/v1/health').then(r => r.ok, () => false); if (!up) await new Promise(r => setTimeout(r, 500)) }
   check('the Worker starts and reaches its database', up, log.slice(-600)); if (!up) throw new Error('not started')
   const home = await get('/'), page = await home.text(); check('the shop page arrives with its security policy', home.ok && page.includes('id="root"') && !!home.headers.get('content-security-policy'), home.status)
+  check('the example site has no site map under either name', (await get('/sitemap.xml')).status === 404 && (await get('/sitemap.txt')).status === 404)
   check('staff pages load by address', (await get('/staff/orders')).ok); check('staff data needs a sign-in', (await get('/api/v1/staff/me')).status === 401)
   for (const [m, lang] of [['ID', 0], ['MY', 1]] as const) {
     const r = await get('/api/v1/shop/catalogue?market=' + m), text = await r.text(), cat = r.ok ? JSON.parse(text) : {}; check(`${m} catalogue lists products`, r.ok && cat.items?.length > 0 && cat.synthetic === true, text)

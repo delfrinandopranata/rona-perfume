@@ -9,7 +9,7 @@ import type { Route } from '../web/src/shop/lib/route.ts'
 import { copy } from '../web/src/shop/copy.ts'
 
 /** Addresses that reach the Worker before the static files, exactly as in wrangler.example.jsonc. Bag, checkout, orders and staff pages stay static and cost no request. */
-export const first = ['/api/*', '/', '/robots.txt', '/sitemap.txt', ...['id', 'my'].flatMap(m => [...codes.map(l => `/${m}/${l}`), ...['collection', 'sets', 'journal', 'journal/*', 'scent/*'].map(p => `/${m}/*/${p}`)])]
+export const first = ['/api/*', '/', '/robots.txt', '/sitemap.txt', '/sitemap.xml', ...['id', 'my'].flatMap(m => [...codes.map(l => `/${m}/${l}`), ...['collection', 'sets', 'journal', 'journal/*', 'scent/*'].map(p => `/${m}/*/${p}`)])]
 const firsts = first.map(p => new RegExp('^' + p.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$'))
 export const workerFirst = (path: string) => firsts.some(r => r.test(path))
 /** The same as the first block of web/public/_headers, which covers static files only. A test compares the two. */
@@ -63,6 +63,8 @@ export async function page(req: Request, env: Env, now: number, list: (market: s
   const origin = env.ORIGIN ?? url.origin, synthetic = env.PROFILE !== 'live', say = (body: string, status: number, type: string, extra: Record<string, string> = {}) => new Response(req.method === 'HEAD' ? null : body, { status, headers: { ...secure, 'content-type': type + '; charset=utf-8', 'cache-control': 'public, max-age=0, must-revalidate', ...(synthetic ? { 'x-robots-tag': 'noindex, nofollow' } : {}), ...extra } })
   // Example pages may be read, because only then a search engine sees that they are not to be listed.
   if (path === '/robots.txt') return say(`User-agent: *\nAllow: /api/v1/shop/\nDisallow: /api/\nDisallow: /staff\n${synthetic ? '' : `Sitemap: ${origin}/sitemap.txt\n`}`, 200, 'text/plain')
+  // Search engines ask for this name by themselves.
+  if (path === '/sitemap.xml') return synthetic ? say('', 404, 'text/plain') : say('', 301, 'text/plain', { location: origin + '/sitemap.txt' })
   if (path === '/sitemap.txt') return synthetic ? say('', 404, 'text/plain') : say(await sitemap(env, origin, now, list), 200, 'text/plain', { 'cache-control': 'public, max-age=3600' })
   const file = await env.ASSETS!.fetch(new Request(url.origin + '/')), html = await file.text(); if (!file.ok) return new Response(html, { status: file.status, headers: secure })
   const route = parse(path)

@@ -51,7 +51,7 @@ test('R113 a journal piece is previewed by its own title, and one under embargo 
   const q = await ask('/id/en/journal/later-on', live); assert.equal(q.status, 404); assert(!q.html.includes('Secret')); assert(!(await ask('/sitemap.txt', live)).html.includes('later-on'))
 })
 test('R048 example data is never offered to search engines and says what it is', async () => {
-  const p = await ask('/id/en/scent/pagi'); assert.equal(p.meta('robots'), 'noindex,nofollow'); assert.match(p.headers.get('x-robots-tag')!, /noindex/); assert.match(p.meta('og:description')!, /^Preview\. Every product/); assert.equal((await ask('/sitemap.txt')).status, 404); assert(!(await ask('/robots.txt')).html.includes('Sitemap'))
+  const p = await ask('/id/en/scent/pagi'); assert.equal(p.meta('robots'), 'noindex,nofollow'); assert.match(p.headers.get('x-robots-tag')!, /noindex/); assert.match(p.meta('og:description')!, /^Preview\. Every product/); assert.equal((await ask('/sitemap.txt')).status, 404); assert.equal((await ask('/sitemap.xml')).status, 404); const moved = await ask('/sitemap.xml', live); assert.equal(moved.status, 301); assert.equal(moved.headers.get('location'), 'https://rona.test/sitemap.txt'); assert(!(await ask('/robots.txt')).html.includes('Sitemap'))
 })
 test('R048 text in a product can not break out of the head', async () => {
   const bad = `Pa"><script>alert(1)</script>$&$'`; const was = (await t.db.one('SELECT name FROM scent WHERE id=?', t.w.ID.scent.pagi))!.name
