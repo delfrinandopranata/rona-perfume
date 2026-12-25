@@ -37,9 +37,9 @@ const placed = (c: Ctx, kind: string) => kind === 'personal' ? scoped(c, readers
 
 /** Requests the caller made or may decide. Owners and administrators see all. Amounts in a request can reveal cost, so nobody else gets a row. */
 async function approvalsFor(c: Ctx): Promise<Row[]> {
-  return (await c.db.all('SELECT id,op,object,summary,requester,state,created,expires,approver FROM approval WHERE entity=? ORDER BY created DESC LIMIT 60', c.entity)).flatMap(a => {
+  return (await c.db.all("SELECT a.id,a.op,a.object,a.summary,a.requester,a.state,a.created,a.expires,a.approver,(SELECT l.name FROM location l WHERE l.id=json_extract(a.summary,'$.input.location') AND l.entity=a.entity) at FROM approval a WHERE a.entity=? ORDER BY a.created DESC LIMIT 60", c.entity)).flatMap(({ at, ...a }) => {
     const s = JSON.parse(a.summary), mine = a.requester === c.actor.person, places = c.places(...s.approvers), covers = c.has(...s.approvers) && (places === null || !s.place || s.place === '*' || places.includes(s.place))
-    return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: s.input, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
+    return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: at ? { ...s.input, location: at } : s.input, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
   })
 }
 /** What this person's commands reach, so a screen never offers a step that is then refused. `at` names the stores of a command that is limited to some, `company` the ones that need the role for the whole company. */

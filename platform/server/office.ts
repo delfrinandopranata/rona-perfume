@@ -3,7 +3,9 @@ import { need } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
+import { rehearse } from './commands/launch.ts'
 import { monthPath } from './month.ts'
+import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
 import { asTable, pastEntries, plan, status, withPast } from './archive.ts'
 import { packet } from './filing.ts'
@@ -208,10 +210,11 @@ export const office: Record<string, View> = {
       return { people, pictures }
     }
   },
+  setup: { roles: ['owner', 'admin', 'manager', 'finance', 'safety', 'buyer', 'marketing', 'studio'], run: setup },
   onboarding: {
     roles: ['buyer', 'admin', 'finance', 'owner'], async run(c, p) {
-      if (p.batch) return { items: (await c.db.all('SELECT n,kind,key,body,verdict,reason FROM onboarding_row WHERE batch=? AND entity=? ORDER BY n', p.batch, c.entity)).map(r => ({ ...r, body: r.body.length < 2000 ? JSON.parse(r.body) : r.body })) }
-      return { batches: await c.db.all("SELECT r.batch id,r.kind,count(*) source,sum(verdict='accepted') accepted,sum(verdict='quarantined') quarantined,sum(verdict='excluded') excluded,sum(verdict='repeat') repeated,(SELECT max(at) FROM audit a WHERE a.entity=r.entity AND a.object=r.batch) at FROM onboarding_row r WHERE r.entity=? GROUP BY r.batch ORDER BY at DESC LIMIT 40", c.entity) }
+      if (p.batch) return { left: await rehearse(c, p.batch), items: (await c.db.all('SELECT n,kind,key,body,verdict,reason,made FROM onboarding_row WHERE batch=? AND entity=? ORDER BY n', p.batch, c.entity)).map(r => ({ ...r, body: r.body.length < 2000 ? JSON.parse(r.body) : r.body })) }
+      return { batches: await c.db.all("SELECT r.batch id,r.kind,count(*) source,sum(verdict='accepted') accepted,sum(verdict='quarantined') quarantined,sum(verdict='excluded') excluded,sum(verdict='repeat') repeated,sum(made<>'') made,(SELECT max(at) FROM audit a WHERE a.entity=r.entity AND a.object=r.batch) at FROM onboarding_row r WHERE r.entity=? GROUP BY r.batch ORDER BY at DESC LIMIT 40", c.entity) }
     }
   }
 }

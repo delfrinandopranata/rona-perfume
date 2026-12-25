@@ -2,6 +2,7 @@ import type { Role, Route } from '../registry.ts'
 
 const org: Role[] = ['owner', 'admin', 'manager', 'finance', 'safety', 'channels', 'marketing', 'buyer'], run: Role[] = ['manager', 'finance', 'warehouse', 'channels', 'buyer', 'safety', 'owner', 'admin']
 export const routes: Route[] = [
+  { path: '/staff/setup', nav: { group: 'settings', label: 'nav.setup', order: 5 }, roles: ['owner', 'admin', 'manager', 'finance', 'safety', 'buyer', 'marketing', 'studio'], load: () => import('./Setup.tsx') },
   { path: '/staff/organisation', nav: { group: 'settings', label: 'nav.organisation', order: 10 }, roles: org, load: () => import('./Organisation.tsx') },
   { path: '/staff/launch', nav: { group: 'settings', label: 'nav.launch', order: 20 }, roles: org, load: () => import('./Launch.tsx') },
   { path: '/staff/people', nav: { group: 'settings', label: 'nav.people', order: 30 }, roles: ['owner', 'admin'], load: () => import('./People.tsx') },

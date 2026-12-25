@@ -1,21 +1,103 @@
-// Opening data: every source row gets a verdict before anything is created from it.
-import { day, id, int, list, need, newId, obj, oneOf, opt, s } from '../core.ts'
+// Opening data: every source row gets a verdict first. Accepted rows become products and stock once a second person agrees.
+import { DAY, bool, day, id, int, list, need, newId, obj, oneOf, opt, s } from '../core.ts'
 import type { Check, Row } from '../core.ts'
-import { define } from '../bus.ts'
+import { Ctx, define } from '../bus.ts'
+import { post } from '../books.ts'
+import { setup } from '../setup.ts'
 
+const isoToMs = (d: string) => Date.parse(d + 'T00:00:00Z')
 const shapes: Record<string, Check> = {
-  product: obj({ key: id, house: s(80), name: s(80), kind: oneOf('bottle', 'partner', 'vial', 'kit'), ml: int(1, 5000), price: int(1) }), supplier: obj({ key: id, legal_name: s(), rights: s(200) }),
-  opening: obj({ key: id, sku: id, lot: s(64), qty: int(1, 1000000), unit_cost: int() }), order: obj({ key: id, total: int(1), paid: int(), promised: day })
+  product: obj({ key: id, house: s(80), name: s(80), kind: oneOf('bottle', 'partner', 'vial', 'kit'), ml: int(1, 5000), price: int(1), barcode: opt(s(64)), family: opt(oneOf('fresh', 'floral', 'woody', 'amber', 'mixed')), concentration: opt(s(40)), intensity: opt(int(1, 5)) }), supplier: obj({ key: id, legal_name: s(), rights: s(200) }),
+  opening: obj({ key: id, sku: id, lot: s(64), qty: int(1, 1000000), unit_cost: int(), expiry: opt(day) }), order: obj({ key: id, total: int(1), paid: int(), promised: day })
+}
+interface Kept extends Row { n: number; made: string; why: string }
+/** The accepted rows of a sheet that nothing was made from yet, and what they are worth together. */
+export async function waiting(c: Ctx, batch: string) {
+  const all = await c.db.all("SELECT n,kind,body FROM onboarding_row WHERE batch=? AND entity=? AND verdict='accepted' AND made='' ORDER BY n", batch, c.entity)
+  const rows = all.map((r): Kept => ({ ...shapes[r.kind](JSON.parse(r.body), 'row'), n: r.n, made: '', why: '' }))
+  return { kind: all[0]?.kind as string | undefined, rows, worth: rows.reduce((a, r) => a + (all[0].kind === 'opening' ? r.qty * r.unit_cost : 0), 0) }
+}
+const low = (v: string) => v.trim().toLowerCase(), slugOf = (v: string) => v.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40).replace(/-$/, '')
+/** Products with their house, fragrance, barcode and price. A new fragrance stays a draft until its three languages are written. */
+async function products(c: Ctx, rows: Kept[]) {
+  const json = (v: unknown) => JSON.stringify(v), [houses, scents, codes, bars] = await Promise.all([c.db.all('SELECT id,name,kind FROM house WHERE entity=?', c.entity), c.db.all('SELECT id,house,name,slug FROM scent WHERE entity=?', c.entity),
+    c.db.all('SELECT code FROM sku WHERE entity=? AND code IN (SELECT value FROM json_each(?))', c.entity, json(rows.map(r => r.key))), c.db.all("SELECT value FROM alias WHERE entity=? AND kind='barcode' AND state<>'retired' AND value IN (SELECT value FROM json_each(?))", c.entity, json(rows.map(r => r.barcode ?? '')))])
+  const taken = new Set(codes.map(x => x.code)), used = new Set(bars.map(x => x.value)), slugs = new Set(scents.map(x => x.slug)), newHouses: Row[] = [], newScents: Row[] = []
+  for (const r of rows) {
+    const kind = r.kind === 'partner' ? 'partner' : 'own', h = houses.find(x => low(x.name) === low(r.house)), old = h && scents.find(x => x.house === h.id && low(x.name) === low(r.name))
+    r.why = taken.has(r.key) ? 'SKU_EXISTS' : r.barcode && used.has(r.barcode) ? 'BARCODE_TAKEN' : h && h.kind !== kind ? 'KIND_HOUSE' : !old && !(r.family && r.concentration && r.intensity) ? 'SCENT_FACTS' : ''
+    if (r.why) continue
+    const house = h ?? { id: newId('ho'), name: r.house, kind }; if (!h) { houses.push(house); newHouses.push(house) }
+    let scent = old
+    if (!scent) {
+      const base = slugOf(r.name), full = slugOf(r.house + ' ' + r.name); let slug = base.length > 1 ? base : full.length > 1 ? full : 'scent'
+      if (slugs.has(slug) && full.length > 1) slug = full; for (let i = 2, root = slug; slugs.has(slug); i++) slug = `${root}-${i}`
+      slugs.add(slug); scent = { id: newId('sc'), house: house.id, name: r.name, slug, family: r.family, concentration: r.concentration, intensity: r.intensity }; scents.push(scent); newScents.push(scent)
+    }
+    taken.add(r.key); if (r.barcode) used.add(r.barcode); r.made = newId('sk'); r.scent = scent.id; r.price_id = newId('pr'); r.alias = newId('al')
+  }
+  const made = json(rows.filter(r => r.made)), of = (k: string) => `json_extract(value,'$.${k}')`
+  c.add(`INSERT INTO house(id,entity,name,kind) SELECT ${of('id')},?1,${of('name')},${of('kind')} FROM json_each(?2)`, c.entity, json(newHouses))
+  c.add(`INSERT INTO scent(id,entity,house,name,slug,family,concentration,intensity) SELECT ${of('id')},?1,${of('house')},${of('name')},${of('slug')},${of('family')},${of('concentration')},${of('intensity')} FROM json_each(?2)`, c.entity, json(newScents))
+  c.add(`INSERT INTO sku(id,entity,scent,code,kind,volume_ul) SELECT ${of('made')},?1,${of('scent')},${of('key')},${of('kind')},${of('ml')}*1000 FROM json_each(?2)`, c.entity, made)
+  c.guard('BARCODE_TAKEN', `NOT EXISTS(SELECT 1 FROM json_each(?2) JOIN alias a ON a.entity=?1 AND a.kind='barcode' AND a.value=${of('barcode').replace('value', 'json_each.value')} AND a.state<>'retired')`, c.entity, made)
+  c.add(`INSERT INTO alias(id,entity,kind,value,target,state) SELECT ${of('alias')},?1,'barcode',${of('barcode')},${of('made')},'active' FROM json_each(?2) WHERE ${of('barcode')} IS NOT NULL`, c.entity, made)
+  c.add(`INSERT INTO price(id,entity,sku,amount,currency,starts,state) SELECT ${of('price_id')},?1,${of('made')},${of('price')},?2,?3,'approved' FROM json_each(?4)`, c.entity, c.actor.currency, c.now, made)
+}
+/** Lots that were in the building before the first day. They wait in quarantine like any arrival, and no supplier is owed for them. */
+async function stock(c: Ctx, batch: string, rows: Kept[], location: string) {
+  const at = location && await c.day(location), skus = new Map((await c.db.all('SELECT k.id,k.code,k.kind,h.kind hk FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=? AND k.code IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(rows.map(r => r.sku)))).map(x => [x.code, x]))
+  const lots = new Set((await c.db.all("SELECT sku||'|'||code k FROM lot WHERE entity=? AND code IN (SELECT value FROM json_each(?))", c.entity, JSON.stringify(rows.map(r => r.lot)))).map(x => x.k))
+  for (const r of rows) {
+    const k = skus.get(r.sku), name = `${k?.id}|${r.lot}`
+    // A kit is packed from its own lots, so that a recall of one vial still finds the box.
+    r.why = !k ? 'SKU' : k.kind === 'kit' ? 'KIT_PACKED' : lots.has(name) ? 'LOT_EXISTS' : r.expiry && isoToMs(r.expiry) + DAY <= c.now ? 'LOT_EXPIRED' : ''
+    if (r.why) continue
+    lots.add(name); Object.assign(r, { made: newId('lt'), item: k!.id, own: k!.hk === 'own' ? 'own' : 'purchased', until: r.expiry ? isoToMs(r.expiry) : null })
+  }
+  const kept = rows.filter(r => r.made), made = JSON.stringify(kept), of = (k: string) => `json_extract(value,'$.${k}')`, worth = kept.reduce((a, r) => a + r.qty * r.unit_cost, 0)
+  c.add(`INSERT INTO lot(id,entity,sku,code,ownership,unit_cost,expiry,received_at,state) SELECT ${of('made')},?1,${of('item')},${of('lot')},${of('own')},${of('unit_cost')},${of('until')},?2,'quarantine' FROM json_each(?3)`, c.entity, c.now, made)
+  c.add(`INSERT INTO movement(entity,lot,qty,to_loc,to_bucket,reason,ref,person,at) SELECT ?1,${of('made')},${of('qty')},?2,'quarantine','receive',${of('made')},?3,?4 FROM json_each(?5)`, c.entity, location, c.actor.person, c.now, made)
+  post(c, at, 'opening:' + batch, 'Opening stock', [['inventory', worth], ['opening_balance', -worth]])
+}
+const make = (c: Ctx, batch: string, w: Awaited<ReturnType<typeof waiting>>, location = '') => w.kind === 'opening' ? stock(c, batch, w.rows, location) : w.kind === 'product' ? products(c, w.rows) : undefined
+/** What would happen to the rows that are left. Nothing is written. */
+export async function rehearse(c: Ctx, batch: string) {
+  const w = await waiting(c, batch), dry = new Ctx(c.env, c.actor, c.now); await make(dry, batch, w)
+  return { kind: w.kind, rows: w.rows.length, worth: w.worth, ready: w.rows.filter(r => r.made).length, why: w.rows.filter(r => r.why).map(({ n, why }) => ({ n, why })) }
+}
+async function agreed(c: Ctx, i: Row) {
+  const w = await waiting(c, i.id); need(w.rows.length, 'NOTHING_LEFT'); need(w.kind === 'product' || w.kind === 'opening', 'SHEET_KIND'); need(w.rows.length === i.rows && w.worth === i.worth, 'SHEET_CHANGED'); need((w.kind === 'opening') === !!i.location, 'LOCATION', 400)
+  if (i.location) await c.location(i.location); return w
 }
 define({
+  'onboard.apply': {
+    roles: ['buyer', 'finance', 'owner'], wide: true, async dual(c, i) { await agreed(c, i); need((await rehearse(c, i.id)).ready, 'NOTHING_MADE'); return ['owner', 'finance'] },
+    // The number of rows and their worth are part of the request, so the second person approves what the first one saw.
+    input: { id, location: opt(id), rows: int(1, 200), worth: int() },
+    async run(c, i) {
+      const w = await agreed(c, i); await make(c, i.id, w, i.location)
+      const made = w.rows.filter(r => r.made).length; need(made, 'NOTHING_MADE')
+      c.guard('SHEET_CHANGED', "(SELECT count(*) FROM onboarding_row WHERE batch=? AND entity=? AND verdict='accepted' AND made='')=?", i.id, c.entity, w.rows.length)
+      c.add("UPDATE onboarding_row SET (made,reason)=(SELECT json_extract(value,'$.made'),json_extract(value,'$.why') FROM json_each(?1) WHERE json_extract(value,'$.n')=onboarding_row.n) WHERE batch=?2 AND entity=?3 AND n IN (SELECT json_extract(value,'$.n') FROM json_each(?1))", JSON.stringify(w.rows.map(({ n, made, why }) => ({ n, made, why }))), i.id, c.entity)
+      c.object = i.id; return { id: i.id, made, left: w.rows.length - made }
+    }
+  },
+  'shop.open': {
+    roles: ['owner'], wide: true, step: true, input: { open: bool, reason: s() }, dual: (_, i) => i.open ? ['owner', 'finance', 'safety'] : null,
+    async run(c, i) {
+      if (i.open) { const missing = (await setup(c)).steps.filter(x => x.needed && x.n === 0).map(x => x.id); need(!missing.length, 'NOT_READY', 409, { missing }) }
+      c.object = 'storefront'; c.add("INSERT INTO setting(entity,key,value) VALUES(?,'storefront',?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", c.entity, i.open ? '1' : '0')
+    }
+  },
   'onboard.stage': {
     roles: ['buyer', 'admin', 'finance'], wide: true, input: { kind: oneOf('product', 'supplier', 'opening', 'order'), rows: list(v => v, 200, 1), exclude: opt(list(int(1, 200), 200), []) },
     async run(c, i) {
-      const keys = i.rows.map((r: any) => String(r?.key ?? '').slice(0, 80)), b = newId('on'), totals: Record<string, number> = {}, here = new Set<string>()
+      const keys = i.rows.map((r: any) => String(r?.key ?? '').slice(0, 80)), b = newId('on'), totals: Record<string, number> = {}, here = new Set<string>(), replaced: string[] = []
       need(i.exclude.every((n: number) => n <= i.rows.length), 'INPUT', 400, { field: 'exclude' })
-      const [seen, known] = await Promise.all([c.db.all("SELECT DISTINCT key FROM onboarding_row WHERE entity=?1 AND kind=?2 AND verdict='accepted' AND key IN (SELECT value FROM json_each(?3))", c.entity, i.kind, JSON.stringify(keys)),
+      const [seen, known] = await Promise.all([c.db.all("SELECT key,body,made FROM onboarding_row WHERE entity=?1 AND kind=?2 AND verdict='accepted' AND key IN (SELECT value FROM json_each(?3))", c.entity, i.kind, JSON.stringify(keys)),
         i.kind === 'opening' ? c.db.all('SELECT code FROM sku WHERE entity=?1 AND code IN (SELECT value FROM json_each(?2))', c.entity, JSON.stringify(i.rows.map((r: any) => String(r?.sku ?? '')))) : []])
-      const before = new Set(seen.map(x => x.key)), codes = new Set(known.map(x => x.code)), rows: Row[] = []
+      const codes = new Set(known.map(x => x.code)), rows: Row[] = []
       i.rows.forEach((raw: any, n: number) => {
         let verdict = 'accepted', reason = ''; const key = keys[n]
         if (i.exclude.includes(n + 1)) { verdict = 'excluded'; reason = 'Excluded by operator' }
@@ -24,10 +106,12 @@ define({
           if (i.kind === 'opening' && !codes.has(r.sku)) { verdict = 'quarantined'; reason = 'Unknown SKU' }
           if (i.kind === 'order' && r.paid > r.total) { verdict = 'quarantined'; reason = 'Paid above total' }
         } catch (e: any) { verdict = 'quarantined'; reason = 'Invalid ' + String(e.detail?.field ?? 'row').replace(/^row\./, '') }
-        // Only an accepted row makes a later one a repeat, so a corrected row can follow a refused one.
-        if (verdict === 'accepted') { if (here.has(key) || before.has(key)) verdict = 'repeat'; here.add(key) }
-        totals[verdict] = (totals[verdict] ?? 0) + 1; rows.push({ n: n + 1, key, body: JSON.stringify(raw ?? null).slice(0, 2000), verdict, reason })
+        // A row is a repeat when something was made from it, or when it says the same again. A corrected row takes the place of the earlier one.
+        const body = JSON.stringify(raw ?? null).slice(0, 2000), old = seen.filter(x => x.key === key)
+        if (verdict === 'accepted') { if (here.has(key) || old.some(x => x.made || x.body === body)) verdict = 'repeat'; else if (old.length) replaced.push(key); here.add(key) }
+        totals[verdict] = (totals[verdict] ?? 0) + 1; rows.push({ n: n + 1, key, body, verdict, reason })
       })
+      if (replaced.length) c.add("UPDATE onboarding_row SET verdict='excluded',reason='Replaced' WHERE entity=?1 AND kind=?2 AND verdict='accepted' AND made='' AND key IN (SELECT value FROM json_each(?3))", c.entity, i.kind, JSON.stringify(replaced))
       c.add("INSERT INTO onboarding_row(batch,n,entity,kind,key,body,verdict,reason) SELECT ?1,json_extract(value,'$.n'),?2,?3,json_extract(value,'$.key'),json_extract(value,'$.body'),json_extract(value,'$.verdict'),json_extract(value,'$.reason') FROM json_each(?4)", b, c.entity, i.kind, JSON.stringify(rows))
       c.object = b; return { id: b, totals }
     }

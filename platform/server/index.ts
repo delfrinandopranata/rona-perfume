@@ -42,7 +42,7 @@ async function shopPage(env: Env, m: string, now: number) {
   return say(body, checkout)
 }
 /** Commands that change what the shop lists. After one of them the next visitor gets a new copy. */
-const relists = /^(price|doc|sku|scent|house|recipe|switch|recall|lot|location|setting|allocation|approval|entity)\./
+const relists = /^(price|doc|sku|scent|house|recipe|switch|recall|lot|location|setting|allocation|approval|entity|shop|onboard)\./
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const began = Date.now()
   const url = new URL(req.url), path = url.pathname, ip = req.headers.get('cf-connecting-ip') ?? 'local', get = req.method === 'GET'
