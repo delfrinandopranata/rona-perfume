@@ -25,7 +25,9 @@ const starts: [string, string, string][] = [['pos.sale', '/staff/till', 'nav.til
 /** Where the day of a desk role starts. Each role only gets pages that it can open. */
 const desks: Partial<Record<Role, [string, string][]>> = {
   care: [['/staff/care', 'nav.care'], ['/staff/customers', 'nav.customers']], marketing: [['/staff/publishing', 'nav.publishing'], ['/staff/performance', 'nav.performance']],
-  buyer: [['/staff/transfers?part=reorder', 'ro.title'], ['/staff/partners', 'nav.partners']], finance: [['/staff/payments?part=bank', 'py.bank'], ['/staff/partners?part=bills', 'pt.bills']]
+  buyer: [['/staff/transfers?part=reorder', 'ro.title'], ['/staff/partners', 'nav.partners']], finance: [['/staff/payments?part=bank', 'py.bank'], ['/staff/partners?part=bills', 'pt.bills']],
+  safety: [['/staff/market-files', 'nav.marketfiles'], ['/staff/lots', 'nav.lots']], studio: [['/staff/development', 'nav.development'], ['/staff/fragrances', 'nav.fragrances']],
+  channels: [['/staff/channels', 'nav.shops'], ['/staff/orders', 'nav.orders']], owner: [['/staff/approvals', 'nav.approvals'], ['/staff/performance', 'nav.performance']]
 }
 function Holds({ rows }: { rows: Row[] }) {
   const pick = useChoices(), what = (r: Row) => r.target === 'sales' ? t('mf.allsales') : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? r.target
@@ -42,7 +44,7 @@ export default function Today() {
   // On a phone a long list of jobs would push the waiting work off the screen, so the first five show and the rest open on a tap.
   const [all, show] = useState(false), nav = useRef<HTMLElement>(null)
   // The jobs are there before the figures are, and stay when those can't be read.
-  const own = (['care', 'marketing', 'buyer', 'finance'] as Role[]).filter(r => me.grants.some(g => g.role === r)).flatMap(r => desks[r]!.map(([href, label]) => ['', href, label])), quick = [...own, ...starts.filter(([op]) => me.can.includes(op))], sells = me.can.includes('pos.sale'), till = useView(sells ? 'till' : 'me'), shut = sells && till.data && !till.data.shift
+  const own = [...new Map((Object.keys(desks) as Role[]).filter(r => me.grants.some(g => g.role === r)).flatMap(r => desks[r]!).map(([href, label]) => [href, ['', href, label]])).values()], quick = [...own, ...starts.filter(([op]) => me.can.includes(op))], sells = me.can.includes('pos.sale'), till = useView(sells ? 'till' : 'me'), shut = sells && till.data && !till.data.shift
   return <Page title={t('nav.today')} lead={t('td.lead')}>{quick.length > 0 && <nav ref={nav} aria-label={t('td.start')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{quick.map(([op, href, label], i) => <Button key={href} asChild look={i ? 'plain' : 'primary'} className={i ? all || i < 5 || quick.length < 7 ? '' : 'max-sm:hidden' : 'col-span-2'}><Link href={href}>{t(op === 'pos.sale' && shut ? 'till.open' : label)}</Link></Button>)}{quick.length > 6 && !all && <Button look="quiet" size="sm" className="col-span-2 justify-self-start px-0 sm:hidden" onClick={() => { show(true); requestAnimationFrame(() => nav.current?.querySelectorAll('a')[5]?.focus()) }}>{t('td.more', { n: num(quick.length - 5) })}</Button>}</nav>}<Ready of={d}>{c => {
     const work = c.work as Row[], late = work.filter(x => x.late > 0), next = work.filter(x => !x.late), facts: [string, string][] = [['td.available', num(c.stock.available ?? 0)], ['td.blocked', num(c.stock.blocked ?? 0)]]
     if (c.deposits !== null) facts.push(['td.deposits', money(c.deposits, me.currency)])

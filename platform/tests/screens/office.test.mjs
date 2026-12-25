@@ -95,11 +95,17 @@ test('an office page that can not be read says so and can be tried again', async
 })
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))
 test('each desk role starts its day from its own pages, and a page with one part shows no tab', async () => {
-  for (const [who, first, all] of [['care', 'Customer care', 4], ['marketing', 'Publishing', 2], ['buyer', 'What to buy', 2], ['finance', 'Bank', 2]]) {
+  for (const [who, first, all] of [['care', 'Customer care', 4], ['marketing', 'Publishing', 2], ['buyer', 'What to buy', 2], ['finance', 'Bank', 2], ['safety', 'Market files', 2], ['studio', 'Development', 2], ['channels', 'Marketplace', 2], ['owner', 'Approvals', 2]]) {
     const p = await person(who, '/staff', 390), nav = p.getByRole('navigation', { name: 'Start' }), links = await nav.locator('a').evaluateAll(a => a.map(x => x.getAttribute('href'))); assert.equal(links.length, all, who + ' ' + links); assert.match(await nav.locator('a').first().innerText(), new RegExp('^' + first)); await wide(p)
     for (const to of links) { await p.goto(base + to); await p.locator('main h1').waitFor(); assert.equal(await p.getByText('Page not found').count(), 0, who + ' ' + to) }
     await p.context().close()
   }
   const b = await person('buyer', '/staff/prices', 390); await b.getByRole('link', { name: /Pagi 30 ml/ }).waitFor(); assert.equal(await b.locator('main').getByRole('navigation', { name: 'Prices' }).count(), 0); await b.goto(base + '/staff/organisation'); await b.locator('main h1').waitFor(); await b.context().close()
   const o = await person('care', '/staff/orders', 390); await o.getByLabel('Order number').fill('NOPE-1'); await o.getByText('No orders match.').waitFor(); await o.context().close()
+})
+test('on a phone the office lists take short rows, and a market lists its own product file only', async () => {
+  const o = await person('owner', '/staff/people', 390), row = o.getByRole('table', { name: 'Staff access' }).locator('tbody tr').first(); await row.waitFor(); assert.ok((await row.boundingBox()).height < 130, 'a person takes a short row'); await row.getByRole('button', { name: 'Change access' }).click(); await dialog(o).getByLabel('Role').first().waitFor(); await wide(o)
+  await o.goto(base + '/staff/audit'); const first = o.locator('main tbody tr').first(); await first.waitFor(); assert.ok((await first.boundingBox()).height < 100, 'an entry takes a short row'); await first.getByRole('button').click(); await dialog(o).getByText('Object', { exact: true }).first().waitFor(); await wide(o)
+  await o.goto(base + '/staff/organisation'); await o.locator('main tbody tr').first().waitFor(); assert.ok((await o.locator('main tbody tr').first().boundingBox()).height < 110); await wide(o); await o.context().close()
+  for (const [market, own, other] of [['MY', 'NPRA', 'BPOM'], ['ID', 'BPOM', 'NPRA']]) { const p = await person('safety', '/staff/records', 390, market); await p.locator('main').getByRole('link', { name: new RegExp(own) }).first().waitFor(); assert.equal(await p.locator('main').getByRole('link', { name: new RegExp(other) }).count(), 0, market); await p.context().close() }
 })
