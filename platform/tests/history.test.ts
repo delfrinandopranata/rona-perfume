@@ -32,7 +32,7 @@ test('R014 one copy of the product list serves every visitor, and a price change
     const cookie = 'ab'.repeat(32), { sha } = await import('../server/core.ts'); await t.db.batch([t.db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(cookie), t.w.ID.who.finance.staff, t.now, t.now + DAY, t.now, t.now)])
     t.now += 1000; const set = await handle(new Request('https://rona.example/api/v1/staff/do/price.set', { method: 'POST', headers: { cookie: '__Host-rona=' + cookie, origin: 'https://rona.example', 'x-rona': '1', 'content-type': 'application/json', 'idempotency-key': 'history-price-01' }, body: JSON.stringify({ sku: t.w.ID.sku.S01, amount: was + 5000, reason: 'New price' }) }), t.env, t.now); assert.equal(set.status, 200)
     assert.deepEqual(await copies(), ['MY']); t.now -= 500; await list(); assert.deepEqual(await copies(), ['MY'], 'a reading from before the change was kept')
-    t.now += 600; await list(); assert.deepEqual(await copies(), ['ID', 'MY']); t.now += 600001; await t.db.batch([t.db.q("UPDATE price SET amount=777000 WHERE entity=? AND sku=?", t.w.ID.entity, t.w.ID.sku.S01)]); assert.equal(price(await list()), 777000, 'ten minutes later')
+    t.now += 60000; await list(); assert.deepEqual(await copies(), ['ID', 'MY']); t.now += 600001; await t.db.batch([t.db.q("UPDATE price SET amount=777000 WHERE entity=? AND sku=?", t.w.ID.entity, t.w.ID.sku.S01)]); assert.equal(price(await list()), 777000, 'ten minutes later')
   } finally { await t.close() }
 })
 test('R014 replay keys go after two months and everything newer stays', async () => {

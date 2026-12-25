@@ -7,7 +7,6 @@ import type { Actor, Role } from '../server/bus.ts'
 import { gtinCheckDigit } from '../web/src/staff/store/scan.ts'
 
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10)
-let n = 0
 /** An EAN-13 number from its first twelve digits. */
 const ean = (body: string) => body + gtinCheckDigit(body)
 export const key = () => 'seed-' + crypto.randomUUID()
@@ -67,8 +66,10 @@ export async function seed(env: Env, market: 'ID' | 'MY', now: number, tag = '')
     await go('finance', 'price.set', { sku: w.sku[code], amount: price[code][my], reason: 'Opening price' })
     w.doc['dossier.' + code] = await approve('buyer', 'safety', 'dossier.' + market, w.sku[code], my ? { cnh: 'Fictional holder', notification: 'EXAMPLE-' + code, pif_custody: 'Fictional custodian', label: 'Example label', claims: 'Descriptive only', contact: 'Fictional', halal: 'not_applicable', evidence: ['Synthetic file'], expires: year, instrument: 'NPRA guidance to be verified' } : { responsible: 'Fictional business', bpom: 'EXAMPLE-' + code, pack: code, artwork: 'Example artwork', claims: 'Descriptive only', halal: 'pending_review', evidence: ['Synthetic file'], expires: year, instrument: 'BPOM instrument to be verified' })
   }
+  // Counted for each market, because both are seeded at once and a shared count would differ from run to run.
+  let lots = 0
   const receive = async (code: string, good: number, where = store, o: Row = {}) => {
-    const own = !code.startsWith('P'), id = (await go('warehouse', 'lot.receive', { location: where, sku: w.sku[code], code: `${code}-A${++n}`, ownership: own ? 'own' : 'purchased', unit_cost: cost[code]?.[my] ?? 1000, expiry: iso(now + 700 * DAY), good, damaged: 0, ...o })).id as string
+    const own = !code.startsWith('P'), id = (await go('warehouse', 'lot.receive', { location: where, sku: w.sku[code], code: `${code}-A${++lots}`, ownership: own ? 'own' : 'purchased', unit_cost: cost[code]?.[my] ?? 1000, expiry: iso(now + 700 * DAY), good, damaged: 0, ...o })).id as string
     await approve(own ? 'studio' : 'buyer', 'safety', own ? 'lotfile' : 'authenticity', id, own ? { batch: code, quality: 'pass', retention_sample: 'Shelf A', packaging_copy: 'Edition 1', documents: ['Synthetic certificate'] } : { packaging: 'match', lot_evidence: 'Carton label', provenance: 'Fictional distributor', expiry_checked: true })
     await go('safety', 'lot.release', { id, reason: 'Dossier complete' }); return id
   }
