@@ -3,7 +3,7 @@ import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { useUrl } from '../../lib/router.tsx'
+import { useKept, useUrl } from '../../lib/router.tsx'
 import { Badge, Field, Notice, Page, Ready, Section, Select, State, Table } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { Purchase } from '../products/Purchase.tsx'
@@ -38,6 +38,6 @@ function Orders({ items, reload }: { items: Row[]; reload: () => void }) {
     return <Table caption={t('ro.orders')} rows={list} id={b => b.id} cols={[{ at: 'lead', head: t('kind.supplier'), cell: b => live.find(s => s.value === b.supplier)?.label ?? t('ro.nosupplier') }, { at: 'side', head: t('pt.total'), cell: b => (b.lines as Row[]).every(l => l.unit_cost != null) ? <span className="whitespace-nowrap">{money((b.lines as Row[]).reduce((a, l) => a + l.ordered * l.unit_cost, 0), me.currency)}</span> : '–', num: true }, { at: 'note', head: t('f.lines'), cell: b => <span className="grid">{(b.lines as Row[]).map(l => <span key={l.sku}>{num(l.ordered)} × {skuName(l)} <span className="text-soft">{l.code}</span></span>)}</span> }, { at: 'end', head: '', cell: b => <Purchase size="sm" look="primary" label={t('ro.order')} like={b} orders={x.orders as Row[]} suppliers={live} done={() => { d.reload(); past.reload(); reload() }} /> }]} /> }}</Ready>}</Ready></Section>
 }
 function Reorder() {
-  const me = useMe(), [lead, set] = useState('21'), d = useView('reorder', { lead })
+  const me = useMe(), [lead, set] = useKept('lead', '21'), d = useView('reorder', { lead })
   return <><Notice>{t('ro.what')}</Notice><Field label={t('ro.lead')} className="max-w-xs"><Select value={lead} onChange={e => set(e.target.value)}>{[7, 14, 21, 30, 45, 60, 90].map(n => <option key={n} value={n}>{t('ro.days', { n })}</option>)}</Select></Field><Ready of={d} empty={x => !x.items.length && t('ro.none')}>{x => <>{me.can.includes('po.save') && <Orders items={x.items as Row[]} reload={d.reload} />}<Table caption={t('ro.title')} rows={[...(x.items as Row[])].sort((a, b) => b.suggest - a.suggest)} id={r => r.sku + r.location} cols={[{ at: 'lead', head: t('f.name'), cell: r => <Dyed field={r.field}>{skuName(r)} · {r.code}</Dyed> }, { at: 'note', head: t('f.location'), cell: r => r.store }, { at: 'fact', head: t('ro.free'), cell: r => num(r.free), num: true }, { at: 'fact', head: t('ro.demand'), cell: r => num(r.demand), num: true }, { at: 'fact', head: t('ro.incoming'), cell: r => num(r.incoming), num: true }, { at: 'side', head: t('ro.suggest'), cell: r => <b className={r.suggest ? 'text-wine' : ''}>{num(r.suggest)}</b>, num: true }]} />{x.enough > 0 && <p className="text-sm text-soft">{t('ro.rest', { n: num(x.enough) })}</p>}</>}</Ready></>
 }

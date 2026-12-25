@@ -1,5 +1,6 @@
 // The one place that talks to the server.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useKept } from './router.tsx'
 
 export type Row = Record<string, any>
 export class ApiError extends Error { code: string; status: number; detail: Row; constructor(code: string, status = 0, detail: Row = {}) { super(code); this.code = code; this.status = status; this.detail = detail } }
@@ -38,7 +39,7 @@ export const staff = {
 export interface Long extends Loaded<Row> { /** Asks for a hundred rows more. Missing once all are here or the most a list may hold. */ grow?: () => void; growing: boolean }
 /** A list that starts short and grows when asked. What is on screen stays while more rows load. */
 export function useLong(name: string, q: Record<string, string | number | undefined> = {}, every = 0): Long {
-  const key = JSON.stringify([name, q]), [size, set] = useState({ key, n: 0 }), n = size.key === key ? size.n : 0, d = useView(name, n ? { ...q, n } : q, every), last = useRef<{ key: string; data: Row | null }>({ key, data: null })
+  const key = JSON.stringify([name, q]), [size, set] = useKept('long.' + name, { key, n: 0 }), n = size.key === key ? size.n : 0, d = useView(name, n ? { ...q, n } : q, every), last = useRef<{ key: string; data: Row | null }>({ key, data: null })
   if (d.data) last.current = { key, data: d.data }
   const data = d.data ?? (last.current.key === key ? last.current.data : null), have = data?.items?.length ?? 0
   return { ...d, data, growing: n > 0 && !d.data && !d.error, ...(data?.more && have < 1000 ? { grow: () => set({ key, n: have + 100 }) } : {}) }

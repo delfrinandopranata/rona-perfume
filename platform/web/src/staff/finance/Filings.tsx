@@ -1,11 +1,10 @@
 // Tax documents prepared for Coretax or MyInvois. A person files them. Nothing here is sent.
-import { useState } from 'react'
 import { layouts, layoutsOf, monthly, taxCodes } from '../../../../server/layouts.ts'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { go, useUrl } from '../../lib/router.tsx'
+import { go, useKept, useUrl } from '../../lib/router.tsx'
 import type { Picks, Shapes } from '../../ui/form.tsx'
 import { Notice, Page, Ready, State, Table } from '../../ui/index.tsx'
 import { Tab, Tabs } from '../../ui/tabs.tsx'
@@ -31,7 +30,7 @@ export function filingForm(market: string, month: boolean, picks: Picks = {}) {
   }
 }
 export default function Filings() {
-  useLang(); const me = useMe(), [tab, setTab] = useState(partOf(useUrl()) === 'seller' ? 'seller' : 'docs'), ym = new URLSearchParams(useUrl().split('?')[1]).get('ym') ?? undefined, d = useView('docs', { kind: 'filing', n: 500 }), orders = useView('orders'), trade = useView('trade'), list = (orders.data?.items ?? []) as Row[], numbers = new Map(list.map(o => [o.id, o.number])), ID = me.market === 'ID'
+  useLang(); const me = useMe(), [tab, setTab] = useKept('tab', partOf(useUrl()) === 'seller' ? 'seller' : 'docs'), ym = new URLSearchParams(useUrl().split('?')[1]).get('ym') ?? undefined, d = useView('docs', { kind: 'filing', n: 500 }), orders = useView('orders'), trade = useView('trade'), list = (orders.data?.items ?? []) as Row[], numbers = new Map(list.map(o => [o.id, o.number])), ID = me.market === 'ID'
   const open = (r: Row) => r.id ? go('/staff/filings/' + encodeURIComponent(r.id)) : d.reload()
   const picks = { order: list.map(o => ({ value: o.id, label: o.number })), parcel: ((trade.data?.parcels ?? []) as Row[]).filter(p => ['sent', 'purged'].includes(p.state)).map(p => ({ value: p.id, label: `T-${p.id.slice(-8).toUpperCase()} · ${p.name} × ${p.qty}` })) }
   // Coming from the month path, the form already names that month.
