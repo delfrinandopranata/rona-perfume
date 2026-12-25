@@ -45,7 +45,7 @@ async function shopPage(env: Env, m: string, now: number) {
   const was = kept?.built ? JSON.parse(kept.built) as pub.Built : null, next = was?.at === kept?.at && was ? await pub.restock(env, kept!.entity, kept!.body, was, now) : null
   const made = next ? { ...next, entity: kept!.entity as string } : await pub.build(env, m, now), { checkout, ...page } = made.page, body = JSON.stringify(page)
   // A change made while this was being read has marked the copy with a later time, and then this one is not kept.
-  if (body.length < 1500000) await db.batch([db.q('INSERT INTO shop_page(market,entity,at,body,built) VALUES(?,?,?,?,?) ON CONFLICT(market) DO UPDATE SET entity=excluded.entity,at=excluded.at,body=excluded.body,built=excluded.built WHERE excluded.at>shop_page.at', m, made.entity, now, body, JSON.stringify(made.built))])
+  if (new TextEncoder().encode(body).length < 1900000) await db.batch([db.q('INSERT INTO shop_page(market,entity,at,body,built) VALUES(?,?,?,?,?) ON CONFLICT(market) DO UPDATE SET entity=excluded.entity,at=excluded.at,body=excluded.body,built=excluded.built WHERE excluded.at>shop_page.at', m, made.entity, now, body, JSON.stringify(made.built))])
   return say(body, checkout ?? await open(made.entity))
 }
 /** Commands that change what the shop lists. After one of them the next visitor gets a new copy. */
