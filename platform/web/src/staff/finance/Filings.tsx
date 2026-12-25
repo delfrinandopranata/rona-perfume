@@ -31,7 +31,7 @@ export function filingForm(market: string, month: boolean, picks: Picks = {}) {
   }
 }
 export default function Filings() {
-  useLang(); const me = useMe(), [tab, setTab] = useState(partOf(useUrl()) === 'seller' ? 'seller' : 'docs'), ym = new URLSearchParams(useUrl().split('?')[1]).get('ym') ?? undefined, d = useView('docs', { kind: 'filing' }), orders = useView('orders'), trade = useView('trade'), list = (orders.data?.items ?? []) as Row[], numbers = new Map(list.map(o => [o.id, o.number])), ID = me.market === 'ID'
+  useLang(); const me = useMe(), [tab, setTab] = useState(partOf(useUrl()) === 'seller' ? 'seller' : 'docs'), ym = new URLSearchParams(useUrl().split('?')[1]).get('ym') ?? undefined, d = useView('docs', { kind: 'filing', n: 500 }), orders = useView('orders'), trade = useView('trade'), list = (orders.data?.items ?? []) as Row[], numbers = new Map(list.map(o => [o.id, o.number])), ID = me.market === 'ID'
   const open = (r: Row) => r.id ? go('/staff/filings/' + encodeURIComponent(r.id)) : d.reload()
   const picks = { order: list.map(o => ({ value: o.id, label: o.number })), parcel: ((trade.data?.parcels ?? []) as Row[]).filter(p => ['sent', 'purged'].includes(p.state)).map(p => ({ value: p.id, label: `T-${p.id.slice(-8).toUpperCase()} · ${p.name} × ${p.qty}` })) }
   // Coming from the month path, the form already names that month.

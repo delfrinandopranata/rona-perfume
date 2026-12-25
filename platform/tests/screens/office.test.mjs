@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
+import { totp } from '../../server/auth.ts'
 import { serve } from '../server.ts'
 
 const require = createRequire(import.meta.url), trouble = [], day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
@@ -171,4 +172,54 @@ test('a half-filled window asks before it closes, and an empty one just closes',
   for (const leave of [out, () => f.keyboard.press('Escape'), () => d.getByRole('button', { name: 'Close' }).click()]) { await leave(); await d.getByText('This form is not saved yet.').waitFor(); await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/leave.png' }); await d.getByRole('button', { name: 'Keep filling in' }).click(); assert.equal(await d.getByLabel('Label').inputValue(), 'Gift') }
   await out(); await d.getByRole('button', { name: 'Discard' }).click(); await gone(f); await button(f, 'New record').click(); assert.equal(await d.getByLabel('Label').inputValue(), '')
   await d.getByLabel('Tax class').fill('gift2'); await d.getByLabel('Label').fill('Gift'); await d.getByLabel('Rate', { exact: true }).fill('5'); await d.getByLabel('Text on the invoice').fill('Made-up'); await d.getByLabel('Starts').fill(day(3)); await button(d, 'Save').click(); await gone(f); await f.context().close()
+})
+test('figures and lists stay on the screen with text at twice the size', async () => {
+  const big = await browser.browserType().launch({ args: ['--blink-settings=defaultFontSize=32'] }), was = browser; browser = big
+  try { for (const [role, path] of [['finance', '/staff/books'], ['buyer', '/staff/transfers?part=reorder'], ['manager', '/staff/performance'], ['warehouse', '/staff/lots']]) { const p = await person(role, path, 390); await p.locator('main h1').waitFor(); await p.locator('main dl, main tbody tr, main form').first().waitFor(); await p.waitForTimeout(300); await wide(p); await p.context().close() } } finally { browser = was; await big.close() }
+})
+const taxRule = async (d, name) => { await d.getByLabel('Tax class').fill(name); await d.getByLabel('Label').fill('Gift'); await d.getByLabel('Rate', { exact: true }).fill('5'); await d.getByLabel('Text on the invoice').fill('Made-up'); await d.getByLabel('Starts').fill(day(3)) }
+test('a sign-in that runs out covers the page and gives the half-filled form back to the same person only', async () => {
+  const code = (secret, shift) => totp(secret, Math.floor(Date.now() / 30000) + shift), o = await person('owner', '/staff/people', 390), { invite } = await send(o, 'staff/do/staff.invite', { handle: 'timo', name: 'Timo Out', grants: ['finance'] }), { secret } = await send(o, 'enrol', { invite }), { key } = await send(o, 'enrol', { invite, code: await code(secret, -1) }); await o.context().close()
+  const enter = async (p, shift) => { await p.getByLabel('Username').fill('timo'); await p.getByLabel('Access key').fill(key); await p.getByLabel('Authenticator code').fill(await code(secret, shift)); await button(p, 'Sign in').click() }
+  const f = await person('finance', '/staff/records/tax', 390), d = f.locator('dialog[open]').filter({ hasText: 'Tax class' }), door = f.getByRole('dialog', { name: 'Sign in again to go on' })
+  // Someone else signs in: nothing of the first person's work is left, and nothing was sent.
+  await button(f, 'New record').click(); await taxRule(d, 'left'); await f.context().clearCookies(); await button(d, 'Save').click(); await door.waitFor(); await wide(f)
+  assert.ok(await f.evaluate(() => { const r = document.querySelector('dialog[aria-label]').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight && !document.elementFromPoint(20, innerHeight - 5).closest('form')?.textContent.includes('Tax class') }), 'the page behind is covered')
+  if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/again.png' })
+  await f.keyboard.press('Escape'); await f.keyboard.press('Escape'); await f.waitForTimeout(200); assert.ok(await door.isVisible(), 'Escape does not open the page')
+  await enter(f, 0); await f.waitForURL(u => u.pathname === '/staff'); await f.getByText('Timo Out').first().waitFor({ state: 'attached' }); assert.equal(await f.locator('dialog[open]').count(), 0)
+  // The same person signs in: the form is as it was, and the change goes out once by itself.
+  await f.goto(base + '/staff/records/tax'); let sent = 0; f.on('response', r => { if (r.url().includes('doc.save') && r.ok()) sent++ }); await button(f, 'New record').click(); await taxRule(d, 'kept'); await f.context().clearCookies(); await button(d, 'Save').click(); await door.waitFor()
+  await enter(f, 1); await door.waitFor({ state: 'detached' }); await gone(f); await f.locator('main tbody').getByText('kept').first().waitFor(); assert.equal(sent, 1); await f.context().close()
+})
+test('two people who change one record both keep what they entered', async () => {
+  const f = await person('finance', '/staff/records/tax', 390), d = dialog(f); await button(f, 'New record').click(); await taxRule(d, 'shared'); await button(d, 'Save').click(); await gone(f)
+  await f.locator('main tbody').getByText('shared').first().click(); await button(d, 'Edit').click(); await d.getByLabel('Label').fill('Mine')
+  const rule = () => f.evaluate(async () => (await (await fetch('/api/v1/staff/docs?kind=tax')).json()).items.find(x => x.data.tax_class === 'shared')), r = await rule(); await send(f, 'staff/do/doc.save', { id: r.id, rev: r.rev, kind: 'tax', subject: r.subject, data: { ...r.data, label: 'Theirs', rate_bp: 700 } })
+  await button(d, 'Save').click(); await d.getByText('Someone else has just changed this').waitFor(); await d.getByText('Label: Gift → Theirs (yours is used)').waitFor(); assert.ok(await d.getByText('Someone else has just changed this').evaluate(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })); await d.getByText(/^Rate: 5\s?% → 7\s?%$/).waitFor(); await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/theirs.png' })
+  assert.equal(await d.getByLabel('Label').inputValue(), 'Mine'); assert.equal(await d.getByLabel('Rate', { exact: true }).inputValue(), '7'); await button(d, 'Save').click(); await gone(f); const now = await rule(); assert.deepEqual([now.data.label, now.data.rate_bp], ['Mine', 700]); await f.context().close()
+})
+test('a quote changed by two people keeps both changes', async () => {
+  const b = await person('buyer', '/staff/trade', 390), me = await api(b, 'me'), units = (await api(b, 'catalogue')).items, [one, two] = ['S01', 'S02'].map(c => units.find(k => k.code === c)), account = (await act(b, 'doc.save', { kind: 'trade_account', subject: '', data: { legal_name: 'Hotel Dua', territories: [me.market], rights: 'Resale to guests', credit_limit: 900000000, contact: 'Made-up', addresses: ['Jalan Contoh 1'], expires: day(200) } })).id
+  const location = (await api(b, 'trade')).locations?.[0]?.id ?? at, data = { account, location, lines: [`${one.id}|6|100000`], tiers: [], min_units: 1, deposit: 0, lead_days: 3, sample_allowance: 0, artwork: 'None', partial: false, expires: day(30) }, id = (await act(b, 'doc.save', { kind: 'trade_quote', subject: account, data })).id
+  const doc = () => api(b, 'doc?id=' + id), theirs = async change => { const r = await doc(); await act(b, 'doc.save', { id, rev: r.rev, kind: 'trade_quote', subject: r.subject, data: { ...r.data, ...change } }) }, d = dialog(b)
+  // They change the lines, this person the days: both stand.
+  await b.goto(`${base}/staff/trade/quotes/${id}`); await button(b, 'Edit').click(); await d.getByLabel('Lead time (days)').fill('9'); await theirs({ lines: [`${one.id}|8|100000`, `${two.id}|2|50000`] })
+  await button(d, 'Save').click(); await d.getByText('Someone else has just changed this').waitFor(); assert.equal(await d.getByLabel('Units', { exact: true }).count(), 2); assert.equal(await d.getByLabel('Units', { exact: true }).first().inputValue(), '8'); await wide(b); if (process.env.SHOTS) await b.screenshot({ path: process.env.SHOTS + '/quote.png' })
+  await button(d, 'Save').click(); await gone(b); let r = await doc(); assert.equal(r.data.lead_days, 9); assert.equal(r.data.lines.length, 2)
+  // Both change the lines: these stay, and theirs are shown.
+  await b.reload(); await button(b, 'Edit').click(); await d.getByLabel('Units', { exact: true }).first().fill('5'); await theirs({ lines: [`${one.id}|7|100000`] }); await button(d, 'Save').click(); await d.getByText(/→ .* 7 × .*\(yours is used\)/).waitFor()
+  await button(d, 'Save').click(); await gone(b); r = await doc(); assert.deepEqual(r.data.lines.map(l => l.split('|')[1]), ['5', '2']); await b.context().close()
+})
+test('closing a window puts the keyboard back where it was, also when one window opened the next', async () => {
+  const f = await person('finance', '/staff/records/tax', 390), d = dialog(f), row = f.locator('main tbody button').first(), on = async l => { for (let i = 0; i < 30; i++) { if (await l.evaluate(e => e === document.activeElement)) return true; await f.waitForTimeout(50) } return false }
+  await row.press('Enter'); await button(d, 'Edit').press('Enter'); await d.getByLabel('Tax class').waitFor(); await f.keyboard.press('Escape'); await gone(f); assert.ok(await on(row), 'the row that was opened'); await f.context().close()
+  const m = await person('manager', '/staff/returns?do=take', 390); await dialog(m).waitFor(); await m.keyboard.press('Escape'); await gone(m); await m.waitForTimeout(200); assert.equal(await m.evaluate(() => document.activeElement.id), 'main'); await m.context().close()
+})
+test('a long list says that it goes on and grows without leaving the screen', async () => {
+  // The server's side is in long-lists.test.ts. Here its answers are played, so that nobody has to save 150 records.
+  const f = await person('finance', '/staff/records/tax', 390), one = (await api(f, 'docs?kind=tax')).items[0]
+  await f.route('**/staff/docs?*', async r => { const n = +(new URL(r.request().url()).searchParams.get('n') ?? 100); await new Promise(ok => setTimeout(ok, 300)); await r.fulfill({ json: { items: Array.from({ length: Math.min(n, 150) }, (_, i) => ({ ...one, id: 'dc_' + i })), ...(n < 150 ? { more: true } : {}) } }) })
+  await f.reload(); await f.getByText('100 rows are shown. There are more.').waitFor(); await wide(f); const rows = f.locator('main tbody tr'), more = f.getByRole('button', { name: 'Show more' }); assert.equal(await rows.count(), 100); await more.scrollIntoViewIfNeeded(); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/more.png' })
+  await more.click(); await f.waitForTimeout(100); assert.equal(await rows.count(), 100, 'the rows stay while more load'); await more.waitFor({ state: 'detached' }); assert.equal(await rows.count(), 150); await f.context().close()
 })

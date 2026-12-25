@@ -11,7 +11,7 @@ import { scenes } from './scenes.ts'
 
 const roles = ['cashier', 'adviser', 'warehouse', 'manager'] as const, titleOf = (id: string) => { const s = scenes.find(x => x.id === id); return s ? pick(s.title) : id }
 export default function Practice() {
-  useLang(); const me = useMe(), d = useView('docs', { kind: 'training' }), people = useView('choices'), [role, setRole] = useState<string | null>(null), [on, open] = useState<Row | null>(null), name = (id: string) => id === me.staff ? me.name : ((people.data?.people ?? []) as Row[]).find(p => p.id === id)?.name ?? '–', boss = me.grants.some(g => ['manager', 'admin', 'owner'].includes(g.role))
+  useLang(); const me = useMe(), d = useView('docs', { kind: 'training', n: 500 }), people = useView('choices'), [role, setRole] = useState<string | null>(null), [on, open] = useState<Row | null>(null), name = (id: string) => id === me.staff ? me.name : ((people.data?.people ?? []) as Row[]).find(p => p.id === id)?.name ?? '–', boss = me.grants.some(g => ['manager', 'admin', 'owner'].includes(g.role))
   if (role) return <Shift key={role} role={role} leave={() => { setRole(null); d.reload() }} />
   return <Page title={t('nav.practice')} lead={t('pr.intro')}>
     <Section title={t('pr.pick')}><ul className="grid gap-3 sm:grid-cols-2">{roles.map(r => <li key={r} className="flex items-center justify-between gap-4 rounded-lg border border-line bg-surface p-4"><div><b>{word('role', r)}</b><p className="text-sm text-soft">{scenes.filter(s => s.role === r || s.role === 'all').map(s => pick(s.title)).join(' · ')}</p></div><Button look={me.grants.some(g => g.role === r) ? 'primary' : 'plain'} onClick={() => setRole(r)}>{t('pr.start')}</Button></li>)}</ul></Section>

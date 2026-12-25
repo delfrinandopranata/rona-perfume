@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 export type Row = Record<string, any>
 export class ApiError extends Error { code: string; status: number; detail: Row; constructor(code: string, status = 0, detail: Row = {}) { super(code); this.code = code; this.status = status; this.detail = detail } }
-/** Set by the staff shell. `stepUp` resolves true once a fresh authenticator code was accepted. `changed` runs after a saved command. */
-export const hooks = { /** The staff shell turns this on: a screen that got no answer asks again by itself. */ again: false, stepUp: async () => false as boolean, signedOut: () => {}, changed: () => {} }
+/** Set by the staff shell. `signIn` resolves true once the same person has signed in again. `stepUp` resolves true once a fresh authenticator code was accepted. `changed` runs after a saved command. */
+export const hooks = { /** The staff shell turns this on: a screen that got no answer asks again by itself. */ again: false, stepUp: async () => false as boolean, signIn: async () => false as boolean, changed: () => {} }
 /** When the server last answered. The shell warns when it is old. */
 export const contact = { at: 0, failed: false, subs: new Set<() => void>() }
 export const heard = (ok: boolean) => { if (ok) contact.at = Date.now(); if (contact.failed === ok || !contact.at) { contact.failed = !ok; contact.subs.forEach(f => f()) } }
@@ -21,25 +21,35 @@ async function call(path: string, init?: RequestInit): Promise<any> {
 }
 export const get = (path: string, q: Record<string, string | number | undefined> = {}) => { const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString(); return call(path + (s ? '?' + s : '')) }
 export const post = (path: string, body: Row = {}, headers: Record<string, string> = {}) => call(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', ...headers }, body: JSON.stringify(body) })
+/** Work that a sign-in has run out under waits for the person to sign in again, and then goes on. */
+export const held = async <T>(work: () => Promise<T>): Promise<T> => { try { return await work() } catch (e) { if (e instanceof ApiError && e.code === 'SIGN_IN' && await hooks.signIn()) return work(); throw e } }
 export const newKey = (): string => crypto.randomUUID()
 
 export const shop = { get: (act: string, market: string, q: Record<string, string> = {}) => get('shop/' + act, { market, ...q }), post: (act: string, body: Row) => post('shop/' + act, body) }
 export const staff = {
-  view: (name: string, q?: Record<string, string | number | undefined>) => get('staff/' + name, q),
+  view: (name: string, q?: Record<string, string | number | undefined>) => held(() => get('staff/' + name, q)),
   /** Run a command. A retry of the same intent must pass the same key. `{ pending }` means another person has to approve. */
   async do(op: string, input: Row = {}, key = newKey()): Promise<Row> {
-    const send = async () => { const r = await post('staff/do/' + op, input, { 'idempotency-key': key }); hooks.changed(); return r }
+    const send = async () => { const r = await held(() => post('staff/do/' + op, input, { 'idempotency-key': key })); hooks.changed(); return r }
     try { return await send() } catch (e) { if (e instanceof ApiError && e.code === 'STEP_UP' && await hooks.stepUp()) return send(); throw e }
   }
 }
 
+export interface Long extends Loaded<Row> { /** Asks for a hundred rows more. Missing once all are here or the most a list may hold. */ grow?: () => void; growing: boolean }
+/** A list that starts short and grows when asked. What is on screen stays while more rows load. */
+export function useLong(name: string, q: Record<string, string | number | undefined> = {}, every = 0): Long {
+  const key = JSON.stringify([name, q]), [size, set] = useState({ key, n: 0 }), n = size.key === key ? size.n : 0, d = useView(name, n ? { ...q, n } : q, every), last = useRef<{ key: string; data: Row | null }>({ key, data: null })
+  if (d.data) last.current = { key, data: d.data }
+  const data = d.data ?? (last.current.key === key ? last.current.data : null), have = data?.items?.length ?? 0
+  return { ...d, data, growing: n > 0 && !d.data && !d.error, ...(data?.more && have < 1000 ? { grow: () => set({ key, n: have + 100 }) } : {}) }
+}
 export interface Loaded<T> { data: T | null; error: ApiError | null; at: number; busy: boolean; reload: () => void }
 /** Loads and keeps the last good answer on screen when a refresh fails. `every` is in seconds. */
 export function useLoad<T = any>(load: () => Promise<T>, deps: unknown[], every = 0): Loaded<T> {
   const none = { data: null, error: null, at: 0, busy: true }, key = JSON.stringify(deps), [s, set] = useState<{ of: string; data: T | null; error: ApiError | null; at: number; busy: boolean }>({ of: key, ...none }), turn = useRef(0), fn = useRef(load); fn.current = load
   const run = useCallback(async (fresh: boolean, of = '') => {
     const n = ++turn.current; set(x => fresh ? { of, ...none } : { ...x, busy: true })
-    try { const data = await fn.current(); if (n === turn.current) set(x => ({ of: x.of, data, error: null, at: Date.now(), busy: false })) } catch (e) { const error = e instanceof ApiError ? e : new ApiError('UNAVAILABLE'); if (error.code === 'SIGN_IN') hooks.signedOut(); if (n === turn.current) set(x => ({ ...x, error, busy: false })) }
+    try { const data = await fn.current(); if (n === turn.current) set(x => ({ of: x.of, data, error: null, at: Date.now(), busy: false })) } catch (e) { const error = e instanceof ApiError ? e : new ApiError('UNAVAILABLE'); if (n === turn.current) set(x => ({ ...x, error, busy: false })) }
   }, [])
   // No answer: ask again after 3 seconds, then ever less often, and at once when another request gets through.
   const tries = useRef(0), silent = !!s.error && ['OFFLINE', 'UNAVAILABLE'].includes(s.error.code)
