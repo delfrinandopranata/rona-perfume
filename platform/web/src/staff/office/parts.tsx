@@ -1,13 +1,13 @@
 // Shared pieces for the trade, finance, administration and care screens.
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { ApiError, useDo, useView } from '../../lib/api.ts'
+import { ApiError, useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, dateTime, money, num, percent } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
-import { Button, Dialog, Facts, Field, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
+import { Button, Dialog, Facts, Field, More, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 import type { Col } from '../../ui/index.tsx'
 import { holds, useMe } from '../me.ts'
 import type { Role } from '../registry.ts'
@@ -60,10 +60,10 @@ const shown = (f: string, s: Shape | undefined, v: unknown, picks: Picks): React
 export interface FilesProps { kind: string; title: (r: Row) => string; cols?: Col<Row>[]; label: ReactNode; picks?: Picks; hints?: Record<string, ReactNode>; initial?: Row; cash?: string[]; keep?: (r: Row) => boolean; extra?: (r: Row, reload: () => void) => ReactNode; lead?: ReactNode; tools?: ReactNode; change?: (s: Shapes) => Shapes; focus?: (rows: Row[]) => ReactNode; sort?: (a: Row, b: Row) => number }
 /** One kind of record as a list. Opening a row shows every field, the next steps and the history. */
 export function Files({ kind, title, cols = [], label, picks = {}, hints, initial, cash = [], keep = () => true, extra, lead, tools, change, focus, sort }: FilesProps) {
-  useLang(); const me = useMe(), k = me.kinds.find(x => x.kind === kind), d = useView('docs', { kind }), [on, set] = useState<string | null>(null); if (!k) return null
+  useLang(); const me = useMe(), k = me.kinds.find(x => x.kind === kind), d = useLong('docs', { kind }), [on, set] = useState<string | null>(null); if (!k) return null
   return <div className="grid gap-4">{focus && d.data && focus(d.data.items as Row[])}{lead && <p className="max-w-prose text-soft">{lead}</p>}<div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">{tools}<Edit kind={kind} label={label} look="primary" size="md" picks={picks} hints={hints} initial={initial} change={change} after={r => { d.reload(); if (r.id) set(r.id) }} /></div>
     <Ready of={d} empty={x => !(x.items as Row[]).some(keep) && t('none')}>{x => { const list = (x.items as Row[]).filter(keep), rows = sort ? list.sort(sort) : list, r = rows.find(y => y.id === on); return <><Table caption={k.title} rows={rows} id={y => y.id} onOpen={y => set(y.id)} cols={[{ at: 'lead', head: fieldName(Object.keys(k.fields)[0]), cell: title }, { ...statusCol(), at: 'side' }, ...cols]} />
-      <Dialog side open={!!r} onClose={() => set(null)} title={r ? title(r) : ''}>{r && <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Facts items={Object.entries(k.fields).filter(([f]) => r.data[f] !== undefined && r.data[f] !== '').map(([f, s]) => [fieldName(f), cash.includes(f) ? money(r.data[f], me.currency) : shown(f, s, r.data[f], picks)])} /><div className="flex flex-wrap gap-2">{r.state !== 'retired' && <Edit kind={kind} label={t('rc.edit')} record={r} picks={picks} hints={hints} change={change} after={d.reload} />}{extra?.(r, d.reload)}</div><Flow key={r.rev + r.state} id={r.id} after={d.reload} /></>}</Dialog></> }}</Ready></div>
+      <Dialog side open={!!r} onClose={() => set(null)} title={r ? title(r) : ''}>{r && <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Facts items={Object.entries(k.fields).filter(([f]) => r.data[f] !== undefined && r.data[f] !== '').map(([f, s]) => [fieldName(f), cash.includes(f) ? money(r.data[f], me.currency) : shown(f, s, r.data[f], picks)])} /><div className="flex flex-wrap gap-2">{r.state !== 'retired' && <Edit kind={kind} label={t('rc.edit')} record={r} picks={picks} hints={hints} change={change} after={d.reload} />}{extra?.(r, d.reload)}</div><Flow key={r.rev + r.state} id={r.id} after={d.reload} /></>}</Dialog></> }}</Ready><More of={d} /></div>
 }
 export interface Fact { label: ReactNode; value: ReactNode; sub?: ReactNode; hot?: boolean }
 /** The one thing a screen is about, set large, with what it means and what to do. Everything else stays small beneath it. */

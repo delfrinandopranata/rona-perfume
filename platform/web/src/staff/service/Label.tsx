@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { staff, useDo, useView } from '../../lib/api.ts'
+import { staff, useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { go } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
 import { useTheirs } from '../../ui/form.tsx'
-import { Button, Check, Dialog, Facts, Field, Input, Notice, Page, Ready, State, Table, problem } from '../../ui/index.tsx'
+import { Button, Check, Dialog, Facts, Field, Input, More, Notice, Page, Ready, State, Table, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { Act, Row2, To, whole, why } from '../parts/index.tsx'
 
@@ -14,9 +14,9 @@ const fits = (v: string) => /^[A-Za-z0-9 .,&'’-]{1,24}$/.test(v)
 /** The front of the bottle. The lower part belongs to the warning and lot number, and the label never reaches it. */
 const Bottle = ({ text }: { text: string }) => <figure className="grid w-52 justify-items-center"><div className="h-8 w-14 rounded-t-md border border-b-0 border-edge bg-wash" aria-hidden /><div className="grid h-56 w-full grid-rows-[1fr_auto] gap-3 rounded-lg border border-edge bg-surface p-3"><p className="grid min-h-0 place-items-center rounded-sm border border-dashed border-edge p-2 text-center font-display text-2xl leading-tight break-words" data-label>{text || '…'}</p><p className="rounded-sm bg-wash p-2 text-xs text-soft">{t('lb.kept')}</p></div></figure>
 export function Labels() {
-  const me = useMe(), d = useView('docs', { kind: 'personal' }), [make, setMake] = useState(false), writes = me.kinds.find(k => k.kind === 'personal')?.canWrite
+  const me = useMe(), d = useLong('docs', { kind: 'personal' }), [make, setMake] = useState(false), writes = me.kinds.find(k => k.kind === 'personal')?.canWrite
   return <>{writes && <><Button className="justify-self-start" onClick={() => setMake(true)}>{t('lb.new')}</Button><Dialog open={make} onClose={() => setMake(false)} title={t('lb.new')}><Make done={r => { setMake(false); go('/staff/labels/' + r.id) }} /></Dialog></>}
-    <Ready of={d} empty={x => !x.items.length && t('none')}>{x => <Table caption={t('kind.personal')} rows={x.items as Row[]} id={r => r.id} cols={[{ head: t('f.label'), cell: r => <To href={'/staff/labels/' + r.id}>{r.data.label}</To> }, { head: 'Status', cell: r => <State of={r.state} /> }, { head: t('f.reprints'), cell: r => num(r.data.reprints), num: true }, { head: t('f.waste'), cell: r => num(r.data.waste), num: true }]} />}</Ready></>
+    <Ready of={d} empty={x => !x.items.length && t('none')}>{x => <Table caption={t('kind.personal')} rows={x.items as Row[]} id={r => r.id} cols={[{ head: t('f.label'), cell: r => <To href={'/staff/labels/' + r.id}>{r.data.label}</To> }, { head: 'Status', cell: r => <State of={r.state} /> }, { head: t('f.reprints'), cell: r => num(r.data.reprints), num: true }, { head: t('f.waste'), cell: r => num(r.data.waste), num: true }]} />}</Ready><More of={d} /></>
 }
 const said = { label: { t: 'text' as const } }
 /** Text, proof and the customer's yes in one step. The order is named by its number, as printed on the receipt. */
