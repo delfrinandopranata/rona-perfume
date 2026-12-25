@@ -58,6 +58,12 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 - When Cloudflare refuses a page (429 at the daily limit, or a 5xx), a returning visitor gets the kept shop page with its own message (`sw.js`). A first-time visitor still sees Cloudflare's page.
 - Not tried yet: a real chat app or a search engine reading the live site.
 
+## New orders in the store
+
+- `platform/web/src/staff/work.ts` compares each read of the waiting work with the one before. An order that became ready to prepare shows a notice on every staff page, and the number waiting stands on the browser tab and the app's icon.
+- The sound is off until someone turns it on in the menu, for that device only (`chime.ts`). With it on, the page also keeps reading while another window is in front. It can be up to three minutes late.
+- It needs the page open and the screen on. A sleeping phone or tablet hears nothing: that would need push messages, which are not built.
+
 ## Room on the free plan
 
 Measured on 2026-12-25 with `node platform/tools/load.ts` (30 seconds): 50,008 made-up orders, 200,011 stock movements, 200 partner bottles in three lots each, five stores and a warehouse, one company in one local database. Nothing here was measured on the live site.
