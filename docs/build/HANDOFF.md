@@ -20,6 +20,7 @@ Waiting for the test site: migrations 0025, 0026 and 0027 are not applied there 
 
 - Run Node 24. TypeScript runs directly, so use erasable syntax and `.ts` import endings.
 - Staff change: `POST /api/v1/staff/do/<command>` with JSON input, header `x-rona: 1` and `idempotency-key`. Staff read: `GET /api/v1/staff/<view>`. Commands are registered with `define()`, reads in `platform/server/views.ts`.
+- A staff change without an answer: `POST /api/v1/staff/settle` with `{op, key}` says whether it was saved, and closes the key for good when it was not. The screens use it through `platform/web/src/lib/unsure.ts` (`commit`), which `useDo` calls. New screens that send a change call `useDo` or `commit`, not `staff.do`.
 - A result of `{ "pending": "ap_…" }` means another person has to run `approval.decide`.
 - Refusals are `{ "code": "…", "detail": {} }`. `STEP_UP` asks for a fresh authenticator code at `/api/v1/staff/step-up`.
 - Reviewed records use `doc.save` and `doc.move` with the kinds in `platform/server/kinds.ts`.

@@ -10,7 +10,7 @@ import './usage.ts'
 import './vendors/index.ts'
 import { Db, Fail, need, translate } from './core.ts'
 import type { Env, Row } from './core.ts'
-import { Ctx, run } from './bus.ts'
+import { Ctx, run, settle } from './bus.ts'
 import * as auth from './auth.ts'
 import * as pub from './public.ts'
 import { view } from './views.ts'
@@ -91,6 +91,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   const b = await body(req)
   if (act === 'step-up') return reply(await auth.stepUp(env, actor, b.code, now))
   if (act === 'import-apply') { need(!['PAUSE_BULK', 'PRESERVE', 'BLOCK'].includes(await currentMode(env, now, actor.entity)), 'BULK_PAUSED', 503); return reply(await applyImport(env, actor, String(b.id), now)) }
+  if (act === 'settle') return reply(await settle(env, actor, b.op, b.key, now))
   if (act.startsWith('do/')) {
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
     if (relists.test(op) && !out.replay) { // Marked also when there is no copy, and with the time after the change, so a visitor who read the old list meanwhile can't store it.
