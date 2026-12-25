@@ -35,8 +35,8 @@ export interface Command {
   step?: boolean
   /** When it returns roles, a different person holding one of them must approve this exact input. */
   dual?: (c: Ctx, i: Row) => Role[] | null | Promise<Role[] | null>
-  /** Changes something every store shares, so a role limited to one store is not enough. */
-  wide?: boolean
+  /** Changes something every store shares, so a role limited to one store is not enough. With 'asker' the second person may still be from one store. */
+  wide?: boolean | 'asker'
   /** Returns the location the caller must be allowed to act in. */
   place?: (i: Row, c: Ctx) => string | undefined | Promise<string | undefined>
   run: (c: Ctx, i: Row) => Promise<Row | void>
@@ -111,7 +111,7 @@ define({
       need(a.state === 'pending' && a.expires > c.now, 'APPROVAL_CLOSED')
       need(a.requester !== c.actor.person, 'SELF_APPROVAL', 403)
       const ask = JSON.parse(a.summary) as { approvers: Role[]; place?: string }; need(c.has(...ask.approvers), 'FORBIDDEN', 403); if (ask.place && ask.place !== '*') c.at(ask.place, ...ask.approvers)
-      need(!registry[a.op].wide || c.wide(...ask.approvers), 'COMPANY_ONLY', 403)
+      need(registry[a.op].wide !== true || c.wide(...ask.approvers), 'COMPANY_ONLY', 403)
       c.object = c.correlation = a.id
       c.guard('APPROVAL_CLOSED', "EXISTS(SELECT 1 FROM approval WHERE id=? AND state='pending' AND digest=?)", a.id, a.digest)
       if (!i.accept) { c.add("UPDATE approval SET state='rejected',approver=? WHERE id=?", c.actor.person, a.id); return { id: a.id, state: 'rejected' } }

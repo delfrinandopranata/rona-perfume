@@ -58,7 +58,7 @@ export const jobs: Job[] = [
 /** `asked` are the requests waiting for this person's decision. */
 export async function todo(c: Ctx, asked: Row[]): Promise<Task[]> {
   const today = localDay(c.actor.market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
-  const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && k.reviewed.length && k.flow.review).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
+  const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
   const res = await c.db.batch([
     c.db.q("SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (SELECT value FROM json_each(?2)) AND state='review' AND editor<>?3 GROUP BY kind", c.entity, JSON.stringify(reviews), c.actor.person),
     ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])
