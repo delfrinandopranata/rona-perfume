@@ -5,6 +5,7 @@ import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { releaseReasons } from './policy.ts'
+import { homeOf } from './commands/supply.ts'
 import { storeViews, whereabouts } from './store-views.ts'
 import { resolveScan } from './commands/sales.ts'
 import { giftValueCode, tillGift } from './gift-value.ts'
@@ -28,7 +29,7 @@ export function shapeDoc(c: Ctx, d: Row) {
 const readers = (kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])] }
 const canRead = (c: Ctx, kind: string) => c.has(...readers(kind))
 /** Records that name a store are read by the people of that store. */
-const placed = (c: Ctx, kind: string) => 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
+const placed = (c: Ctx, kind: string) => kind === 'personal' ? scoped(c, readers(kind), "(SELECT location FROM orders WHERE id=json_extract(data,'$.order'))") : 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
 
 /** Requests the caller made or may decide. Owners and administrators see all. Amounts in a request can reveal cost, so nobody else gets a row. */
 async function approvalsFor(c: Ctx): Promise<Row[]> {
@@ -56,7 +57,7 @@ export const views: Record<string, View> = {
     }
   },
   docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); const f = placed(c, p.kind); return { items: (await c.db.all(`SELECT * FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY updated DESC LIMIT 100`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg)).map(d => shapeDoc(c, d)) } } },
-  doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d); need(!('location' in kinds[d.kind].fields) || c.near(x.data.location, ...readers(d.kind)), 'FORBIDDEN', 403); return { ...x, history: await c.db.all('SELECT rev,state,person,note,at FROM doc_rev WHERE id=? ORDER BY at DESC LIMIT 50', d.id) } } },
+  doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); return { ...x, history: await c.db.all('SELECT rev,state,person,note,at FROM doc_rev WHERE id=? ORDER BY at DESC LIMIT 50', d.id) } } },
   /** The list of the start page alone, for the counts in the menu. */
   work: { roles: all, run: async c => ({ work: await todo(c, (await approvalsFor(c)).filter(a => a.can)) }) },
   approvals: { roles: all, run: async c => ({ items: await approvalsFor(c) }) },

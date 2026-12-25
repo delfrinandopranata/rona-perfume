@@ -4,7 +4,7 @@ import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { priceQuote } from '../policy.ts'
-import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, placeOrder, post, returnable } from '../books.ts'
+import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
@@ -136,7 +136,7 @@ define({
     }
   },
   'tender.match': {
-    roles: ['finance'], step: true, input: { id, order: id, reference: opt(s(80, 4)), reason: s() },
+    roles: ['finance'], place: (i, c) => orderAt(c, i.order), step: true, input: { id, order: id, reference: opt(s(80, 4)), reason: s() },
     async run(c, i) {
       const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note<>'returned'", i.id, c.entity), o = await order(c, i.order)
       need(o.state === 'open' && o.pay !== 'external', 'ORDER_CLOSED'); need(t.reference || i.reference, 'REFERENCE_REQUIRED', 400); need(t.person !== c.actor.person, 'SELF_APPROVAL', 403)
@@ -292,6 +292,7 @@ define({
       return { state: i.to }
     }
   },
+  // Customers may bring goods back to any store. Turning them away is for the store that sold them.
   'rma.open': {
     roles: ['cashier', 'manager', 'care'], input: { order: id, line: id, qty: int(1, 500), reason: s(), seal: oneOf('sealed', 'opened', 'unknown'), window_days: opt(int(1, 90), 14) },
     async run(c, i) {

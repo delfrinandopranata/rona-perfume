@@ -51,7 +51,7 @@ check('R006.3', 'orders, payments, returns and parcels of another store cannot b
     { op: 'order.cancel', input: { id: c.id, reason: 'Not wanted' } },
     { op: 'order.collect', input: { code: e.code } }, { op: 'order.collect', input: { order: g.id, exception: 'Phone broken' }, by: 'manager' },
     { op: 'order.address', input: { order: y.o.id } }, { op: 'parcel.pack', input: { order: y.o.id, holds: [hd.id], lane: way, documents: 'Form 1' } }, { op: 'parcel.update', input: parcel },
-    { op: 'receipt.reprint', input: { id: s.id } }, { op: 'rma.open', input: { order: s.id, line: s.line, qty: 1, reason: 'Unwanted', seal: 'sealed' } },
+    { op: 'receipt.reprint', input: { id: s.id } }, /* rma.open is left out: goods may come back to any store. */
     { op: 'rma.receive', input: { id: q1.rma, lot: q1.lot, location: store, seal: 'sealed' } }, { op: 'rma.refuse', input: { id: q2.rma, reason: 'Too late' } }, { op: 'rma.close', input: { id: q3.rma, disposition: 'dispose', location: store, reason: 'Damaged box' } }])
   assert.deepEqual(seen, none); await r.balanced()
 })
@@ -117,7 +117,7 @@ check('R006.3', 'a customer and a personal label of another store cannot be chan
 })
 check('R006.3', 'what every store shares is changed only by someone who works for the whole company', async r => {
   const day = '2026-12-10', x = 'or_any1', reason = 'Synthetic', why: Record<string, Row> = {
-    'location.save': { name: 'Store 3', kind: 'store', tz: 'Asia/Jakarta' }, 'location.source': { store: r.w.ID.second!, warehouse: r.w.ID.store }, 'setting.save': { key: 'safety_units', value: 1, reason }, 'tender.dismiss': { id: x, reason }, 'tender.return': { id: x, reference: 'REF-1', reason }, 'consign.settle': { supplier: x, day, expect: 1 },
+    'customer.merge': { from: x, into: 'cu_any2', evidence: reason }, 'customer.erase': { id: x, basis: reason }, 'location.save': { name: 'Store 3', kind: 'store', tz: 'Asia/Jakarta' }, 'location.source': { store: r.w.ID.second!, warehouse: r.w.ID.store }, 'setting.save': { key: 'safety_units', value: 1, reason }, 'tender.dismiss': { id: x, reason }, 'tender.return': { id: x, reference: 'REF-1', reason }, 'consign.settle': { supplier: x, day, expect: 1 },
     'connection.create': { route: 'shopee-id', shop: 'gamma', location: r.w.ID.second!, owner: 'Fictional' }, 'connection.mode': { id: x, to: 'paused', reason }, 'connection.authorise': { id: x }, 'connection.revoke': { id: x, reason }, 'statement.import': { connection: x, ext: 'S1', day, declared: 1, lines: [{ order: x, kind: 'item_gross', amount: 1 }] },
     'bank.import': { account: 'main', rows: [{ reference: 'B1', amount: 1, day }] }, 'bank.match': { bank: x, targets: [{ kind: 'tender', id: x, amount: 1 }] }, 'variance.explain': { id: x, note: reason }, 'audit.seal': {}, 'journal.adjust': { day, lines: [{ account: 'cash', amount: 1 }, { account: 'cash', amount: -1 }], evidence: reason, reason },
     'period.close': { ym: '2026-11', stock_checked: true, tax_checked: true, supplier_checked: true, note: reason }, 'filing.result': { id: x, rev: 1, outcome: 'acknowledged', reference: 'A1' }, 'onboard.stage': { kind: 'product', rows: [{}] }, 'staff.invite': { handle: 'far-new', name: 'Fictional', grants: ['cashier@' + r.w.ID.second] }, 'staff.suspend': { id: x, reason },
