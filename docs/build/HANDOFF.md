@@ -5,7 +5,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 ## State
 
 - The server covers all 30 modules, with 40 staff screens and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
-- All 355 server tests and 76 browser, screen and release tests pass, with none pending.
+- At round 9 all 618 server tests and 160 browser, phone, screen and release tests pass, and the recovery rehearsal passes. `specs/status.json` names the evidence for each requirement.
 - `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`; never edit it by hand to a better state.
 - Each blocked or waiting requirement names its reason and next action in that file.
 - The staff phone tests take two minutes per language. They are one file each, so run them side by side.
