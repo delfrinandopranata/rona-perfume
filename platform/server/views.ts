@@ -26,7 +26,7 @@ const like = (q?: string) => '%' + (q ?? '').replace(/[%_]/g, '') + '%'
 export function shapeDoc(c: Ctx, d: Row) {
   const k = kinds[d.kind], j = JSON.parse(d.data)
   if (k.hide && !c.has(...k.hide.unless)) for (const f of k.hide.fields) delete j[f]
-  return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => { const who = k.reviewed.includes(to) ? k.review : [...k.write, ...k.review]; return 'location' in k.fields ? c.near(j.location, ...who) : c.has(...who) }).filter(to => !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
+  return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => { const who = k.reviewed.includes(to) ? k.review : [...k.write, ...k.review]; return k.wide ? c.wide(...who) : 'location' in k.fields ? c.near(j.location, ...who) : c.has(...who) }).filter(to => !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
 }
 const readers = (kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])] }
 const canRead = (c: Ctx, kind: string) => { const who = readers(kind); return kinds[kind].wide ? c.wide(...who) : c.has(...who) }
