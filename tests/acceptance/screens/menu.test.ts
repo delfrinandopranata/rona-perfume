@@ -20,6 +20,12 @@ test('[R009.1] products and orders are asked for once, after a pause', async () 
   await p.getByRole('option', { name: /Pagi/ }).first().click(); await p.waitForURL('**/staff/variants/*')
   asked.length = 0; await p.keyboard.press('Control+k'); await box(p).fill('zz9'); await p.getByText('Nothing matches').waitFor(); assert.deepEqual(asked.sort(), ['catalogue?q=zz9', 'orders?q=zz9'])
 })
+test('[R009.1] the finder opened again at once stays open', async () => {
+  const p = await open('manager'); await p.keyboard.press('Control+k'); await box(p).fill('retur'); await p.getByRole('option', { name: /Returns/ }).first().waitFor()
+  // The shortcut arrives after the finder has shut and before the browser has reported it.
+  await p.evaluate(() => { const push = history.pushState.bind(history); history.pushState = (...a) => { push(...a); queueMicrotask(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))) } })
+  await p.keyboard.press('Enter'); await p.waitForURL('**/staff/returns'); await p.waitForTimeout(500); await box(p).waitFor()
+})
 test('[R003.1] the finder offers only pages the person may open', async () => {
   const p = await open('cashier'); await p.keyboard.press('Control+k'); await box(p).fill('staff'); await p.getByText('Nothing matches').waitFor(); assert.equal(await p.getByRole('option', { name: /Staff access/ }).count(), 0)
   await box(p).fill('books'); await p.getByText('Nothing matches “books”').waitFor()
