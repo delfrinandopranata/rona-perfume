@@ -4,14 +4,16 @@ import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, money, num, percent } from '../../lib/format.ts'
 import { pick, t, useLang } from '../../lib/lang.ts'
+import { useUrl } from '../../lib/router.tsx'
 import { Badge, Button, Dialog, Notice, Page, Ready, Section, Table } from '../../ui/index.tsx'
 import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { holds, useMe } from '../me.ts'
 import { Act, Files, Limited, word } from '../office/parts.tsx'
+import { partOf } from '../parts/index.tsx'
 
 const today = () => new Date().toISOString().slice(0, 10), three = (d: Row, k: string): string[] => ['id', 'ms', 'en'].map(l => d[`${k}_${l}`] ?? '')
 export default function Publishing() {
-  useLang(); const me = useMe(), can = (k: string) => me.kinds.some(x => x.kind === k), tabs = ['article', 'creator', 'takedown', 'campaign'].filter(can), [tab, set] = useState(tabs[0] ?? 'article'), launch = useView('launch'), promos = useView('docs', { kind: 'promotion' }, 0, can('promotion')), quiet = ((launch.data?.holds ?? []) as Row[]).some(h => h.scope === 'capability' && h.target === 'messaging'), channels = ((launch.data?.channels ?? []) as string[]).map(c => ({ value: c, label: word('origin', c) }))
+  useLang(); const me = useMe(), can = (k: string) => me.kinds.some(x => x.kind === k), asked = partOf(useUrl()), tabs = ['article', 'creator', 'takedown', 'campaign'].filter(can), [tab, set] = useState(tabs.find(k => k === asked) ?? tabs[0] ?? 'article'), launch = useView('launch'), promos = useView('docs', { kind: 'promotion' }, 0, can('promotion')), quiet = ((launch.data?.holds ?? []) as Row[]).some(h => h.scope === 'capability' && h.target === 'messaging'), channels = ((launch.data?.channels ?? []) as string[]).map(c => ({ value: c, label: word('origin', c) }))
   const span = (r: Row) => <>{date(r.data.starts ?? r.data.embargo)} – {date(r.data.expires)}{r.data.expires < today() && <> <Badge tone="bad">{t('state.expired')}</Badge></>}</>
   return <Page title={t('nav.publishing')} lead={t('pb.lead')}><Tabs label={t('nav.publishing')} value={tab} onChange={set} items={tabs.map(k => ({ id: k, label: t('pb.' + k) }))}>
     <Tab value="article"><Files kind="article" label={t('pb.article.new')} title={r => pick(three(r.data, 'title'))} hints={{ slug: t('pb.slug.hint'), embargo: t('pb.embargo.hint'), correction: t('pb.correction.hint') }} cols={[{ head: t('f.type'), cell: r => word('type', r.data.type) }, { head: t('f.markets'), cell: r => r.data.markets.map((m: string) => t('v.market.' + m)).join(', ') }, { head: t('pb.span'), cell: r => <>{span(r)}{r.data.embargo > today() && <> <Badge tone="warn">{t('pb.embargoed')}</Badge></>}</> }]} extra={r => <Preview r={r} />} /></Tab>

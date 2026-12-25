@@ -125,3 +125,18 @@ test('the parts of a product are filled in field by field, with the cost of one 
     await s.locator('main tbody button').first().click(); await d.getByText(/Pump 2 × RM\s2\.50.*RM\s15\.00/).first().waitFor(); await wide(s); await s.context().close()
   }
 })
+test('a record page leads to the full form, and what stays there is picked by name', async () => {
+  const roads = { finance: { promotion: 'Promotion', tax_profile: 'Seller' }, buyer: { supplier: 'Supplier', trade_account: 'Accounts', consignment: 'Consignment terms' }, marketing: { creator: 'Creators', campaign: 'Campaigns', season: '' }, studio: { bom: 'Components and cost' }, adviser: { personal: '', care: '' } }
+  for (const [role, kinds] of Object.entries(roads)) {
+    const p = await person(role, '/staff', 390)
+    for (const [kind, part] of Object.entries(kinds)) {
+      await p.goto(base + '/staff/records/' + kind); const road = p.locator('main').getByRole('link', { name: /^Fill in and change under / }); await road.waitFor(); assert.equal(await button(p, 'New record').count(), 0, kind); await wide(p)
+      const href = await road.getAttribute('href'); await road.click(); await p.waitForURL(base + href); await p.locator('main h1').waitFor()
+      if (part) await p.locator('main').locator('[role=tab][aria-selected=true],[aria-current]').filter({ hasText: part }).first().waitFor({ timeout: 10000 }).catch(() => assert.fail(`${kind} opens its own part`))
+    }
+    await p.context().close()
+  }
+  const f = await person('finance', '/staff/records/tax', 390); await button(f, 'New record').click(); await dialog(f).getByLabel('Tax class').waitFor(); assert.equal(await dialog(f).getByLabel('About').count(), 0, 'nothing asks for a subject that nobody reads'); await f.context().close()
+  const b = await person('buyer', '/staff/partners?part=suppliers', 390); await button(b, 'New record').click(); await dialog(b).getByRole('checkbox', { name: 'Shopee' }).waitFor(); await wide(b); await b.context().close()
+  const m = await person('marketing', '/staff/fragrances', 390), scent = (await api(m, 'catalogue')).scents[0].id; await m.goto(base + '/staff/fragrances/' + scent + '?part=media'); await button(m, 'New record').click(); await dialog(m).getByRole('checkbox', { name: 'Shopee' }).waitFor(); await wide(m); await m.context().close()
+})
