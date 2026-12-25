@@ -35,6 +35,14 @@ export const staff = {
   }
 }
 
+export interface Long extends Loaded<Row> { /** Asks for a hundred rows more. Missing once all are here or the most a list may hold. */ grow?: () => void; growing: boolean }
+/** A list that starts short and grows when asked. What is on screen stays while more rows load. */
+export function useLong(name: string, q: Record<string, string | number | undefined> = {}, every = 0): Long {
+  const key = JSON.stringify([name, q]), [size, set] = useState({ key, n: 0 }), n = size.key === key ? size.n : 0, d = useView(name, n ? { ...q, n } : q, every), last = useRef<{ key: string; data: Row | null }>({ key, data: null })
+  if (d.data) last.current = { key, data: d.data }
+  const data = d.data ?? (last.current.key === key ? last.current.data : null), have = data?.items?.length ?? 0
+  return { ...d, data, growing: n > 0 && !d.data && !d.error, ...(data?.more && have < 1000 ? { grow: () => set({ key, n: have + 100 }) } : {}) }
+}
 export interface Loaded<T> { data: T | null; error: ApiError | null; at: number; busy: boolean; reload: () => void }
 /** Loads and keeps the last good answer on screen when a refresh fails. `every` is in seconds. */
 export function useLoad<T = any>(load: () => Promise<T>, deps: unknown[], every = 0): Loaded<T> {

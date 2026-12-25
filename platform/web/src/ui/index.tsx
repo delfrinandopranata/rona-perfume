@@ -9,8 +9,8 @@ import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { cloneElement, isValidElement } from 'react'
 import { twMerge } from 'tailwind-merge'
-import type { ApiError, Loaded, Row } from '../lib/api.ts'
-import { dateTime } from '../lib/format.ts'
+import type { ApiError, Loaded, Long, Row } from '../lib/api.ts'
+import { dateTime, num } from '../lib/format.ts'
 import { has, t, useLang } from '../lib/lang.ts'
 
 export const cn = (...c: ClassValue[]) => twMerge(clsx(c))
@@ -72,6 +72,8 @@ export function Ready<X>({ of, empty, children }: { of: Loaded<X>; empty?: (d: X
   const none = empty?.(of.data)
   return <>{of.error && <Notice tone="warn" title={t('stale', { at: dateTime(of.at) })} action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice>}{none ? <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{none}</p> : children(of.data)}</>
 }
+/** Under a list that goes on: how many rows are here, and a button for more. */
+export const More = ({ of }: { of: Long }) => of.data?.more ? <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><p role="status" className="text-sm text-soft">{t(of.grow ? 'more.some' : 'more.most', { n: num(of.data.items.length) })}</p>{of.grow && <Button look="plain" size="sm" busy={of.growing} onClick={of.grow}>{t('more.go')}</Button>}</div> : null
 /** Modal dialog. `side` docks it as a sheet. */
 /** With a single field to fill in, typing can start at once. */
 const grab = (e: HTMLElement | null) => e?.focus()

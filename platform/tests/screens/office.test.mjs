@@ -216,3 +216,10 @@ test('closing a window puts the keyboard back where it was, also when one window
   await row.press('Enter'); await button(d, 'Edit').press('Enter'); await d.getByLabel('Tax class').waitFor(); await f.keyboard.press('Escape'); await gone(f); assert.ok(await on(row), 'the row that was opened'); await f.context().close()
   const m = await person('manager', '/staff/returns?do=take', 390); await dialog(m).waitFor(); await m.keyboard.press('Escape'); await gone(m); await m.waitForTimeout(200); assert.equal(await m.evaluate(() => document.activeElement.id), 'main'); await m.context().close()
 })
+test('a long list says that it goes on and grows without leaving the screen', async () => {
+  // The server's side is in long-lists.test.ts. Here its answers are played, so that nobody has to save 150 records.
+  const f = await person('finance', '/staff/records/tax', 390), one = (await api(f, 'docs?kind=tax')).items[0]
+  await f.route('**/staff/docs?*', async r => { const n = +(new URL(r.request().url()).searchParams.get('n') ?? 100); await new Promise(ok => setTimeout(ok, 300)); await r.fulfill({ json: { items: Array.from({ length: Math.min(n, 150) }, (_, i) => ({ ...one, id: 'dc_' + i })), ...(n < 150 ? { more: true } : {}) } }) })
+  await f.reload(); await f.getByText('100 rows are shown. There are more.').waitFor(); await wide(f); const rows = f.locator('main tbody tr'), more = f.getByRole('button', { name: 'Show more' }); assert.equal(await rows.count(), 100); await more.scrollIntoViewIfNeeded(); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/more.png' })
+  await more.click(); await f.waitForTimeout(100); assert.equal(await rows.count(), 100, 'the rows stay while more load'); await more.waitFor({ state: 'detached' }); assert.equal(await rows.count(), 150); await f.context().close()
+})
