@@ -79,17 +79,17 @@ test('the till closes blind and someone else accepts the difference', async () =
   const m = await as('manager', '/staff/shifts'); await button(m, 'Accept difference').click(); await fill(dialog(m), { Reason: 'Counted together' }); await button(dialog(m), 'Accept difference').click(); await see(m, 'Sealed')
 })
 test('goods arrive against a purchase order, wait in quarantine and stay unsellable', async () => {
-  const b = await as('buyer', '/staff/partners'); await button(b, 'New purchase order').click(); let d = dialog(b); await fill(d, { Supplier: 1, SKU: 'Ember 04 50 ml · P01', Ordered: '6', 'Unit cost': '250000' }); await button(d, 'New purchase order').click(); await see(b, /Ember 04 50 ml · P01/)
+  const b = await as('buyer', '/staff/partners'); await button(b, 'New purchase order').click(); let d = dialog(b); await fill(d, { Supplier: 1, SKU: 'Ember 04 50 ml · P01', Ordered: '6', 'Unit cost': '250000' }); await button(d, 'Place order').click(); await see(b, '6 to come')
   const w = await as('warehouse', '/staff/receive', 'ID', 375); await fill(w, { Location: 'Senopati', 'Purchase order': 1 }); await fill(w, { SKU: 1, Lot: 'P01-NEW', Ownership: 'Bought', Expiry: '2029-01-31', 'Good units': '7' }); await see(w, 'expects only 6'); await fill(w, { 'Good units': '5', 'Damaged units': '1' }); await button(w, 'Receive into quarantine').click(); await see(w, /Received 6 units/)
-  await w.getByRole('link', { name: 'Go on to the lot check' }).click(); await see(w, 'Waiting for an approved'); assert.ok(await w.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  await w.getByRole('link', { name: 'Go on to the lot check' }).click(); await see(w, 'Authenticity check: not added yet.'); assert.ok(await w.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   assert.equal(await button(w, 'Release for sale').count(), 0)
 })
 test('a buyer changes a purchase order, sees its versions, then closes it', async () => {
-  const b = await as('buyer', '/staff/partners'); await button(b, 'New purchase order').click(); let d = dialog(b); await fill(d, { Supplier: 1, SKU: 'Ember 04 50 ml · P01', Ordered: '9', 'Unit cost': '250000', 'Minimum units': '3' })
-  const plan = () => dialog(b).getByRole('group', { name: 'Delivery schedule' }); await button(plan(), 'Add').click(); await fill(plan(), { Date: '2030-01-10', Units: '9' }); await button(d, 'New purchase order').click(); await see(b, '9 of 9 still to come')
-  const change = b.getByRole('button', { name: 'Change order' }).first(); await change.click(); d = dialog(b); assert.equal(await d.getByLabel('Ordered').inputValue(), '9'); await fill(d, { Ordered: '7', Reason: 'Smaller budget' }); await button(d, 'Change order').click(); await see(d, 'do not add up'); await fill(plan(), { Units: '7' }); await button(d, 'Change order').click(); await see(b, 'now version 2')
+  const b = await as('buyer', '/staff/partners'); await button(b, 'New purchase order').click(); let d = dialog(b); await fill(d, { Supplier: 1, SKU: 'Ember 04 50 ml · P01', Ordered: '9', 'Unit cost': '250000' }); await d.getByText('Delivery dates and minimum').click(); await fill(d, { 'Minimum units': '3' })
+  const plan = () => dialog(b).getByRole('group', { name: 'Delivery schedule' }); await button(plan(), 'Add').click(); await fill(plan(), { Date: '2030-01-10', Units: '9' }); await button(d, 'Place order').click(); await see(b, '9 of 9 still to come')
+  const change = b.getByRole('button', { name: 'Change order' }).first(); await change.click(); d = dialog(b); assert.equal(await d.getByLabel('Ordered').inputValue(), '9'); await fill(d, { Ordered: '7', Reason: 'Smaller budget' }); await button(d, 'Save').click(); await see(d, 'do not add up'); await fill(plan(), { Units: '7' }); await button(d, 'Save').click(); await see(b, 'now version 2')
   await b.setViewportSize({ width: 375, height: 800 }); assert.ok(await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways on a phone')
-  await b.getByRole('button', { name: 'Close order' }).first().click(); await fill(dialog(b), { Reason: 'Supplier stopped' }); await button(dialog(b), 'Close order').click(); await see(b, /Cancelled/i)
+  await b.getByRole('button', { name: 'Close order' }).first().click(); await fill(dialog(b), { Reason: 'Supplier stopped' }); await button(dialog(b), 'Close order').click(); await b.locator('summary').filter({ hasText: 'Closed orders' }).click(); await see(b, /Cancelled/i)
 })
 test('a count shows no system figure and another person approves the difference', async () => {
   const w = await as('warehouse', '/staff/transfers'); await button(w, 'Record a count').click(); const d = dialog(w); await fill(d, { Location: 'Senopati', Lot: 'S02-A2 · Sela', Counted: '17' }); await button(d, 'Record a count').click(); await w.waitForTimeout(400)
@@ -111,10 +111,10 @@ test('unknown money is kept aside, then sent back by two people; bank lines neve
   assert.equal((await api(f, 'settlements')).bank.filter(b => b.reference === 'BNK-77').length, 1)
 })
 test('a recall blocks the lot, lists what it touched and closes only when all is decided', async () => {
-  const p = await as('safety', '/staff/lots'); await p.getByRole('link', { name: /^S01-A/ }).first().click(); await button(p, 'Start a recall').click(); await fill(dialog(p), { Reason: 'Pump leak reports' }); await button(dialog(p), 'Start a recall').click(); await see(p, 'People who have it'); await see(p, 'items still need a decision')
+  const p = await as('safety', '/staff/lots'); await p.getByRole('link', { name: /^S01-A/ }).first().click(); await button(p, 'Start a recall').click(); await fill(dialog(p), { Reason: 'Pump leak reports' }); await button(dialog(p), 'Start a recall').click(); await see(p, 'People who have it'); await see(p, 'Still undecided')
   assert.equal(await button(p, 'Close recall').count(), 0)
   // A walk-in buyer cannot be reached, but someone still has to write down that decision.
-  for (const rows = p.locator('main tr').filter({ has: button(p, 'Decide') }).filter({ has: p.locator('td:nth-child(4)').getByText('–', { exact: true }) }); await p.getByText('items still need a decision').count();) { await rows.first().getByRole('button', { name: 'Decide' }).click(); const d = dialog(p); await fill(d, { Status: 'Resolved', Decision: 'Isolated and counted' }); await button(d, 'Decide').click(); await d.waitFor({ state: 'detached' }); await p.waitForTimeout(150) }
+  for (const rows = p.locator('main tr').filter({ has: button(p, 'Decide') }); await p.getByText('Still undecided').count();) { await rows.first().getByRole('button', { name: 'Decide' }).click(); const d = dialog(p); await fill(d, { Status: 'Resolved', Decision: 'Isolated and counted' }); await button(d, 'Decide').click(); await d.waitFor({ state: 'detached' }); await p.waitForTimeout(150) }
   await button(p, 'Close recall').click(); await fill(dialog(p), { 'Preventive action': 'Pump supplier audit' }); await button(dialog(p), 'Close recall').click(); await see(p, 'Waiting for approval')
   const c = await as('cashier2', '/staff/till'); assert.ok(c)
 })

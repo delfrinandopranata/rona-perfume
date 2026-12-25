@@ -32,6 +32,6 @@ export default function Variant({ params }: { params: Params }) {
 /** Someone limited to some outlets prices only those, so the outlet is required and the list is short. */
 export function priceForm(me: Me, places: { value: string; label: string }[]) {
   const mine = me.at['price.set'], wide = !mine, location = wide ? [{ value: '*', label: t('everywhere') }, ...places] : places.filter(p => mine.includes(p.value))
-  return { shapes: { amount: whole(1), location: ref(wide), channel: ref(true), starts: timeOf(true), ends: timeOf(true), reason: text() }, picks: { location, channel: channelPicks(me.market) }, initial: wide ? undefined : { location: location[0]?.value } }
+  return { more: [...(wide ? ['location'] : []), 'channel', 'starts', 'ends'], shapes: { amount: whole(1), reason: text(), location: ref(wide), channel: ref(true), starts: timeOf(true), ends: timeOf(true) }, picks: { location, channel: channelPicks(me.market) }, initial: wide ? undefined : { location: location[0]?.value } }
 }
 export const expiryTone = (at: number | null, now: number, soon: number) => !at ? <Badge tone="bad">{t('mf.none')}</Badge> : <Badge tone={at <= now ? 'bad' : at <= soon ? 'warn' : 'plain'}>{date(at - 1)}</Badge>

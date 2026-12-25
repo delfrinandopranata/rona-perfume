@@ -238,10 +238,12 @@ define({
   },
   'bank.import': { roles: ['finance'], wide: true, input: { account: id, rows: list(obj({ reference: s(80), amount: int(-10000000000), day }), 200, 1) }, async run(c, i) { for (const r of i.rows) { need(r.amount, 'AMOUNT', 400); c.add("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,?,?,?,?,?,'open') ON CONFLICT(entity,account,reference) DO NOTHING", newId('be'), c.entity, i.account, r.reference, r.amount, c.actor.currency, r.day) } c.object = i.account } },
   'bank.match': {
-    roles: ['finance'], wide: true, input: { bank: id, targets: list(obj({ kind: oneOf('statement', 'tender'), id, amount: int(1) }), 60, 1), fee: opt(int(), 0), note: opt(s(200), '') },
+    roles: ['finance'], wide: true, input: { bank: id, targets: list(obj({ kind: oneOf('statement', 'tender'), id, amount: int(1) }), 60), fee: opt(int(), 0), note: opt(s(200), '') },
     async run(c, i) {
       const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), acc: Record<string, number> = {}; let sum = 0
       need(!i.fee || i.note, 'NOTE', 400)
+      // Money the bank took has no payment behind it. It is a stated charge, never a guess.
+      need(i.targets.length || b.amount < 0, 'TARGET', 400)
       for (const t of i.targets) {
         const x = t.kind === 'statement' ? await c.db.must('TARGET', "SELECT net amount,'marketplace' kind FROM statement WHERE id=? AND entity=? AND state='current'", t.id, c.entity) : await c.db.must('TARGET', "SELECT amount,kind FROM tender WHERE id=? AND entity=? AND state='confirmed' AND kind NOT IN ('cash','gift_value')", t.id, c.entity)
         c.add('INSERT INTO bank_match(bank,kind,target,amount) VALUES(?,?,?,?)', b.id, t.kind, t.id, t.amount); c.guard('OVER_MATCHED', '(SELECT sum(amount) FROM bank_match WHERE kind=? AND target=?)<=?', t.kind, t.id, x.amount); acc['clearing:' + x.kind] = (acc['clearing:' + x.kind] ?? 0) - t.amount; sum += t.amount
