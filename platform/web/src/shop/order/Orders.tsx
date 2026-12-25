@@ -4,6 +4,7 @@ import type { ApiError } from '../../lib/api.ts'
 import { date, dateTime, money } from '../../lib/format.ts'
 import { Link, go } from '../../lib/router.tsx'
 import { Button, Check, cn, Dialog, Field, Input, Notice } from '../../ui/index.tsx'
+import { Bars } from '../../ui/Bars.tsx'
 import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import type { Key } from '../lang.ts'
@@ -58,7 +59,7 @@ function Detail({ secret }: { secret: string }) {
   // The answer to "where is my order" stands first, on colour. An order that came to nothing stays plain.
   const ground = ['cancelled', 'expired'].includes(o.state) ? 'house' : 'mixed', again = over && same.length > 0
   return <article><Band live field={ground} name={s(statusOf(o))} lead={<>{s('number', { x: o.number })}. {s('sold_by', { x: o.seller })}, {o.store}.</>}
-      art={o.pickup && <div data-field="paper" className={card}><b>{s('pickup_code')}</b><code className="font-sans text-4xl font-bold tracking-[.12em] break-all text-(--word) lg:text-5xl">{o.pickup}</code><p className="text-sm">{s('pickup_code_b', { x: o.store })}</p></div>}>
+      art={o.pickup && <div data-field="paper" className={card}><b>{s('pickup_code')}</b><code className="font-sans text-4xl font-bold tracking-[.12em] break-all text-(--word) lg:text-5xl">{o.pickup}</code><div className="bg-white py-3 text-black"><Bars of={o.pickup} label={s('pickup_bars')} className="h-16" /></div><p className="text-sm">{s('pickup_code_b', { x: o.store })}</p></div>}>
       {['open', 'done'].includes(o.state) && <Steps o={o} />}{open && o.pay === 'paid' && !o.ready && !o.parcels.length && <p>{s('nx_wait')}</p>}{again && <Button className={onField} onClick={() => { for (const l of same) setQty(l.sku, l.qty); go(to('bag')) }}>{s('again')}</Button>}</Band>
     <div className="grid gap-x-14 gap-y-8 pt-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:pt-14"><div className="grid min-w-0 content-start gap-8 empty:hidden">{got.error && <Notice tone="warn">{explain(got.error)}</Notice>}
     {o.gift_code && <div className="grid gap-2 bg-wash p-5"><b>{s('gc_t')}</b><span className="flex flex-wrap items-center gap-3"><code className="font-sans text-xl font-bold tracking-wider break-all">{o.gift_code}</code><Copy text={o.gift_code} label={s('gc_t')} /></span><p className="text-sm">{s(o.gift_address === 'given' ? 'gc_given' : 'gc_wait')}</p></div>}

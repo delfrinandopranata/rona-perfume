@@ -1,10 +1,11 @@
 // Reads EAN, UPC and Code 128 bars from a camera picture, for browsers without a reader of their own (iPhone, Firefox, Windows).
-// It also draws Code 128, used on the receipt. No image leaves the device.
+// No image leaves the device. The bars themselves are drawn by lib/code128.ts.
+import { C128, STOP } from '../../lib/code128.ts'
+export { bars } from '../../lib/code128.ts'
 export interface Picture { width: number; height: number; data: Uint8ClampedArray | Uint8Array }
 
 const L = ['3211', '2221', '2122', '1411', '1132', '1231', '1114', '1312', '1213', '3112'].map(x => [...x].map(Number))
 const G = L.map(x => [...x].reverse()), PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL']
-const C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232'.split(' ').map(x => [...x].map(Number)), STOP = [2, 3, 3, 1, 1, 1, 2]
 
 const total = (r: number[]) => r.reduce((a, b) => a + b, 0)
 /** How far measured runs are from a pattern, in modules. The runs are scaled by their own sum, so perspective matters little. */
@@ -63,10 +64,4 @@ export function readPicture({ width: w, height: h, data }: Picture, lines = 24):
     const hit = readLine(line); if (hit) { const c = (seen.get(hit) ?? 0) + 1; if (c > 1) return hit; seen.set(hit, c) }
   }
   return null
-}
-/** Code 128 set B as run widths, dark first. Used to print a number that a scanner can read back. */
-export function bars(text: string): number[] {
-  if (!/^[ -~]{1,40}$/.test(text)) throw new RangeError('CHARACTERS')
-  const codes = [104, ...[...text].map(c => c.charCodeAt(0) - 32)]
-  return [...codes, codes.reduce((a, c, i) => a + c * (i || 1), 0) % 103].flatMap(c => C128[c]).concat(STOP)
 }

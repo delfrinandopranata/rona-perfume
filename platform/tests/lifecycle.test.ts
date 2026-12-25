@@ -57,6 +57,12 @@ test('R055 one return pairs with one exchange sale', async () => {
   const w = t.w.ID, sale = await t.sale('ID', w.sku.S01), line = (await t.db.one('SELECT id FROM order_line WHERE order_id=?', sale.id))!.id
   const r = await t.do('ID', 'cashier', 'rma.open', { order: sale.id, line, qty: 1, reason: 'Other scent', seal: 'sealed' })
   await t.sale('ID', w.sku.S02, 1, { exchange: r.id }); await refuses(t.sale('ID', w.sku.S02, 1, { exchange: r.id }), 'EXCHANGED')
+  // The replacement names what is still owed for the old goods, until all of it has been asked for.
+  const swap = (await t.db.one('SELECT id FROM orders WHERE exchange_of=?', r.id))!.id, owed = async () => (await t.view('ID', 'cashier', 'order', { id: swap })).exchange, value = (await t.db.one('SELECT value FROM rma WHERE id=?', r.id))!.value, lot = (await t.db.one('SELECT lot FROM hold WHERE order_id=?', sale.id))!.lot, tender = (await t.db.one('SELECT id FROM tender WHERE order_id=?', sale.id))!.id
+  assert.deepEqual([(await owed()).order, (await owed()).rma, (await owed()).rest], [sale.id, r.id, value])
+  await t.do('ID', 'cashier', 'rma.receive', { id: r.id, lot, location: w.store, seal: 'sealed' })
+  const asked = await t.do('ID', 'cashier', 'refund.request', { order: sale.id, tender, rma: r.id, amount: value, reason: 'Other scent' }); assert.ok(asked.pending); assert.equal((await owed()).rest, 0, 'waiting for approval counts as asked')
+  assert.equal((await t.view('ID', 'warehouse', 'order', { id: swap })).exchange, undefined, 'only people who handle money see it')
 })
 
 test('every journal balances and no stock is negative', () => t.balanced())

@@ -59,6 +59,25 @@ test('refund: asked for straight from the return, approved with names and money,
 })
 test('exchange: the replacement is sold straight from the return', async () => {
   const d = await back(await sell()); await d.getByRole('link', { name: 'Sell replacement' }).click(); await c.getByRole('button', { name: /Sela 30 ml/ }).first().click(); await button(c, 'Cash, exact amount').click(); await button(dialog(c), 'Complete sale').click(); await see(c, 'Sale complete')
+  await see(c, /for the old goods is not refunded yet/); await wide(c); const receipt = c.url().replace(/receipt.*/, 'receipt?sale=1'); await c.getByRole('link', { name: 'Request refund' }).click(); assert.equal(await dialog(c).getByLabel('Reason').inputValue(), 'Damaged'); await dialog(c).locator('button[type=submit]').click(); await dialog(c).getByText('Waiting for approval').first().waitFor()
+  await c.goto(receipt); await see(c, 'Sale complete'); assert.equal(await c.getByText(/for the old goods/).count(), 0, 'asked for once')
+})
+test('return: another reason is written down, and is asked for only when it is needed', async () => {
+  const o = await sell(); await c.goto(base + '/staff/returns?do=take'); const d = dialog(c); await d.getByLabel('Number on the receipt').fill(o.number); await button(d, 'Find').click(); await d.locator('label:has(input[name=lot])').first().click(); await d.getByText('Sealed', { exact: true }).click(); assert.equal(await d.getByLabel('Write the reason').count(), 0)
+  await d.getByText('Something else', { exact: true }).click(); assert.ok(await button(d, 'Receive goods').isDisabled()); await d.getByLabel('Write the reason').fill('Gift not wanted'); await button(d, 'Receive goods').click(); await d.getByText('Goods received into quarantine').waitFor(); assert.equal((await api(c, 'order?id=' + o.id)).returns[0].reason, 'Gift not wanted')
+})
+test('till: one field takes a name, a part of a name and a code', async () => {
+  await c.goto(base + '/staff/till'); const f = c.getByRole('searchbox', { name: 'Scan or find a product' }), clear = button(c, 'Clear'); await f.fill('pagi 30'); await f.press('Enter'); await f.fill('S01'); await f.press('Enter'); await clear.waitFor(); await c.getByText('Pagi 30 ml', { exact: true }).first().waitFor()
+  await f.fill('sela'); await f.press('Enter'); await c.getByRole('button', { name: /^Pagi/ }).first().waitFor({ state: 'detached' }); await c.waitForTimeout(400); assert.equal(await f.inputValue(), 'sela', 'several fit, so the person chooses'); await c.getByRole('button', { name: /^Sela 30 ml/ }).click(); assert.equal(await f.inputValue(), '')
+  await f.fill('nothing like it'); await f.press('Enter'); await c.getByRole('alert').first().waitFor(); await wide(c); await c.keyboard.press('Escape'); await clear.click(); await f.waitFor()
+})
+test('receiving: a scan leaves the deliveries that wait for the product, and a wrong product is said at once', async () => {
+  const b = await person('buyer'), items = (await api(b, 'catalogue')).items, id = k => items.find(x => x.code === k).id, supplier = (await api(b, 'purchasing')).suppliers[0].id, code = async k => (await api(b, 'sku?id=' + id(k))).aliases.find(a => a.kind === 'barcode').value; for (const n of [7, 9]) await send(b, 'staff/do/po.save', { supplier, lines: [{ sku: id('P01'), ordered: n, unit_cost: 9000 }] })
+  const w = await person('warehouse', '/staff/receive'), go = button(w, 'Receive into quarantine'), scan = async k => { await w.getByLabel('Scan a barcode or type a code').fill(await code(k)); await button(w, 'Find').click() }; await w.getByRole('radio', { name: 'Bangsar' }).check({ force: true }); assert.equal(await w.getByLabel('Unit cost').count(), 0, 'cost is asked only without an order')
+  await scan('P01'); await w.getByRole('radio', { name: /7 × Ember/ }).check(); await scan('S01'); await see(w, /Pagi 30 ml is not due on order PO-/); assert.ok(await go.isDisabled()); await scan('P01'); await w.getByText(/is not due on order/).waitFor({ state: 'detached' }); await button(w, 'All 7 arrived').click(); await wide(w)
+  await w.getByLabel(/^Lot/).fill('P01-C1'); if (!await w.getByRole('radio', { name: 'Bought' }).isChecked()) await w.getByRole('radio', { name: 'Bought' }).check({ force: true }); await go.click(); await see(w, 'Received 7 units of lot P01-C1'); assert.ok(await w.evaluate(() => scrollY < 5), 'the outcome is in view')
+  // That order is complete, so the other one is next, and never "No purchase order" by itself.
+  assert.equal(await w.getByRole('radio', { name: 'No purchase order' }).isChecked(), false)
 })
 test('pickup: a typed code survives a reload, and leaving the page forgets it', async () => {
   await c.goto(base + '/staff/orders?do=collect'); await dialog(c).getByRole('textbox').first().fill('ABCD-1234'); await c.waitForTimeout(200); await c.reload(); await dialog(c).waitFor(); assert.equal(await dialog(c).getByRole('textbox').first().inputValue(), 'ABCD-1234')
