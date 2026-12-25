@@ -1,5 +1,5 @@
 // What was sent to the server and has no answer yet. It is kept on this device, so a lost answer, a closed dialog or a reload never hides whether something was saved, and nothing is recorded twice by accident.
-import { ApiError, contact, newKey, post, staff } from './api.ts'
+import { ApiError, contact, newKey, held, post, staff } from './api.ts'
 import type { Row } from './api.ts'
 
 /** The typed entries behind a change: a sessionStorage key, or one field of the JSON object kept there. They are cleared once the change is known to be saved. */
@@ -39,7 +39,7 @@ export function hold(key: string, f: (s: Sent) => void) { live.set(key, f); refr
 export function release(key: string) { if (!live.delete(key)) return; const s = read().find(x => x.key === key); if (s?.state === 'saved') clearDraft(s); if (s?.state === 'not') drop(key); else refresh(); if (s?.state === 'open') tend(0) }
 
 async function settle(s: Sent): Promise<Sent> {
-  const r = await post('staff/settle', { op: s.op, key: s.key }), next: Sent = { ...s, state: r.saved ? 'saved' : 'not', result: r.saved ? { id: r.result?.id, pending: r.result?.pending } : undefined }
+  const r = await held(() => post('staff/settle', { op: s.op, key: s.key })), next: Sent = { ...s, state: r.saved ? 'saved' : 'not', result: r.saved ? { id: r.result?.id, pending: r.result?.pending } : undefined }
   write(l => l.map(x => x.key === s.key ? next : x)); const form = live.get(s.key); if (form) form(next); else if (r.saved) clearDraft(next)
   return next
 }
