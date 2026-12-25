@@ -53,8 +53,8 @@ export async function restore(db: D1Database, copy: Copy, schema: string[]) {
 export interface Later { since: number; append: [string, Rows][]; update: Record<string, Rows> }
 /** What left for the archive after the copy is still in the copy, so its receipts stay behind too. */
 const left = ['archive_pack', 'archive_mark', 'movement_carried', 'journal_gone']
-/** Rebuilt by the triggers (stock, running totals), decided by a person when the shop reopens (setting), or never carried (skip). */
-const own = ['stock', 'running', 'setting', ...left, ...skip]
+/** Rebuilt by the triggers (stock, running totals, words of names), decided by a person when the shop reopens (setting), or never carried (skip). */
+const own = ['stock', 'running', 'name_word', 'setting', ...left, ...skip]
 const keys = async (db: D1Database, t: string) => (await all(db, 'SELECT name FROM pragma_table_xinfo(?) WHERE pk>0 ORDER BY pk', t)).map(c => c.name as string)
 const tag = (r: Record<string, any>, k: string[]) => JSON.stringify(k.map(x => r[x]))
 /** Everything recorded after the copy: later sales with their payments and refunds, stock moved with them, permissions withdrawn, people erased. */

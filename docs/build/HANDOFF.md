@@ -70,7 +70,7 @@ What keeps old history out of everyday reads, all in migration 0025:
 - `shop_page` holds one finished product list for each market, for ten minutes at most. Commands named in `relists` (`platform/server/index.ts`) withdraw it at once. Quotes and orders never use it.
 - Part of an order number is looked up in the newest 2,000 orders. A whole number is found among all.
 - `INDEXED BY` is deliberate. Without statistics SQLite picks the primary key of `stock` and reads the whole company.
-- Searching customers by name still reads every customer of the company, 20,001 rows for 20,000 customers when nobody matches.
+- Customers are found by the start of any word of their name, through `name_word` (migration 0030). Among 20,000 customers a search reads 3 rows when nobody matches, against 20,001 before, and about 5,000 at most for a very common name. Triggers write it: one row for each word of a new or changed name, which is not in the table above. Never write to it from a command.
 - `platform/tests/history.test.ts` fails when an everyday request costs more after five times the history.
 
 ## Old records
