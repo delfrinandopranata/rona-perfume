@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, money, num, parseMoney } from '../../lib/format.ts'
+import { date, dayAt, money, num, parseMoney } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { useUrl } from '../../lib/router.tsx'
 import { Badge, Button, Check, Dialog, Facts, Field, Input, More, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea } from '../../ui/index.tsx'
@@ -13,7 +13,7 @@ import { useMe } from '../me.ts'
 import { originName, shopName } from './parts.tsx'
 
 const kindName = (k: string) => has('ch.kind.' + k) ? t('ch.kind.' + k) : t('ch.kind.unknown', { code: k })
-const back = (n: number) => new Date(Date.now() - n * 86400000).toLocaleDateString('sv'), today = () => back(0)
+const back = (n: number) => dayAt(-n), today = () => back(0)
 export default function Settlement() {
   useLang(); const me = useMe(), d = useView('settlements'), ch = useView('channels'), part = new URLSearchParams(useUrl().split('?')[1]).get('tab') ?? 'statements', [tab, setTab] = useState(part), [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState<'' | 'api' | 'file' | 'bank'>(''), [match, setMatch] = useState<Row | null>(null), [gap, setGap] = useState<Row | null>(null), may = (o: string) => me.can.includes(o), cash = (n: number) => money(n, me.currency), conns = (ch.data?.connections ?? []) as Row[], ready = conns.filter(c => ['read', 'shadow', 'limited', 'monitored'].includes(c.mode) && c.ops.includes('statement'))
   useEffect(() => setTab(part), [part])

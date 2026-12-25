@@ -10,8 +10,14 @@ export function parseMoney(text: string, currency: string): number | null {
   if (currency === 'IDR') { return /^-?\d+$|^-?\d{1,3}([.,]\d{3})+$/.test(v) ? Number(v.replace(/[.,]/g, '')) : null }
   const m = /^(-?)(\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,](\d{1,2}))?$/.exec(v); return m ? Number(m[1] + '1') * (Number(m[2].replace(/[.,]/g, '')) * 100 + Number((m[3] ?? '0').padEnd(2, '0'))) : null
 }
-export const date = (at: number | string | null | undefined, tz?: string) => at == null || at === '' ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeZone: typeof at === 'string' ? 'UTC' : tz }).format(new Date(at))
-export const dateTime = (at: number | null | undefined, tz?: string) => at == null ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: tz }).format(at)
+let home: string | undefined
+/** The clock of the business. Staff in another time zone still read and enter times as the store has them. The shop leaves it unset. */
+export const setHome = (tz: string | undefined) => { home = tz }
+export const homeZone = () => home ?? Intl.DateTimeFormat().resolvedOptions().timeZone
+/** Today at the business, or some days before or after it, as "2026-12-28". */
+export const dayAt = (days = 0) => new Date(Date.parse(wall(Date.now(), homeZone()).slice(0, 10)) + days * 86400000).toISOString().slice(0, 10)
+export const date = (at: number | string | null | undefined, tz?: string) => at == null || at === '' ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeZone: typeof at === 'string' ? 'UTC' : tz ?? home }).format(new Date(at))
+export const dateTime = (at: number | null | undefined, tz?: string) => at == null ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: tz ?? home }).format(at)
 export const num = (n: number | null | undefined) => n == null ? '–' : new Intl.NumberFormat(locale()).format(n)
 /** Rates are kept in hundredths of a percent: 1100 is 11%. */
 export const percent = (bp: number) => num(bp / 100) + '%'

@@ -5,7 +5,7 @@ import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { num, volume } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { Link } from '../../lib/router.tsx'
+import { Link, go } from '../../lib/router.tsx'
 import { watchDraft } from '../../lib/unsure.ts'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
@@ -39,7 +39,12 @@ export const To = ({ href, children }: { href: string; children: ReactNode }) =>
 export const Begin = ({ step }: { step: 'place' | 'goods' | 'vials' | 'till' }) => <span className="grid justify-items-center gap-1 text-center"><span>{t('begin.' + step)}</span>{holds(useMe(), ['owner', 'admin', 'manager', 'finance', 'safety', 'buyer', 'marketing', 'studio']) && <To href="/staff/setup">{t('nav.setup')}</To>}</span>
 /** Page part links that keep the open part in the address, so Back works and a part can be shared. */
 /** One part alone leaves nothing to choose, so it gets no tab. */
-export const Parts = ({ base, on, items, label }: { base: string; on: string; items: { id: string; label: ReactNode; n?: number }[]; label: string }) => items.length < 2 && (items[0]?.id ?? '') === on ? null : <nav aria-label={label} className="no-print flex flex-wrap gap-x-1 border-b border-line">{items.map(i => <Link key={i.id} href={i.id ? `${base}?part=${i.id}` : base} aria-current={on === i.id ? 'page' : undefined} className={cn('flex min-h-11 shrink-0 items-center gap-2 border-b-3 px-3 text-sm font-bold', on === i.id ? 'border-wine text-wine' : 'border-transparent text-soft hover:text-ink')}>{i.label}{!!i.n && <span className="rounded-sm bg-warn-wash px-1.5 text-xs text-warn">{num(i.n)}</span>}</Link>)}</nav>
+export function Parts({ base, on, items, label, ready = true }: { /** False while the page still loads what decides its parts. */ ready?: boolean; base: string; on: string; items: { id: string; label: ReactNode; n?: number }[]; label: string }) {
+  // An old link, or one to a part this person's role does not open, shows the first part instead of an empty page.
+  const lost = ready && items.length > 0 && !items.some(i => i.id === on), first = items[0]?.id
+  useEffect(() => { if (lost) go(first ? `${base}?part=${first}` : base, true) }, [lost, first, base])
+  return items.length < 2 && (items[0]?.id ?? '') === on ? null : <nav aria-label={label} className="no-print flex flex-wrap gap-x-1 border-b border-line">{items.map(i => <Link key={i.id} href={i.id ? `${base}?part=${i.id}` : base} aria-current={on === i.id ? 'page' : undefined} className={cn('flex min-h-11 shrink-0 items-center gap-2 border-b-3 px-3 text-sm font-bold', on === i.id ? 'border-wine text-wine' : 'border-transparent text-soft hover:text-ink')}>{i.label}{!!i.n && <span className="rounded-sm bg-warn-wash px-1.5 text-xs text-warn">{num(i.n)}</span>}</Link>)}</nav>
+}
 export const partOf = (url: string) => new URLSearchParams(url.split('?')[1] ?? '').get('part') ?? ''
 
 export interface ActProps { op: string; label: ReactNode; title?: string; shapes?: Shapes; fixed?: Row; initial?: Row; picks?: Picks; hints?: Record<string, ReactNode>; about?: ReactNode; warn?: ReactNode; look?: 'primary' | 'plain' | 'quiet' | 'danger'; size?: 'sm' | 'md'; submit?: string; /** Open straight away, for a link that asks for this job. */ start?: boolean; /** The usual answer as one button above the form. */ quick?: { label: string; values: Row }; /** Keeps the typed answers under this name until they are saved or the dialog is closed, also through a reload. */ keep?: string; /** Sends the form once this holds. */ full?: (v: Row) => boolean; zone?: (v: Row) => string | undefined; more?: string[]; /** The store it acts in, when the server finds that out from the record. Taken from `fixed` otherwise. */ where?: string; done?: (r: Row) => void; shape?: (v: Row) => Row; disabled?: boolean; /** Runs when the form opens, for choices worth reading only then. */ opened?: () => void; /** Another way to fill the form in, such as a camera. What it hands over is sent at once and stays in the form if that fails. */ extra?: (fill: (v: Row) => void) => ReactNode }

@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, num } from '../../lib/format.ts'
+import { date, dayAt, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Known } from '../../ui/form.tsx'
 import { Badge, Page } from '../../ui/index.tsx'
@@ -11,7 +11,7 @@ import { Hint, Where, caseTitle } from './cases.tsx'
 import { useMe } from '../me.ts'
 import { Act, Files, Focus, Quick, word } from '../office/parts.tsx'
 
-const every: Record<string, number> = { daily: 1, weekly: 7, monthly: 31 }, now = () => new Date().toISOString().slice(0, 10)
+const every: Record<string, number> = { daily: 1, weekly: 7, monthly: 31 }, now = () => dayAt()
 /** Days past the date the routine was next due. Null when it was never done. */
 export const behind = (r: Row) => r.data.last_done ? Math.round((Date.parse(now()) - Date.parse(r.data.last_done)) / 86400000) - every[r.data.cadence] : null
 /** Open work first, the oldest promise on top. */

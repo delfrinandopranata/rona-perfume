@@ -96,9 +96,14 @@ const reach = (c: Ctx) => {
   const held = Object.keys(registry).filter(op => c.has(...registry[op].roles)), kept = held.filter(op => registry[op].wide && !c.wide(...registry[op].roles)), can = held.filter(op => !kept.includes(op))
   return { can, company: kept, at: Object.fromEntries(can.flatMap(op => { const p = c.places(...registry[op].roles); return p === null ? [] : [[op, [...new Set(p)]]] })) }
 }
+/** One store's own clock for a person who works only there, and the capital's for everyone else. */
+async function clockOf(c: Ctx) {
+  const at = c.actor.grants.map(g => g.location), own = at.includes('*') ? [] : await c.db.all('SELECT DISTINCT tz FROM location WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(at))
+  return own.length === 1 ? own[0].tz as string : c.actor.market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur'
+}
 export const views: Record<string, View> = {
   ...storeViews,
-  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, push: await pushState(c), ...reach(c), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write), ...('location' in v.fields && c.has(...v.write) && !c.wide(...v.write) ? { at: c.places(...v.write)! } : {}) })) }) },
+  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, tz: await clockOf(c), currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, push: await pushState(c), ...reach(c), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write), ...('location' in v.fields && c.has(...v.write) && !c.wide(...v.write) ? { at: c.places(...v.write)! } : {}) })) }) },
   console: {
     roles: all, async run(c) {
       const f = scoped(c, all, 'o.location'), g = scoped(c, all, 'l.id')

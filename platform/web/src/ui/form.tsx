@@ -4,7 +4,7 @@ import { Fragment, createContext, useContext, useEffect, useId, useLayoutEffect,
 import type { ComponentProps, ReactNode } from 'react'
 import { staff } from '../lib/api.ts'
 import type { ApiError, Row } from '../lib/api.ts'
-import { date, fromWall, money, num, parseMoney, parsePercent, percent, scale, volume, wall, zoneName } from '../lib/format.ts'
+import { date, fromWall, homeZone, money, num, parseMoney, parsePercent, percent, scale, volume, wall, zoneName } from '../lib/format.ts'
 import { has, t, useLang } from '../lib/lang.ts'
 import { Button, Check, Field, Input, Notice, Select, Textarea, cn, fieldName, problem, thumb } from './index.tsx'
 
@@ -67,7 +67,7 @@ function One({ name, unit, shape, value, onChange, picks, currency, error, hint:
   if (shape.t === 'bool') return <div data-bad={error ? '' : undefined} className="grid content-end"><Check label={fieldName(name)} checked={!!value} onChange={e => onChange(e.target.checked)} />{error && <p className="text-sm font-bold text-bad">{error}</p>}</div>
   if (shape.t === 'one') return <Field {...f}><Select value={value === undefined ? '' : String(value)} onChange={e => onChange(shape.of.find((x: unknown) => String(x) === e.target.value))}><option value="">{t('choose')}</option>{shape.of.map((o: unknown) => <option key={String(o)} value={String(o)}>{word(name, o)}</option>)}</Select></Field>
   if (shape.t === 'day') return <Field {...f}><Input type="date" value={value ?? ''} onChange={e => onChange(e.target.value)} /></Field>
-  if (shape.t === 'time') return <Field {...f} hint={zone ? <>{t('f.zone', { zone: zoneName(zone) })}{hint && <> {hint}</>}</> : hint}><Input type="datetime-local" value={value ? wall(value, zone ?? device) : ''} onChange={e => onChange(e.target.value ? fromWall(e.target.value, zone ?? device) : undefined)} /></Field>
+  if (shape.t === 'time') return <Field {...f} hint={zone || homeZone() !== device ? <>{t('f.zone', { zone: zoneName(zone ?? homeZone()) })}{hint && <> {hint}</>}</> : hint}><Input type="datetime-local" value={value ? wall(value, zone ?? homeZone()) : ''} onChange={e => onChange(e.target.value ? fromWall(e.target.value, zone ?? homeZone()) : undefined)} /></Field>
   if (shape.t === 'int' && unit === 'percent') return <Field {...f}><PercentInput value={value} onChange={onChange} /></Field>
   if (shape.t === 'int' && unit === 'amount') return <Field {...f}><MoneyInput value={value} onChange={onChange} currency={currency} /></Field>
   if (shape.t === 'int' && name.endsWith('_ul')) return <Field {...f}><VolumeInput value={value} onChange={onChange} /></Field>

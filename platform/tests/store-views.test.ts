@@ -167,3 +167,10 @@ test('whoever approves sees the amount, the lot or the shop behind each request,
     }
   } finally { await t.close() }
 })
+
+test('staff read times on the clock of their own store, or of the capital when they work in several', async () => {
+  const t = await open(); try {
+    const w = t.w.ID; await t.db.batch([t.db.q("UPDATE location SET tz='Asia/Makassar' WHERE id=?", w.second!)]); w.who.bali = await staff(t.env, w.entity, 'id.bali', [['cashier', w.second!]], t.now); w.who.both = await staff(t.env, w.entity, 'id.both', [['cashier', w.second!], ['cashier', w.store]], t.now)
+    assert.deepEqual(await Promise.all(['bali', 'both', 'cashier', 'owner'].map(async who => (await t.view('ID', who, 'me')).tz)), ['Asia/Makassar', 'Asia/Jakarta', 'Asia/Jakarta', 'Asia/Jakarta']); assert.equal((await t.view('MY', 'owner', 'me')).tz, 'Asia/Kuala_Lumpur')
+  } finally { await t.close() }
+})

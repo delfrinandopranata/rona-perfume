@@ -1,7 +1,7 @@
 // What is left after tax, the frozen cost of the lots sold, returns and booked fees. One currency per market, never added together.
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { money, num } from '../../lib/format.ts'
+import { dayAt, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { useKept } from '../../lib/router.tsx'
 import { Field, Input, Notice, Page, Ready, Table } from '../../ui/index.tsx'
@@ -9,7 +9,7 @@ import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { useMe } from '../me.ts'
 import { originName } from './parts.tsx'
 
-const day = (n: number) => new Date(Date.now() - n * 86400000).toLocaleDateString('sv'), by = ['store', 'house', 'cohort', 'sku']
+const day = (n: number) => dayAt(-n), by = ['store', 'house', 'cohort', 'sku']
 export default function Margin() {
   useLang(); const me = useMe(), [v, set] = useKept('days', { from: day(30), to: day(0) }), [tab, setTab] = useKept('tab', 'store'), d = useView('margin', v), cash = (n: number) => money(n, me.currency)
   const name = (k: string, key: string) => k === 'cohort' ? t('mg.cohort.' + key) : k === 'store' ? key.split(' / ').map((x, i) => i ? x : originName(x)).join(' · ') : key
