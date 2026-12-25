@@ -18,13 +18,13 @@ before(async () => {
   browser = await chromium.launch()
 })
 after(async () => { await browser?.close(); server?.kill() })
-/** A signed-in person with their own browser window. */
+/** A signed-in person with their own browser window. `cashier@second` holds the role in that one place only. */
 async function as(who, path, market = 'ID', width = 1280) {
-  const key = who + market + width
+  const key = who + market + width, [role, at] = who.split('@')
   if (!people[key]) {
     const c = await browser.newContext({ viewport: { width, height: 900 }, timezoneId: 'Asia/Jakarta' }); await c.addInitScript(() => { localStorage.setItem('rona.lang', '2'); window.print = () => { document.title = 'printed' } })
     const p = people[key] = await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', e => trouble.push(`${who}: ${e.message}`)); p.on('console', m => m.type() === 'error' && /Content Security|React|Warning/.test(m.text()) && trouble.push(`${who}: ${m.text()}`))
-    await p.goto(`${base}/__dev/login?as=${who}&market=${market}`)
+    await p.goto(`${base}/__dev/login?as=${role}&market=${market}${at ? '&at=' + at : ''}`)
   }
   await people[key].goto(base + path); return people[key]
 }
@@ -130,7 +130,7 @@ async function payAndPick(order) {
 test('a paid pickup order in Malaysia is scanned, then handed over once against its code', async () => {
   const m = await as('manager', '/staff', 'MY'), o = await shopOrder(m, 'pickup'); await payAndPick(o)
   const found = await post(m, 'shop/lookup', { secret: o.secret }), code = found.pickup; assert.ok(code)
-  const c = await as('cashier', '/staff/orders', 'MY'); await button(c, 'Hand over order').click(); await fill(dialog(c), { Code: 'WRONG12345' }); await button(dialog(c), 'Hand over order').click(); await see(c, refusals['err.PICKUP_CODE'][2]); await fill(dialog(c), { Code: code }); await button(dialog(c), 'Hand over order').click(); await c.waitForURL(/orders\/or_/); await c.locator('header').getByText('done', { exact: true }).waitFor(); await see(c, 'RM')
+  const c = await as('cashier', '/staff/orders', 'MY'); await button(c, 'Hand over order').click(); await fill(dialog(c), { Code: 'WRONG12345' }); await button(dialog(c), 'Hand over order').click(); await see(c, refusals['err.PICKUP_CODE'][2]); await fill(dialog(c), { Code: code }); await c.waitForURL(/orders\/or_/); await c.locator('header').getByText('done', { exact: true }).waitFor(); await see(c, 'RM')
 })
 test('a delivery order goes out only on an approved lane and leaves stock when the carrier accepts it', async () => {
   const w0 = await as('warehouse', '/staff/dispatch', 'MY', 375), day = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10)
@@ -174,4 +174,33 @@ test('the start page opens the till and the pickup code in one tap, and card mon
   const p = await as('cashier', '/staff', 'ID', 390); const links = p.getByRole('navigation', { name: 'Start' }); await links.getByRole('link', { name: 'Hand over order' }).click(); await dialog(p).getByLabel('Code').waitFor()
   await p.goto(base + '/staff'); await links.getByRole('link', { name: 'Till' }).click(); if (await button(p, 'Open the till').or(button(p, 'Find a product')).first().waitFor().then(() => button(p, 'Open the till').count())) { await fill(p, { 'Cash in the drawer': '500000' }); await button(p, 'Open the till').click() }
   await button(p, 'Find a product').click(); await button(dialog(p), /Pagi 30 ml/).click(); await button(p, 'Take payment').click(); const d = dialog(p); await d.getByRole('radio', { name: 'QRIS' }).check({ force: true }); await see(d, 'Exact'); assert.ok(await button(d, 'Complete sale').isDisabled(), 'a reference is still needed')
+})
+
+/** Counts taps the way a thumb makes them. Choosing from a list is two. */
+const thumb = () => { let n = 0; return { get taps() { return n }, async tap(l) { await l.click(); n++ }, async type(l, v) { await l.waitFor(); if (!await l.evaluate(e => e === document.activeElement)) await this.tap(l); await l.pressSequentially(v) }, async pick(l, label) { await l.selectOption({ label }); n += 2 } } }
+const start = async (p, name) => { await p.goto(base + '/staff'); return p.getByRole('navigation', { name: 'Start' }).getByRole('link', { name }) }
+test('the daily jobs stay short on a phone', async () => {
+  const c = await as('cashier', '/staff/till', 'MY', 390)
+  await button(c, 'Open the till').or(c.getByRole('button', { name: /Pagi 30 ml/ })).first().waitFor(); if (await button(c, 'Open the till').count()) { await fill(c, { 'Cash in the drawer': '500' }); await button(c, 'Open the till').click(); await c.getByRole('button', { name: /Pagi 30 ml/ }).first().waitFor() }
+  let h = thumb(); await h.tap(await start(c, 'Till')); await h.tap(c.getByRole('button', { name: /Pagi 30 ml/ }).first()); await h.tap(button(c, 'Cash, exact amount')); await h.tap(button(dialog(c), 'Complete sale')); await see(c, 'Sale complete'); assert.ok(h.taps <= 4, `sale ${h.taps}`)
+  const w = await as('warehouse', '/staff/transfers?part=sheet', 'MY', 390); await w.getByLabel('Location').selectOption({ label: 'Bangsar' })
+  h = thumb(); await h.tap(await start(w, 'Send stock')); let d = dialog(w); await d.getByLabel('Lot', { exact: true }).locator('option', { hasText: 'S03-A3' }).waitFor({ state: 'attached' }); await h.pick(d.getByLabel('Lot', { exact: true }), await d.getByLabel('Lot', { exact: true }).locator('option', { hasText: 'S03-A3' }).innerText()); await h.type(d.getByLabel('Units'), '4'); await h.tap(button(d, 'Send stock')); await d.waitFor({ state: 'detached' }); assert.ok(h.taps <= 5, `send ${h.taps}`)
+  h = thumb(); await h.tap(button(w, 'Receive transfer')); await h.tap(button(dialog(w), 'All 4 arrived')); await dialog(w).waitFor({ state: 'detached' }); assert.ok(h.taps <= 2, `receive ${h.taps}`); await see(w, 'No transfers under way.')
+  h = thumb(); await h.tap(await start(w, 'Count sheet')); const f = w.locator('main ul input'); await f.first().waitFor(); await h.type(f.nth(0), '1'); await w.keyboard.press('Enter'); assert.ok(await f.nth(1).evaluate(e => e === document.activeElement), 'Enter goes to the next line'); await w.keyboard.type('1'); assert.equal(await f.nth(1).inputValue(), '1'); await f.nth(0).fill(''); await f.nth(1).fill('')
+})
+test('receiving fills in what has one answer, and leaves it open to change', async () => {
+  const b = await as('buyer', '/staff', 'MY'), items = (await api(b, 'catalogue')).items, supplier = (await api(b, 'purchasing')).suppliers[0].id, sku = items.find(k => k.code === 'P01').id, order = n => post(b, 'staff/do/po.save', { supplier, lines: [{ sku, ordered: n, unit_cost: 9000 }] })
+  const w = await as('warehouse', '/staff/receive', 'MY', 390); await order(12); await w.goto(base + '/staff/receive'); await w.getByLabel('Location').selectOption({ label: 'Bangsar' })
+  await button(w, 'All 12 arrived').waitFor(); assert.equal(await w.getByLabel('SKU').inputValue(), sku); await fill(w, { Lot: 'P01-B7', Ownership: 'Bought' }); await button(w, 'All 12 arrived').click(); assert.equal(await w.getByLabel('Good units').inputValue(), '12'); await button(w, 'Receive into quarantine').click(); await see(w, 'Received 12 units of lot P01-B7')
+  await order(5); const h = thumb(); await h.tap(await start(w, 'Receive goods')); await button(w, 'All 5 arrived').waitFor(); assert.equal(await w.getByLabel('Ownership').inputValue(), 'purchased', 'owned as last time'); await h.type(w.getByLabel(/^Lot/), 'P01-B8'); await h.tap(button(w, 'All 5 arrived')); await h.tap(button(w, 'Receive into quarantine')); await see(w, 'Received 5 units of lot P01-B8'); assert.ok(h.taps <= 4, `receive ${h.taps}`)
+})
+test('a person limited to one store is offered only what the server accepts', async () => {
+  const names = async l => (await l.locator('option').nth(1).waitFor({ state: 'attached' }), await l.locator('option').allInnerTexts()).filter(x => x !== 'Choose'), org = await api(await as('manager', '/staff'), 'organisation')
+  const m = await as('manager@second', '/staff/transfers'), me = await api(m, 'me'), here = me.grants[0].location, place = org.locations.find(l => l.id === here).name
+  await button(m, 'Record a count').click(); assert.deepEqual(await names(dialog(m).getByLabel('Location')), [place]); assert.equal(await dialog(m).getByLabel('Location').inputValue(), here, 'the only store is filled in')
+  for (const [path, name] of [['/staff/shifts', 'New till'], ['/staff/visits', 'Open a slot'], ['/staff/prices', 'Set a price']]) { await m.goto(base + path); await button(m, name).click(); assert.deepEqual(await names(dialog(m).getByLabel('Location')), [place], path) }
+  // Whatever is offered here also runs. A made-up tender elsewhere is refused.
+  await post(m, 'staff/do/till.save', { location: here, name: 'Till 9' }); await assert.rejects(post(m, 'staff/do/tender.record', { kind: 'transfer', amount: 100, reference: 'TRF-X-1', evidence: 'provider_confirmed', location: org.locations.find(l => l.id !== here).id }), /LOCATION/)
+  const f = await as('finance@second', '/staff/payments'); await see(f, 'Your role is limited to some stores.'); assert.equal(await f.getByRole('link', { name: 'Bank' }).count(), 0)
+  const all = await as('finance', '/staff/payments'); await button(all, 'Record unknown money').waitFor(); assert.equal(await all.getByText('Your role is limited to some stores.').count(), 0)
 })

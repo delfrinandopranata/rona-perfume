@@ -1,6 +1,7 @@
 // Words shared by the product, stock, store and service screens: fields, choices, states and refusals.
 import type { Pack } from '../../lib/lang.ts'
 export const words: Pack = {
+  'co.what': ['Peran Anda dibatasi pada toko tertentu. Langkah ini dikerjakan oleh orang yang bekerja untuk seluruh perusahaan: {steps}.', 'Peranan anda dihadkan kepada kedai tertentu. Langkah ini dibuat oleh orang yang bekerja untuk seluruh syarikat: {steps}.', 'Your role is limited to some stores. Someone who works for the whole company does this: {steps}.'],
   everywhere: ['Semua', 'Semua', 'Everywhere'], 'stock.received': ['Diterima', 'Diterima', 'Received'],
   'channel.web': ['Situs web', 'Laman web', 'Website'], 'channel.pos': ['Toko', 'Kedai', 'Store'], 'channel.trade': ['Grosir', 'Borong', 'Trade'],
   'f.house': ['Merek', 'Jenama', 'House'], 'f.family': ['Keluarga aroma', 'Keluarga aroma', 'Scent family'], 'f.concentration': ['Konsentrasi', 'Kepekatan', 'Concentration'], 'f.intensity': ['Intensitas', 'Keamatan', 'Intensity'], 'f.brightness': ['Kecerahan', 'Kecerahan', 'Brightness'], 'f.warmth': ['Kehangatan', 'Kehangatan', 'Warmth'], 'f.perfumer': ['Peracik', 'Pembuat wangian', 'Perfumer'], 'f.occasion': ['Kesempatan', 'Acara', 'Occasion'],

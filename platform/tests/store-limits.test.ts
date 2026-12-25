@@ -33,3 +33,16 @@ test('R006 a store manager reads the trail of their own store and not that of an
   const about = async (who: string) => (await t.view('ID', who, 'audit')).items.filter((x: any) => x.object === o.id).length
   assert(await about('manager') > 0); assert.equal(await about('far-manager'), 0)
 })
+
+test('R006 screens learn which commands a role in one store reaches, and which need the whole company', async () => {
+  const { store, second } = t.w.ID; await hire('one-finance', ['finance', store]); await hire('two-roles', ['manager', store], ['warehouse', second!])
+  const me = await t.view('ID', 'one-finance', 'me'), both = await t.view('ID', 'two-roles', 'me'), all = await t.view('ID', 'finance', 'me')
+  assert(me.company.includes('tender.return') && !me.can.includes('tender.return')); assert.deepEqual(me.at['tender.record'], [store])
+  assert(all.can.includes('tender.return')); assert.deepEqual(all.company, []); assert.deepEqual(all.at, {})
+  assert.deepEqual(both.at['price.set'], [store]); assert.deepEqual([...both.at['count.submit']].sort(), [store, second!].sort())
+  assert.deepEqual(me.can.filter((op: string) => me.company.includes(op)), [])
+})
+test('R006 a person in one store records no money for another', async () => {
+  const { store, second } = t.w.ID; await hire('far-cashier', ['cashier', second!])
+  await refuses(t.do('ID', 'far-cashier', 'tender.record', { kind: 'transfer', amount: 5000, reference: 'TRF-FAR-1', evidence: 'provider_confirmed', location: store }), 'LOCATION')
+})
