@@ -78,13 +78,37 @@ define({
     }
   },
 
-  'slot.save': { roles: ['manager', 'adviser'], place: i => i.location, input: { location: id, service: oneOf('consultation', 'refill'), starts: time, langs: s(20), operator: id, capacity: int(1, 50) }, async run(c, i) { await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await c.db.must('OPERATOR', "SELECT 1 FROM staff WHERE id=? AND entity=? AND state='active'", i.operator, c.entity); if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, i.starts, i.location, c.actor.market), 'REFILL_NOT_APPROVED'); const x = newId('sl'); c.add('INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,?,?,?,?,?)', x, c.entity, i.location, i.service, i.starts, i.langs, i.operator, i.capacity); return { id: x } } },
+  /** With `id` it corrects a time. Guests who booked keep their hour and service, so only who, languages and places can change then. */
+  'slot.save': {
+    roles: ['manager', 'adviser'], place: i => i.location, input: { id: opt(id), location: id, service: oneOf('consultation', 'refill'), starts: time, langs: s(20), operator: id, capacity: int(1, 50) },
+    async run(c, i) {
+      await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await c.db.must('OPERATOR', "SELECT 1 FROM staff WHERE id=? AND entity=? AND state='active'", i.operator, c.entity)
+      if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, i.starts, i.location, c.actor.market), 'REFILL_NOT_APPROVED')
+      if (i.id) {
+        const was = await c.db.must('SLOT', "SELECT * FROM slot WHERE id=? AND entity=? AND location=? AND state='open' AND starts>?", i.id, c.entity, i.location, c.now); c.detail = { was: { service: was.service, starts: was.starts, langs: was.langs, operator: was.operator, capacity: was.capacity } }
+        c.guard('SLOT_BOOKED', "EXISTS(SELECT 1 FROM slot WHERE id=?1 AND state='open' AND booked<=?2 AND (booked=0 OR (starts=?3 AND service=?4)))", i.id, i.capacity, i.starts, i.service)
+        c.add('UPDATE slot SET service=?,starts=?,langs=?,operator=?,capacity=? WHERE id=?', i.service, i.starts, i.langs, i.operator, i.capacity, i.id); return { id: i.id }
+      }
+      const x = newId('sl'); c.add('INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,?,?,?,?,?)', x, c.entity, i.location, i.service, i.starts, i.langs, i.operator, i.capacity); return { id: x }
+    }
+  },
+  /** Withdraws a time, for example when the adviser is ill. Every guest's booking is cancelled with it. */
+  'slot.drop': {
+    roles: ['manager', 'adviser'], input: { id, booked: int(0, 50), reason: s() },
+    async run(c, i) {
+      const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND state='open' AND starts>?", i.id, c.entity, c.now - 3600000); c.at(x.location, 'manager', 'adviser')
+      // `booked` is the number staff saw, so a guest who books meanwhile is never cancelled unseen.
+      c.guard('SLOT_MOVED', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked=?)", i.id, i.booked)
+      c.guard('SLOT_ARRIVED', "NOT EXISTS(SELECT 1 FROM booking WHERE slot=? AND state='attended')", i.id)
+      c.add("UPDATE booking SET state='cancelled' WHERE slot=? AND state='confirmed'", i.id); c.add("UPDATE slot SET state='withdrawn' WHERE id=?", i.id); return { id: i.id, cancelled: i.booked }
+    }
+  },
   /** For a visitor who calls or walks in. A slot that has just begun can still be filled. */
   'booking.make': {
     roles: ['adviser', 'manager', 'care'], input: { slot: id, name: s(80) },
     async run(c, i) {
-      const x = await c.db.must('SLOT', 'SELECT location FROM slot WHERE id=? AND entity=? AND starts>?', i.slot, c.entity, c.now - 3600000), b = newId('bo'); c.at(x.location, 'adviser', 'manager', 'care')
-      c.guard('SLOT_FULL', 'EXISTS(SELECT 1 FROM slot WHERE id=? AND booked<capacity)', i.slot)
+      const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND state='open' AND starts>?", i.slot, c.entity, c.now - 3600000), b = newId('bo'); c.at(x.location, 'adviser', 'manager', 'care')
+      c.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", i.slot)
       // Nobody holds a link to this booking, so its secret is drawn and forgotten. The store changes it.
       c.add("INSERT INTO booking(id,entity,slot,token_hash,name,state,at) VALUES(?,?,?,?,?,'confirmed',?)", b, c.entity, i.slot, await sha(newId('bk') + newId('bk')), await seal(c.env, 'contact', i.name.trim()), c.now); c.object = b; return { id: b }
     }
