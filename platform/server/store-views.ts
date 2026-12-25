@@ -150,7 +150,7 @@ export const storeViews: Record<string, View> = {
   shifts: {
     roles: shiftRoles, async run(c) {
       const f = within(c, shiftRoles, 's.location')
-      return { items: await c.db.all(`SELECT s.id,s.state,s.day,s.float_amount,s.counted,s.expected,s.note,s.opened,s.closed,t.name till,n.name store,p.name cashier,(s.staff=?) mine,COALESCE((SELECT sum(amount) FROM cash_move m WHERE m.shift=s.id AND m.kind='late_adjust'),0) adjusted FROM shift s JOIN till t ON t.id=s.till JOIN location n ON n.id=s.location JOIN staff p ON p.id=s.staff WHERE s.entity=? AND ${f.sql} ORDER BY s.opened DESC LIMIT 60`, c.actor.staff, c.entity, f.arg) }
+      return { tills: await c.db.all(`SELECT s.id,s.name,s.location,n.name store FROM till s JOIN location n ON n.id=s.location WHERE s.entity=? AND ${f.sql} ORDER BY n.name,s.name`, c.entity, f.arg), items: await c.db.all(`SELECT s.id,s.state,s.day,s.float_amount,s.counted,s.expected,s.note,s.opened,s.closed,t.name till,n.name store,p.name cashier,(s.staff=?) mine,COALESCE((SELECT sum(amount) FROM cash_move m WHERE m.shift=s.id AND m.kind='late_adjust'),0) adjusted FROM shift s JOIN till t ON t.id=s.till JOIN location n ON n.id=s.location JOIN staff p ON p.id=s.staff WHERE s.entity=? AND ${f.sql} ORDER BY s.opened DESC LIMIT 60`, c.actor.staff, c.entity, f.arg) }
     }
   },
   /** Who can run a visit. Names only. */

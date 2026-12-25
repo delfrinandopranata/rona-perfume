@@ -8,7 +8,7 @@ import { kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
-import { filingOk, openIssue } from './shared.ts'
+import { filingOk, openIssue, unusedSku } from './shared.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
 const skuOf = (c: Ctx, sku: string) => c.db.must('SKU', 'SELECT k.*,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, c.entity)
@@ -53,10 +53,12 @@ async function openTakedown(c: Ctx, where: string, item: string) {
 export const homeOf = async (c: Ctx, kind: string, data: Row): Promise<string | undefined> => 'location' in kinds[kind].fields ? data.location : kind === 'personal' ? orderAt(c, data.order) : undefined
 define({
   'location.save': {
-    roles: ['owner', 'admin'], wide: true, input: { name: s(80), kind: oneOf('store', 'warehouse'), tz: s(60), pickup_capacity: opt(int(0, 1000), 20) },
+    // A place keeps its kind and time zone, because its stock rules and business days hang on them.
+    roles: ['owner', 'admin'], wide: true, input: { id: opt(id), name: s(80), kind: oneOf('store', 'warehouse'), tz: s(60), pickup_capacity: opt(int(0, 1000), 20) },
     async run(c, i) {
       const ok: Record<string, string[]> = { ID: ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura', 'Asia/Pontianak'], MY: ['Asia/Kuala_Lumpur', 'Asia/Kuching'] }
       need(ok[c.actor.market].includes(i.tz), 'TIMEZONE', 400)
+      if (i.id) { const was = await c.location(i.id); need(was.kind === i.kind && was.tz === i.tz, 'PLACE_FIXED'); c.detail = { was: { name: was.name, pickup_capacity: was.pickup_capacity } }; c.add('UPDATE location SET name=?,pickup_capacity=? WHERE id=?', i.name, i.pickup_capacity, i.id); return { id: i.id } }
       const l = newId('lc'); c.add('INSERT INTO location(id,entity,name,kind,tz,pickup_capacity) VALUES(?,?,?,?,?,?)', l, c.entity, i.name, i.kind, i.tz, i.pickup_capacity); return { id: l }
     }
   },
@@ -80,9 +82,19 @@ define({
       return { id: a, state: clash.length ? 'review' : 'active' }
     }
   },
+  /** Takes a code typed wrong off its product, so a scan no longer finds it there. */
+  'alias.drop': {
+    roles: ['buyer', 'studio', 'manager'], input: { id, reason: s() },
+    async run(c, i) {
+      const a = await c.db.must('ALIAS', "SELECT * FROM alias WHERE id=? AND entity=? AND state<>'retired'", i.id, c.entity); c.detail = { was: { kind: a.kind, value: a.value, target: a.target } }
+      c.add("UPDATE alias SET state='retired' WHERE id=?", a.id)
+      // Whoever is left alone with a doubled code has it without doubt.
+      c.add("UPDATE alias SET state='active' WHERE entity=?1 AND kind=?2 AND value=?3 AND state='review' AND (SELECT count(*) FROM alias WHERE entity=?1 AND kind=?2 AND value=?3 AND state<>'retired')=1", c.entity, a.kind, a.value)
+    }
+  },
   'alias.resolve': { roles: ['buyer', 'studio', 'manager'], input: { keep: id, reason: s() }, async run(c, i) { const a = await c.db.must('ALIAS', 'SELECT * FROM alias WHERE id=? AND entity=?', i.keep, c.entity); c.add("UPDATE alias SET state=CASE WHEN id=? THEN 'active' ELSE 'retired' END WHERE entity=? AND kind=? AND value=?", a.id, c.entity, a.kind, a.value) } },
 
-  'house.save': { roles: ['buyer', 'studio', 'owner'], input: { name: s(80), kind: oneOf('own', 'partner') }, async run(c, i) { const h = newId('ho'); c.add('INSERT INTO house(id,entity,name,kind) VALUES(?,?,?,?)', h, c.entity, i.name, i.kind); return { id: h } } },
+  'house.save': { roles: ['buyer', 'studio', 'owner'], input: { id: opt(id), name: s(80), kind: oneOf('own', 'partner') }, async run(c, i) { if (i.id) { const was = await c.db.must('HOUSE', 'SELECT * FROM house WHERE id=? AND entity=?', i.id, c.entity); need(was.kind === i.kind, 'HOUSE_FIXED'); c.detail = { was: { name: was.name } }; c.add('UPDATE house SET name=? WHERE id=?', i.name, i.id); return { id: i.id } } const h = newId('ho'); c.add('INSERT INTO house(id,entity,name,kind) VALUES(?,?,?,?)', h, c.entity, i.name, i.kind); return { id: h } } },
   'scent.save': {
     roles: ['buyer', 'studio', 'marketing'], input: { id: opt(id), house: id, name: s(80), slug: (v, p) => { if (!/^[a-z0-9-]{2,60}$/.test(v)) throw new Fail('INPUT', 400, { field: p }); return v }, family: oneOf('fresh', 'floral', 'woody', 'amber', 'mixed'), concentration: s(40), intensity: int(1, 5), brightness: int(1, 5), warmth: int(1, 5), perfumer: opt(s(80), ''), occasion: opt(s(80), ''),
       copy: list(obj({ lang: oneOf(0, 1, 2), opening: s(200), heart: s(200), drydown: s(200), story: s(1200), warning: s(400), synonyms: opt(s(300), '') }), 3) },
@@ -106,11 +118,17 @@ define({
     }
   },
   'sku.save': {
-    roles: ['buyer', 'studio'], input: { scent: id, code: id, kind: oneOf('bottle', 'partner', 'vial', 'kit', 'tester', 'refill', 'packaging'), volume_ul: int(0, 5000000), edition: opt(s(60), 'standard'), tax_class: opt(s(40), 'cosmetic'), tester_of: opt(id) },
+    roles: ['buyer', 'studio'], input: { id: opt(id), scent: id, code: id, kind: oneOf('bottle', 'partner', 'vial', 'kit', 'tester', 'refill', 'packaging'), volume_ul: int(0, 5000000), edition: opt(s(60), 'standard'), tax_class: opt(s(40), 'cosmetic'), tester_of: opt(id) },
     async run(c, i) {
       const h = await c.db.must('SCENT', 'SELECT h.kind FROM scent s JOIN house h ON h.id=s.house WHERE s.id=? AND s.entity=?', i.scent, c.entity)
       need((i.kind === 'partner') === (h.kind === 'partner') || i.kind === 'tester', 'KIND_HOUSE')
       if (i.tester_of) await skuOf(c, i.tester_of)
+      if (i.id) {
+        // Once goods, orders or an approved file stand on a product, it stays what it is.
+        const was = await skuOf(c, i.id); need(i.tester_of !== i.id, 'KIND'); c.detail = { was: Object.fromEntries(['scent', 'code', 'kind', 'volume_ul', 'edition', 'tax_class', 'tester_of'].map(f => [f, was[f]])) }
+        c.guard('SKU_USED', unusedSku, c.entity, i.id)
+        c.add('UPDATE sku SET scent=?,code=?,kind=?,volume_ul=?,edition=?,tax_class=?,tester_of=? WHERE id=?', i.scent, i.code, i.kind, i.volume_ul, i.edition, i.tax_class, i.tester_of ?? null, i.id); return { id: i.id }
+      }
       const k = newId('sk'); c.add('INSERT INTO sku(id,entity,scent,code,kind,volume_ul,edition,tax_class,tester_of) VALUES(?,?,?,?,?,?,?,?,?)', k, c.entity, i.scent, i.code, i.kind, i.volume_ul, i.edition, i.tax_class, i.tester_of ?? null); return { id: k }
     }
   },

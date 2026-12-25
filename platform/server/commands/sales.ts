@@ -64,7 +64,7 @@ function oneScan(rows: Row[]) {
   return rows[0]
 }
 define({
-  'till.save': { roles: ['manager', 'owner'], place: i => i.location, input: { location: id, name: s(60) }, async run(c, i) { await c.location(i.location); const t = newId('tl'); c.add('INSERT INTO till(id,entity,location,name) VALUES(?,?,?,?)', t, c.entity, i.location, i.name); return { id: t } } },
+  'till.save': { roles: ['manager', 'owner'], place: i => i.location, input: { id: opt(id), location: id, name: s(60) }, async run(c, i) { await c.location(i.location); if (i.id) { const was = await c.db.must('TILL', 'SELECT * FROM till WHERE id=? AND entity=? AND location=?', i.id, c.entity, i.location); c.detail = { was: { name: was.name } }; c.add('UPDATE till SET name=? WHERE id=?', i.name, i.id); return { id: i.id } } const t = newId('tl'); c.add('INSERT INTO till(id,entity,location,name) VALUES(?,?,?,?)', t, c.entity, i.location, i.name); return { id: t } } },
   'shift.open': {
     roles: ['cashier', 'manager'], place: async (i, c) => (await c.db.one('SELECT location FROM till WHERE id=? AND entity=?', i.till, c.entity))?.location, input: { till: id, float: int() },
     async run(c, i) { const t = await c.db.must('TILL', 'SELECT * FROM till WHERE id=? AND entity=?', i.till, c.entity), x = newId('sh'); c.add("INSERT INTO shift(id,entity,till,location,staff,state,day,float_amount,opened) VALUES(?,?,?,?,?,'open',?,?,?)", x, c.entity, i.till, t.location, c.actor.staff, await c.day(t.location), i.float, c.now); return { id: x } }
