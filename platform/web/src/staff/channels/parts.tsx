@@ -10,7 +10,7 @@ import { Button, Dialog, Field, Notice, Outcome, Ready, Textarea } from '../../u
 export const shopName = (x: Row) => `${has('ch.route.' + x.route) ? t('ch.route.' + x.route) : x.route} · ${x.shop}`
 export const originName = (o: string) => has('ch.origin.' + o) ? t('ch.origin.' + o) : o || t('state.unknown')
 /** A held or refused code in plain words. An unnamed code is shown as it is, so support can look it up. */
-export const why = (code: string) => { const c = code.replace(/^orders held: /, ''); return has('err.' + c) ? t('err.' + c) : has('ch.why.' + c) ? t('ch.why.' + c) : c }
+export const why = (code: string) => { const c = code.replace(/^orders held: /, ''); return has('ch.why.' + c) ? t('ch.why.' + c) : has('err.' + c) ? t('err.' + c) : c }
 export function Trail({ id }: { id: string }) {
   useLang(); const d = useView('channeltrail', { id })
   return <Ready of={d} empty={x => !x.items.length && t('ch.trail.none')}>{x => <ol className="grid gap-3 text-sm">{(x.items as Row[]).map((a, i) => <li key={i} className="grid gap-0.5 border-b border-line pb-2"><span className="font-bold">{has('ch.op.' + a.op) ? t('ch.op.' + a.op) : a.op}</span>{a.reason && <span>{a.reason}</span>}<span className="text-soft">{a.name} · {dateTime(a.at)}</span></li>)}</ol>}</Ready>
