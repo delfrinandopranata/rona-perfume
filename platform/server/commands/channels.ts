@@ -1,5 +1,5 @@
 // Marketplace connections, allocation, imports, ingestion, settlement and bank clearance.
-import { Fail, bool, day, id, int, list, need, newId, obj, oneOf, opt, s, secret, sha } from '../core.ts'
+import { Fail, TAIL, bool, day, id, int, list, need, newId, obj, oneOf, opt, s, secret, sha } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define, Ctx } from '../bus.ts'
 import type { Actor } from '../bus.ts'
@@ -236,7 +236,19 @@ define({
       c.object = st; return { id: st, net, difference: i.declared - net, rev: (prev?.rev ?? 0) + 1 }
     }
   },
-  'bank.import': { roles: ['finance'], wide: true, input: { account: id, rows: list(obj({ reference: s(80), amount: int(-10000000000), day }), 200, 1) }, async run(c, i) { for (const r of i.rows) { need(r.amount, 'AMOUNT', 400); c.add("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,?,?,?,?,?,'open') ON CONFLICT(entity,account,reference) DO NOTHING", newId('be'), c.entity, i.account, r.reference, r.amount, c.actor.currency, r.day) } c.object = i.account } },
+  'bank.import': {
+    roles: ['finance'], wide: true, input: { account: id, rows: list(obj({ reference: s(80), amount: int(-10000000000), day }), 200, 1) },
+    // A bank writes the same words on every monthly fee, so a line is the same one only if its day and amount agree too. The first line keeps the plain reference. Others get a hidden tail with their day, amount and count, which is the same each time the file is loaded.
+    async run(c, i) {
+      const had = await c.db.all('SELECT reference,amount,day FROM bank_entry WHERE entity=?1 AND account=?2 AND reference IN (SELECT value FROM json_each(?3))', c.entity, i.account, JSON.stringify(i.rows.map((r: Row) => r.reference))), plain = new Map(had.map(x => [x.reference as string, x.day + TAIL + x.amount])), seen = new Map<string, number>()
+      const rows = i.rows.map((r: Row): Row => { need(r.amount, 'AMOUNT', 400); const body = r.day + TAIL + r.amount, line = r.reference + TAIL + body, n = (seen.get(line) ?? 0) + 1; seen.set(line, n); if (!plain.has(r.reference)) plain.set(r.reference, body); return { ...r, reference: n === 1 && plain.get(r.reference) === body ? r.reference : line + TAIL + n } }), all = JSON.stringify(rows)
+      const kept = (await c.db.one('SELECT count(*) n FROM bank_entry WHERE entity=?1 AND account=?2 AND reference IN (SELECT value->>\'reference\' FROM json_each(?3))', c.entity, i.account, all))!.n as number
+      for (const r of rows) c.add("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,?,?,?,?,?,'open') ON CONFLICT(entity,account,reference) DO NOTHING", newId('be'), c.entity, i.account, r.reference, r.amount, c.actor.currency, r.day)
+      // Someone else loaded another line under the plain reference meanwhile. The next try sees it.
+      c.guard('STALE', "NOT EXISTS(SELECT 1 FROM json_each(?3) r LEFT JOIN bank_entry b ON b.entity=?1 AND b.account=?2 AND b.reference=r.value->>'reference' WHERE b.id IS NULL OR b.amount<>r.value->>'amount' OR b.day<>r.value->>'day')", c.entity, i.account, all)
+      c.object = i.account; return { added: rows.length - kept, kept }
+    }
+  },
   'bank.match': {
     roles: ['finance'], wide: true, input: { bank: id, targets: list(obj({ kind: oneOf('statement', 'tender'), id, amount: int(1) }), 60), fee: opt(int(), 0), note: opt(s(200), '') },
     async run(c, i) {

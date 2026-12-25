@@ -1,5 +1,5 @@
 // Staff reads. Every query is bound to the session's entity, then to the outlets its role covers.
-import { Fail, ground, need, newId, shapeOf, unseal } from './core.ts'
+import { TAIL, Fail, ground, need, newId, shapeOf, unseal } from './core.ts'
 import type { Row } from './core.ts'
 import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
@@ -148,7 +148,7 @@ export const views: Record<string, View> = {
     wide: true, roles: ['finance', 'owner', 'channels'], async run(c) {
       const statements = await c.db.all('SELECT s.*,n.route,COALESCE((SELECT sum(amount) FROM bank_match WHERE kind=\'statement\' AND target=s.id),0) banked FROM statement s JOIN connection n ON n.id=s.connection WHERE s.entity=? ORDER BY s.day DESC,s.rev DESC LIMIT 60', c.entity)
       const orders = await c.db.all("SELECT o.id,o.number,o.origin,(SELECT sum(l.net*(l.qty-l.cancelled)/l.qty) FROM order_line l WHERE l.order_id=o.id) due,COALESCE((SELECT sum(x.amount) FROM statement_line x JOIN statement s ON s.id=x.statement WHERE x.order_id=o.id AND s.state='current' AND x.kind IN ('item_gross','platform_reimbursement')),0) settled FROM orders o WHERE o.entity=? AND o.pay='external' ORDER BY o.at DESC LIMIT 100", c.entity)
-      return { statements, orders: orders.map(o => ({ ...o, open: o.due - o.settled, closed: o.due === o.settled })), bank: await c.db.all("SELECT * FROM bank_entry WHERE entity=? ORDER BY day DESC LIMIT 60", c.entity), variances: await c.db.all("SELECT * FROM variance WHERE entity=? AND state='open' ORDER BY at LIMIT 60", c.entity), consignment: await c.db.all('SELECT i.supplier,sum(i.amount) amount FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) }
+      return { statements, orders: orders.map(o => ({ ...o, open: o.due - o.settled, closed: o.due === o.settled })), bank: (await c.db.all("SELECT * FROM bank_entry WHERE entity=? ORDER BY day DESC LIMIT 60", c.entity)).map(b => ({ ...b, reference: b.reference.split(TAIL)[0] })), variances: await c.db.all("SELECT * FROM variance WHERE entity=? AND state='open' ORDER BY at LIMIT 60", c.entity), consignment: await c.db.all('SELECT i.supplier,sum(i.amount) amount FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) }
     }
   },
   recalls: { roles: ['safety', 'owner', 'manager'], run: async c => ({ items: await c.db.all('SELECT r.*,(SELECT code FROM lot WHERE id=r.lot) lot_code,(SELECT count(*) FROM recall_item WHERE recall=r.id AND (state=\'open\' OR decision=\'\')) open,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'unreachable\') unreachable FROM recall r WHERE entity=? ORDER BY at DESC', c.entity) }) },
