@@ -26,3 +26,7 @@ test('R010 every word a screen asks for by name exists', () => {
   const all = Object.assign({}, ...packs.map(p => p[1])), web = join(staff, '..'), files = (readdirSync(web, { recursive: true }) as string[]).filter(f => /\.tsx?$/.test(f)).map(f => [f, readFileSync(join(web, f), 'utf8')]), shared = files.find(([f]) => f === 'words.ts')![1], lone = new Set([...shared.matchAll(/(?:^|[\s{,])'?([\w.]+)'?: \[/gm)].map(m => m[1]))
   assert.deepEqual(files.flatMap(([f, text]) => [...text.matchAll(/(?<![\w.])t\('([\w.]+)'[,)]/g)].map(m => m[1]).filter(k => !(k in all) && !lone.has(k)).map(k => `${f} ${k}`)).filter(x => !x.startsWith('lib/lang.ts')), [])
 })
+test('Every kind of journal entry the server writes has a name in three languages', () => {
+  const dir = join(import.meta.dirname, '../server'), files = [dir, join(dir, 'commands')].flatMap(d => readdirSync(d).filter(f => f.endsWith('.ts')).map(f => join(d, f))), all = Object.assign({}, ...packs.map(p => p[1]))
+  const kinds = new Set(files.flatMap(f => [...readFileSync(f, 'utf8').matchAll(/\bpost\(c, (?:[^'`]|'Asia[^']*'|'ID')*?['`]([a-z]+):/g)].map(m => m[1]))); assert.ok(kinds.size > 15, String([...kinds])); assert.deepEqual([...kinds].filter(k => !(('rf.' + k) in all)), ['adjust'], 'a correction keeps the words its author wrote')
+})

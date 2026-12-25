@@ -9,6 +9,7 @@ import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
 import { asTable, pastEntries, plan, status, withPast } from './archive.ts'
 import { packet } from './filing.ts'
+import { withSubjects } from './entries.ts'
 import type { Packet } from './filing.ts'
 import { earned, feesOf, sold } from './channel-views.ts'
 import { approvedValue, giftSums } from './gift-value.ts'
@@ -152,7 +153,7 @@ export const office: Record<string, View> = {
       // A closed month is always read from its sealed text.
       const sealed = closed ? JSON.parse(closed.report) : null, past = await pastEntries(c, ym, null, 60, true)
       const listed = [...entries.map(e => ({ ...e, lines: JSON.parse(e.lines) }) as Row), ...past.rows.map(({ id, day, ref, memo, original_ym, at, lines }) => ({ id, day, ref, memo, original_ym, at, lines: lines.map((l: Row) => [l.account, l.amount]) }) as Row)].sort((a, b) => a.day !== b.day ? a.day < b.day ? 1 : -1 : b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, 60).map(({ at, ...e }) => e)
-      return { ...(sealed ?? live), closed: closed && { ym, digest: closed.digest, at: closed.at }, blockers: closed ? [] : blockers, ledger_stock: live.accounts.find(a => a.account === 'inventory')?.balance ?? 0, entries: listed, ...(past.away ? { away: true } : {}), periods, chart: accounts, adjustments, today: marketDay(c) }
+      return { ...(sealed ?? live), closed: closed && { ym, digest: closed.digest, at: closed.at }, blockers: closed ? [] : blockers, ledger_stock: live.accounts.find(a => a.account === 'inventory')?.balance ?? 0, entries: await withSubjects(c, listed), ...(past.away ? { away: true } : {}), periods, chart: accounts, adjustments, today: marketDay(c) }
     }
   },
   /** What is left of one month, step by step. Without a month it answers with the one that needs work. */
@@ -162,7 +163,7 @@ export const office: Record<string, View> = {
       need(p.account, 'INPUT', 400, { field: 'account' }); const ym = isMonth(p.ym ?? '') ? p.ym : marketDay(c).slice(0, 7)
       const [opening, items] = await Promise.all([c.db.one("SELECT COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key=? AND period<?", c.entity, p.account, ym), c.db.all("SELECT j.id,j.day,j.ref,j.memo,j.original_ym,j.at,(SELECT sum(amount) FROM journal_line WHERE journal=j.id AND account=?2) amount FROM journal j WHERE j.entity=?1 AND j.day BETWEEN ?3||'-01' AND ?3||'-31' AND EXISTS(SELECT 1 FROM journal_line WHERE journal=j.id AND account=?2) ORDER BY j.day,j.at,j.id LIMIT 300", c.entity, p.account, ym)])
       const past = await pastEntries(c, ym, p.account, 300, false), all = [...items, ...past.rows.map(({ id, day, ref, memo, original_ym, at, lines }) => ({ id, day, ref, memo, original_ym, at, amount: lines.reduce((t: number, l: Row) => t + (l.account === p.account ? l.amount : 0), 0) }) as Row)]
-      return { account: p.account, ym, opening: opening!.n, items: all.sort((a, b) => a.day !== b.day ? a.day < b.day ? -1 : 1 : a.at - b.at || (a.id < b.id ? -1 : 1)).slice(0, 300).map(({ at, ...r }) => r), ...(past.away ? { away: true } : {}) }
+      return { account: p.account, ym, opening: opening!.n, items: await withSubjects(c, all.sort((a, b) => a.day !== b.day ? a.day < b.day ? -1 : 1 : a.at - b.at || (a.id < b.id ? -1 : 1)).slice(0, 300).map(({ at, ...r }) => r)), ...(past.away ? { away: true } : {}) }
     }
   },
   /** The packet a person files by hand. It never says that anything was submitted. */
