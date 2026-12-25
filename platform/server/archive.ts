@@ -5,6 +5,7 @@ import type { Env, Row, Stmt } from './core.ts'
 import { define } from './bus.ts'
 import type { Ctx } from './bus.ts'
 import { limits } from './usage.ts'
+import { filesOf } from './commands/shared.ts'
 
 export type Kind = 'movement' | 'journal' | 'audit'
 export const kindsMoved: Kind[] = ['movement', 'journal', 'audit']
@@ -44,10 +45,11 @@ function names(kind: Kind, b: Body): string[] {
   if (kind === 'audit') return ['', ...rows.flatMap(r => [r.object, r.correlation].filter(Boolean))]
   const ym = new Map(rows.map(r => [r.id, r.day.slice(0, 7)])); return [...ym.values(), ...rowsOf(b.journal_line).map(l => ym.get(l.journal) + ' ' + l.account)]
 }
-/** Months before this one may leave: old enough, and every month up to there is closed. */
+/** Months before this one may leave: old enough, closed, and with a tax file the office accepted. The file is made from the entries, so they stay until then. `open` names the month that stops it. */
 export async function until(db: Db, entity: string, months: number, now: number) {
-  const old = month(now + 7 * 3600000, months), open = (await db.one("SELECT min(period) ym FROM running r WHERE entity=? AND kind='journal' AND period<? AND NOT EXISTS(SELECT 1 FROM period p WHERE p.entity=r.entity AND p.ym=r.period AND p.state='closed')", entity, old))!.ym as string | null
-  return { old, open, ym: open ?? old }
+  const old = month(now + 7 * 3600000, months), [past, files] = await Promise.all([db.all("SELECT r.period ym,EXISTS(SELECT 1 FROM period p WHERE p.entity=r.entity AND p.ym=r.period AND p.state='closed') closed FROM running r WHERE r.entity=? AND r.kind='journal' AND r.period<? ORDER BY r.period", entity, old), filesOf(db, entity)])
+  const stop = past.find(m => !m.closed || files.get(m.ym)?.state !== 'acknowledged')
+  return { old, open: (stop?.ym ?? null) as string | null, why: stop ? stop.closed ? 'file' as const : 'close' as const : null, ym: (stop?.ym ?? old) as string }
 }
 const markOf = async (db: Db, entity: string, kind: Kind) => (await db.one('SELECT upto FROM archive_mark WHERE entity=? AND kind=?', entity, kind))?.upto as string | undefined
 /** Seals the next stretch of the audit trail. Each seal covers the one before it. */
@@ -122,12 +124,12 @@ export async function archive(env: Env, now: number) {
 }
 
 /** Reads archived rows by name, only from packs that the main database wrote off. `enough` ends the search early. */
-async function* packs(c: Ctx, kind: Kind, key: string, o: { newest?: boolean; below?: number } = {}): AsyncGenerator<Body> {
-  need(c.env.ARCHIVE, 'ARCHIVE_AWAY', 503); const far = new Db(c.env.ARCHIVE, true); let last = o.newest ? Number.MAX_SAFE_INTEGER : 0
+async function* packs(c: Ctx, kind: Kind, key: string, o: { newest?: boolean; below?: number; after?: number; seen?: (id: number) => void } = {}): AsyncGenerator<Body> {
+  need(c.env.ARCHIVE, 'ARCHIVE_AWAY', 503); const far = new Db(c.env.ARCHIVE, true); let last = o.newest ? Number.MAX_SAFE_INTEGER : o.after ?? 0
   for (;;) {
     const rows = await far.all(`SELECT p.id,p.digest,p.body FROM find f CROSS JOIN pack p ON p.id=f.pack WHERE f.kind=? AND f.h=? AND f.pack${o.newest ? '<' : '>'}? AND p.entity=? AND (? IS NULL OR p.lo<?) ORDER BY f.pack ${o.newest ? 'DESC' : ''} LIMIT 4`, kind, hash(c.entity + '\n' + key), last, c.entity, o.below ?? null, o.below ?? null)
     const real = new Map((rows.length ? await c.db.all("SELECT id,digest FROM archive_pack WHERE state='done' AND entity=? AND id IN (SELECT value FROM json_each(?))", c.entity, JSON.stringify(rows.map(r => r.id))) : []).map(r => [r.id, r.digest]))
-    for (const r of rows) { if (real.get(r.id) !== r.digest) continue; const text = await unzip(r.body); if (await sha(text) !== r.digest) throw new Fail('ARCHIVE_DAMAGED', 500); yield JSON.parse(text) }
+    for (const r of rows) { if (real.get(r.id) !== r.digest) continue; const text = await unzip(r.body); if (await sha(text) !== r.digest) throw new Fail('ARCHIVE_DAMAGED', 500); o.seen?.(r.id); yield JSON.parse(text) }
     if (rows.length < 4) return; last = rows.at(-1)!.id
   }
 }
@@ -156,19 +158,27 @@ export async function pastEntries(c: Ctx, ym: string, account: string | null, wa
   }
   return { rows: out }
 }
+/** A few packs of a month's entries, one line per row, for a download that asks again with `next` until it is empty. */
+export async function pastLines(c: Ctx, ym: string, after: number): Promise<{ rows: Row[]; next: number | null; away?: true }> {
+  const mark = await markOf(c.db, c.entity, 'journal'); if (!mark || mark.slice(0, 7) < ym) return { rows: [], next: null }
+  if (!c.env.ARCHIVE) return { rows: [], next: null, away: true }
+  const rows: Row[] = []; let n = 0, id = after
+  for await (const b of packs(c, 'journal', ym, { after, seen: x => { id = x } })) { const j = new Map(rowsOf(b.journal).filter(r => r.day.startsWith(ym)).map(r => [r.id, r])); for (const l of rowsOf(b.journal_line)) { const r = j.get(l.journal); if (r) rows.push({ day: r.day, ref: r.ref, memo: r.memo, account: l.account, amount: l.amount, currency: l.currency }) } if (++n === 4) return { rows, next: id } }
+  return { rows, next: null }
+}
 /** Whether bookkeeping entries of a month have left. */
 export const monthGone = async (c: Ctx, ym: string) => ((await markOf(c.db, c.entity, 'journal')) ?? '').slice(0, 7) >= ym
 
 /** The dry run. It counts what would leave and says why the rest stays. It changes nothing. */
 export async function plan(c: Ctx, months: number) {
-  const { old, open, ym } = await until(c.db, c.entity, months, c.now), end = starts(ym), [mark, jmark, amark] = await Promise.all(kindsMoved.map(k => markOf(c.db, c.entity, k))), [jd, ji] = (jmark ?? '|').split('|')
+  const { old, open, why, ym } = await until(c.db, c.entity, months, c.now), end = starts(ym), [mark, jmark, amark] = await Promise.all(kindsMoved.map(k => markOf(c.db, c.entity, k))), [jd, ji] = (jmark ?? '|').split('|')
   const [m, j, a, unsealed] = await Promise.all([
     c.db.one(`SELECT COALESCE(sum(NOT (${stays.movement})),0) n,COALESCE(sum(${stays.movement}),0) stays FROM movement x WHERE x.seq>? AND x.entity=? AND x.at<?`, +(mark ?? 0), c.entity, end),
     c.db.one(`SELECT COALESCE(sum(NOT (${stays.journal})),0) n,COALESCE(sum(${stays.journal}),0) stays FROM journal x WHERE x.entity=?1 AND x.day>=?2 AND x.day<?4 AND (x.day>?2 OR x.id>?3)`, c.entity, jd, ji, ym + '-01'),
     c.db.one(`SELECT COALESCE(sum(NOT (${stays.audit})),0) n,COALESCE(sum(${stays.audit}),0) stays FROM audit x WHERE x.seq>? AND x.entity=? AND x.at<?`, +(amark ?? 0), c.entity, end),
     c.db.one('SELECT count(*) n FROM audit WHERE entity=? AND at<? AND seq>COALESCE((SELECT max(upto) FROM audit_seal),0)', c.entity, end)])
   const rows = ([['movement', m], ['journal', j], ['audit', a]] as [Kind, Row][]).map(([kind, r]) => ({ kind, n: r.n, stays: r.stays, bytes: r.n * BYTES[kind] }))
-  return { months, wanted: old, before: ym, open_month: open, rows, bytes: rows.reduce((t, r) => t + r.bytes, 0), unsealed: unsealed!.n }
+  return { months, wanted: old, before: ym, open_month: open, why, rows, bytes: rows.reduce((t, r) => t + r.bytes, 0), unsealed: unsealed!.n }
 }
 export async function status(c: Ctx) {
   const [set, marks, busy, sums] = await Promise.all([c.db.one("SELECT value FROM setting WHERE entity=? AND key='archive'", c.entity), c.db.all('SELECT kind,upto,n,at FROM archive_mark WHERE entity=? ORDER BY kind', c.entity), c.db.one("SELECT id,kind,state,error,at FROM archive_pack WHERE entity=? AND state<>'done'", c.entity), c.db.one("SELECT count(*) packs,COALESCE(sum(n),0) n,COALESCE(sum(bytes),0) bytes,max(at) at FROM archive_pack WHERE entity=? AND state='done'", c.entity)])

@@ -16,10 +16,11 @@ import type { Rig } from '../tests/rig.ts'
 
 const sha = (t: string) => createHash('sha256').update(t).digest('hex'), open = (body: string) => gunzipSync(Buffer.from(body, 'base64')).toString()
 const rows = (t: { cols: string[]; rows: any[][] }): Row[] => t.rows.map(r => Object.fromEntries(t.cols.map((c, i) => [c, r[i]])))
-/** Closes every month that has entries, with the report the books give for it. */
+/** Closes every month that has entries, with the report the books give for it and a tax file that was accepted. */
 export async function closeMonths(t: Rig, m: 'ID' | 'MY' = 'ID') {
   const e = t.w[m].entity, ym = new Date(t.now).toISOString().slice(0, 7)
-  for (const { period } of await t.db.all("SELECT DISTINCT period FROM running WHERE entity=? AND kind='journal' AND period<?", e, ym)) { const text = JSON.stringify(await monthReport(t.db, e, period)); await t.db.batch([t.db.q("INSERT OR IGNORE INTO period(entity,ym,state,report,digest,at) VALUES(?,?,'closed',?,?,?)", e, period, text, sha(text), t.now)]) }
+  for (const { period } of await t.db.all("SELECT DISTINCT period FROM running WHERE entity=? AND kind='journal' AND period<?", e, ym)) { const text = JSON.stringify(await monthReport(t.db, e, period)); await t.db.batch([t.db.q("INSERT OR IGNORE INTO period(entity,ym,state,report,digest,at) VALUES(?,?,'closed',?,?,?)", e, period, text, sha(text), t.now),
+    t.db.q("INSERT OR IGNORE INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'filing','','acknowledged',1,1,?,NULL,'made up',NULL,?)", `dc_filed_${m}_${period}`, e, JSON.stringify({ template: m === 'ID' ? 'coretax_retail' : 'myinvois_month', month: period }), t.now)]) }
 }
 /** Steps until nothing is left to move. */
 export async function settle(t: Rig, m: 'ID' | 'MY', months: number) {
@@ -35,7 +36,7 @@ export async function answers(t: Rig, orders: string[], lots: string[]) {
   const local = { ...t.w.ID.who.manager, grants: [{ role: 'manager' as const, location: t.w.ID.store }] }, see = async (who: any, label: string, name: string, p: Record<string, string> = {}) => { const c = new Ctx(t.env, who, t.now); let r; try { r = await view(c, name, p) } catch (x) { if (!(x instanceof Fail)) throw x; r = x.code } out[[name, label, ...Object.values(p)].join(' ')] = r; return r }
   const who = t.w.ID.who, months = (await t.db.all("SELECT DISTINCT period FROM running WHERE entity=? AND kind='journal' ORDER BY 1", e)).map(x => x.period as string)
   for (const [w, n] of [[who.owner, 'owner'], [local, 'one store']] as const) {
-    for (const v of ['console', 'work', 'lots', 'returns', 'reorder', 'membership', 'recalls', 'shifts', 'orders', 'customers']) await see(w, n, v)
+    for (const v of ['console', 'work', 'lots', 'returns', 'reorder', 'membership', 'recalls', 'shifts', 'capacity', 'orders', 'customers']) await see(w, n, v)
     for (const ym of [months[0], months.at(-2) ?? months[0]]) for (const v of ['report', 'report.lines']) await see(w, n, v, { from: ym + '-01', to: ym + '-28' })
     for (const lot of lots) { await see(w, n, 'trace', { lot }); await see(w, n, 'lot', { id: lot }) }
     for (const id of orders) { await see(w, n, 'order', { id }); await see(w, n, 'audit', { object: id }) }
@@ -44,6 +45,12 @@ export async function answers(t: Rig, orders: string[], lots: string[]) {
   }
   for (const ym of months) { await see(who.finance, 'finance', 'books', { ym }); for (const account of ['cash', 'revenue', 'inventory', 'deposits']) await see(who.finance, 'finance', 'ledger', { ym, account }) }
   for (const v of ['tenders', 'settlements']) await see(who.finance, 'finance', v); await see(who.warehouse, 'warehouse', 'sheet', { location: t.w.ID.store })
+  return out
+}
+/** The journal and order downloads of every month, page by page as the browser asks for them. They leave an audit row, so take them first and last. */
+export async function downloads(t: Rig) {
+  const out: Record<string, string> = {}, who = { ...t.w.ID.who.finance, stepUp: t.now + 60000 }
+  for (const { period: month } of await t.db.all("SELECT DISTINCT period FROM running WHERE entity=? AND kind='journal'", t.w.ID.entity)) for (const table of ['orders', 'journal']) { const rows: string[] = []; let after = ''; do { const r = await view(new Ctx(t.env, who, t.now), 'export', { table, month, after }); if (r.away) rows.push('away'); rows.push(...r.rows.map((x: Row) => JSON.stringify(x))); after = r.next ?? '' } while (after); out[`download ${table} ${month}`] = rows.sort().join('\n') }
   return out
 }
 /** Checks the two databases against each other: each pack against its receipt, the ledger, the stock carried over, and every audit seal from the first row on. */
@@ -86,8 +93,8 @@ if (import.meta.main) {
       const h = await prepare(t), sold = await t.sale('ID', t.w.ID.sku.S01)
       await h.grow(orders); const extra = movements - (await t.db.one('SELECT count(*) n FROM movement'))!.n; await h.move(Math.max(0, Math.ceil(extra / h.per.move))); await t.db.batch([t.db.q('DELETE FROM idem')]); t.now += 400 * DAY; await closeMonths(t)
       const { nextSeal } = await import('../server/archive.ts'); for (let x; (x = await nextSeal(t.db));) await t.db.batch([t.db.q('INSERT INTO audit_seal(upto,digest,at) VALUES(?,?,?)', x.upto, x.digest, t.now)])
-      const far = await t.shelf(), full = space(t.dir).main, lots = await busyLots(t), before = await answers(t, [sold.id], lots), was = { ...meter }, start = Date.now(), cpu = process.cpuUsage(), r = await settle(t, 'ID', 12), spent = process.cpuUsage(cpu); const work = { read: meter.read - was.read, written: meter.written - was.written }
-      const after = await answers(t, [sold.id], lots), differ = Object.keys(before).filter(k => JSON.stringify(before[k]) !== JSON.stringify(after[k])), bad = await proven(t.db, far), n = (await t.db.one('SELECT count(*) n FROM orders'))!.n
+      const far = await t.shelf(), full = space(t.dir).main, lots = await busyLots(t), files = await downloads(t), before: Record<string, unknown> = { ...await answers(t, [sold.id], lots), ...files }, was = { ...meter }, start = Date.now(), cpu = process.cpuUsage(), r = await settle(t, 'ID', 12), spent = process.cpuUsage(cpu); const work = { read: meter.read - was.read, written: meter.written - was.written }
+      const after: Record<string, unknown> = { ...await answers(t, [sold.id], lots), ...await downloads(t) }, differ = Object.keys(before).filter(k => JSON.stringify(before[k]) !== JSON.stringify(after[k])), bad = await proven(t.db, far), n = (await t.db.one('SELECT count(*) n FROM orders'))!.n
       log(`${n} orders. Moved ${r.n} records in ${r.packs} packs, ${Math.round((Date.now() - start) / 1000)} s; per pack ${Math.round(work.read / r.packs)} rows read, ${Math.round(work.written / r.packs)} written, about ${((spent.user + spent.system) / 1000 / r.packs).toFixed(1)} ms of processor time here (this process only)`)
       log(`${Object.keys(before).length} answers compared, ${differ.length} differ ${differ.slice(0, 5).join('; ')}`); log(bad.length ? bad.join('\n') : 'Every pack, ledger total, carried unit and audit seal matches')
       const now = space(t.dir), each = (x: number) => Math.round(x / n), body = (await far.one('SELECT sum(length(body)) n FROM pack'))!.n, real = body * await grain(far)

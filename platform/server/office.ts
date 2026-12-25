@@ -173,7 +173,7 @@ export const office: Record<string, View> = {
         c.db.one('SELECT upto,digest,at FROM audit_seal ORDER BY upto DESC LIMIT 1'), c.db.one('SELECT count(*) n FROM (SELECT 1 FROM audit WHERE seq>COALESCE((SELECT max(upto) FROM audit_seal),0) AND +entity=? LIMIT 1001)', c.entity)])
       const object = p.object ?? '', before = +(p.before ?? 0) || Number.MAX_SAFE_INTEGER
       const past = await withPast(c, 'audit', object, items, 60, r => r.seq < before && (!object || r.object === object || r.correlation === object), json => c.db.all(`SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail,a.correlation FROM ${asTable('audit', '?1')} a WHERE ?2='' OR a.person=?2 OR ${ofStores.replace('?', '?3')}`, json, own, near), before)
-      return { items: past.rows, seal, unsealed: waiting!.n, own: !!own, ...(past.away ? { away: true } : {}) }
+      return { items: past.rows, seal, unsealed: waiting!.n, own: !!own, today: marketDay(c), since: (await c.db.one("SELECT min(period) ym FROM running WHERE entity=? AND kind='journal' AND key=''", c.entity))!.ym, ...(past.away ? { away: true } : {}) }
     }
   },
   /** Old records: whether the archive is connected and on, what left, and on request a dry run that changes nothing. */

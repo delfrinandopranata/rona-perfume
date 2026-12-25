@@ -1,6 +1,6 @@
 // The way from the tills to the tax file for one month: what is still open at each step, and what comes next.
 import { closeBlockers, isMonth, marketDay } from './commands/finance.ts'
-import { varianceMonth } from './commands/shared.ts'
+import { filesOf, varianceMonth } from './commands/shared.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 
@@ -8,18 +8,10 @@ export interface Item { code: string; n?: number; id?: string }
 /** open: someone here can act. wait: the calendar, a second person or the tax office is next. later: an earlier step comes first. */
 export interface Step { id: 'tills' | 'payouts' | 'bank' | 'close' | 'file'; state: 'open' | 'wait' | 'later' | 'done'; items: Item[] }
 
-/** Each month's tax file that counts now: a corrected one gives way to its correction. */
-async function filesOf(c: Ctx) {
-  const rows = await c.db.all(`SELECT f.id,f.state,json_extract(f.data,'$.month') ym FROM doc f WHERE f.entity=?1 AND f.kind='filing' AND json_extract(f.data,'$.template') IN ('coretax_retail','myinvois_month')
-    AND NOT EXISTS(SELECT 1 FROM doc g WHERE g.entity=?1 AND g.kind='filing' AND json_extract(g.data,'$.corrects')=f.id) ORDER BY f.state='draft',f.updated DESC`, c.entity), of = new Map<string, Row>()
-  for (const f of rows) if (!of.has(f.ym)) of.set(f.ym, f)
-  return of
-}
-
 export async function monthPath(c: Ctx, asked = '') {
   const now = marketDay(c).slice(0, 7)
   // The running totals keep a month also after its entries moved to the archive.
-  const [months, files] = await Promise.all([c.db.all("SELECT r.period ym,EXISTS(SELECT 1 FROM period p WHERE p.entity=r.entity AND p.ym=r.period AND p.state='closed') closed FROM running r WHERE r.entity=? AND r.kind='journal' AND r.period<=? ORDER BY r.period", c.entity, now), filesOf(c)])
+  const [months, files] = await Promise.all([c.db.all("SELECT r.period ym,EXISTS(SELECT 1 FROM period p WHERE p.entity=r.entity AND p.ym=r.period AND p.state='closed') closed FROM running r WHERE r.entity=? AND r.kind='journal' AND r.period<=? ORDER BY r.period", c.entity, now), filesOf(c.db, c.entity)])
   if (months.at(-1)?.ym !== now) months.push({ ym: now, closed: 0 })
   // The oldest month with work comes first. A file the tax office still has to answer gives way to a month where someone can act.
   const past = months.filter(m => m.ym < now), stateOf = (m: Row) => files.get(m.ym)?.state as string | undefined

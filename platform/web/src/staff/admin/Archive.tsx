@@ -22,6 +22,6 @@ export default function Archive() {
 function Dry({ months }: { months: string }) {
   useLang(); const d = useView('archive', { months })
   return <Ready of={d}>{({ plan: p }) => <div className="grid gap-3" role="status"><p>{p.rows.some((r: Row) => r.n) ? <><b>{t('ar.would', { month: monthName(p.before), size: mb(p.bytes) })}</b> {t('ar.nothing')}</> : <><b>{t('ar.empty')}</b></>}</p>
-    {p.open_month && <Notice tone="warn">{t('ar.open', { month: monthName(p.open_month) })}</Notice>}
+    {p.open_month && <Notice tone="warn">{t('ar.open.' + p.why, { month: monthName(p.open_month) })}</Notice>}
     <Table caption={t('ar.try')} rows={p.rows as Row[]} id={r => r.kind} cols={[{ head: t('ar.kind'), cell: r => t('ar.' + r.kind) }, { head: t('ar.go'), num: true, cell: r => num(r.n) }, { head: t('ar.stay'), num: true, cell: r => num(r.stays) }, { head: t('ar.room'), num: true, cell: r => mb(r.bytes) }]} /><p className="max-w-prose text-sm text-soft">{t('ar.stay.why')}</p></div>}</Ready>
 }

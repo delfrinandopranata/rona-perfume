@@ -62,13 +62,19 @@ define({
     }
   }
 })
+/** What the inventory account should hold. An open tester was already booked as an expense, and a return keeps its cost in cogs until someone inspects it. Param: entity */
+const AT_COST = `(SELECT COALESCE(sum(s.qty*l.unit_cost),0) FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id JOIN lot l ON l.id=s.lot WHERE p.entity=?1 AND l.ownership<>'consignment' AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','recall','exception'))
+  -(SELECT COALESCE(sum(r.qty*l.unit_cost),0) FROM rma r JOIN lot l ON l.id=r.lot WHERE r.entity=?1 AND r.state='received' AND l.ownership<>'consignment')
+  -(SELECT COALESCE(sum(l.unit_cost),0) FROM tester x JOIN lot l ON l.id=x.lot WHERE x.entity=?1 AND x.state='open' AND l.state='recalled' AND l.ownership<>'consignment')`
+/** What was booked after the month. The shelves can only be read as they are now, so this takes them back to the end of the month. */
+const LATER = (account: string) => `(SELECT COALESCE(sum(amount),0) FROM running WHERE entity=?1 AND kind='ledger' AND key='${account}' AND period>?2)`
 /** Movements of the month plus the balances carried out of it. Sealed as text when the month closes. */
 export async function monthReport(db: Db, entity: string, ym: string) {
   const [rows, n, consignment, benefits, physical] = await Promise.all([
     db.all("SELECT key account,sum(CASE WHEN period=?2 THEN amount ELSE 0 END) amount,sum(amount) balance FROM running WHERE entity=?1 AND kind='ledger' AND period<=?2 GROUP BY key ORDER BY key", entity, ym),
     db.one("SELECT COALESCE(sum(n),0) n FROM running WHERE entity=? AND kind='journal' AND period=?", entity, ym),
-    db.one('SELECT COALESCE(sum(amount),0) n FROM consign_item WHERE entity=? AND statement IS NULL', entity),
+    db.one(`SELECT (SELECT COALESCE(sum(amount),0) FROM consign_item WHERE entity=?1 AND statement IS NULL)+${LATER('payable:consignment')} n`, entity, ym),
     db.one("SELECT COALESCE(sum(amount),0) n,COALESCE(sum(n),0) c FROM running WHERE entity=? AND kind='benefit' AND key LIKE '%:granted'", entity),
-    db.one("SELECT COALESCE(sum(s.qty*l.unit_cost),0) n FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id JOIN lot l ON l.id=s.lot WHERE p.entity=? AND l.ownership<>'consignment' AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','tester','recall','exception')", entity)])
+    db.one(`SELECT ${AT_COST}-${LATER('inventory')} n`, entity, ym)])
   return { ym, journals: n!.n as number, accounts: rows as { account: string; amount: number; balance: number }[], at_report: { stock_at_cost: physical!.n as number, consignment_unsettled: consignment!.n as number, benefits_open: benefits!.n as number, benefits_count: benefits!.c as number } }
 }
