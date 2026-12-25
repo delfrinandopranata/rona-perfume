@@ -122,7 +122,7 @@ define({
   'doc.save': {
     roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
     async run(c, i) {
-      const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403)
+      const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403); need(!k.wide || c.wide(...k.write), 'COMPANY_ONLY', 403)
       const data = obj(k.fields)(i.data, 'data'), here = (d: Row) => { if ('location' in k.fields) c.at(d.location, ...k.write) }; here(data)
       const expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
@@ -150,7 +150,7 @@ define({
     async run(c, i) {
       const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', i.id, c.entity), k = kinds[d.kind]; need(k, 'KIND', 404)
       const reviewed = k.reviewed.includes(i.to), who = reviewed || ['suspended', 'rejected', 'retired'].includes(i.to) ? [...new Set([...k.review, ...(reviewed ? [] : k.write)])] : k.write
-      need(c.has(...who), 'FORBIDDEN', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
+      need(c.has(...who), 'FORBIDDEN', 403); need(!k.wide || c.wide(...who), 'COMPANY_ONLY', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
       const data = JSON.parse(d.data), p = k.check?.(data, i.to); if ('location' in k.fields) c.at(data.location, ...who); need(!p, p!, 409)
       need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')

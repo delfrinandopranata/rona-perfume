@@ -5,8 +5,8 @@ import type { Row } from '../../lib/api.ts'
 import { date, money, num } from '../../lib/format.ts'
 import { pick, t, useLang } from '../../lib/lang.ts'
 import { Badge, Button, Dialog, Notice, Page, Ready, Section, Tab, Table, Tabs } from '../../ui/index.tsx'
-import { useMe } from '../me.ts'
-import { Act, Files, word } from '../office/parts.tsx'
+import { holds, useMe } from '../me.ts'
+import { Act, Files, Limited, word } from '../office/parts.tsx'
 
 const today = () => new Date().toISOString().slice(0, 10), three = (d: Row, k: string): string[] => ['id', 'ms', 'en'].map(l => d[`${k}_${l}`] ?? '')
 export default function Publishing() {
@@ -21,6 +21,9 @@ export default function Publishing() {
 }
 /** What each campaign earned. Missing attribution is said in words, never shown as zero. */
 function Results() {
+  const me = useMe(); return holds(me, ['marketing', 'finance', 'owner'], true) ? <Earned /> : <Limited roles={['marketing', 'finance', 'owner']} what="campaigns" />
+}
+function Earned() {
   const d = useView('campaigns')
   return <Ready of={d}>{x => x.items.length > 0 && <Section title={t('pb.results')}><p className="text-sm text-soft">{t('pb.results.lead')}</p>{x.partial && <Notice tone="warn">{t('pb.r.partial')}</Notice>}
     <Table caption={t('pb.results')} rows={x.items as Row[]} id={r => r.id} cols={[{ head: t('pb.campaign'), cell: r => <><b>{r.audience}</b><span className="block text-sm text-soft">{date(r.starts)} – {date(r.expires)}</span></> }, { head: t('pb.r.orders'), cell: r => r.linked ? <>{num(r.orders)}<Gaps r={r} /></> : <span className="text-warn">{t('pb.r.nolink')}</span> },

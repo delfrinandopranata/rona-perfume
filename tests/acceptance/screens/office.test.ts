@@ -19,3 +19,24 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
 test('the menu brings the page you are on into view', async () => {
   const p = await x.staff('owner', 'ID', '/staff/launch'), at = p.locator('aside [aria-current]'); await at.waitFor(); const b = (await at.boundingBox())!; assert(b.y >= 0 && b.y + b.height <= p.viewportSize()!.height)
 })
+/** The same person with every role held in one store only, as the server would describe them. */
+const near = (p: any, company: string[]) => p.route('**/api/v1/staff/me', async (r: any) => { const a = await r.fetch(), me = await a.json(); await r.fulfill({ response: a, json: { ...me, grants: me.grants.map((g: any) => ({ ...g, location: 'one-store' })), can: me.can.filter((op: string) => !company.includes(op)) } }) })
+for (const size of [undefined, small]) test(`a store role reads why company actions are missing${size ? ' on a phone' : ''}`, async () => {
+  const p = await x.staff('owner', 'ID', '/staff', size); await setLang(p, 2); await near(p, ['staff.invite', 'staff.grants', 'staff.suspend', 'location.save', 'location.source'])
+  for (const [path, words] of [['/staff/people', 'Inviting people'], ['/staff/organisation', 'Adding locations']]) { await p.goto(x.base + path); await p.getByText('Your role covers certain locations only').waitFor(); assert.ok(await p.getByText(words).isVisible()); assert.equal(await p.getByRole('button', { name: /Invite staff|Change access|Add location/ }).count(), 0); assert.deepEqual(await sound(p, path), []) }
+})
+for (const size of [undefined, small]) test(`an invitation says what a store role can and cannot do before it is sent${size ? ' on a phone' : ''}`, async () => {
+  const p = await x.staff('owner', 'MY', '/staff', size); await setLang(p, 2); await p.goto(x.base + '/staff/people'); await p.getByRole('button', { name: 'Invite staff' }).click(); const d = dialog(p), role = d.getByLabel('Role'), place = d.getByLabel('Location')
+  await role.selectOption('finance'); assert.equal(await d.getByText('Cannot', { exact: true }).count(), 0, 'a company role has no such limit'); await place.selectOption({ index: 1 }); await d.getByText('Cannot', { exact: true }).waitFor()
+  const said = new Set<string>(); for (const r of await role.locator('option').evaluateAll((o: any[]) => o.map(x => x.value).filter(Boolean))) { await role.selectOption(r); const words = await d.innerText(); assert.ok(!words.includes('pp.reach'), r); said.add(words.split('Cannot')[1]) } assert.ok(said.size >= 8, 'each kind of role is explained in its own words'); assert.deepEqual(await sound(p, 'invite'), [])
+})
+const road = { ym: '2026-11', running: false, closed: false, months: [{ ym: '2026-12', closed: 0 }, { ym: '2026-11', closed: 0 }], next: 'payouts', steps: [{ id: 'tills', state: 'done', items: [] }, { id: 'payouts', state: 'open', items: [{ code: 'PAYOUT_GAP', n: 2 }] }, { id: 'bank', state: 'open', items: [{ code: 'BANK_OPEN', n: 3 }] }, { id: 'close', state: 'later', items: [{ code: 'CLOSE_BLOCKED' }] }, { id: 'file', state: 'later', items: [{ code: 'FILE_AFTER' }] }] }
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: the month end reads as one path with the next step in view`, async () => {
+  const p = await x.staff('finance', market, '/staff', size); await setLang(p, 2); await p.route('**/api/v1/staff/month*', (r: any) => r.fulfill({ json: road }))
+  for (const [path, at] of [['/staff/payments', 'Tills'], ['/staff/shifts', 'Tills'], ['/staff/settlement', 'Marketplace'], ['/staff/payments?part=bank', 'Bank'], ['/staff/books?ym=2026-11', 'Close'], ['/staff/filings?ym=2026-11', 'Tax file']]) {
+    await p.goto(x.base + path); const bar = p.getByRole('complementary', { name: 'Next' }); await bar.waitFor(); assert.match(await bar.innerText(), /Marketplace payouts/); const b = (await bar.boundingBox())!; assert.ok(b.y >= 0 && b.y + b.height <= p.viewportSize()!.height + 1, path + ': the next step is in view')
+    assert.match((await p.locator('nav[aria-label="Month-end steps"] [aria-current=step]').textContent())!, new RegExp(at)); assert.deepEqual(await sound(p, path), [])
+  }
+  await p.getByRole('complementary', { name: 'Next' }).getByRole('link').click(); await p.waitForURL('**/staff/settlement?tab=gaps'); assert.equal(await p.getByRole('tab', { name: /Differences/ }).getAttribute('aria-selected'), 'true')
+  await p.goto(x.base + '/staff/month'); await p.getByRole('heading', { name: 'Still open' }).waitFor(); assert.deepEqual(await sound(p, 'month'), []); const list = await p.locator('main ol').first().innerText(); assert.ok(list.indexOf('Marketplace payouts') < list.indexOf('Bank matching') && !list.includes('Tills'), 'open steps first, finished ones apart')
+})

@@ -1,19 +1,22 @@
 // Marketplace payouts: read or import a statement, compare it with the orders, then with the bank.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, money, num, parseMoney } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
+import { useUrl } from '../../lib/router.tsx'
 import { Badge, Button, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Section, Select, State, Tab, Table, Tabs, Textarea } from '../../ui/index.tsx'
 import { MoneyInput } from '../../ui/form.tsx'
+import { MonthStep } from '../finance/Path.tsx'
 import { useMe } from '../me.ts'
 import { originName, shopName } from './parts.tsx'
 
 const kindName = (k: string) => has('ch.kind.' + k) ? t('ch.kind.' + k) : t('ch.kind.unknown', { code: k })
 const back = (n: number) => new Date(Date.now() - n * 86400000).toLocaleDateString('sv'), today = () => back(0)
 export default function Settlement() {
-  useLang(); const me = useMe(), d = useView('settlements'), ch = useView('channels'), [tab, setTab] = useState('statements'), [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState<'' | 'api' | 'file' | 'bank'>(''), [match, setMatch] = useState<Row | null>(null), [gap, setGap] = useState<Row | null>(null), may = (o: string) => me.can.includes(o), cash = (n: number) => money(n, me.currency), conns = (ch.data?.connections ?? []) as Row[], ready = conns.filter(c => ['read', 'shadow', 'limited', 'monitored'].includes(c.mode) && c.ops.includes('statement'))
-  return <Page title={t('nav.settlement')} lead={t('st.lead')} action={may('statement.import') && <div className="flex flex-wrap gap-2">{ready.length > 0 && <Button onClick={() => setAdd('api')}>{t('st.read')}</Button>}<Button look="plain" onClick={() => setAdd('file')}>{t('st.file')}</Button></div>}><Ready of={d}>{x => {
+  useLang(); const me = useMe(), d = useView('settlements'), ch = useView('channels'), part = new URLSearchParams(useUrl().split('?')[1]).get('tab') ?? 'statements', [tab, setTab] = useState(part), [open, setOpen] = useState<string | null>(null), [add, setAdd] = useState<'' | 'api' | 'file' | 'bank'>(''), [match, setMatch] = useState<Row | null>(null), [gap, setGap] = useState<Row | null>(null), may = (o: string) => me.can.includes(o), cash = (n: number) => money(n, me.currency), conns = (ch.data?.connections ?? []) as Row[], ready = conns.filter(c => ['read', 'shadow', 'limited', 'monitored'].includes(c.mode) && c.ops.includes('statement'))
+  useEffect(() => setTab(part), [part])
+  return <Page title={t('nav.settlement')} lead={t('st.lead')} action={may('statement.import') && <div className="flex flex-wrap gap-2">{ready.length > 0 && <Button onClick={() => setAdd('api')}>{t('st.read')}</Button>}<Button look="plain" onClick={() => setAdd('file')}>{t('st.file')}</Button></div>}><MonthStep at="payouts"><Ready of={d}>{x => {
     const now = (x.statements as Row[]).filter(s => s.state === 'current'), waiting = now.reduce((a, s) => a + s.net - s.banked, 0), openOrders = (x.orders as Row[]).filter(o => !o.closed)
     return <><dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-surface md:grid-cols-4">{([['st.waiting', cash(waiting), waiting !== 0], ['st.openorders', num(openOrders.length), openOrders.length > 0], ['st.gaps', num(x.variances.length), x.variances.length > 0], ['st.unmatched', num((x.bank as Row[]).filter(b => b.state === 'open').length), false]] as [string, string, boolean][]).map(([k, v, hot]) => <div key={k} className="grid content-start gap-1 p-4 outline outline-line"><dt className="text-sm text-soft">{t(k)}</dt><dd className={hot ? 'text-xl font-bold text-wine tabular-nums' : 'text-xl font-bold tabular-nums'}>{v}</dd></div>)}</dl>
       <Tabs label={t('nav.settlement')} value={tab} onChange={setTab} items={[{ id: 'statements', label: t('st.tab.statements') }, { id: 'orders', label: t('ch.tab.orders') }, { id: 'bank', label: t('st.tab.bank') }, { id: 'gaps', label: <>{t('st.gaps')} {x.variances.length > 0 && <Badge tone="warn">{num(x.variances.length)}</Badge>}</> }]}>
@@ -24,7 +27,7 @@ export default function Settlement() {
       </Tabs>
       <Dialog side open={!!open} onClose={() => setOpen(null)} title={t('st.one')}>{open && <Statement id={open} />}</Dialog><Read open={add === 'api'} shops={ready} onClose={() => setAdd('')} onDone={d.reload} /><File open={add === 'file'} shops={conns} onClose={() => setAdd('')} onDone={d.reload} /><Bank open={add === 'bank'} onClose={() => setAdd('')} onDone={d.reload} />
       <Match key={match?.id} bank={match} statements={now.filter(s => s.net > s.banked)} onClose={() => setMatch(null)} onDone={d.reload} /><Explain key={gap?.id ?? 'none'} gap={gap} onClose={() => setGap(null)} onDone={d.reload} /></>
-  }}</Ready></Page>
+  }}</Ready></MonthStep></Page>
 }
 /** The way from what buyers paid to what arrives, one kind per line. */
 const Bridge = ({ lines, currency }: { lines: Row[]; currency: string }) => { const sum = new Map<string, number>(); for (const l of lines) sum.set(l.kind, (sum.get(l.kind) ?? 0) + l.amount); return <Facts items={[...sum].map(([k, n]) => [kindName(k), <span className="tabular-nums">{money(n, currency)}</span>])} /> }
