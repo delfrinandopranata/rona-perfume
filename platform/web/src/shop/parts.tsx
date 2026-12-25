@@ -69,7 +69,7 @@ export const Wait = () => <p role="status" className="min-h-dvh py-24 text-soft"
 export const title = 'font-display text-5xl leading-[.92] tracking-tight break-words sm:text-7xl'
 /** Headings inside a page. Three sizes carry the whole shop: `title` for the page, this for its parts, bold text for a label. */
 export const sub = 'font-display text-3xl leading-none text-wine sm:text-4xl'
-export const Section = ({ title: name, children }: { title: ReactNode; children: ReactNode }) => <section className="grid min-w-0 gap-4 border-t border-line pt-6"><h2 className={sub}>{name}</h2>{children}</section>
+export const Section = ({ title: name, children }: { title: ReactNode; children: ReactNode }) => <section className="grid min-w-0 content-start gap-4 border-t border-line pt-6"><h2 className={sub}>{name}</h2>{children}</section>
 export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-4 pt-10 pb-8 lg:pt-14 lg:pb-10"><h1 className={cn(title, 'max-w-4xl text-wine')}>{name}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
 export function Copy({ text, label }: { text: string; label: string }) {
   const [done, set] = useState(false)
