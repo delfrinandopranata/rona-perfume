@@ -10,6 +10,12 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 - Each blocked or waiting requirement names its reason and next action in that file.
 - The staff phone tests take two minutes per language. They are one file each, so run them side by side.
 
+## Store limits
+
+A role held for one store reads and changes only that store. A command says so in one of three ways: `place` names the store, `c.at(...)` checks it inside, or `wide` asks for a role held for the whole company (`'asker'` lets the second person come from one store). A view uses `wide`, `within` or `scoped`. Two exceptions are deliberate: customers may bring goods back to any store, and a manager of one store may stop all sales in an emergency but not start them again. `tests/acceptance/server/scope.test.ts` and `acts.test.ts` try every read and every action as staff of another store, so a new one without a limit fails there.
+
+Waiting for the test site: migrations 0025, 0026 and 0027 are not applied there yet. `npm run platform:deploy` applies them.
+
 ## Conventions
 
 - Run Node 24. TypeScript runs directly, so use erasable syntax and `.ts` import endings.
