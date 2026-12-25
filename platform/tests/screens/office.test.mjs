@@ -256,3 +256,11 @@ test('Back shows a list with its search and filters as they were left, and a lin
   await s.goBack(); await left(); await s.getByRole('link', { name: 'Orders', exact: true }).first().click(); await main.getByLabel('Channel').waitFor(); await s.getByRole('link', { name: 'Stock and lots', exact: true }).first().click(); await s.waitForURL('**/staff/lots'); await find.waitFor(); assert.equal(await find.inputValue(), '', 'a link opens the page fresh')
   await s.context().close()
 })
+test('a short count opens a case in plain words that leads to the lot, where found units go back on sale', async () => {
+  const w = await person('warehouse', '/staff'), l = (await api(w, 'lots?state=released&at=' + at)).items.find(x => x.stock.some(k => k.location === at && k.bucket === 'available' && k.qty > 2)), n = l.stock.find(k => k.location === at && k.bucket === 'available').qty
+  const k = await act(w, 'count.submit', { location: at, lot: l.id, counted: n - 1 }), m = await person('manager', '/staff'); await act(m, 'count.approve', { id: k.id, accept: true, reason: 'Recounted' })
+  await w.addInitScript(() => localStorage.setItem('rona.lang', '0')); await w.goto(base + '/staff/operations'); const row = w.locator('main tbody tr').filter({ hasText: 'Hitungan kurang 1 unit' }).filter({ hasText: l.code }).first(); await row.getByRole('button').first().click()
+  await dialog(w).getByText(/Unit yang ditemukan dapat dijual lagi/).waitFor(); assert.doesNotMatch(await dialog(w).innerText(), /count:|ct_/); await wide(w); await dialog(w).getByRole('link', { name: new RegExp(l.code) }).click(); await w.waitForURL('**/staff/lots/' + l.id)
+  await m.goto(base + '/staff/lots/' + l.id); await m.locator('main tbody tr').filter({ hasText: 'Unexplained' }).first().getByRole('button', { name: 'Move' }).click(); await dialog(m).getByText(/If the units turn up/).waitFor(); assert.ok(await dialog(m).locator('option', { hasText: 'Ready to sell' }).count()); await wide(m)
+  await w.context().close(); await m.context().close()
+})

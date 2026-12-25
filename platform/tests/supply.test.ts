@@ -50,6 +50,23 @@ test('R036 a missing unit that turns up goes back without a gap in the books', a
   assert.equal(await t.account('ID', 'inventory'), inventory)
 })
 
+test('R036 missing units that turn up go on sale again with a second person, and a later count finds them before it makes new ones', async () => {
+  const w = t.w.ID, id = await lot('S02', 6), books = async () => [await t.account('ID', 'inventory'), await t.account('ID', 'write_off')], was = await books(), at = { lot: id, location: w.store }
+  const count = async (counted: number) => { const k = await t.do('ID', 'warehouse', 'count.submit', { location: w.store, lot: id, counted }); return t.do('ID', 'manager', 'count.approve', { id: k.id, accept: true, reason: 'Recounted' }) }
+  await count(3); assert.deepEqual([await t.qty(id, 'available'), await t.qty(id, 'exception')], [3, 3])
+  const found = { ...at, from: 'exception', to: 'available', qty: 1, reason: 'Found behind shelf' }; await refuses(t.do('ID', 'warehouse', 'stock.move', { ...found, from: 'damaged' }), 'INPUT')
+  await t.dual('ID', 'warehouse', 'manager', 'stock.move', found); assert.deepEqual([await t.qty(id, 'available'), await t.qty(id, 'exception')], [4, 2]); assert.deepEqual(await books(), was, 'their value never left the books')
+  await count(6); assert.deepEqual([await t.qty(id, 'available'), await t.qty(id, 'exception')], [6, 0]); assert.deepEqual(await books(), was)
+  await count(5); await count(8); assert.deepEqual([await t.qty(id, 'available'), await t.qty(id, 'exception')], [8, 0]); assert.deepEqual(await books(), [was[0] + 2000, was[1] - 2000], 'only the two beyond the missing one are new')
+  await count(7); await t.do('ID', 'safety', 'lot.hold', { id, reason: 'Look again' }); await refuses(t.dual('ID', 'warehouse', 'manager', 'stock.move', found), 'LOT_HELD')
+})
+
+test('a case about missing units names the lot, the product and the store', async () => {
+  const w = t.w.ID, id = await lot('S02', 4), code = (await t.db.one('SELECT code FROM lot WHERE id=?', id))!.code, tr = await t.do('ID', 'warehouse', 'transfer.send', { lot: id, from: w.store, to: w.warehouse, qty: 4 }); await t.do('ID', 'warehouse', 'transfer.receive', { id: tr.id, received: 3 })
+  const k = (await t.view('ID', 'manager', 'docs', { kind: 'issue' })).items.find((d: any) => d.subject === 'transfer:' + tr.id), places = Object.fromEntries((await t.db.all('SELECT id,name FROM location')).map(l => [l.id, l.name]))
+  assert.deepEqual([k.point.lot, k.point.code, k.point.origin, k.point.place], [id, code, places[w.store], places[w.warehouse]]); assert(k.point.name)
+})
+
 test('R005 a store manager cannot approve counts or set prices outside their store', async () => {
   const w = t.w.ID
   const k = await t.do('ID', 'warehouse', 'count.submit', { location: w.second!, lot: w.lot.S01, counted: 1 })
