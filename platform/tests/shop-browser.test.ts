@@ -42,6 +42,16 @@ test('delivery appears only with an approved carrier, needs an address and charg
   assert.equal(o.fulfil, 'delivery'); assert.equal(o.fee, 18000); assert(!o.gift.includes('Example street'), 'the address is stored sealed'); assert.deepEqual(wrong, []); await ctx.close()
 })
 
+// Alone, because the refusal holds for every visitor of this test site.
+test('R014 a returning visitor sees the shop\'s own message when the host refuses', { skip }, async () => {
+  const { ctx, page } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); await until(page, '!!navigator.serviceWorker.controller')
+  try {
+    for (const status of [429, 503]) { x.refuse.status = status; await page.goto(`${x.base}/id/en/collection`); await page.getByRole('button', { name: s('retry') }).first().waitFor(); assert.equal(await page.getByText('Error 1027').count(), 0); await sound(page, `id-en-refused-${status}@390`) }
+    x.refuse.status = 0; await page.getByRole('button', { name: s('retry') }).first().click(); await page.locator('[data-scent]').first().waitFor()
+    assert.equal((await page.goto(`${x.base}/id/en/scent/none`))!.status(), 404, 'a missing page keeps its own answer'); await page.getByText(s('missing_t')).first().waitFor()
+  } finally { x.refuse.status = 0; await ctx.close() }
+})
+
 // Each part has its own browser session, so they can run side by side.
 describe('storefront', { concurrency: 3 }, () => {
 for (const [where, l] of [['id/id', 0], ['id/en', 2], ['my/ms', 1]] as const) test(`every page is readable and accessible: ${where}`, { skip }, async () => {
@@ -199,10 +209,10 @@ test('the opening scent changes by key, tab and swipe, and never by itself', { s
 test('the first picture starts, on its own colour, before a slow catalogue answers', { skip }, async () => {
   for (const [path, file, ground] of [['', 'bottle-fresh', 'rgb(230, 198, 92)'], ['my/ms/scent/bara', 'bottle-woody', 'rgb(63, 18, 16)']] as const) {
     const { ctx, page, wrong } = await visit(390); let answered = 0, picture = 0; page.on('request', r => { if (r.url().includes(file)) picture ||= Date.now() })
-    await page.addInitScript("window.moved = 0; new PerformanceObserver(l => l.getEntries().forEach(e => { window.moved += e.value })).observe({ type: 'layout-shift', buffered: true })")
+    await page.addInitScript("window.moved = 0; window.what = []; new PerformanceObserver(l => l.getEntries().forEach(e => { moved += e.value; what.push(Math.round(e.startTime) + ' ' + e.value.toFixed(3) + ' ' + e.sources.map(s => (s.node?.outerHTML ?? s.node?.data ?? '').slice(0, 80) + ' ' + [s.previousRect.y, s.previousRect.height, s.currentRect.y, s.currentRect.height].map(Math.round)).join(' | ')) })).observe({ type: 'layout-shift', buffered: true })")
     await page.route('**/shop/catalogue**', async r => { await new Promise(f => setTimeout(f, 1500)); answered = Date.now(); await r.continue() }); await page.goto(`${x.base}/${path}`, { waitUntil: 'commit' }); await page.getByRole('status').first().waitFor()
     assert.equal(answered, 0, 'still waiting for the catalogue'); assert.equal(await page.evaluate('getComputedStyle(document.documentElement).backgroundColor'), ground); await sound(page, `waiting-${file}@390`)
-    await ready(page); assert(picture > 0 && picture < answered - 500, `picture ${picture}, catalogue ${answered}`); assert.equal(await page.evaluate('document.documentElement.dataset.field ?? ""'), ''); assert(await page.evaluate<number>('window.moved') < 0.02, 'nothing jumps'); assert.deepEqual(wrong, []); await ctx.close()
+    await ready(page); assert(picture > 0 && picture < answered - 500, `picture ${picture}, catalogue ${answered}`); assert.equal(await page.evaluate('document.documentElement.dataset.field ?? ""'), ''); assert(await page.evaluate<number>('window.moved') < 0.02, 'jumped: ' + await page.evaluate('what.join()')); assert.deepEqual(wrong, []); await ctx.close()
   }
 })
 for (const [code, width] of [['id/id', 390], ['my/ms', 390], ['id/en', 390], ['id/en', 820], ['my/en', 1440]] as const) test(`the bottle stands before the catalogue answers and the page takes over in the same place: ${code} at ${width}`, { skip }, async () => {

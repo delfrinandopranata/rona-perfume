@@ -18,10 +18,13 @@ export async function site() {
   for (const l of String(readFileSync(dist + '/_headers')).split('\n')) if (/^\S/.test(l)) rules.push({ path: new RegExp('^' + l.trim().replace(/\./g, '\\.').replace(/\*/g, '.*') + '$'), set: [] }); else if (l.trim()) { const i = l.indexOf(':'); rules.at(-1)!.set.push([l.slice(0, i).trim(), l.slice(i + 1).trim()]) }
   /** Files served in place of the built ones, to act out a new release. */
   const swap = new Map<string, string>()
+  /** A status here answers everything that needs the Worker, as Cloudflare does once a daily limit is used up. */
+  const refuse = { status: 0 }
   rig.env.ASSETS = { fetch: async () => new Response(swap.get('/') ?? readFileSync(dist + '/index.html')) } as any
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
     if (workerFirst(url.pathname)) {
+      if (refuse.status) { res.writeHead(refuse.status, { 'content-type': 'text/html' }).end('<h1>Error 1027</h1>'); return }
       const parts: Buffer[] = []; for await (const c of req) parts.push(c as Buffer)
       const r = await worker.fetch(new Request(url, { method: req.method, headers: req.headers as Record<string, string>, body: parts.length ? Buffer.concat(parts) : undefined }) as any, rig.env, { waitUntil() {}, passThroughOnException() {} } as any), plain = Buffer.from(await r.arrayBuffer()), zip = !url.pathname.startsWith('/api/') && /gzip/.test(String(req.headers['accept-encoding'])), out = zip ? gzipSync(plain) : plain
       res.writeHead(r.status, { ...Object.fromEntries(r.headers), ...(zip ? { 'content-encoding': 'gzip' } : {}) }).end(out); return
@@ -34,6 +37,6 @@ export async function site() {
   })
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
   const browser = await chromium.launch({ executablePath: browserPath, args: ['--no-sandbox'] })
-  return { rig, browser, swap, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
+  return { rig, browser, swap, refuse, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
 }
 export type Site = Awaited<ReturnType<typeof site>>

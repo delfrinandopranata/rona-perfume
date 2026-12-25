@@ -46,6 +46,7 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 - The synthetic site sends `noindex` everywhere, has no site map, and its previews say that everything is an example.
 - `first` in that file names the addresses that reach the Worker before the static files. `wrangler.example.jsonc` has to hold the same list and the release gate compares them. Each page opened directly at one of them costs one request. This is not in the table below. Bag, checkout, orders and staff pages stay static.
 - The preview pictures in `platform/web/public/assets/share` are drawn by `node platform/tools/share.ts`.
+- When Cloudflare refuses a page (429 at the daily limit, or a 5xx), a returning visitor gets the kept shop page with its own message (`sw.js`). A first-time visitor still sees Cloudflare's page.
 - Not tried yet: a real chat app or a search engine reading the live site.
 
 ## Room on the free plan

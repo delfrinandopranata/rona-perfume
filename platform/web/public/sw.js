@@ -17,6 +17,7 @@ self.addEventListener('message', e => {
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url)
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.search || u.pathname.startsWith('/api/')) return
-  if (e.request.mode === 'navigate') return e.respondWith(fetch(e.request).catch(async () => (await (await caches.open(name)).match('/')) ?? Response.error()))
+  // Without a connection, and when the host itself refuses (its daily limit, or a fault), the kept page opens and says so in the shop's own words.
+  if (e.request.mode === 'navigate') return e.respondWith((async () => { const r = await fetch(e.request).catch(() => null); return r && r.status !== 429 && r.status < 500 ? r : (await (await caches.open(name)).match('/')) ?? r ?? Response.error() })())
   if (own(u.pathname)) e.respondWith(caches.open(name).then(async c => { const hit = await c.match(e.request); if (hit) return hit; const r = await fetch(e.request); if (good(r)) await c.put(e.request, r.clone()); return r }))
 })
