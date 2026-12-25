@@ -66,7 +66,7 @@ export async function run(env: Env, actor: Actor, op: string, raw: any, key: str
   const scope = actor.entity + ':' + actor.person
   const prior = async () => {
     const row = await c.db.one('SELECT digest,result FROM idem WHERE scope=? AND op=? AND k=?', scope, op, key)
-    if (row) need(row.digest === digest, 'REPLAY_CHANGED')
+    if (row) { need(row.digest !== stopped, 'STOPPED'); need(row.digest === digest, 'REPLAY_CHANGED') }
     return row ? { ...JSON.parse(row.result), replay: true } : null
   }
   const before = await prior()
@@ -87,6 +87,17 @@ export async function run(env: Env, actor: Actor, op: string, raw: any, key: str
     throw translate(e)
   }
   return result
+}
+
+/** Marks a key that its sender gave up on. No input has this digest, so a request that still arrives late is refused. */
+const stopped = 'stopped'
+/** Answers whether a change whose reply got lost was saved. One that was not is closed for good, so 'not saved' stays true. */
+export async function settle(env: Env, actor: Actor, op: unknown, key: unknown, now = Date.now()): Promise<Row> {
+  need(typeof op === 'string' && registry[op], 'UNKNOWN_COMMAND', 404); need(typeof key === 'string' && /^[\w-]{12,80}$/.test(key), 'IDEMPOTENCY_KEY', 400)
+  const db = new Db(env.DB), scope = actor.entity + ':' + actor.person
+  await db.batch([db.q('INSERT INTO idem(scope,op,k,digest,result,at) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING', scope, op, key, stopped, '{}', now)])
+  const row = (await db.one('SELECT digest,result FROM idem WHERE scope=? AND op=? AND k=?', scope, op, key))!
+  return row.digest === stopped ? { saved: false } : { saved: true, result: JSON.parse(row.result) }
 }
 
 async function ask(c: Ctx, op: string, input: Row, digest: string, key: string, approvers: Role[], scope: string) {

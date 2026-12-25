@@ -1,11 +1,12 @@
 // Pieces shared by the product, stock, store and service screens.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { num, volume } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
+import { watchDraft } from '../../lib/unsure.ts'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
 import { Button, Dialog, Notice, Outcome, cn } from '../../ui/index.tsx'
@@ -64,6 +65,14 @@ export function useChoices() {
     skuLabel: (id: string) => { const k = items.find(x => x.id === id); return k ? skuName(k) : id }, place: (id: string) => id === '*' ? t('everywhere') : places.find(l => l.id === id)?.name ?? id, zone: (id: string) => places.find(l => l.id === id)?.tz as string | undefined,
     reload: () => { c.reload(); o.reload() }
   }
+}
+/** Typed entries that survive a reload in this tab. `kept` is true while entries from before the page was loaded are on screen. They are cleared here when a change whose answer got lost turns out to be saved. */
+export function useDraft<T extends object>(key: string, blank: T, begun: (v: T) => boolean) {
+  const [v, put] = useState<T>(() => { try { return { ...blank, ...JSON.parse(sessionStorage.getItem(key) ?? '{}') } } catch { return blank } }), [kept, keep] = useState(() => begun(v)), [turn, next] = useState(0), some = begun(v)
+  const clear = () => { sessionStorage.removeItem(key); keep(false); put(blank); next(n => n + 1) }, end = useRef(clear); end.current = clear
+  useEffect(() => { if (some) sessionStorage.setItem(key, JSON.stringify(v)); else { sessionStorage.removeItem(key); keep(false) } }, [v, some, key])
+  useEffect(() => watchDraft(key, () => end.current()), [key])
+  return { v, set: put, clear, turn, draft: { store: key }, note: kept && some ? <Notice action={<Button look="plain" size="sm" onClick={clear}>{t('kept.clear')}</Button>}>{t('kept.draft')}</Notice> : null }
 }
 /** The outlet a person works in. The last choice is kept on this device, since most people stay in one place all day. */
 export function usePlace(places: { value: string }[]) {
