@@ -204,3 +204,11 @@ test('a person limited to one store is offered only what the server accepts', as
   const f = await as('finance@second', '/staff/payments'); await see(f, 'Your role is limited to some stores.'); assert.equal(await f.getByRole('link', { name: 'Bank' }).count(), 0)
   const all = await as('finance', '/staff/payments'); await button(all, 'Record unknown money').waitFor(); assert.equal(await all.getByText('Your role is limited to some stores.').count(), 0)
 })
+
+test('goods sold by another store are taken back on a phone from the receipt number', async () => {
+  const m = await as('manager', '/staff', 'MY'), sales = (await api(m, 'orders?state=done')).items, p = await as('cashier@warehouse', '/staff/returns', 'MY', 390); let o; for (const x of sales) if ((await api(p, 'bringback?number=' + x.number)).lines?.some(l => l.left)) { o = x; break } assert.ok(o)
+  await button(p, 'Take goods back').click(); const d = dialog(p), number = d.getByLabel('Number on the receipt'); await number.fill(o.number.slice(0, -1)); await number.press('Enter'); await see(d, refusals['err.NO_RETURN'][2]); await number.fill(o.number); await number.press('Enter'); await see(d, 'makes the refund')
+  const buy = (await d.innerText()); assert.ok(buy.includes(o.number)); assert.ok(!/RM/.test(buy), 'no price or payment is shown')
+  await d.getByRole('radio', { name: /can come back/ }).first().check(); await fill(d, { Lot: 1, Seal: 'Sealed', Reason: 'Changed mind' }); await button(d, 'Receive goods').click(); await see(d, 'Goods received into quarantine'); await see(d, 'makes the refund')
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+})

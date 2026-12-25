@@ -1,5 +1,6 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
-import { DAY, ground } from './core.ts'
+import { throttle } from './auth.ts'
+import { DAY, Fail, ground } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 
@@ -103,6 +104,23 @@ export const storeViews: Record<string, View> = {
     roles: returnRoles, async run(c) {
       const f = within(c, returnRoles, 'o.location')
       return { now: c.now, items: await c.db.all(`SELECT r.id,r.qty,r.reason,r.seal,r.state,r.disposition,r.value,r.due,r.at,r.lot,r.line,o.id order_id,o.number,o.origin,o.currency,o.location,k.code,k.volume_ul,s.name,l.code lot_code,(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1) place,(SELECT json_group_array(json_object('lot',t.id,'code',t.code)) FROM (SELECT DISTINCT t.id,t.code FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=r.line AND h.state='done') t) sold FROM rma r JOIN orders o ON o.id=r.order_id JOIN order_line x ON x.id=r.line JOIN sku k ON k.id=x.sku JOIN scent s ON s.id=k.scent LEFT JOIN lot l ON l.id=r.lot WHERE r.entity=? AND ${f.sql} ORDER BY CASE r.state WHEN 'requested' THEN 0 WHEN 'received' THEN 1 ELSE 2 END,r.due LIMIT 100`, c.entity, f.arg).then(rows => rows.map(r => ({ ...r, sold: JSON.parse(r.sold) }))) }
+    }
+  },
+  /**
+   * What can still come back from one sale, for a store that did not make it. It takes a complete receipt number, gives the same answer for an
+   * unknown number as for a sale with nothing left to return, and names no customer, contact, price or payment.
+   */
+  bringback: {
+    roles: ['cashier', 'manager'], async run(c, p) {
+      await throttle(c.db, 'bringback:' + c.actor.staff, 30, 15 * 60000, c.now)
+      const o = await c.db.one('SELECT o.id,o.number,o.day,o.location,n.name store FROM orders o JOIN location n ON n.id=o.location WHERE o.entity=? AND o.number=?', c.entity, (p.number ?? '').trim().toUpperCase())
+      const [rows, lots, asked] = o ? await Promise.all([
+        c.db.all(`SELECT l.id,l.fulfilled-l.returned "left",k.volume_ul,k.kind,s.name,${ground('s')} FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.order_id=? AND l.fulfilled>l.returned ORDER BY s.name`, o.id),
+        c.db.all("SELECT h.line,t.id lot,t.code,sum(h.qty)-COALESCE((SELECT sum(r.qty) FROM rma r WHERE r.line=h.line AND r.lot=h.lot AND r.state IN ('received','closed')),0) qty FROM hold h JOIN lot t ON t.id=h.lot WHERE h.order_id=? AND h.state='done' GROUP BY h.line,h.lot", o.id),
+        c.db.all("SELECT id,line,qty FROM rma WHERE order_id=? AND state='requested' ORDER BY at", o.id)]) : [[], [], []]
+      const lines = rows.map((l): Row => { const waiting = asked.filter(r => r.line === l.id).map(({ id, qty }) => ({ id, qty })); return { ...l, left: l.left - waiting.reduce((a, r) => a + r.qty, 0), waiting, lots: lots.filter(x => x.line === l.id && x.qty > 0).map(({ lot, code, qty }) => ({ lot, code, qty })) } }).filter(l => l.lots.length && (l.left > 0 || l.waiting.length))
+      if (!o || !lines.length) throw new Fail('NO_RETURN', 404)
+      return { order: o.id, number: o.number, day: o.day, location: o.location, store: o.store, lines }
     }
   },
   /** What to count at one place. It names the lots and leaves the quantities out, so the count stays blind. */
