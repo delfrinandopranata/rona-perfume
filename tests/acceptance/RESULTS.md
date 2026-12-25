@@ -2,11 +2,15 @@
 
 Revision 4dd9366, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 286 pass · ❌ 3 fail · ⏳ 0 pending, out of 289 checks
+✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on 4dd9366 gave 289 of 289. It was not repeated on e621ab2 or on 8b2cf09 (25 December 2026). On 8b2cf09 these were run: `server/acts`, `service`, `security`, `opening`, `visits`, the four download tests of `server/oldmonth`, and `screens/begin`, `shop`, `carriers`, `archive`, `staff` and `office`. 112 of 120 tests passed. The 8 failures are defects 33 to 37, each in both countries.
+The full run on 4dd9366 gave 289 of 289. It was not repeated on a later version. On 7b63094 (25 December 2026) these were run: `server/opening`, `visits`, `selling`, `scope`, `together`, `start`, `service` and `acts`, and `screens/begin`, `shop`, `staff` and `carriers`. 151 of 153 tests passed. The 2 failures are defect 38, once in each country.
 
-**96 of the 289 checks have a result from 8b2cf09.** The other 193 keep the result of an earlier version. A check on this list may also have tests that were not repeated. Run on 8b2cf09: R003.1, R006.1, R006.3, R007.2, R008.1, R008.4, R009.1, R009.2, R010.1, R011.1, R011.2, R011.3, R011.4, R012.1, R014.1, R014.2, R017.2, R045.1, R045.2, R045.3, R047.2, R048.2, R048.3, R049.1, R049.2, R050.1, R054.1, R054.2, R061.1, R088.2, R089.1, R089.2, R090.1, R090.2, R091.1, R091.2, R092.1, R093.1, R093.2, R094.1, R094.2, R095.1, R096.1, R097.1, R097.2, R098.1, R098.2, R099.1, R099.2, R100.1, R101.1, R101.2, R102.1, R102.2, R103.1, R103.2, R104.1, R104.2, R105.1, R106.1, R106.2, R107.1, R107.2, R108.1, R108.2, R109.1, R109.2, R109.3, R110.1, R110.2, R111.1, R111.2, R112.2, R113.1, R113.2, R114.1, R115.1, R115.2, R116.1, R116.2, R117.1, R117.2, R118.1, R118.2, R119.1, R119.2, R120.1, X01, X02, X03, X04, X05, X07, X08, X09, J13.
+**120 of the 289 checks have a result from 7b63094.** Another 12 were last run on 8b2cf09, and 157 keep the result of an earlier version. A check on these lists may also have tests that were not repeated.
+
+Run on 7b63094: R004.2, R006.1, R006.3, R007.1, R007.3, R008.1, R009.1, R009.2, R010.1, R011.1, R011.2, R011.3, R011.4, R012.1, R014.2, R017.2, R032.1, R045.1, R045.2, R045.3, R046.1, R046.2, R047.1, R047.2, R048.1, R048.2, R048.3, R049.1, R049.2, R050.1, R050.2, R050.3, R051.1, R052.1, R052.2, R053.1, R054.1, R054.2, R055.1, R055.2, R056.1, R056.2, R057.1, R057.2, R058.1, R058.2, R059.1, R059.2, R060.1, R060.2, R061.1, R061.2, R062.1, R062.2, R063.1, R063.2, R064.1, R064.2, R064.3, R088.2, R089.1, R089.2, R090.1, R090.2, R091.1, R091.2, R092.1, R093.1, R093.2, R094.1, R094.2, R095.1, R096.1, R097.1, R097.2, R098.1, R098.2, R099.1, R099.2, R100.1, R101.1, R101.2, R102.1, R102.2, R103.1, R103.2, R104.1, R104.2, R105.1, R106.1, R106.2, R107.1, R107.2, R108.1, R108.2, R109.1, R109.2, R109.3, R110.1, R110.2, R111.1, R111.2, R112.1, R112.2, R112.3, R113.1, R113.2, R114.1, R115.1, R115.2, R116.1, R116.2, R117.1, R117.2, R118.1, R118.2, R119.1, R119.2, R120.1, J13.
+
+Last run on 8b2cf09: R003.1, R007.2, R008.4, R014.1, X01, X02, X03, X04, X05, X07, X08, X09.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -25,7 +29,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on e621ab2 or on 8b
 | ✅ | R005.2 | A recovered account cannot change payment details until a new factor is enrolled |  |
 | ✅ | R005.3 | A recovery code and an invitation each work once |  |
 | ✅ | R005.4 | An expired session is refused |  |
-| ❌ | R006.1 | Finance reads landed cost and a picker gets no cost field at all | finance staff of one store see the worth of company-wide requests (37) |
+| ✅ | R006.1 | Finance reads landed cost and a picker gets no cost field at all |  |
 | ✅ | R006.2 | Suspending a shop refuses its next API and export request |  |
 | ✅ | R006.3 | Every role is refused each action outside its scope |  |
 | ✅ | R007.1 | A requester cannot approve their own refund, including from a second login |  |
@@ -267,8 +271,8 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on e621ab2 or on 8b
 | ✅ | R115.3 | A campaign shows its margin after returns against its holdout |  |
 | ✅ | R116.1 | A new adapter starts disabled |  |
 | ✅ | R116.2 | Passing an import test does not enable stock writes or messaging |  |
-| ❌ | R117.1 | Accepted, quarantined and excluded rows add up to the source rows | a sheet with a very large worth cannot be opened (34); a shop that is closed or has nothing to sell (35, 36) |
-| ❌ | R117.2 | A repeat import changes nothing | two sheets approved at the same moment make the same lot twice (33) |
+| ❌ | R117.1 | Accepted, quarantined and excluded rows add up to the source rows | a stock sheet worth more than 10,000,000,000 is accepted but cannot be used (38) |
+| ✅ | R117.2 | A repeat import changes nothing |  |
 | ✅ | R118.1 | A new cashier completes a mock pickup and escalates a blocked refund with no administrator role |  |
 | ✅ | R118.2 | Practice material exists in all three languages |  |
 | ✅ | R119.1 | A passing storefront build does not enable a stalled seller route |  |
