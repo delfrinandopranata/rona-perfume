@@ -7,6 +7,7 @@ import './commands/trade.ts'
 import './commands/finance.ts'
 import './commands/launch.ts'
 import './usage.ts'
+import './push.ts'
 import './vendors/index.ts'
 import { Db, Fail, need, translate } from './core.ts'
 import type { Env, Row } from './core.ts'
@@ -19,6 +20,7 @@ import { label } from './commands/actions.ts'
 import { dispatch, sweep } from './jobs.ts'
 import { currentMode, flush } from './usage.ts'
 import { page } from './head.ts'
+import { tell } from './push.ts'
 import { pushed, returned, store } from './grants.ts'
 
 const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" }
@@ -48,7 +50,8 @@ async function shopPage(env: Env, m: string, now: number) {
 }
 /** Commands that change what the shop lists. After one of them the next visitor gets a new copy. */
 const relists = /^(price|doc|sku|scent|house|recipe|switch|recall|lot|location|setting|allocation|approval|entity|shop|onboard)\./
-export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
+/** `later` runs work that the answer does not wait for. */
+export async function handle(req: Request, env: Env, now = Date.now(), later: (p: Promise<unknown>) => void = () => {}): Promise<Response> {
   const began = Date.now()
   const url = new URL(req.url), path = url.pathname, ip = req.headers.get('cf-connecting-ip') ?? 'local', get = req.method === 'GET'
   need(get || req.method === 'POST', 'METHOD', 405)
@@ -79,7 +82,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
       throw new Fail('NOT_FOUND', 404)
     }
     const b = await body(req)
-    if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') return reply(await pub.submit(env, b, ip, now)); if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now))
+    if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') { const out = await pub.submit(env, b, ip, now); later(tell(env, now, out.id)); return reply(out) } if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now))
     if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b, now)) }
     if (act === 'review') return reply(await pub.review(env, b, ip, now))
     if (act === 'return') return reply(await pub.askReturn(env, b, ip, now))
@@ -101,6 +104,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
     if (relists.test(op) && !out.replay) { // Marked also when there is no copy, and with the time after the change, so a visitor who read the old list meanwhile can't store it.
       const db = new Db(env.DB); await db.batch([db.q("INSERT INTO shop_page(market,entity,at,body) VALUES(?,?,?,'') ON CONFLICT(market) DO UPDATE SET at=max(at,excluded.at),body=''", actor.market, actor.entity, now + Date.now() - began)]) }
+    // Paid in full now, perhaps. Whoever packs it hears of it at once.
+    if (['tender.record', 'tender.match'].includes(op) && b.order && !out.replay) later(tell(env, now, String(b.order)))
     if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
     // Each look at an address is its own request with its own audit entry, so a used key opens nothing.
     if (['trade.address', 'order.address', 'shipment.label'].includes(op) && out.replay) throw new Fail('ASK_AGAIN', 409)
@@ -116,7 +121,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext) {
     const now = Date.now(); let res: Response
-    try { res = await page(req, env, now, m => shopPage(env, m, now)) ?? await handle(req, env, now) } catch (e) {
+    try { res = await page(req, env, now, m => shopPage(env, m, now)) ?? await handle(req, env, now, p => ctx.waitUntil(p.catch(() => {}))) } catch (e) {
       const f = translate(e)
       if (f instanceof Fail) res = reply({ code: f.code, detail: f.detail }, f.status)
       else { const ref = crypto.randomUUID().slice(0, 8); console.error(JSON.stringify({ ref, at: now, path: new URL(req.url).pathname.split('/').slice(0, 5).join('/'), type: f.name, message: f.message.replace(/'[^']*'/g, "'…'").slice(0, 200) })); res = reply({ code: 'UNAVAILABLE', ref }, 503) }
@@ -124,6 +129,6 @@ export default {
     ctx.waitUntil(flush(env, now).catch(() => {}))
     return res
   },
-  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) { const now = Date.now(); ctx.waitUntil((async () => { await sweep(env, now, await currentMode(env, now)); await flush(env, now, true) })()) }
+  async scheduled(_e: ScheduledController, env: Env, ctx: ExecutionContext) { const now = Date.now(); ctx.waitUntil((async () => { await sweep(env, now, await currentMode(env, now)); await tell(env, now).catch(() => {}); await flush(env, now, true) })()) }
 } satisfies ExportedHandler<Env>
 export { connection }

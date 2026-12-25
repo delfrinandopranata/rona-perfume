@@ -10,7 +10,7 @@ export interface Copy { format: 1; at: number; auditSeq: number; tables: Record<
 export interface Totals { journal: Rows; stock: Rows; consent: Rows; customers: number; orders: number }
 const all = async (db: D1Database, sql: string, ...a: any[]) => (await db.prepare(sql).bind(...a).all()).results as Rows
 /** Sign-in material never leaves with a recovery copy. Staff enrol again after a restore. */
-const skip = ['session', 'invite', 'throttle', 'oauth_state', 'idem', 'usage_day', 'quote', 'basket', 'shop_page']
+const skip = ['session', 'invite', 'throttle', 'oauth_state', 'idem', 'usage_day', 'quote', 'basket', 'shop_page', 'push_key', 'push_device']
 const secretColumns: Record<string, string[]> = { staff: ['totp', 'key_hash', 'recovery_hash'], connection: ['token_enc', 'refresh_enc'] }
 
 export async function totals(db: D1Database): Promise<Totals> {

@@ -62,7 +62,15 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 
 - `platform/web/src/staff/work.ts` compares each read of the waiting work with the one before. An order that became ready to prepare shows a notice on every staff page, and the number waiting stands on the browser tab and the app's icon.
 - The sound is off until someone turns it on in the menu, for that device only (`chime.ts`). With it on, the page also keeps reading while another window is in front. It can be up to three minutes late.
-- It needs the page open and the screen on. A sleeping phone or tablet hears nothing: that would need push messages, which are not built.
+- For a phone or tablet whose screen is off, a message goes through the browser's own free push host (Google, Mozilla, Apple or Microsoft). `platform/server/push.ts` decides who gets one, `platform/server/vendors/push.ts` signs and sends it, `platform/web/public/sw.js` shows it.
+  - Off for a company until its owner, or a manager of the whole company, allows it under Organisation, Rules. Then each person turns it on in the menu of their own device. Buyers have no way in.
+  - The message is empty. The words come from the device, so no order data leaves. The contact that push hosts ask for is the site's address (`ORIGIN`).
+  - A web order is told right after its payment is recorded. A marketplace order is told in the sweep that brings it in, so up to 15 minutes later. A failed message is tried again in each sweep, eight times at most.
+  - A device is forgotten at sign-out, when its session ends (10 hours after sign-in), at recovery, suspension or loss of the role, when its push host says it is gone, and when the company stops it. The same person gets it back at the next sign-in on that device, unless they signed out.
+  - The signing key is made on the server the first time a company allows messages and is stored sealed with `APP_KEY`. A recovery copy holds neither the key nor the devices, so after a restore each person turns it on again.
+  - On iPhone and iPad it works only once Rona is on the Home Screen ([Apple](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)).
+  - Not proven: a message arriving on a real phone. The tests use a made-up push host.
+  - Cost: one row read for each web order, recorded payment and sweep while no device asked. Messages are outgoing calls, at most 20 in one run, below the free plan's 50 for each request. They add no Worker requests of their own.
 
 ## Room on the free plan
 

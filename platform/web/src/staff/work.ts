@@ -19,6 +19,8 @@ export function setWork(w: Row[]) {
 }
 /** A failed read keeps the last counts. The shell already says when the server is silent. */
 const read = async () => { const n = ++turn; try { const r = await staff.view('work'); if (n === turn) setWork(r.work) } catch { /* kept */ } }
+/** Reads at once, when a message says that an order came in. */
+export const freshen = () => { if (at) read() }
 /** Keeps the counts fresh: every three minutes while the page is in view, and shortly after a change saved here. `own` pauses it where a screen reads the list itself. With the sound on it goes on in the background, because nobody may be looking. */
 export function useWork(on: boolean, own: boolean) {
   useEffect(() => { if (!on) { turn++; work = []; at = 0; news = false; subs.forEach(f => f()) } }, [on])
