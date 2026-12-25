@@ -35,7 +35,7 @@ function Link2Server() {
 }
 const whatWas = (s: Sent) => ({ what: t(has('did.' + s.op) ? 'did.' + s.op : 'saved'), at: dateTime(s.at) })
 /** Where a saved change can be looked at. */
-const seen: Record<string, (id: string) => string> = { 'pos.sale': id => `/staff/orders/${id}/receipt?sale=1`, 'order.collect': id => '/staff/orders/' + id, 'lot.receive': id => '/staff/lots/' + id, 'transfer.send': () => '/staff/transfers', 'transfer.receive': () => '/staff/transfers', 'count.submit': () => '/staff/transfers?part=counts' }
+const seen: Record<string, (id: string) => string> = { 'pos.sale': id => `/staff/orders/${id}/receipt?sale=1`, 'order.collect': id => '/staff/orders/' + id, 'lot.receive': id => '/staff/lots/' + id, 'transfer.send': () => '/staff/transfers', 'transfer.cancel': () => '/staff/transfers', 'transfer.receive': () => '/staff/transfers', 'count.submit': () => '/staff/transfers?part=counts' }
 /** Changes whose answer got lost, after their form closed or the page was loaded again. Each stays until the person has seen how it ended. */
 function Unanswered() {
   const list = useSyncExternalStore(f => { sent.subs.add(f); return () => sent.subs.delete(f) }, loose)
