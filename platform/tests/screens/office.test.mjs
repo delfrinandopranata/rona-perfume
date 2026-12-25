@@ -223,3 +223,9 @@ test('a long list says that it goes on and grows without leaving the screen', as
   await f.reload(); await f.getByText('100 rows are shown. There are more.').waitFor(); await wide(f); const rows = f.locator('main tbody tr'), more = f.getByRole('button', { name: 'Show more' }); assert.equal(await rows.count(), 100); await more.scrollIntoViewIfNeeded(); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/more.png' })
   await more.click(); await f.waitForTimeout(100); assert.equal(await rows.count(), 100, 'the rows stay while more load'); await more.waitFor({ state: 'detached' }); assert.equal(await rows.count(), 150); await f.context().close()
 })
+test('payout orders can be narrowed to the ones not settled, and the total owed is on the page', async () => {
+  const f = await person('finance', '/staff/settlement?tab=orders', 390); await f.getByText('Still owed by marketplaces').first().waitFor(); const all = await api(f, 'payoutorders'), open = await api(f, 'payoutorders?open=1')
+  await f.locator('main').getByLabel('Only orders not settled, last 90 days').check(); await f.waitForTimeout(500)
+  assert(open.items.every(o => !o.closed) && open.items.length <= all.items.length); if (open.items.length) assert.equal(await f.locator('main tbody tr').count(), open.items.length); else await f.getByText('Every order of the last 90 days is settled.').first().waitFor()
+  await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/payout-orders.png' })
+})
