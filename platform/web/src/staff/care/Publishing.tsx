@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, money, num, percent } from '../../lib/format.ts'
+import { date, dayAt, money, num, percent } from '../../lib/format.ts'
 import { pick, t, useLang } from '../../lib/lang.ts'
 import { useUrl } from '../../lib/router.tsx'
 import { Known } from '../../ui/form.tsx'
@@ -12,7 +12,7 @@ import { holds, useMe } from '../me.ts'
 import { Act, Files, Limited, word } from '../office/parts.tsx'
 import { partOf } from '../parts/index.tsx'
 
-const today = () => new Date().toISOString().slice(0, 10), three = (d: Row, k: string): string[] => ['id', 'ms', 'en'].map(l => d[`${k}_${l}`] ?? '')
+const today = () => dayAt(), three = (d: Row, k: string): string[] => ['id', 'ms', 'en'].map(l => d[`${k}_${l}`] ?? '')
 export default function Publishing() {
   useLang(); const me = useMe(), can = (k: string) => me.kinds.some(x => x.kind === k), asked = partOf(useUrl()), tabs = ['article', 'creator', 'takedown', 'campaign'].filter(can), [tab, set] = useState(tabs.find(k => k === asked) ?? tabs[0] ?? 'article'), launch = useView('launch'), people = ((useView('choices').data?.people ?? []) as Row[]).map(p => p.name as string), promos = useView('docs', { kind: 'promotion' }, 0, can('promotion')), quiet = ((launch.data?.holds ?? []) as Row[]).some(h => h.scope === 'capability' && h.target === 'messaging'), channels = ((launch.data?.channels ?? []) as string[]).map(c => ({ value: c, label: word('origin', c) }))
   const span = (r: Row) => <>{date(r.data.starts ?? r.data.embargo)} – {date(r.data.expires)}{r.data.expires < today() && <> <Badge tone="bad">{t('state.expired')}</Badge></>}</>

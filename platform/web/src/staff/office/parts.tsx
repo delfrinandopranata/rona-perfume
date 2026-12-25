@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, dateTime, money, num, percent } from '../../lib/format.ts'
+import { date, dateTime, dayAt, money, num, percent } from '../../lib/format.ts'
 import { has, langs, t, useLang } from '../../lib/lang.ts'
 import { ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
@@ -99,7 +99,7 @@ export function Quick({ op, label, fixed, after }: { op: string; label: ReactNod
   return <div className="grid gap-2"><Outcome of={{ error: nice(act.error, me.currency), result: null }} /><Button look="plain" size="sm" busy={act.busy} className="justify-self-start" onClick={() => act.run(op, fixed)}>{label}</Button></div>
 }
 /** Days between today and a date. Negative once it has passed. */
-export const daysTo = (day: string) => Math.round((Date.parse(day) - Date.parse(new Date().toISOString().slice(0, 10))) / 86400000)
+export const daysTo = (day: string) => Math.round((Date.parse(day) - Date.parse(dayAt())) / 86400000)
 /** A few headline figures. */
 export const Figures = ({ items }: { items: { label: ReactNode; value: ReactNode; sub?: ReactNode; hot?: boolean }[] }) => <dl className="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface md:grid-cols-4">{items.map((x, i) => <div key={i} className="-mr-px -mb-px grid min-w-0 content-start gap-1 border-r border-b border-line p-4"><dt className="text-sm text-soft">{x.label}</dt><dd className={'text-xl font-bold break-words tabular-nums' + (x.hot ? ' text-wine' : '')}>{x.value}{x.sub && <span className="block text-xs font-normal text-soft">{x.sub}</span>}</dd></div>)}</dl>
 /** A share of a limit, readable without colour. Attributes only, so the style policy holds. */
