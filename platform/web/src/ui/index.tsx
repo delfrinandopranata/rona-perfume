@@ -5,7 +5,7 @@ import { clsx } from 'clsx'
 import type { ClassValue } from 'clsx'
 import { AlertTriangle, CheckCircle2, Info, LoaderCircle, OctagonX, X } from 'lucide-react'
 import { Slot, Tabs as T } from 'radix-ui'
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { cloneElement } from 'react'
 import { twMerge } from 'tailwind-merge'
@@ -15,12 +15,15 @@ import { has, t, useLang } from '../lib/lang.ts'
 
 export const cn = (...c: ClassValue[]) => twMerge(clsx(c))
 const button = cva('inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-55 aria-busy:cursor-progress', {
-  variants: { look: { primary: 'bg-wine text-paper hover:bg-wine-deep', plain: 'border border-edge bg-surface text-ink hover:bg-wash', quiet: 'text-wine underline-offset-4 hover:underline', danger: 'bg-bad text-white hover:bg-bad/90' }, size: { md: '', sm: 'min-h-9 px-3', icon: 'w-11 px-0', wide: 'w-full' } }, defaultVariants: { look: 'primary', size: 'md' }
+  variants: { look: { primary: 'bg-wine text-paper hover:bg-wine-deep', plain: 'border border-edge bg-surface text-ink hover:bg-wash', quiet: 'text-wine underline-offset-4 hover:underline', danger: 'bg-bad text-white hover:bg-bad/90' }, size: { md: '', sm: 'min-h-9 px-3 pointer-coarse:min-h-11', icon: 'w-11 px-0', wide: 'w-full' } }, defaultVariants: { look: 'primary', size: 'md' }
 })
 export function Button({ look, size, busy, asChild, className, children, disabled, ...p }: ComponentProps<'button'> & VariantProps<typeof button> & { busy?: boolean; asChild?: boolean }) {
+  const [slow, late] = useState(false); useEffect(() => { if (!busy) { late(false); return } const h = setTimeout(() => late(true), 4000); return () => clearTimeout(h) }, [busy])
   if (asChild) return <Slot.Root className={cn(button({ look, size }), className)} {...p}>{children}</Slot.Root>
-  return <button type="button" className={cn(button({ look, size }), className)} disabled={disabled || busy} aria-busy={busy || undefined} {...p}>{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}{children}</button>
+  return <button type="button" className={cn(button({ look, size }), className)} disabled={disabled || busy} aria-busy={busy || undefined} {...p}>{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}{slow && size !== 'icon' ? <span role="status">{t('waiting')}</span> : children}</button>
 }
+/** The button that finishes a job runs the full width on a touch screen, so either thumb reaches it. */
+export const thumb = 'justify-self-start pointer-coarse:w-full pointer-coarse:justify-self-stretch'
 const control = 'min-h-11 w-full rounded-md border border-edge bg-surface px-3 text-base text-ink placeholder:text-soft/70 aria-invalid:border-bad aria-invalid:border-2 disabled:bg-wash'
 /** A dialog moves focus when it opens and only heeds the attribute, which React leaves out. */
 const first = (e: HTMLInputElement | null) => { e?.setAttribute('autofocus', '') }

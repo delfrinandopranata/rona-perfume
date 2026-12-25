@@ -3,9 +3,11 @@ import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyn
 import type { ReactNode } from 'react'
 import { contact, heard, hooks, post, staff } from '../lib/api.ts'
 import { dateTime, num } from '../lib/format.ts'
-import { langs, setLang, t, useLang } from '../lib/lang.ts'
+import { has, langs, setLang, t, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
 import { Link, go, match, useUrl } from '../lib/router.tsx'
+import { begin, drop, loose, sent, tend } from '../lib/unsure.ts'
+import type { Sent } from '../lib/unsure.ts'
 import { install, useApp } from '../lib/app.ts'
 import { Button, Dialog, Field, Input, Notice, Page, Select, Waiting, cn, problem } from '../ui/index.tsx'
 import { Door } from './Door.tsx'
@@ -16,7 +18,8 @@ import { groups, routes } from './registry.ts'
 import { perScreen, useWork } from './work.ts'
 
 // A screen whose code can't be fetched is an outage, not a crash: say so and load it once the server answers.
-const screen = (load: (typeof routes)[number]['load']) => lazy(() => load().catch(() => { heard(false); return { default: Waiting } }))
+let missing = false
+const screen = (load: (typeof routes)[number]['load']) => lazy(() => load().catch(() => { missing = true; heard(false); return { default: Waiting } }))
 const screens = new Map(routes.map(r => [r.path, screen(r.load)]))
 export const LangPicker = ({ className }: { className?: string }) => { const l = useLang(); return <Select aria-label={t('language')} className={cn('w-auto', className)} value={l} onChange={e => setLang(+e.target.value as Lang)}>{langs.map(x => <option key={x.code} value={x.lang} lang={x.code}>{x.name}</option>)}</Select> }
 
@@ -27,6 +30,19 @@ function Link2Server() {
   if (!failed) return null
   return <div className="no-print"><Notice tone="bad" title={t('offline.title')} action={<Button look="plain" size="sm" onClick={() => show(true)}>{t('offline.steps')}</Button>}>{t('offline.body')} {contact.at > 0 && t('stale', { at: dateTime(contact.at) })}</Notice>
     <Dialog open={steps} onClose={() => show(false)} title={t('offline.steps')}><ol className="grid list-decimal gap-3 pl-5">{[1, 2, 3, 4].map(n => <li key={n}>{t('offline.' + n)}</li>)}</ol></Dialog></div>
+}
+const whatWas = (s: Sent) => ({ what: t(has('did.' + s.op) ? 'did.' + s.op : 'saved'), at: dateTime(s.at) })
+/** Where a saved change can be looked at. */
+const seen: Record<string, (id: string) => string> = { 'pos.sale': id => `/staff/orders/${id}/receipt?sale=1`, 'order.collect': id => '/staff/orders/' + id, 'lot.receive': id => '/staff/lots/' + id, 'transfer.send': () => '/staff/transfers', 'transfer.receive': () => '/staff/transfers', 'count.submit': () => '/staff/transfers?part=counts' }
+/** Changes whose answer got lost, after their form closed or the page was loaded again. Each stays until the person has seen how it ended. */
+function Unanswered() {
+  const list = useSyncExternalStore(f => { sent.subs.add(f); return () => sent.subs.delete(f) }, loose)
+  return list.length ? <section className="no-print grid gap-2">{list.map(s => { const id = s.result?.pending ? '' : s.result?.id, to = s.state === 'saved' && id && seen[s.op]?.(id); return <Notice key={s.key} tone={s.state === 'saved' ? 'good' : s.state === 'not' ? 'bad' : 'warn'} title={t('sent.' + s.state, whatWas(s))} action={s.state === 'open' ? <Button look="plain" size="sm" onClick={() => tend(0)}>{t('sent.check')}</Button> : <Button look="plain" size="sm" onClick={() => drop(s.key)}>{t('sent.ok')}</Button>}>{t(s.result?.pending ? 'pending.body' : `sent.${s.state}.what`)}{to && <> <Link href={to} className="inline-flex min-h-6 items-center font-bold underline underline-offset-4">{t('sent.see')}</Link></>}</Notice> })}</section> : null
+}
+function Earlier() {
+  const [on, set] = useState<Sent | null>(null), answer = useRef<(a: '' | 'same' | 'other') => void>(() => {}), end = (a: '' | 'same' | 'other') => { answer.current(a); set(null) }
+  useEffect(() => { sent.earlier = s => new Promise(done => { answer.current = done; set(s) }); return () => { sent.earlier = async () => '' } }, [])
+  return <Dialog open={!!on} onClose={() => end('')} title={t('sent.ask')}>{on && <><p>{t('sent.ask.what', whatWas(on))}</p><Button size="wide" onClick={() => end('same')}>{t('sent.same')}</Button><Button look="plain" size="wide" onClick={() => end('other')}>{t('sent.other')}</Button></>}</Dialog>
 }
 function StepUp() {
   const [open, set] = useState(false), [code, setCode] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), settle = useRef<(ok: boolean) => void>(() => {})
@@ -47,9 +63,9 @@ export default function Shell() {
   useEffect(() => { document.querySelector('aside [aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [path, me])
   // Fetch the other screens while the connection is good, so an outage does not take them away.
   useEffect(() => { if (me) { const h = setTimeout(() => { for (const r of routes) if (holds(me, r.roles, r.wide)) r.load().catch(() => {}) }, 1500); return () => clearTimeout(h) } }, [me])
-  // Screens that failed to load get a second chance when contact returns.
-  const lost = useRef(false)
-  useEffect(() => { const f = () => { if (contact.failed) lost.current = true; else if (lost.current) { lost.current = false; for (const r of routes) screens.set(r.path, screen(r.load)); again(n => n + 1) } }; contact.subs.add(f); return () => { contact.subs.delete(f) } }, [])
+  // A screen whose code did not arrive gets a second chance when contact returns. The others keep what was typed and reload their own figures.
+  useEffect(() => { const f = () => { if (contact.failed || !missing) return; missing = false; for (const r of routes) screens.set(r.path, screen(r.load)); again(n => n + 1) }; contact.subs.add(f); return () => { contact.subs.delete(f) } }, [])
+  useEffect(() => { hooks.again = true; begin(me ? `${me.entity}:${me.person}` : '') }, [me])
   const app = useApp(), mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles, r.wide)) : [], [me])
   const counts = perScreen(useWork(!!me, path === '/staff'))
   // The shortcut stays out of the way while another dialog is open, so a half-filled form is never left by accident.
@@ -58,7 +74,7 @@ export default function Shell() {
   if (me === undefined) return null
   if (!me) return <Door onIn={enter} />
   const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!
-  const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm lg:min-h-9', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}><span className="flex-1">{t(r.nav!.label)}</span><Count of={counts.get(r.path)} on={on} /></Link></li> })}</ul></div> })}</nav>
+  const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm lg:min-h-9 pointer-coarse:min-h-11', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}><span className="flex-1">{t(r.nav!.label)}</span><Count of={counts.get(r.path)} on={on} /></Link></li> })}</ul></div> })}</nav>
   const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" /><Button look="plain" onClick={async () => { await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button>{app.install === 'ask' && <Button look="plain" onClick={install}>{t('app.install')}</Button>}{app.install === 'manual' && <p className="text-soft">{t('app.install.ios')}</p>}</div>
   return <MeContext.Provider value={me}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:p-3">{t('nav.skip')}</a>
@@ -67,7 +83,7 @@ export default function Shell() {
       <aside className="no-print sticky top-0 hidden h-dvh content-between gap-6 overflow-y-auto border-r border-line bg-wash/60 p-4 lg:grid"><div className="grid gap-5"><Link href="/staff" className="px-3 font-display text-3xl text-wine">Rona</Link><FindButton onClick={() => setFind(true)} />{nav}</div>{who}</aside>
       <Dialog side open={menu} onClose={() => setMenu(false)} title={t('nav.menu')}>{nav}{who}</Dialog>
       <Finder open={find} onClose={() => setFind(false)} />
-      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Catch key={path + turn}><Suspense fallback={<Waiting />}>{View ? <View params={hit.p!} /> : <Page title={t('nav.missing.title')} lead={t('nav.missing')}><Button asChild className="justify-self-start"><Link href="/staff">{t('nav.back')}</Link></Button></Page>}</Suspense></Catch></main>
-    </div><StepUp />
+      <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><Unanswered /><Catch key={path + turn}><Suspense fallback={<Waiting />}>{View ? <View params={hit.p!} /> : <Page title={t('nav.missing.title')} lead={t('nav.missing')}><Button asChild className="justify-self-start"><Link href="/staff">{t('nav.back')}</Link></Button></Page>}</Suspense></Catch></main>
+    </div><StepUp /><Earlier />
   </MeContext.Provider>
 }
