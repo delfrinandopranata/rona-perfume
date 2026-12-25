@@ -19,7 +19,8 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm }
-      - run: npm ci
+      # The second command fetches the local Workers runtime when npm skips install scripts.
+      - run: npm ci && node node_modules/workerd/install.js
       - run: npm run verify
       - run: npm run import:demo && npm run budget
       - run: npm run platform:rehearse
@@ -35,16 +36,18 @@ jobs:
         with: { persist-credentials: false, fetch-depth: 0 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 24, cache: npm }
-      - run: npm ci
+      # The second command fetches the local Workers runtime when npm skips install scripts.
+      - run: npm ci && node node_modules/workerd/install.js
       # The screen tests ask for the full playwright package, which brings its own Chromium. Same version as playwright-core in package.json.
       - run: npm install --no-save "playwright@$(node -p "require('./package.json').devDependencies['playwright-core']")" && npx playwright install --with-deps chromium
+      - run: echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
       - run: npm run platform:build && node platform/tests/prepare.ts
       - run: node --test --test-concurrency=2 --test-shard=${{ matrix.part }}/4 "platform/tests/screens/*.test.mjs" "tests/acceptance/screens/*.test.ts" "tests/acceptance/browser/*.test.mjs" "tests/acceptance/platform/*.test.mjs"
   merge:
     name: Merge when green
     needs: [server, screens]
-    # A draft waits for its author. A pull request from a copy of the repository is never merged by itself.
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    # A draft waits for its author. A pull request into master or from a copy of the repository is never merged by itself.
+    if: ${{ github.base_ref == 'build/platform' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # One at a time per target, so that two green pull requests can't pass each other untested.
