@@ -77,7 +77,7 @@ define({
       // Sales, refunds and cash movements all have to be the ones that were counted against.
       c.guard('SHIFT_MOVED', `${EXPECTED}=?2`, sh.id, expected)
       c.add('UPDATE shift SET state=?,counted=?,expected=?,closed=? WHERE id=?', diff ? 'variance' : 'sealed', i.counted, expected, c.now, sh.id)
-      if (diff) variance(c, 'till', sh.id, diff, 'Cash count differs')
+      if (diff) variance(c, 'till', sh.id, diff, 'Cash count differs', sh.day)
       return { state: diff ? 'variance' : 'sealed' }
     }
   },
@@ -315,10 +315,11 @@ define({
       // Every return waits in quarantine, whatever a marketplace has already refunded. A recalled lot goes straight to recall.
       move(c, i.lot, r.qty, [h.location, 'sold'], [i.location, (await lotOf(c, i.lot)).state === 'recalled' ? 'recall' : 'quarantine'], 'return', r.id)
       const units = await c.db.all("SELECT * FROM benefit WHERE source_line=? AND state IN ('granted','redeemed') ORDER BY state,unit_no LIMIT ?", l.id, r.qty)
-      for (const b of units) if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', r.order_id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order)
+      for (const b of units) if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', r.order_id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order, await c.day(i.location))
       const o = await order(c, r.order_id)
       const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
-      if (o.customer) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?,-(delta*?/?),'reversed',?,? FROM points WHERE kind='earned' AND ref=? AND delta*?/?>0", await memberOf(c, o.customer), r.value, base, r.id, c.now, o.id, r.value, base)
+      // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
+      if (o.customer) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, await memberOf(c, o.customer), r.id, c.now, o.id, base)
     }
   },
   'rma.close': {
