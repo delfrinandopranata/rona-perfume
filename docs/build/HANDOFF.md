@@ -5,7 +5,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 ## State
 
 - The server covers all 30 modules, with 40 staff screens and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
-- At round 12 all 726 server tests and 204 browser, phone and screen tests pass, and the recovery rehearsal passes. `specs/status.json` names the evidence for each requirement.
+- At round 13 all 762 server tests and 204 browser, phone and screen tests pass, and the recovery rehearsal passes. `specs/status.json` names the evidence for each requirement.
 - `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`; never edit it by hand to a better state.
 - Each blocked or waiting requirement names its reason and next action in that file.
 - The staff phone tests take two minutes per language. They are one file each, so run them side by side.
@@ -135,6 +135,8 @@ The demo data is only for the synthetic site. A real company starts empty:
 The first sign-in shows the authenticator secret as a QR code on a computer and as a button on a phone. The code is drawn in the browser by `qrcode-generator` (MIT), so the secret goes to no other service.
 
 In **Payments, Bank**, finance books a bank line that is no buyer's payment for what it is (`bank.book`): cash taken to the bank, a supplier, rent, salaries, tax, a refund or consignment settlement, or the owner's money. A line of a closed month is booked today and keeps its own day as `original`. The month page asks for the company's tax identity while the month still runs.
+
+A supplier invoice (`po.invoice`) stays on **Suppliers and partners, Bills** until a bank line pays it. One line can pay several bills of one supplier, each in full and once. The list shows what arrived on the order next to what was billed, and **Today** names bills due within 3 days. Finance corrects or withdraws a wrong bill (`po.invoice_fix`) until it is paid.
 
 Products and opening stock can come from sheets on **Opening data**. `onboard.apply` turns the accepted rows into products with prices, or into lots in quarantine, after a second person agrees. Opening stock is booked against `opening_balance`, never as a debt to a supplier. Supplier and pending order sheets are only checked.
 

@@ -40,6 +40,7 @@ export const jobs: Job[] = [
   { id: 'inspect', href: '/staff/returns', who: ['manager', 'safety'], place: "COALESCE((SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1),o.location)", from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received'", late: 'r.due<?2', since: 'r.at' },
   { id: 'arrive', href: '/staff/receive', who: ['warehouse', 'manager'], from: scheduled('<=') },
   { id: 'overdue', href: '/staff/partners', who: ['buyer'], from: scheduled('<'), late: '1' },
+  { id: 'bill', href: '/staff/partners?part=bills', who: ['finance'], from: "supplier_invoice b WHERE b.entity=?1 AND b.paid IS NULL AND b.amount>0 AND b.due<=date(?6,'+3 days')", late: 'b.due<?6', since: 'b.at' },
   { id: 'transfer', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.to_loc', from: "transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent'" },
   { id: 'lot', href: '/staff/lots', who: ['safety'], from: "lot l WHERE l.entity=?1 AND l.state='quarantine'", since: 'l.received_at' },
   { id: 'count', href: '/staff/transfers?part=counts', who: ['manager', 'finance'], place: 'x.location', from: "stock_count x WHERE x.entity=?1 AND x.state='open' AND x.person<>?3", since: 'x.at' },

@@ -18,7 +18,11 @@ test('[R009.1] products and orders are asked for once, after a pause', async () 
   const p = await open('manager'), asked: string[] = []; p.on('request', r => { if (/staff\/(orders|catalogue)\?/.test(r.url())) asked.push(new URL(r.url()).pathname.split('/').pop() + new URL(r.url()).search) })
   await p.keyboard.press('Control+k'); await box(p).pressSequentially('pagi', { delay: 40 }); await p.getByRole('option', { name: /Pagi/ }).first().waitFor(); assert.deepEqual(asked, ['catalogue?q=pagi'], 'a word without digits never searches the orders')
   await p.getByRole('option', { name: /Pagi/ }).first().click(); await p.waitForURL('**/staff/variants/*')
-  asked.length = 0; await p.keyboard.press('Control+k'); await box(p).fill('zz9'); await p.getByText('Nothing matches').waitFor(); assert.deepEqual(asked.sort(), ['catalogue?q=zz9', 'orders?q=zz9'])
+  asked.length = 0; await p.keyboard.press('Control+k'); await box(p).waitFor()
+  // Every text the finder shows is kept, so one that stands for a single frame counts too.
+  await p.evaluate(() => { const w = window as any; w.said = []; new MutationObserver(() => w.said.push(document.querySelector('dialog[open] [role=status]')?.textContent)).observe(document.body, { subtree: true, childList: true, characterData: true }) })
+  await box(p).fill('zz9'); await p.getByText('Nothing matches').waitFor(); assert.deepEqual(asked.sort(), ['catalogue?q=zz9', 'orders?q=zz9'])
+  assert.equal((await p.evaluate(() => (window as any).said as string[])).filter(x => x?.startsWith('Nothing matches')).length, 1, 'it says so once, after the answer')
 })
 test('[R009.1] the finder opened again at once stays open', async () => {
   const p = await open('manager'); await p.keyboard.press('Control+k'); await box(p).fill('retur'); await p.getByRole('option', { name: /Returns/ }).first().waitFor()

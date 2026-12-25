@@ -11,32 +11,33 @@ import { skuName } from './parts/index.tsx'
 import { groups, routes } from './registry.ts'
 
 interface Hit { href: string; label: string; note: string }
-interface Found { orders: Hit[]; products: Hit[]; failed: boolean }
-const PAUSE = 400, nothing: Found = { orders: [], products: [], failed: false }
+interface Found { q: string; orders: Hit[]; products: Hit[]; failed: boolean }
+const PAUSE = 400, nothing: Found = { q: '', orders: [], products: [], failed: false }
 export const chord = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
 /** Every word typed must start a word of the name, so "stock c" finds "Stock counts". */
 const fits = (text: string, q: string) => { const words = text.toLowerCase().split(/[^\p{L}\p{N}]+/u); return q.toLowerCase().split(/\s+/).filter(Boolean).every(w => words.some(x => x.startsWith(w))) }
 
 export function Finder({ open, onClose }: { open: boolean; onClose: () => void }) { useLang(); return <Dialog open={open} onClose={onClose} title={t('fi.title')}><Box onClose={onClose} /></Dialog> }
 function Box({ onClose }: { onClose: () => void }) {
-  const me = useMe(), id = useId(), [q, setQ] = useState(''), [on, setOn] = useState(0), [last, setLast] = useState({ key: '', found: nothing }), seen = useRef(new Map<string, Found>()), list = useRef<HTMLDivElement>(null)
-  const may = (path: string) => { const r = routes.find(x => x.path === path); return !!r && holds(me, r.roles, r.wide) }, text = q.trim()
+  const me = useMe(), id = useId(), [q, setQ] = useState(''), [on, setOn] = useState(0), [answer, setAnswer] = useState<Found>(nothing), seen = useRef(new Map<string, Found>()), list = useRef<HTMLDivElement>(null)
+  const may = (path: string) => { const r = routes.find(x => x.path === path); return !!r && holds(me, r.roles, r.wide) }, text = q.trim(), key = text.toLowerCase()
   // Order numbers carry digits, so a plain word never searches the orders.
   const orders = text.length >= 3 && /\d/.test(text) && may('/staff/orders'), products = text.length >= 2 && may('/staff/variants/:id')
-  // Worked out while drawing, so the box never says that nothing matches before the server has been asked.
-  const key = text.toLowerCase(), answer = !(orders || products) ? nothing : seen.current.get(key) ?? (last.key === key ? last.found : undefined), found = answer ?? nothing, busy = !answer
+  // An answer counts only for the words it was asked for, so "nothing matches" never shows before the server was asked.
+  const asks = orders || products, busy = asks && answer.q !== key, found = asks && !busy ? answer : nothing
   useEffect(() => {
-    setOn(0); setLast({ key: '', found: nothing }); if (seen.current.has(key) || !(orders || products)) return
+    setOn(0); if (!asks) return
+    const known = seen.current.get(key); if (known) { setAnswer(known); return }
     let live = true
     const h = setTimeout(async () => {
       const [o, p] = await Promise.allSettled([orders ? staff.view('orders', { q: text }) : { items: [] }, products ? staff.view('catalogue', { q: text }) : { items: [] }]); if (!live) return
       const items = (r: PromiseSettledResult<any>) => r.status === 'fulfilled' ? (r.value.items as Row[]).slice(0, 6) : []
-      const next = { orders: items(o).map(r => ({ href: '/staff/orders/' + r.id, label: r.number, note: `${r.store} · ${has('state.' + r.state) ? t('state.' + r.state) : r.state}` })), products: items(p).map(r => ({ href: '/staff/variants/' + r.id, label: skuName(r), note: `${r.house} · ${r.code}` })), failed: o.status === 'rejected' || p.status === 'rejected' }
+      const next = { q: key, orders: items(o).map(r => ({ href: '/staff/orders/' + r.id, label: r.number, note: `${r.store} · ${has('state.' + r.state) ? t('state.' + r.state) : r.state}` })), products: items(p).map(r => ({ href: '/staff/variants/' + r.id, label: skuName(r), note: `${r.house} · ${r.code}` })), failed: o.status === 'rejected' || p.status === 'rejected' }
       if (!next.failed) seen.current.set(key, next)
-      setLast({ key, found: next })
+      setAnswer(next)
     }, PAUSE)
     return () => { live = false; clearTimeout(h) }
-  }, [key, text, orders, products])
+  }, [text, orders, products])
   const pages: Hit[] = [...groups.flatMap(g => routes.filter(r => r.nav?.group === g && holds(me, r.roles, r.wide)).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)).map(r => ({ href: r.path, label: t(r.nav!.label), note: t('group.' + g) }))),
     ...(text ? me.kinds.map(k => ({ href: '/staff/records/' + k.kind, label: has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title, note: t('nav.records') })) : [])].filter(p => fits(p.label + ' ' + p.note, text))
   // Pages stand first, so an answer from the server never moves the line that Enter would open.

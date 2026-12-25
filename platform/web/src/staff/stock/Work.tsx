@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { dateTime, num } from '../../lib/format.ts'
+import { dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { useUrl } from '../../lib/router.tsx'
-import { Badge, Field, Notice, Page, Ready, Select, State, Table } from '../../ui/index.tsx'
+import { Badge, Field, Notice, Page, Ready, Section, Select, State, Table } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
+import { Purchase } from '../products/Purchase.tsx'
 import { Send } from './Send.tsx'
 import { Sheet } from './Sheet.tsx'
 import { Act, Dyed, Parts, Row2, To, partOf, ref, skuName, useChoices, whole, why } from '../parts/index.tsx'
@@ -20,7 +21,23 @@ export default function Work() {
     {part === 'reorder' && plans && <Reorder />}
   </Page>
 }
+/** What each supplier would be asked for: the shortages of all stores together, from whoever sold it last. Never less than the supplier's minimum. */
+function baskets(items: Row[], orders: Row[], live: { value: string; label: string }[]) {
+  const need = new Map<string, Row>(), out = new Map<string, Row>()
+  for (const r of items) if (r.suggest > 0) need.set(r.sku, { ...r, ordered: (need.get(r.sku)?.ordered ?? 0) + r.suggest })
+  for (const r of need.values()) {
+    const from = orders.find(o => live.some(s => s.value === o.supplier) && (o.lines as Row[]).some(l => l.sku === r.sku)), last = (from?.lines as Row[] | undefined)?.find(l => l.sku === r.sku), id = from?.supplier ?? '', b = out.get(id) ?? { id: 'buy.' + id, supplier: id, terms: from?.terms ?? '', lines: [] }
+    b.lines.push({ sku: r.sku, name: r.name, code: r.code, volume_ul: r.volume_ul, ordered: Math.max(r.ordered, last?.min_units ?? 1), min_units: last?.min_units ?? 1, unit_cost: last?.unit_cost }); out.set(id, b)
+  }
+  return [...out.values()].sort((a, b) => Number(!a.supplier) - Number(!b.supplier))
+}
+function Orders({ items, reload }: { items: Row[]; reload: () => void }) {
+  const me = useMe(), d = useView('purchasing')
+  if (!items.some(r => r.suggest > 0)) return <Notice tone="good">{t('ro.enough')}</Notice>
+  return <Section title={t('ro.orders')}><Ready of={d}>{x => { const live = (x.suppliers as Row[]).filter(s => s.state === 'approved' && s.expires > x.now).map(s => ({ value: s.id as string, label: s.name as string })), list = baskets(items, x.orders as Row[], live)
+    return <Table caption={t('ro.orders')} rows={list} id={b => b.id} cols={[{ at: 'lead', head: t('kind.supplier'), cell: b => live.find(s => s.value === b.supplier)?.label ?? t('ro.nosupplier') }, { at: 'side', head: t('pt.total'), cell: b => (b.lines as Row[]).every(l => l.unit_cost != null) ? <span className="whitespace-nowrap">{money((b.lines as Row[]).reduce((a, l) => a + l.ordered * l.unit_cost, 0), me.currency)}</span> : '–', num: true }, { at: 'note', head: t('f.lines'), cell: b => <span className="grid">{(b.lines as Row[]).map(l => <span key={l.sku}>{num(l.ordered)} × {skuName(l)} <span className="text-soft">{l.code}</span></span>)}</span> }, { at: 'end', head: '', cell: b => <Purchase size="sm" look="primary" label={t('ro.order')} like={b} orders={x.orders as Row[]} suppliers={live} done={() => { d.reload(); reload() }} /> }]} /> }}</Ready></Section>
+}
 function Reorder() {
-  const [lead, set] = useState('21'), d = useView('reorder', { lead })
-  return <><Notice>{t('ro.what')}</Notice><Field label={t('ro.lead')} className="max-w-xs"><Select value={lead} onChange={e => set(e.target.value)}>{[7, 14, 21, 30, 45, 60, 90].map(n => <option key={n} value={n}>{t('ro.days', { n })}</option>)}</Select></Field><Ready of={d} empty={x => !x.items.length && t('ro.none')}>{x => <Table caption={t('ro.title')} rows={[...(x.items as Row[])].sort((a, b) => b.suggest - a.suggest)} id={r => r.sku + r.location} cols={[{ at: 'lead', head: t('f.name'), cell: r => <Dyed field={r.field}>{skuName(r)} · {r.code}</Dyed> }, { at: 'note', head: t('f.location'), cell: r => r.store }, { at: 'fact', head: t('ro.free'), cell: r => num(r.free), num: true }, { at: 'fact', head: t('ro.demand'), cell: r => num(r.demand), num: true }, { at: 'fact', head: t('ro.incoming'), cell: r => num(r.incoming), num: true }, { at: 'side', head: t('ro.suggest'), cell: r => <b className={r.suggest ? 'text-wine' : ''}>{num(r.suggest)}</b>, num: true }]} />}</Ready></>
+  const me = useMe(), [lead, set] = useState('21'), d = useView('reorder', { lead })
+  return <><Notice>{t('ro.what')}</Notice><Field label={t('ro.lead')} className="max-w-xs"><Select value={lead} onChange={e => set(e.target.value)}>{[7, 14, 21, 30, 45, 60, 90].map(n => <option key={n} value={n}>{t('ro.days', { n })}</option>)}</Select></Field><Ready of={d} empty={x => !x.items.length && t('ro.none')}>{x => <>{me.can.includes('po.save') && <Orders items={x.items as Row[]} reload={d.reload} />}<Table caption={t('ro.title')} rows={[...(x.items as Row[])].sort((a, b) => b.suggest - a.suggest)} id={r => r.sku + r.location} cols={[{ at: 'lead', head: t('f.name'), cell: r => <Dyed field={r.field}>{skuName(r)} · {r.code}</Dyed> }, { at: 'note', head: t('f.location'), cell: r => r.store }, { at: 'fact', head: t('ro.free'), cell: r => num(r.free), num: true }, { at: 'fact', head: t('ro.demand'), cell: r => num(r.demand), num: true }, { at: 'fact', head: t('ro.incoming'), cell: r => num(r.incoming), num: true }, { at: 'side', head: t('ro.suggest'), cell: r => <b className={r.suggest ? 'text-wine' : ''}>{num(r.suggest)}</b>, num: true }]} /></>}</Ready></>
 }
