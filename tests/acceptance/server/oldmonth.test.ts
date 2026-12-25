@@ -11,7 +11,16 @@ const left = async (r: Rig, m: M, ym: string) => (await r.db.one("SELECT count(*
 const all = async (r: Rig, m: M) => { let n = 0; for (let i = 0; i < 400; i++) { const x = await step(r.env, r.w[m].entity, 3, r.now); if (x === 'stopped') throw Error('stopped'); if (!x) return n; if (x !== 'sealed') n += x.moved } throw Error('no end') }
 const text = (x: Row) => JSON.stringify(x)
 /** One download, page by page, as a browser asks for it. `between` runs after the first page. */
-async function load(r: Rig, m: M, table: string, month: string, between?: () => Promise<unknown>) { const rows: string[] = []; let after = '', pages = 0; do { const x = await r.view(m, 'finance', 'export', { table, month, ...(after ? { after } : {}) }); assert(!x.away); rows.push(...x.rows.map(text)); after = x.next ?? ''; if (!pages++) await between?.(); assert(pages < 200) } while (after); return { rows: rows.sort(), pages } }
+/** Downloads as the page does: when records moved meanwhile the server says so, and the download begins again. */
+async function load(r: Rig, m: M, table: string, month: string, between?: () => Promise<unknown>) {
+  let rows: string[] = [], after = '', pages = 0, begun = 1
+  do {
+    const x = await r.view(m, 'finance', 'export', { table, month, ...(after ? { after } : {}) }).catch((e: any) => { if (e.code !== 'EXPORT_MOVED' || begun++ > 3) throw e; return null })
+    if (!x) { rows = []; after = ''; continue }
+    assert(!x.away); rows.push(...x.rows.map(text)); after = x.next ?? ''; if (!pages++) await between?.(); assert(pages < 200)
+  } while (after || !rows.length && begun > 1 && begun < 4)
+  return { rows: rows.sort(), pages, begun }
+}
 const lines = async (r: Rig, m: M, ym: string) => (await r.db.all("SELECT j.day,j.ref,j.memo,l.account,l.amount,l.currency FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=? AND substr(j.day,1,7)=?", r.w[m].entity, ym)).map(text).sort()
 const orders = async (r: Rig, m: M, ym: string) => (await r.db.all("SELECT number,origin,day,currency,total,tax,state,pay FROM orders WHERE entity=? AND substr(day,1,7)=?", r.w[m].entity, ym)).map(text).sort()
 /** Many entries and orders on few days, so that one day fills more than a page. */
@@ -41,6 +50,6 @@ for (const m of ['ID', 'MY'] as M[]) {
   check('R008.4 R014.1', `${m}: records that move while someone downloads the month are still in the file once`, async r => {
     await collected(r, m, [{ sku: r.w[m].sku.S02, qty: 1 }]); await crowd(r, m, 300); await year(r); await closeMonths(r, m); const want = await lines(r, m, '2026-12'); await r.shelf()
     let gone = 0; const run = async () => { const was = await left(r, m, '2026-12'); for (let i = 0; i < 12 && gone === 0; i++) { await step(r.env, r.w[m].entity, 3, r.now); gone = was - await left(r, m, '2026-12') } }
-    const got = await load(r, m, 'journal', '2026-12', run); assert(gone > 0, 'nothing moved meanwhile'); assert.equal(got.rows.length, want.length, `${want.length - got.rows.length} of ${want.length} lines are missing without a word`); assert.deepEqual(got.rows, want)
+    const got = await load(r, m, 'journal', '2026-12', run); assert(gone > 0, 'nothing moved meanwhile'); assert.equal(got.begun, 2, 'the download was told to begin again'); assert.equal(got.rows.length, want.length, `${want.length - got.rows.length} of ${want.length} lines are missing without a word`); assert.deepEqual(got.rows, want)
   })
 }

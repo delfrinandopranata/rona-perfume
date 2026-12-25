@@ -147,7 +147,7 @@ export const views: Record<string, View> = {
   export: {
     roles: ['owner', 'finance'], async run(c, p) {
       need(c.actor.stepUp > c.now, 'STEP_UP', 403); need(['orders', 'journal'].includes(p.table ?? ''), 'TABLE', 400); need(p.table !== 'journal' || c.wide('owner', 'finance'), 'COMPANY_ONLY', 403)
-      const ym = p.month || marketDay(c).slice(0, 7); need(isMonth(ym), 'INPUT', 400, { field: 'month' }); const upto = async () => p.table === 'journal' ? await markOf(c.db, c.entity, 'journal') ?? '' : '', from = /^(past|here):([^@]*)@(.*)$/.exec(p.after ?? '') ?? ['', p.table === 'journal' ? 'past' : 'here', '', await upto()], [day, last] = from[2].includes('|') ? from[2].split('|') : [ym, '']; need(day.startsWith(ym), 'INPUT', 400, { field: 'after' })
+      const ym = p.month || marketDay(c).slice(0, 7); need(isMonth(ym), 'INPUT', 400, { field: 'month' }); const upto = async () => p.table === 'journal' ? await markOf(c.db, c.entity, 'journal') ?? '' : '', token = /^(past|here):([^@]*)@(.*)$/.exec(p.after ?? ''); need(token || !p.after, 'INPUT', 400, { field: 'after' }); const from = token ?? ['', p.table === 'journal' ? 'past' : 'here', '', await upto()], [day, last] = from[2].includes('|') ? from[2].split('|') : [ym, '']; need(day.startsWith(ym), 'INPUT', 400, { field: 'after' })
       let rows: Row[], next: string | null = null, away = false
       if (from[1] === 'past') { const x = await pastLines(c, ym, +from[2] || 0); rows = x.rows; away = !!x.away; next = x.next ? 'past:' + x.next : 'here:' }
       else if (p.table === 'orders') {
