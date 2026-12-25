@@ -13,7 +13,7 @@ test('R014 no everyday read or command costs more after five times the history',
   try {
     const h = await prepare(t); await h.grow(800); await h.move(200); const young = await measure(t, h); await h.grow(4000, 800); await h.move(1000, 200); const old = await measure(t, h)
     // These cover a chosen period or the newest rows up to a stated limit, so they grow with trade, not with age. The figures above the lots count what the stores hold.
-    const period = /^(report|reorder|books|ledger|orders|customers|audit|trace|lot |lotsums|shop list, new|console|membership)/, worse = old.filter(x => { const y = young.find(z => z.name === x.name)!; return x.read > (period.test(x.name) ? 60000 : y.read + 200) })
+    const period = /^(report|reorder|books|ledger|orders|customers|audit|trace|payoutorders, open|lot |lotsums|shop list, new|console|membership)/, worse = old.filter(x => { const y = young.find(z => z.name === x.name)!; return x.read > (period.test(x.name) ? 60000 : y.read + 200) })
     assert.deepEqual(worse, []); assert(old.every(x => Number.isFinite(x.read)), 'a read did not come back')
     for (const [name, most] of Object.entries({ 'work (manager)': 60, 'pos.sale': 250, 'shop quote': 100, 'shop order': 150, 'shop list': 10, 'orders, part of a number (manager)': 2100 })) assert(old.find(x => x.name === name)!.read <= most, name)
     // The running totals say what the records say.

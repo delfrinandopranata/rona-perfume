@@ -54,6 +54,7 @@ export const copy = {
   // Collection
   col_t: ['Koleksi', 'Koleksi', 'Collection'], col_b: ['Di kiri yang tercium pertama, di kanan yang tertinggal di kulit.', 'Di kiri yang dihidu dahulu, di kanan yang tinggal pada kulit.', 'On the left what you smell first, on the right what stays on skin.'],
   search: ['Cari nama atau aroma', 'Cari nama atau haruman', 'Search a name or a smell'], f_family: ['Keluarga aroma', 'Keluarga haruman', 'Scent family'], f_house: ['Merek', 'Jenama', 'Brand'], f_format: ['Format', 'Format', 'Format'], f_budget: ['Harga sampai', 'Harga hingga', 'Price up to'], f_stock: ['Hanya yang tersedia', 'Hanya yang tersedia', 'In stock only'], any: ['Semua', 'Semua', 'Any'],
+  more_of: ['{n} dari {of} aroma ditampilkan.', '{n} daripada {of} haruman dipaparkan.', '{n} of {of} scents are shown.'], more_go: ['Tampilkan lagi', 'Papar lagi', 'Show more'], more_notes: ['Catatan lainnya', 'Nota lain', 'More notes'],
   fmt_bottle: ['Botol', 'Botol', 'Bottle'], fmt_vial: ['Vial', 'Vial', 'Vial'], fmt_kit: ['Set', 'Set', 'Set'], filters: ['Saringan', 'Tapisan', 'Filters'], results: ['{n} aroma', '{n} haruman', '{n} scents'], none_t: ['Tidak ada yang cocok', 'Tiada yang sepadan', 'Nothing matches'], none_b: ['Hapus salah satu saringan ini:', 'Buang salah satu tapisan ini:', 'Remove one of these filters:'], clear: ['Hapus semua saringan', 'Buang semua tapisan', 'Clear all filters'], drop: ['Hapus saringan: {x}', 'Buang tapisan: {x}', 'Remove filter: {x}'],
   // Product
   formats: ['Pilih ukuran', 'Pilih saiz', 'Choose a size'], warnings: ['Sebelum memakai', 'Sebelum memakai', 'Before you wear it'], claims: ['Keterangan yang sudah ditinjau', 'Kenyataan yang telah disemak', 'Reviewed statements'], details: ['Keterangan', 'Butiran', 'Details'], concentration: ['Konsentrasi', 'Kepekatan', 'Concentration'], perfumer: ['Peracik', 'Pembuat minyak wangi', 'Perfumer'], occasion: ['Waktu', 'Masa', 'Occasion'], origin: ['Asal', 'Asal', 'Origin'],
@@ -151,7 +152,7 @@ export const copy = {
   vi_b: ['Pesan waktu dengan penasihat aroma. Tidak perlu akun atau pembayaran.', 'Tempah masa dengan penasihat haruman. Tiada akaun atau bayaran diperlukan.', 'Book a time with a scent adviser. No account or payment needed.'],
   vi_mine: ['Kunjunganmu', 'Lawatan anda', 'Your visits'],
   vi_none: ['Belum ada waktu yang tersedia di negara ini.', 'Belum ada masa yang tersedia di negara ini.', 'No times are open in this country yet.'],
-  vi_pick: ['Pilih waktu', 'Pilih masa', 'Choose a time'],
+  vi_all: ['Semua toko', 'Semua kedai', 'All stores'], vi_pick: ['Pilih waktu', 'Pilih masa', 'Choose a time'],
   vi_consultation: ['Konsultasi aroma', 'Konsultasi haruman', 'Scent consultation'],
   vi_refill: ['Isi ulang', 'Isi semula', 'Refill'],
   vi_book: ['Pesan waktu ini', 'Tempah masa ini', 'Book this time'],

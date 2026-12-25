@@ -6,7 +6,7 @@ import { commit, drop, hold, release, watchDraft } from '../../lib/unsure.ts'
 import type { Slot } from '../../lib/unsure.ts'
 import { date, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { Badge, Button, Input, Notice, Ready, problem, thumb } from '../../ui/index.tsx'
+import { Badge, Button, Field, Input, Notice, Ready, problem, thumb } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { Dyed, Places, skuName, useChoices, usePlace } from '../parts/index.tsx'
 import { ScanBox } from '../store/ScanBox.tsx'
@@ -21,7 +21,7 @@ export function Sheet({ done }: { done: () => void }) {
     {here && <Ready of={d} empty={x => !x.items.length && t('cs.none')}>{x => <Rows key={here} place={here} lots={x.items} done={done} />}</Ready>}</div>
 }
 function Rows({ place, lots, done }: { place: string; lots: Row[]; done: () => void }) {
-  const [n, set] = useState(() => saved(place)), [was, mark] = useState(() => counted(place)), [said, say] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null), [busy, setBusy] = useState(false), slots = useRef(new Map<string, Slot>()), filled = lots.filter(l => /^\d+$/.test(n[l.id] ?? ''))
+  const [n, set] = useState(() => saved(place)), [q, setQ] = useState(''), [most, setMost] = useState(100), [was, mark] = useState(() => counted(place)), [said, say] = useState<{ tone: 'good' | 'bad'; text: string } | null>(null), [busy, setBusy] = useState(false), slots = useRef(new Map<string, Slot>()), filled = lots.filter(l => /^\d+$/.test(n[l.id] ?? ''))
   useEffect(() => { sessionStorage.setItem('rona.count.' + place, JSON.stringify(n)) }, [n, place])
   useEffect(() => { sessionStorage.setItem('rona.counted.' + place, JSON.stringify({ at: Date.now(), n: was })) }, [was, place])
   // A line whose answer got lost leaves the sheet once it turns out to be saved.
@@ -46,8 +46,12 @@ function Rows({ place, lots, done }: { place: string; lots: Row[]; done: () => v
   }
   // Enter goes to the next line, and after the last one to the button, so nothing is sent by accident.
   const next = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key !== 'Enter') return; e.preventDefault(); const f = [...e.currentTarget.form!.querySelectorAll<HTMLElement>('ul input, button[type=submit]')]; f[f.indexOf(e.currentTarget) + 1]?.focus() }
+  // Drawing every line of a large store would make typing slow on a phone.
+  const word = q.trim().toLowerCase(), hits = word ? lots.filter(l => `${skuName(l)} ${l.code} ${l.sku_code}`.toLowerCase().includes(word)) : lots, drawn = hits.slice(0, most)
   const note = said && <Notice tone={said.tone}>{said.text}</Notice>
   return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); if (filled.length && !busy) send() }}><ScanBox raw many note={note} onCode={scanned} onProblem={text => say({ tone: 'bad', text })} /><div aria-live="polite">{note}</div>
-    <ul className="border-t border-line">{lots.map(l => <li key={l.id} className="flex items-center justify-between gap-3 border-b border-line py-2"><label htmlFor={'n' + l.id} className="min-w-0"><Dyed field={l.field}><b>{skuName(l)}</b></Dyed><br /><span className="text-sm text-soft">{l.code}{l.expiry ? ` · ${date(l.expiry)}` : ''}</span></label><span className="ml-auto">{was[l.id] !== undefined && <Badge tone="good">{t('cs.was', { n: num(+was[l.id]) })}</Badge>}</span><Input id={'n' + l.id} className="w-24 shrink-0 text-right tabular-nums" inputMode="numeric" enterKeyHint="next" autoComplete="off" onKeyDown={next} value={n[l.id] ?? ''} onChange={e => set({ ...n, [l.id]: e.target.value.replace(/\D/g, '').slice(0, 6) })} /></li>)}</ul>
+    {lots.length > 30 && <Field label={t('lot.search')}><Input type="search" value={q} onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }} onChange={e => setQ(e.target.value)} /></Field>}{!hits.length && <p className="text-soft">{t('lot.nohit')}</p>}
+    <ul className="border-t border-line">{drawn.map(l => <li key={l.id} className="flex items-center justify-between gap-3 border-b border-line py-2"><label htmlFor={'n' + l.id} className="min-w-0"><Dyed field={l.field}><b>{skuName(l)}</b></Dyed><br /><span className="text-sm text-soft">{l.code}{l.expiry ? ` · ${date(l.expiry)}` : ''}</span></label><span className="ml-auto">{was[l.id] !== undefined && <Badge tone="good">{t('cs.was', { n: num(+was[l.id]) })}</Badge>}</span><Input id={'n' + l.id} className="w-24 shrink-0 text-right tabular-nums" inputMode="numeric" enterKeyHint="next" autoComplete="off" onKeyDown={next} value={n[l.id] ?? ''} onChange={e => set({ ...n, [l.id]: e.target.value.replace(/\D/g, '').slice(0, 6) })} /></li>)}</ul>
+    {hits.length > drawn.length && <div className="flex flex-wrap items-center gap-x-4 gap-y-2"><p role="status" className="text-sm text-soft">{t('more.of', { n: num(drawn.length), of: num(hits.length) })}</p><Button look="plain" size="sm" onClick={() => setMost(most + 100)}>{t('more.go')}</Button></div>}
     <div className="sticky bottom-0 grid bg-paper py-3"><Button type="submit" className={thumb} busy={busy} disabled={!filled.length}>{t('cs.send', { n: num(filled.length) })}</Button></div></form>
 }

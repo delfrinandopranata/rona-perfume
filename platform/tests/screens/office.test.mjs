@@ -106,6 +106,10 @@ test('each desk role starts its day from its own pages, and a page with one part
 test('on a phone the office lists take short rows, and a market lists its own product file only', async () => {
   const o = await person('owner', '/staff/people', 390), row = o.getByRole('table', { name: 'Staff access' }).locator('tbody tr').first(); await row.waitFor(); assert.ok((await row.boundingBox()).height < 130, 'a person takes a short row'); await row.getByRole('button', { name: 'Change access' }).click(); await dialog(o).getByLabel('Role').first().waitFor(); await wide(o)
   await o.goto(base + '/staff/audit'); const first = o.locator('main tbody tr').first(); await first.waitFor(); assert.ok((await first.boundingBox()).height < 100, 'an entry takes a short row'); await first.getByRole('button').click(); await dialog(o).getByText('Object', { exact: true }).first().waitFor(); await wide(o)
+  // No list shows an internal number, also while the names are still on their way.
+  await o.route(/api\/v1\/staff\/(organisation|catalogue)(\?|$)/, async r => { await new Promise(ok => setTimeout(ok, 1500)); await r.continue().catch(() => {}) })
+  for (const to of ['/staff/audit', '/staff/people', '/staff/partners?part=suppliers']) { await o.goto(base + to); await o.locator('main tbody tr').first().waitFor(); assert.doesNotMatch(await o.locator('main').innerText(), /\b[a-z]{1,2}_[0-9a-f]{18}\b/, to) }
+  await o.unroute(/api\/v1\/staff\/(organisation|catalogue)(\?|$)/)
   await o.goto(base + '/staff/organisation'); await o.locator('main tbody tr').first().waitFor(); assert.ok((await o.locator('main tbody tr').first().boundingBox()).height < 110); await wide(o); await o.context().close()
   for (const [market, own, other] of [['MY', 'NPRA', 'BPOM'], ['ID', 'BPOM', 'NPRA']]) { const p = await person('safety', '/staff/records', 390, market); await p.locator('main').getByRole('link', { name: new RegExp(own) }).first().waitFor(); assert.equal(await p.locator('main').getByRole('link', { name: new RegExp(other) }).count(), 0, market); await p.context().close() }
 })
@@ -222,4 +226,10 @@ test('a long list says that it goes on and grows without leaving the screen', as
   await f.route('**/staff/docs?*', async r => { const n = +(new URL(r.request().url()).searchParams.get('n') ?? 100); await new Promise(ok => setTimeout(ok, 300)); await r.fulfill({ json: { items: Array.from({ length: Math.min(n, 150) }, (_, i) => ({ ...one, id: 'dc_' + i })), ...(n < 150 ? { more: true } : {}) } }) })
   await f.reload(); await f.getByText('100 rows are shown. There are more.').waitFor(); await wide(f); const rows = f.locator('main tbody tr'), more = f.getByRole('button', { name: 'Show more' }); assert.equal(await rows.count(), 100); await more.scrollIntoViewIfNeeded(); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/more.png' })
   await more.click(); await f.waitForTimeout(100); assert.equal(await rows.count(), 100, 'the rows stay while more load'); await more.waitFor({ state: 'detached' }); assert.equal(await rows.count(), 150); await f.context().close()
+})
+test('payout orders can be narrowed to the ones not settled, and the total owed is on the page', async () => {
+  const f = await person('finance', '/staff/settlement?tab=orders', 390); await f.getByText('Still owed by marketplaces').first().waitFor(); const all = await api(f, 'payoutorders'), open = await api(f, 'payoutorders?open=1')
+  await f.locator('main').getByLabel('Only orders not settled, last 90 days').check(); await f.waitForTimeout(500)
+  assert(open.items.every(o => !o.closed) && open.items.length <= all.items.length); if (open.items.length) assert.equal(await f.locator('main tbody tr').count(), open.items.length); else await f.getByText('Every order of the last 90 days is settled.').first().waitFor()
+  await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/payout-orders.png' })
 })

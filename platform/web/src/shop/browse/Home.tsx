@@ -11,6 +11,8 @@ import type { Scent } from '../lib/types.ts'
 import { AddButton, Stock, kindName, title as big, useWide } from '../parts.tsx'
 import { Bottle, Spot, Word, fieldOf, onField, onFieldPlain, useOpened } from '../stage.tsx'
 
+/** A few scents for the front page, every house in turn. The rest is one link away. */
+const taste = (all: Scent[], n = 6) => { if (all.length <= n) return all; const turn = new Map<string, number>(); return all.map(x => { const k = turn.get(x.house) ?? 0; turn.set(x.house, k + 1); return { x, k } }).sort((a, b) => a.k - b.k).slice(0, n).map(y => y.x) }
 /** One scent at a time. It changes only when the visitor picks another by tab, arrow key or swipe. */
 function Stage({ own }: { own: Scent[] }) {
   const { to, route, currency } = useShop(), [[at, was], setAt] = useState<[number, number | null]>([0, null]), tabs = useRef<HTMLDivElement>(null), from = useRef<number | null>(null)
@@ -42,7 +44,7 @@ function Stage({ own }: { own: Scent[] }) {
   </section>
 }
 export function Home() {
-  const { scents, to, route, currency } = useShop(), own = scents.filter(x => x.own && !isSet(x)).sort((a, b) => b.brightness - a.brightness), other = scents.filter(x => !x.own), set = scents.find(x => x.own && isSet(x)), kit = set?.items[0], families = facets(own.concat(other)).families.filter(f => f !== 'mixed')
+  const { scents, to, route, currency } = useShop(), own = scents.filter(x => x.own && !isSet(x)).sort((a, b) => b.brightness - a.brightness), other = scents.filter(x => !x.own), few = taste(other), set = scents.find(x => x.own && isSet(x)), kit = set?.items[0], families = facets(own.concat(other)).families.filter(f => f !== 'mixed')
   const all = <Button asChild look="plain" className="min-h-13 justify-self-start px-8 text-base"><Link href={to('collection')}>{s('home_all')}</Link></Button>
   return <>
     {own.length ? <Stage own={own} /> : <h1 className={cn(big, 'pt-10 text-wine')}>{s('home_t')}</h1>}
@@ -58,7 +60,7 @@ export function Home() {
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4"><p className="max-w-[46ch] text-lg text-soft">{s('quiz_b')}</p><Button asChild><Link href={to('finder')}>{s('home_quiz')}</Link></Button></div>
     </section>
     {other.length > 0 && <section data-field="house" className="bleed -mb-20 bg-(--field)"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-12 sm:gap-8 sm:px-8 lg:py-24"><h2 className={cn(big, 'text-wine')}>{s('home_houses')}</h2>
-      <ul>{other.map(x => <li key={x.slug} className="border-t border-edge/50 last:border-b"><Link href={to('scent', x.slug)} className="group grid grid-cols-[5.5rem_minmax(0,1fr)] tight:grid-cols-[72px_minmax(0,1fr)] items-center gap-x-5 gap-y-1 py-5 *:col-start-2 md:grid-cols-[7rem_minmax(0,5fr)_minmax(0,5fr)_auto] md:gap-x-8 md:*:col-start-auto"><span aria-hidden className="relative col-start-1! row-span-3 aspect-square w-full md:row-span-1"><Spot family={x.family} className="inset-0" /></span><span><span className="block font-display text-4xl leading-none text-wine decoration-2 underline-offset-8 group-hover:underline sm:text-6xl">{x.name}</span><span className="mt-2 block text-sm">{x.house}</span></span><span className="text-soft">{x.copy[route.lang]!.story}</span><span className="md:text-right"><b className="text-lg tabular-nums md:block">{money(x.items[0]!.price, currency)}</b> <span className="text-sm text-soft">{kindName(x.items[0]!)}</span></span></Link></li>)}</ul>{all}
+      <ul>{few.map(x => <li key={x.slug} className="border-t border-edge/50 last:border-b"><Link href={to('scent', x.slug)} className="group grid grid-cols-[5.5rem_minmax(0,1fr)] tight:grid-cols-[72px_minmax(0,1fr)] items-center gap-x-5 gap-y-1 py-5 *:col-start-2 md:grid-cols-[7rem_minmax(0,5fr)_minmax(0,5fr)_auto] md:gap-x-8 md:*:col-start-auto"><span aria-hidden className="relative col-start-1! row-span-3 aspect-square w-full md:row-span-1"><Spot family={x.family} className="inset-0" /></span><span><span className="block font-display text-4xl leading-none text-wine decoration-2 underline-offset-8 group-hover:underline sm:text-6xl">{x.name}</span><span className="mt-2 block text-sm">{x.house}</span></span><span className="text-soft">{x.copy[route.lang]!.story}</span><span className="md:text-right"><b className="text-lg tabular-nums md:block">{money(x.items[0]!.price, currency)}</b> <span className="text-sm text-soft">{kindName(x.items[0]!)}</span></span></Link></li>)}</ul>{all}
     </div></section>}
     {!other.length && all}
   </>

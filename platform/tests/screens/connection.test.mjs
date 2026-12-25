@@ -122,5 +122,8 @@ test('on a 1024 px touch tablet every control in the five jobs is a full finger 
   await w.goto(base + '/staff/receive'); await w.getByLabel('Good units').waitFor(); await check(w, 'Receive into quarantine')
   await w.goto(base + '/staff/transfers?part=sheet'); const f = w.locator('form ul input').first(); await f.waitFor(); await f.fill('1'); await check(w, 'Send counts (1)'); await f.fill('')
   await w.goto(base + '/staff/transfers?do=send'); await dialog(w).getByLabel('Units').waitFor(); await check(w, 'Send stock')
+  // The names of the places come after the list. No internal number shows meanwhile.
+  let free; const held = new Promise(r => { free = r }); await w.route(/api\/v1\/staff\/organisation/, async r => { await held; await r.continue() }); await w.goto(base + '/staff/transfers'); const row = w.locator('main tbody tr').first(); await row.waitFor()
+  assert.doesNotMatch(await w.locator('main').innerText(), /lc_/); assert.equal(await w.evaluate(() => { const t = document.querySelector('main table'); return t.scrollWidth - t.parentElement.clientWidth }), 0); free(); await row.getByText('Bangsar').first().waitFor(); await w.unrouteAll({ behavior: 'wait' })
 })
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))

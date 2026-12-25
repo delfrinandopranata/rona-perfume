@@ -7,12 +7,12 @@ import { useField, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import type { Key } from '../lang.ts'
 import { isSet } from '../lib/catalogue.ts'
-import { allNotes, answered, recommend } from '../lib/quiz.ts'
+import { allNotes, common, answered, recommend } from '../lib/quiz.ts'
 import type { Answers, Match } from '../lib/quiz.ts'
 import type { Family } from '../lib/types.ts'
 import { AddButton, CompareBar, Stock, kindName, sub, title } from '../parts.tsx'
 import { Bottle, Spot, Thumb, Word, card, fieldOf, onField, onFieldPlain } from '../stage.tsx'
-import { ScentTile } from '../tile.tsx'
+import { ScentTile, Steps } from '../tile.tsx'
 
 const chip = 'relative inline-flex min-h-11 cursor-pointer items-center justify-center overflow-clip rounded-md border border-edge bg-surface px-3 text-center text-sm transition-colors duration-200 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus sm:px-4'
 /** The open choice comes last and stays quiet, so only a real answer stands out. */
@@ -21,7 +21,7 @@ function Ask<V extends string>({ title, name, value, options, onPick }: { title:
 }
 export function Finder() {
   const { scents, route, to, currency } = useShop(), [a, setA] = useState<Answers>({ dislikes: [] }), set = (p: Partial<Answers>) => setA(x => ({ ...x, ...p })), ranked = recommend(scents, a), any = answered(a), match = useRef<HTMLHeadingElement>(null)
-  const families = [...new Set(scents.map(x => x.family))].filter(f => f !== 'mixed'), notes = allNotes(scents, route.lang), kit = scents.find(x => x.own && isSet(x)), best = any ? ranked[0] : undefined, top = best?.scent, main = top?.items[0], level = best ? ranked.slice(1).filter(m => m.score === best.score) : []
+  const families = [...new Set(scents.map(x => x.family))].filter(f => f !== 'mixed'), every = allNotes(scents, route.lang), [allOf, setAllOf] = useState(false), notes = allOf ? every : common(every, a.dislikes), kit = scents.find(x => x.own && isSet(x)), best = any ? ranked[0] : undefined, top = best?.scent, main = top?.items[0], level = best ? ranked.slice(1).filter(m => m.score === best.score) : []
   // The page takes the colour of the best match as the answers come in.
   const field = top ? fieldOf(top) : kit ? 'mixed' : 'house'; useField(field)
   const reason = (m: Match) => {
@@ -36,7 +36,7 @@ export function Finder() {
           <Ask title={s('q_brightness')} name="brightness" value={a.brightness} options={[['bright', s('a_bright')], ['deep', s('a_deep')]]} onPick={brightness => set({ brightness })} />
           <Ask title={s('q_warmth')} name="warmth" value={a.warmth} options={[['cool', s('a_cool')], ['warm', s('a_warm')]]} onPick={warmth => set({ warmth })} />
           <Ask title={s('q_occasion')} name="occasion" value={a.occasion} options={[['day', s('occ_day')], ['evening', s('occ_evening')]]} onPick={occasion => set({ occasion })} />
-          <fieldset className="min-w-0"><legend className="pb-2 font-bold">{s('q_dislikes')}</legend><div className="flex flex-wrap gap-2">{notes.map(n => <label key={n.id} className={cn(chip, 'has-checked:border-wine has-checked:bg-wash has-checked:font-bold has-checked:line-through')}><input type="checkbox" className="absolute inset-0 cursor-pointer opacity-0" checked={a.dislikes.includes(n.id)} onChange={e => set({ dislikes: e.target.checked ? [...a.dislikes, n.id] : a.dislikes.filter(x => x !== n.id) })} />{n.label}</label>)}</div></fieldset>
+          <fieldset className="min-w-0"><legend className="pb-2 font-bold">{s('q_dislikes')}</legend><div className="flex flex-wrap gap-2">{notes.map(n => <label key={n.id} className={cn(chip, 'has-checked:border-wine has-checked:bg-wash has-checked:font-bold has-checked:line-through')}><input type="checkbox" className="absolute inset-0 cursor-pointer opacity-0" checked={a.dislikes.includes(n.id)} onChange={e => set({ dislikes: e.target.checked ? [...a.dislikes, n.id] : a.dislikes.filter(x => x !== n.id) })} />{n.label}</label>)}{notes.length < every.length && <Button look="quiet" onClick={() => setAllOf(true)}>{s('more_notes')}</Button>}</div></fieldset>
           <p className="text-sm text-soft">{s('quiz_note')}</p>{any && <Button look="plain" className="justify-self-start" onClick={() => setA({ dislikes: [] })}>{s('reset')}</Button>}
         </form>
         {/* On a phone the answer would stand below the questions, so its name follows along until it comes into view. */}
@@ -55,6 +55,6 @@ export function Finder() {
       </section> : kit && <section className="grid min-w-0 content-start justify-items-center gap-6 pt-10 pb-12 lg:sticky lg:top-0 lg:h-svh lg:max-h-[58rem] lg:content-center lg:self-start">
         <Bottle scent={kit} eager sizes="30vw" className="h-[min(40svh,80vw)] lg:h-[min(56svh,36vw)]" /><div className="grid justify-items-center gap-4 text-center"><h2 className={cn(sub, 'text-current')}>{s('home_t')}</h2><Button asChild look="plain" className={onFieldPlain}><Link href={to('sets')}>{s('home_cta')}</Link></Button></div></section>}
     </div></section>
-    <section className="pt-12 lg:pt-20"><h2 className={cn(sub, 'pb-8')}>{s(any ? 'quiz_next' : 'quiz_all')}</h2><div className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{ranked.slice(any ? 1 : 0).map(m => <ScentTile key={m.scent.slug} scent={m.scent} heading="h3" note={reason(m)} />)}</div><CompareBar /></section>
+    <section className="pt-12 lg:pt-20"><h2 className={cn(sub, 'pb-8')}>{s(any ? 'quiz_next' : 'quiz_all')}</h2><Steps of={JSON.stringify(a)} rows={ranked.slice(any ? 1 : 0)} className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{m => <ScentTile key={m.scent.slug} scent={m.scent} heading="h3" note={reason(m)} />}</Steps><CompareBar /></section>
   </>
 }

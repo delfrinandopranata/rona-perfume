@@ -38,7 +38,9 @@ async function shelves(db: Db, entity: string, only?: string[]) {
   // Bottles leave the shop 30 days before their date.
   return { units, ends: stock.flatMap(x => x.expiry ? [x.expiry - 30 * DAY] : []) }
 }
-const levels = (units: Row[], sku: string) => units.filter(x => x.sku === sku).map(x => ({ store: x.location, level: x.qty <= 0 ? 'none' : x.qty <= 2 ? 'low' : 'ready' }))
+/** Rows by one of their columns. Looking each product up in whole lists takes longer than the free plan allows once there are several hundred. */
+const by = (rows: Row[], key: string) => { const out = new Map<string, Row[]>(); for (const r of rows) { const at = out.get(r[key]); if (at) at.push(r); else out.set(r[key], [r]) } return (k: string) => out.get(k) ?? [] }
+const levels = (units: Row[]) => units.map(x => ({ store: x.location, level: x.qty <= 0 ? 'none' : x.qty <= 2 ? 'low' : 'ready' }))
 /** Accepted ways to send a parcel, each with the largest bottle and the most units it takes. */
 const outward = async (db: Db, entity: string, now: number) => (await db.all("SELECT id,data FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' ORDER BY id", entity, now)).map(x => ({ id: x.id, ...JSON.parse(x.data) })).filter(l => l.accepted)
 const laneCard = (l: Row) => ({ id: l.id, carrier: l.carrier, service: l.service, fee: l.fee, days: l.promise_days })
@@ -54,7 +56,7 @@ export async function restock(env: Env, entity: string, body: string, was: Built
   // Marketplace stock is set aside without a movement. The minute before covers a change that was being written.
   const aside = await db.all("SELECT DISTINCT sku FROM allocation WHERE entity=? AND updated>=?", entity, was.at - 60000), skus = [...new Set([...moved.filter(x => x.entity === entity), ...aside].map(x => x.sku as string))]
   const page = JSON.parse(body) as Row, seq = moved.at(-1)?.seq ?? was.seq; page.at = now; let until = was.until
-  if (skus.length) { const { units, ends } = await shelves(db, entity, skus); until = Math.min(until, ...ends); for (const x of page.items) if (skus.includes(x.id)) x.stock = levels(units, x.id) }
+  if (skus.length) { const { units, ends } = await shelves(db, entity, skus); until = Math.min(until, ...ends); const has = new Set(skus), here = by(units, 'sku'); for (const x of page.items) if (has.has(x.id)) x.stock = levels(here(x.id)) }
   return { page, built: { ...was, at: now, until, seq } }
 }
 export async function build(env: Env, m: string, now: number) {
@@ -71,18 +73,19 @@ export async function build(env: Env, m: string, now: number) {
     outward(db, e.id, now),
     db.one("SELECT (SELECT min(expires) FROM doc WHERE entity=?1 AND kind IN ('dossier.'||?2,'supplier','media','claim','lane') AND state='approved' AND expires>?3) doc,(SELECT min(starts) FROM launch_switch WHERE entity=?1 AND starts>?3) stop", e.id, e.market, now)])
   const until = Math.min(now + FULL, ...[...prices.flatMap(x => [x.starts, x.ends]), planned!.doc, planned!.stop, ...ends].filter(x => x > now)), built: Built = { at: now, full: now, until, seq }
+  const priced = by(prices, 'sku'), shelf = by(units, 'sku'), pictures = by(media, 'subject'), texts = by(copy, 'scent'), claimed = by(claims, 'subject')
   return { built, entity: e.id as string, page: {
     market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores,
     // Checkout shows these before the first price. The quote decides what the bag may really use.
     lanes: lanes.map(l => ({ ...laneCard(l), max_ml: l.max_ml, max_units: l.max_units })),
     items: items.flatMap(k => {
-      const p = choosePrice(prices, k.id, '*', 'web', now); if (!p) return []
-      const pic = media.find(x => x.subject === k.scent), text = copy.filter(x => x.scent === k.scent).sort((a, b) => a.lang - b.lang)
+      const p = choosePrice(priced(k.id), k.id, '*', 'web', now); if (!p) return []
+      const pic = pictures(k.scent)[0], text = texts(k.scent).toSorted((a, b) => a.lang - b.lang)
       if (text.length !== 3) return []
       return [{
         id: k.id, code: k.code, kind: k.kind, ml: k.volume_ul / 1000, edition: k.edition, name: k.name, slug: k.slug, family: k.family, concentration: k.concentration, intensity: k.intensity, brightness: k.brightness, warmth: k.warmth, perfumer: k.perfumer, occasion: k.occasion, house: k.house, own: k.hk === 'own',
-        price: p.amount, stock: levels(units, k.id),
-        copy: text.map(x => ({ opening: x.opening, heart: x.heart, drydown: x.drydown, story: x.story, warning: x.warning, synonyms: x.synonyms })), claims: claims.filter(x => x.subject === k.scent).map(x => { const j = JSON.parse(x.data); return [j.text_id, j.text_ms, j.text_en] }),
+        price: p.amount, stock: levels(shelf(k.id)),
+        copy: text.map(x => ({ opening: x.opening, heart: x.heart, drydown: x.drydown, story: x.story, warning: x.warning, synonyms: x.synonyms })), claims: claimed(k.scent).map(x => { const j = JSON.parse(x.data); return [j.text_id, j.text_ms, j.text_en] }),
         media: pic ? (({ path, alt_id, alt_ms, alt_en }) => ({ path, alt: [alt_id, alt_ms, alt_en] }))(JSON.parse(pic.data)) : null
       }]
     })
@@ -226,7 +229,8 @@ export async function cancel(env: Env, raw: any, now: number) {
   const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB), o = await db.must('ORDER', 'SELECT o.*,e.market em,e.currency ec FROM orders o JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret))
   need(o.state === 'open' && ['unpaid'].includes(o.pay) && !(await db.one("SELECT 1 FROM tender WHERE order_id=? AND state='review'", o.id)), 'ASK_STORE'); const c = systemCtx(env, { id: o.entity, market: o.em, currency: o.ec }, now); await closeOrder(c, o, 'cancelled', 'customer cancel'); c.add("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'customer','order.cancel',?)", newId('a'), now, o.entity, o.id); await db.batch(c.stmts); return { state: 'cancelled' }
 }
-export async function slots(env: Env, m: string, now: number) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await db.all('SELECT s.id,s.service,s.starts,s.langs,l.name store,l.tz,s.capacity-s.booked free FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND s.booked<s.capacity ORDER BY s.starts LIMIT 60', e.id, now) } }
+/** The next free times. Each store has its own share, so a busy store does not push another one off the list. */
+export async function slots(env: Env, m: string, now: number) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await db.all('SELECT id,service,starts,langs,store,tz,free FROM (SELECT s.id,s.service,s.starts,s.langs,l.name store,l.tz,s.capacity-s.booked free,row_number() OVER (PARTITION BY s.location ORDER BY s.starts,s.id) nth FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND s.booked<s.capacity) WHERE nth<=40 ORDER BY starts,store', e.id, now) } }
 const visit = async (db: Db, h: string) => db.one('SELECT b.state,s.service,s.starts,l.name store,l.tz,e.market FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?', h)
 /** Books a time, or shows the booking this key already holds. */
 export async function book(env: Env, raw: any, ip: string, now: number) {
