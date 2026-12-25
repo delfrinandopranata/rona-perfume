@@ -4,9 +4,9 @@ const locale = () => ({ id: 'id-ID', ms: 'ms-MY', en: 'en-GB' })[langs[lang()].c
 /** Server amounts are whole rupiah or whole sen. */
 export const scale = (currency: string) => currency === 'MYR' ? 100 : 1
 export const money = (n: number | null | undefined, currency: string) => n == null ? '–' : new Intl.NumberFormat(currency === 'IDR' ? 'id-ID' : 'ms-MY', { style: 'currency', currency, minimumFractionDigits: currency === 'IDR' ? 0 : 2, maximumFractionDigits: currency === 'IDR' ? 0 : 2 }).format(n / scale(currency))
-/** Reads "12.500" as rupiah and "12,50" or "12.50" as ringgit. Returns null when unclear. */
+/** Reads "12.500" as rupiah and "12,50" or "12.50" as ringgit. A currency name in front is fine; any other letter makes it unclear, and unclear is null. */
 export function parseMoney(text: string, currency: string): number | null {
-  const v = text.replace(/[^\d.,-]/g, ''); if (!/^-?\d/.test(v)) return null
+  const v = text.replace(/\s/g, '').replace(/^\+/, '').replace(/^(-?)(?:rp\.?|rm|idr|myr)/i, '$1'); if (!/^-?\d/.test(v)) return null
   if (currency === 'IDR') { return /^-?\d+$|^-?\d{1,3}([.,]\d{3})+$/.test(v) ? Number(v.replace(/[.,]/g, '')) : null }
   const m = /^(-?)(\d+|\d{1,3}(?:[.,]\d{3})+)(?:[.,](\d{1,2}))?$/.exec(v); return m ? Number(m[1] + '1') * (Number(m[2].replace(/[.,]/g, '')) * 100 + Number((m[3] ?? '0').padEnd(2, '0'))) : null
 }

@@ -1,18 +1,20 @@
 # Open defects
 
-25 December 2026, `build/platform` c2a01ae, synthetic data on a local D1 engine.
+25 December 2026, `build/platform` 717404b, synthetic data on a local D1 engine.
 
 | No. | Check | What happens | Expected | Test |
 |---|---|---|---|---|
-| 49 | R006.3 | Finance of one store can change or withdraw any supplier bill of the company (`po.invoice_fix`). Paying that same bill needs finance of the whole company | The same limit as for paying a bill | `server/bills.test.ts`, "only finance of the whole company" |
-| 50 | R036.2 | "What to buy" suggests units again as soon as they arrive. They no longer count as on order, and they do not count as stock until safety releases them. Three were short, three were ordered and three arrived: the list asks for three more. An order is now one press away, so this buys twice | Units that wait for their check are taken off the suggestion | `server/bills.test.ts`, "not suggested a second time" |
-| 51 | R026.3 | "What to buy" knows only the 60 newest purchase orders. After 61 newer orders of other products it says "No supplier known yet", and the last cost and the minimum are lost | The last supplier, cost and minimum of a product are found however old the order is | `screens/buying.test.ts`, "bought long ago" |
-| 52 | R026.2 | Minor. The same invoice typed with other capitals or spaces ("TWICE-1", "twice-1", "TWICE - 1") becomes a second bill with no review case, and can be paid twice | Capitals and spaces make no difference to the number of an invoice | `server/bills.test.ts`, "the same invoice twice" |
+| 53 | R041.3 | A rupiah amount changed in the middle stops getting its points after a digit that leaves them in the right place. In 1.200.000, typing 3, 4, 5 after the first digit gives 1345.200.000, which the form calls unclear and will not send. Pressing Delete at the start of 1.234.567 four times leaves .567. In `ui/form.tsx`, `ours` is not renewed when the grouped text equals what was typed | The points follow every digit that is typed or removed | `screens/amounts.test.ts`, "typed and edited in the middle" |
+| 54 | R041.3 | An unclear amount pasted over a selected one can be taken as rupiah: "12.50" over 50.000 becomes 1.250, and "1.50" over 5.000 becomes 150. The same text in an empty field is refused. A paste that is one character shorter or longer counts as one key press | "12.50" stays unclear whatever it replaces | `screens/amounts.test.ts`, "pasted rupiah is read as written" |
+| 55 | R041.3 | Minor. Letters are dropped from a pasted amount, so "1e6", as a spreadsheet may write a million, becomes Rp 16 | Text that is no amount stays unclear | `screens/amounts.test.ts`, "pasted rupiah is read as written" |
 
-Every defect was seen in both countries. Defects 1 to 48 are fixed.
+All three are in the amount field for rupiah, on a computer and on a phone. Nothing wrong was sent unseen: the field and the total show what was understood. Defects 1 to 52 are fixed.
 
 Passed, in both countries:
 
+- A product names the supplier, cost and minimum of its last order. A supplier whose approval ran out or was suspended is passed over for the one before. Nobody reads what the other seller bought.
+- Free units in a warehouse, units on their way to a store and units that wait for their check are taken off the suggestion, once each. Held units are not.
+- Ringgit keeps its sen, typed or pasted, and the rupiah amount that is shown is the one that is sent.
 - A supplier bill adds nothing to the books when it is written down. One bank line clears what is owed, for one bill or several of one supplier, and the books balance.
 - Another amount, money that came in, two suppliers, an unknown or paid bill and a bill of the other seller are refused, and nothing changes.
 - Two people at the same moment pay a bill once, and at the amount that was on it. A bill of a closed month is paid today and the closed report stays as it was.
