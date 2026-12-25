@@ -10,6 +10,7 @@ import { bump, placeOrder, post, release } from '../books.ts'
 import type { QuoteLine } from '../policy.ts'
 import { openIssue, variance } from './shared.ts'
 import { settled } from './actions.ts'
+import { bankDay } from './finance.ts'
 
 export const connection = (c: Ctx, cid: string) => c.db.must('CONNECTION', 'SELECT * FROM connection WHERE id=? AND entity=?', cid, c.entity)
 /** The store a marketplace shop ships from. Everything done to the shop needs a role there. */
@@ -263,7 +264,8 @@ define({
       const gap = sum - i.fee - b.amount
       // An unexplained gap keeps the bank line open.
       need(!gap, 'BANK_DIFFERENCE', 409, { difference: gap })
-      c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, b.day, 'bank:' + b.id, 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)]); c.object = b.id
+      const [day, link] = await bankDay(c, b.day)
+      c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, day, 'bank:' + b.id, 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)], link); c.object = b.id
     }
   },
   'variance.explain': { roles: ['finance', 'manager'], wide: true, input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open')", v.id); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); post(c, new Date(c.now).toISOString().slice(0, 10), 'explain:' + v.id, 'Reviewed payout line', [['suspense', v.amount], [i.account, -v.amount]]) } } }

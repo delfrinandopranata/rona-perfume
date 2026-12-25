@@ -18,7 +18,7 @@ export async function monthPath(c: Ctx, asked = '') {
   const due = (past.find(m => !m.closed || !['acknowledged', 'pending'].includes(stateOf(m) ?? '')) ?? past.find(m => stateOf(m) !== 'acknowledged'))?.ym ?? now
   const ym = isMonth(asked) && asked <= now ? asked : due, end = ym + '-99', closed = !!(months.find(m => m.ym === ym)?.closed ?? (await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, ym)))
   const file = files.get(ym), [stops, more, ask] = await Promise.all([closeBlockers(c, ym),
-    c.db.one(`SELECT (SELECT count(*) FROM variance WHERE entity=?1 AND state='open' AND kind='till' AND ${varianceMonth}<=?2) till,(SELECT count(*) FROM bank_entry WHERE entity=?1 AND state='open' AND day<=?3) bank,
+    c.db.one(`SELECT (SELECT count(*) FROM variance WHERE entity=?1 AND state='open' AND kind='till' AND ${varianceMonth}<=?2) till,(SELECT count(*) FROM bank_entry WHERE entity=?1 AND state='open' AND day<=?3) bank,EXISTS(SELECT 1 FROM doc WHERE entity=?1 AND kind='tax_profile' AND state='approved') seller,
       (SELECT count(*) FROM statement s WHERE s.entity=?1 AND s.state='current' AND s.day<=?3 AND s.net>COALESCE((SELECT sum(b.amount) FROM bank_match b WHERE b.kind='statement' AND b.target=s.id),0)) unbanked`, c.entity, ym, end) as Promise<Row>,
     c.db.one("SELECT id,requester FROM approval WHERE entity=? AND state='pending' AND op='period.close' AND expires>? AND json_extract(input,'$.ym')=? LIMIT 1", c.entity, c.now, ym)])
   const n = (code: string) => stops.find(s => s.code === code)?.n ?? 0, some = (...x: [string, number][]): Item[] => x.filter(([, k]) => k > 0).map(([code, k]) => ({ code, n: k })), work = (id: Step['id'], items: Item[]): Step => ({ id, state: items.length ? 'open' : 'done', items })
@@ -28,6 +28,8 @@ export async function monthPath(c: Ctx, asked = '') {
   const one = (id: Step['id'], state: Step['state'], code?: string, doc?: string): Step => ({ id, state, items: code ? [{ code, ...(doc ? { id: doc } : {}) }] : [] })
   const close = closed ? one('close', 'done') : ym >= now ? one('close', 'wait', 'MONTH_RUNNING') : stops.length ? one('close', 'later', 'CLOSE_BLOCKED') : ask ? one('close', ask.requester === c.actor.person ? 'wait' : 'open', ask.requester === c.actor.person ? 'CLOSE_SENT' : 'CLOSE_ASKED') : one('close', 'open', 'CLOSE_READY')
   const tax = file?.state === 'acknowledged' ? one('file', 'done') : file?.state === 'pending' ? one('file', 'wait', 'FILE_ANSWER', file.id) : file?.state === 'rejected' ? one('file', 'open', 'FILE_REFUSED', file.id) : !closed ? one('file', 'later', 'FILE_AFTER') : file ? one('file', 'open', file.state === 'approved' ? 'FILE_SEND' : 'FILE_DRAFT', file.id) : one('file', 'open', 'FILE_NONE')
+  // The seller's tax identity takes a second person, so it is asked for while the month still runs.
+  if (!closed && !more.seller) { tax.items.unshift({ code: 'NO_SELLER' }); if (close.state !== 'later' && tills.state === 'done') tax.state = 'open' }
   const steps = [tills, payouts, bank, close, tax]
   return { ym, running: ym >= now, closed, months: months.slice(-24).reverse(), steps, next: (steps.find(s => s.state === 'open') ?? steps.find(s => s.state === 'wait'))?.id ?? null }
 }

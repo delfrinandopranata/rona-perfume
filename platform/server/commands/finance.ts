@@ -6,7 +6,7 @@ import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { post } from '../books.ts'
 
-const chart = ['cash', 'safe', 'bank', 'inventory', 'cogs', 'revenue', 'revenue:trade', 'tax_payable', 'tax_withheld', 'shipping_income', 'discounts', 'deposits', 'unallocated', 'suspense', 'sales_returns', 'sampling', 'write_off', 'cash_variance', 'expense:petty',
+const chart = ['cash', 'safe', 'bank', 'inventory', 'cogs', 'revenue', 'revenue:trade', 'tax_payable', 'tax_withheld', 'shipping_income', 'discounts', 'deposits', 'unallocated', 'suspense', 'sales_returns', 'sampling', 'write_off', 'cash_variance', 'expense:petty', 'expense:rent', 'expense:salary', 'expense:utilities', 'expense:marketing', 'expense:other', 'income:other', 'owner_funds',
   'payable:supplier', 'payable:consignment', 'receivable:dispute', 'marketplace_reserve', 'fees:merchant', 'fees:carrier', 'fees:commission', 'fees:service', 'fees:affiliate', 'clearing:transfer', 'clearing:qris', 'clearing:duitnow', 'clearing:marketplace', 'benefit_liability', 'gift_liability', 'opening_balance']
 /** Accounts an adjustment may use: the standard chart plus any the entity already posted to. */
 export const accountsOf = async (db: Db, entity: string) => [...new Set([...chart, ...(await db.all("SELECT DISTINCT key account FROM running WHERE entity=? AND kind='ledger'", entity)).map(x => x.account as string)])].sort()
@@ -31,7 +31,36 @@ async function adjustable(c: Ctx, i: Row) {
   need(i.day <= marketDay(c), 'FUTURE_DAY'); need(!(await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, i.day.slice(0, 7))), 'PERIOD_CLOSED')
   if (i.original_ym) need(isMonth(i.original_ym) && i.original_ym <= i.day.slice(0, 7), 'INPUT', 400, { field: 'original_ym' })
 }
+/** Where a bank line belongs that is no buyer's payment and no payout. `cash` is money carried between the safe and the bank. */
+const bankIn: Record<string, string> = { supplier: 'payable:supplier', owner: 'owner_funds', other: 'income:other' }
+const bankOut: Record<string, string> = { supplier: 'payable:supplier', tax: 'tax_payable', rent: 'expense:rent', salary: 'expense:salary', utilities: 'expense:utilities', marketing: 'expense:marketing', delivery: 'fees:carrier', owner: 'owner_funds', other: 'expense:other' }
+/** A bank statement often arrives after its month has closed. Its lines are then booked today and name the month they belong to. */
+export async function bankDay(c: Ctx, day: string): Promise<[string, { original?: string }]> { return await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, day.slice(0, 7)) ? [marketDay(c), { original: day.slice(0, 7) }] : [day, {}] }
+/** Money already booked as paid out that no bank line has shown yet. */
+export const outgoing = (db: Db, entity: string) => db.all(`SELECT * FROM (SELECT r.id,'refund' kind,o.number label,r.amount,r.day FROM refund r JOIN tender t ON t.id=r.tender JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||r.id)
+  UNION ALL SELECT s.id,'consignment',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=s.supplier),''),s.amount,s.day FROM consign_statement s WHERE s.entity=?1 AND s.amount>0 AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='settled:'||s.id)) ORDER BY day DESC LIMIT 60`, entity)
 define({
+  'bank.book': {
+    roles: ['finance'], wide: true, input: { bank: id, as: oneOf('cash', 'supplier', 'owner', 'other', 'refund', 'consignment', 'tax', 'rent', 'salary', 'utilities', 'marketing', 'delivery'), target: opt(id), note: opt(s(200), '') },
+    async run(c, i) {
+      const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), n = b.amount as number, [day, link] = await bankDay(c, b.day), book = (ref: string, lines: [string, number][]) => post(c, day, ref, i.note || 'Bank line', lines, link)
+      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); c.object = b.id
+      if (i.as === 'refund' || i.as === 'consignment') {
+        const x = (await outgoing(c.db, c.entity)).find(o => o.id === i.target && o.kind === i.as) ?? null; need(x, 'TARGET'); need(n === -x.amount, 'BANK_DIFFERENCE', 409, { difference: x.amount + n })
+        // The settlement already took its money out of the bank account, so the line only confirms it. The reference lets each be seen once.
+        if (i.as === 'consignment') return book('settled:' + x.id, [['bank', n], ['bank', -n]])
+        const kind = (await c.db.one('SELECT t.kind FROM refund r JOIN tender t ON t.id=r.tender WHERE r.id=?', x.id))!.kind; return book('repaid:' + x.id, [['bank', n], ['clearing:' + kind, -n]])
+      }
+      if (i.as === 'cash') {
+        if (n < 0) return book('bank:' + b.id, [['bank', n], ['safe', -n]])
+        // Cash brought to the bank comes out of the safe first, then out of the closed tills. It can never be more than the books hold.
+        const held = Object.fromEntries((await c.db.all("SELECT key,sum(amount) n FROM running WHERE entity=? AND kind='ledger' AND key IN ('safe','cash') GROUP BY key", c.entity)).map(x => [x.key, x.n])) as Record<string, number>, safe = Math.max(0, held.safe ?? 0), room = safe + Math.max(0, held.cash ?? 0), first = Math.min(n, safe)
+        need(n <= room, 'DEPOSIT_SHORT', 409, { room }); for (const [k, v] of Object.entries(held)) c.guard('STALE', "(SELECT sum(amount) FROM running WHERE entity=? AND kind='ledger' AND key=?)=?", c.entity, k, v)
+        return book('bank:' + b.id, [['bank', n], ['safe', -first], ['cash', first - n]])
+      }
+      const to = (n > 0 ? bankIn : bankOut)[i.as]; need(to, 'BANK_SIDE'); need(i.note, 'NOTE', 400); book('bank:' + b.id, [['bank', n], [to, -n]])
+    }
+  },
   'journal.adjust': {
     roles: ['finance'], wide: true, step: true, input: { day, original_ym: opt(s(7)), lines: list(obj({ account: s(80), amount: int(-10000000000) }), 20, 2), evidence: s(300), reason: s() },
     // Refuse a request that could never post before anyone is asked to approve it.

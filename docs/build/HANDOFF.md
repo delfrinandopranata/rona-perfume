@@ -125,6 +125,8 @@ The demo data is only for the synthetic site. A real company starts empty:
 
 The first sign-in shows the authenticator secret as a QR code on a computer and as a button on a phone. The code is drawn in the browser by `qrcode-generator` (MIT), so the secret goes to no other service.
 
+In **Payments, Bank**, finance books a bank line that is no buyer's payment for what it is (`bank.book`): cash taken to the bank, a supplier, rent, salaries, tax, a refund or consignment settlement, or the owner's money. A line of a closed month is booked today and keeps its own day as `original`. The month page asks for the company's tax identity while the month still runs.
+
 Products and opening stock can come from sheets on **Opening data**. `onboard.apply` turns the accepted rows into products with prices, or into lots in quarantine, after a second person agrees. Opening stock is booked against `opening_balance`, never as a debt to a supplier. Supplier and pending order sheets are only checked.
 
 `platform/tests/begin.test.ts` walks the whole path in both markets from an empty database to a store sale and a web order. `tests/acceptance/screens/walk.test.ts` does the same by hand in a browser, from the owner's link, and `empty.test.ts` opens every page of all roles while the company is still empty.

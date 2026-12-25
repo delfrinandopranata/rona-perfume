@@ -113,6 +113,17 @@ test('money the bank took is a stated charge, and money that came in still needs
     await refuses(t.do('MY', 'finance', 'bank.match', { bank: fee, targets: [], fee: 1200, note: 'Again' }), 'BANK')
   } finally { await t.close() }
 })
+test('two people who book the same bank line, or the same cash, at the same moment book it once', async () => {
+  const t = await open()
+  try {
+    const w = t.w.MY; w.who.finance2 = await staff(t.env, w.entity, 'finance2', [['finance']], t.now)
+    await t.do('MY', 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference: 'RENT', amount: -900, day: '2026-12-10' }, { reference: 'ATM', amount: -700, day: '2026-12-10' }, { reference: 'CASH-1', amount: 700, day: '2026-12-10' }, { reference: 'CASH-2', amount: 700, day: '2026-12-10' }] })
+    const line = async (reference: string) => (await t.db.one('SELECT id FROM bank_entry WHERE entity=? AND reference LIKE ?', w.entity, reference + '%'))!.id, both = async (a: Record<string, unknown>, b: Record<string, unknown>) => (await Promise.allSettled([t.do('MY', 'finance', 'bank.book', a), t.do('MY', 'finance2', 'bank.book', b)])).filter(x => x.status === 'fulfilled').length
+    const rent = { bank: await line('RENT'), as: 'rent', note: 'December' }; assert.equal(await both(rent, rent), 1); assert.equal(await t.account('MY', 'expense:rent'), 900)
+    const held = await t.account('MY', 'cash') + await t.account('MY', 'safe'); assert.equal(held, 0, 'no cash in the books yet'); await t.do('MY', 'finance', 'bank.book', { bank: await line('ATM'), as: 'cash' })
+    assert.equal(await both({ bank: await line('CASH-1'), as: 'cash' }, { bank: await line('CASH-2'), as: 'cash' }), 1); assert.equal(await t.account('MY', 'safe'), 0); await t.balanced()
+  } finally { await t.close() }
+})
 test('bank lines with the same words are kept apart by day and amount, and a file loaded twice adds nothing', async () => {
   const t = await open()
   try {
