@@ -12,11 +12,15 @@ import type { Role } from '../registry.ts'
 
 interface Wait { n: number; roles: Role[]; names: string[]; href: string | null }
 interface Step { id: string; n: number; of: number; needed: boolean; wait?: Wait }
-interface Setup { steps: Step[]; next: string | null; ready: number; open: boolean; missing: Role[]; lots?: number }
+interface Setup { steps: Step[]; next: string | null; ready: number; open: boolean; missing: Role[]; lots?: number; more?: { id: string; on: boolean; wait?: Wait }[] }
 /** Where a step is done, and by whom. A role that is not listed here would open the screen and find no button. */
 const home: Record<string, { href: string; who: Role[] }> = {
   people: { href: '/staff/people', who: ['owner', 'admin'] }, place: { href: '/staff/organisation', who: ['owner', 'admin'] }, pay: { href: '/staff/organisation?tab=pay', who: ['owner', 'finance'] }, tax: { href: '/staff/records/tax', who: ['finance'] }, goods: { href: '/staff/onboarding', who: ['buyer', 'finance'] },
   words: { href: '/staff/fragrances', who: ['buyer', 'studio', 'marketing'] }, files: { href: '/staff/market-files', who: ['buyer', 'studio', 'safety'] }, price: { href: '/staff/prices', who: ['finance', 'owner', 'manager'] }, stock: { href: '/staff/onboarding', who: ['buyer', 'finance', 'safety'] }, till: { href: '/staff/shifts', who: ['manager', 'owner'] }, shop: { href: '', who: ['owner'] }
+}
+const extra: Record<string, { href: string; who: Role[] }> = {
+  transfer: { href: '/staff/organisation?tab=pay', who: ['owner', 'finance'] }, delivery: { href: '/staff/records/lane', who: ['warehouse', 'manager'] }, visits: { href: '/staff/visits', who: ['manager', 'adviser'] }, points: { href: '/staff/organisation?tab=rules', who: ['owner', 'finance'] },
+  papers: { href: '/staff/records/tax_profile', who: ['finance'] }, giftvalue: { href: '/staff/records/digital_value', who: ['finance'] }, channels: { href: '/staff/channels', who: ['channels'] }
 }
 /** Once the stock is in, other people take over: the studio or the warehouse writes each lot's file and product safety releases it. */
 const release: { href: string; who: Role[] } = { href: '/staff/lots?state=quarantine', who: ['safety', 'studio', 'warehouse', 'buyer'] }
@@ -34,6 +38,9 @@ export default function Setup() {
           {s.id === 'people' && x.missing.length > 0 && <p className="text-sm">{t('su.roles')}: {x.missing.map(r => word('role', r)).join(', ')}</p>}{s.wait ? <Waiting w={s.wait} /> : !mine && <p className="text-sm">{t('su.who')}: {h.who.map(r => word('role', r)).join(', ')}</p>}</div>
           {s.wait?.href ? <Button asChild size="sm" look="primary"><Link href={s.wait.href}>{t('su.check')}<span className="sr-only">: {t('su.' + s.id)}</span></Link></Button> : s.id === 'shop' ? !s.wait && toggle : mine && <Button asChild size="sm" look={s.id === x.next && !s.wait ? 'primary' : 'plain'}><Link href={s.id === 'stock' && !holds(me, ['buyer', 'finance'], true) ? '/staff/lots?state=quarantine' : h.href}>{t('open')}<span className="sr-only">: {t('su.' + s.id)}</span></Link></Button>}</div></li> })}</ol></Section>}
       {done.length > 0 && <Section title={t('su.ok')}><ol className="grid gap-x-6 sm:grid-cols-2 xl:grid-cols-3">{done.map(s => <li key={s.id} className="flex min-h-11 items-center gap-2"><Mark n={0} state="done" />{home[s.id].href && holds(me, home[s.id].who, s.id !== 'till') ? <Link href={home[s.id].href} className="hover:underline">{t('su.' + s.id)}</Link> : t('su.' + s.id)}</li>)}</ol></Section>}
+      {!!x.more?.length && <Section title={t('su.more')}><p className="max-w-prose text-sm text-soft">{t('su.more.lead')}</p><ul className="grid max-w-3xl">{x.more.map(m => { const h = extra[m.id], mine = holds(me, h.who, m.id !== 'visits' && m.id !== 'delivery'), name = t('su.x.' + m.id); return <li key={m.id} className="flex flex-wrap items-start justify-between gap-3 border-b border-line py-4 first:pt-0 last:border-0">
+        <div className="grid min-w-0 max-w-prose flex-1 basis-64 gap-1"><h3 className="flex flex-wrap items-center gap-x-3 gap-y-1 font-bold">{name}<Badge tone={m.on ? 'good' : 'plain'}>{t(m.on ? 'su.on' : 'su.off')}</Badge></h3><p className="text-sm text-soft">{t(has(`su.x.${m.id}.${me.market}`) ? `su.x.${m.id}.${me.market}` : `su.x.${m.id}.what`)}</p>{m.wait ? <Waiting w={m.wait} /> : !mine && !m.on && <p className="text-sm">{t('su.who')}: {h.who.map(r => word('role', r)).join(', ')}</p>}</div>
+        {m.wait?.href ? <Button asChild size="sm" look="primary"><Link href={m.wait.href}>{t('su.check')}<span className="sr-only">: {name}</span></Link></Button> : mine && <Button asChild size="sm" look="plain"><Link href={h.href}>{t('open')}<span className="sr-only">: {name}</span></Link></Button>}</li> })}</ul></Section>}
       <Notice>{t('su.note')}</Notice></>
   }}</Ready></Page>
 }

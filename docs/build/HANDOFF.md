@@ -121,7 +121,7 @@ The demo data is only for the synthetic site. A real company starts empty:
 
 1. Create a separate database and Worker for it, and apply the migrations. No tool here creates them, because that is the owner's decision. `platform:deploy` only handles `rona-synthetic`.
 2. `node platform/tools/begin.ts <address> ID "<registered name>" "<owner>" MY "<registered name>" "<owner>"` writes `proof/begin.sql` for the empty database and a private file with the owners' links, valid for 2 days. It sends nothing.
-3. The owner signs in and follows **First steps** (`/staff/setup`): staff, store, payment account, tax rule, products, texts, product files, prices, stock, till. The last step opens the web shop and needs a second person (`shop.open`). A step that was sent for approval or review names the people who may decide, or says that nobody else holds the role yet.
+3. The owner signs in and follows **First steps** (`/staff/setup`): staff, store, payment account, tax rule, products, texts, product files, prices, stock, till. The last step opens the web shop and needs a second person (`shop.open`). A step that was sent for approval or review names the people who may decide, or says that nobody else holds the role yet. Below the steps, the page lists what can be added later (transfers and QR, delivery, visits, points, tax documents, gift value, marketplaces) and whether each is on.
 
 The first sign-in shows the authenticator secret as a QR code on a computer and as a button on a phone. The code is drawn in the browser by `qrcode-generator` (MIT), so the secret goes to no other service.
 
