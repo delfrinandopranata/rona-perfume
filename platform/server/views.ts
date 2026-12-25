@@ -38,16 +38,18 @@ const placed = (c: Ctx, kind: string) => kind === 'personal' ? scoped(c, readers
 /** Requests the caller made or may decide. Owners and administrators see all. Amounts in a request can reveal cost, so nobody else gets a row. */
 async function approvalsFor(c: Ctx): Promise<Row[]> {
   const rows = (await c.db.all('SELECT id,op,object,summary,requester,state,created,expires,approver FROM approval WHERE entity=? ORDER BY created DESC LIMIT 60', c.entity)).flatMap(a => {
-    const s = JSON.parse(a.summary), mine = a.requester === c.actor.person, places = c.places(...s.approvers), covers = c.has(...s.approvers) && (places === null || !s.place || s.place === '*' || places.includes(s.place))
+    const s = JSON.parse(a.summary), mine = a.requester === c.actor.person, places = c.places(...s.approvers), covers = c.has(...s.approvers) && (places === null || registry[a.op]?.wide !== true && (!s.place || s.place === '*' || places.includes(s.place)))
     return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: s.input, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
   })
   // The person deciding sees an order number and a product, not the key of a row.
-  const keys = [...new Set(rows.flatMap(a => Object.values(a.summary ?? {}).filter((v): v is string => typeof v === 'string' && /^[a-z]{2,4}_\w+$/.test(v))))]; if (!keys.length) return rows
+  // Only fields that hold a key count, so a key written as a reason stays text, and an order of another store stays a key.
+  const own = (a: Row) => Object.entries(a.summary ?? {}).flatMap(([k, v]) => typeof v === 'string' && /^[a-z]{2,4}_\w+$/.test(v) && registry[a.op]?.input[k]?.shape?.t === 'id' ? [v] : [])
+  const keys = [...new Set(rows.flatMap(own))], at = c.places(...new Set(c.actor.grants.map(g => g.role))), near = (order: string) => `(?3 IS NULL OR EXISTS(SELECT 1 FROM orders x WHERE x.id=${order} AND x.location IN (SELECT value FROM json_each(?3))))`; if (!keys.length) return rows
   // One lookup per kind of row in one SELECT, because D1 refuses a UNION of more than five.
-  const names = Object.fromEntries((await c.db.all(`SELECT k.value id,COALESCE((SELECT number FROM orders WHERE id=k.value AND entity=?1),(SELECT 'kind:'||kind FROM tender WHERE id=k.value AND entity=?1),
-    (SELECT r.qty||' × '||s.name||' · '||r.reason FROM rma r JOIN order_line l ON l.id=r.line JOIN sku u ON u.id=l.sku JOIN scent s ON s.id=u.scent WHERE r.id=k.value AND r.entity=?1),(SELECT s.name||' · '||u.code FROM sku u JOIN scent s ON s.id=u.scent WHERE u.id=k.value AND u.entity=?1),
-    (SELECT name FROM location WHERE id=k.value AND entity=?1),(SELECT code FROM lot WHERE id=k.value AND entity=?1)) name FROM json_each(?2) k`, c.entity, JSON.stringify(keys))).filter(x => x.name).map(x => [x.id, x.name]))
-  return rows.map(a => ({ ...a, names: Object.fromEntries(Object.values(a.summary ?? {}).filter((v): v is string => typeof v === 'string' && v in names).map(v => [v, names[v]])) }))
+  const names = Object.fromEntries((await c.db.all(`SELECT k.value id,COALESCE((SELECT number FROM orders o WHERE id=k.value AND entity=?1 AND ${near('o.id')}),(SELECT 'kind:'||kind FROM tender p WHERE id=k.value AND entity=?1 AND ${near('p.order_id')}),
+    (SELECT r.qty||' × '||s.name||' · '||r.reason FROM rma r JOIN order_line l ON l.id=r.line JOIN sku u ON u.id=l.sku JOIN scent s ON s.id=u.scent WHERE r.id=k.value AND r.entity=?1 AND ${near('r.order_id')}),(SELECT s.name||' · '||u.code FROM sku u JOIN scent s ON s.id=u.scent WHERE u.id=k.value AND u.entity=?1),
+    (SELECT name FROM location WHERE id=k.value AND entity=?1),(SELECT code FROM lot WHERE id=k.value AND entity=?1)) name FROM json_each(?2) k`, c.entity, JSON.stringify(keys), at && JSON.stringify(at))).filter(x => x.name).map(x => [x.id, x.name]))
+  return rows.map(a => ({ ...a, names: Object.fromEntries(own(a).filter(v => v in names).map(v => [v, names[v]])) }))
 }
 /** What this person's commands reach, so a screen never offers a step that is then refused. `at` names the stores of a command that is limited to some, `company` the ones that need the role for the whole company. */
 const reach = (c: Ctx) => {
