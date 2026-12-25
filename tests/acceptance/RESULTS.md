@@ -2,9 +2,9 @@
 
 Revision af5e8cb, 2026-12-25. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 289 pass · ❌ 0 fail · ⏳ 0 pending, out of 289 checks
+✅ 286 pass · ❌ 3 fail · ⏳ 0 pending, out of 289 checks
 
-This is one full run: 456 of 456 tests passed, so every check has a result from this version.
+The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, three new files were run on f8a41c5, which changes only the deployment tool: `server/names`, `previews` and `bankcharge`. 14 of their 22 tests passed. The 8 failures are defects 39 to 42 in DEFECTS.md, each in both countries.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -121,7 +121,7 @@ This is one full run: 456 of 456 tests passed, so every check has a result from 
 | ✅ | R046.2 | Removing a saved scent cancels its reminders |  |
 | ✅ | R047.1 | A withdrawn scent cannot be bought through an old link |  |
 | ✅ | R047.2 | Reviews are separate from claims |  |
-| ✅ | R048.1 | Facets, search and sitemap never reveal hidden or restricted variants |  |
+| ❌ | R048.1 | Facets, search and sitemap never reveal hidden or restricted variants | the expected result itself still passes; pages of a closed country are offered to search engines (41) |
 | ✅ | R048.2 | An empty search offers removable filters |  |
 | ✅ | R048.3 | A misspelling still finds the scent |  |
 | ✅ | R049.1 | Changing market keeps the earlier basket apart |  |
@@ -148,7 +148,7 @@ This is one full run: 456 of 456 tests passed, so every check has a result from 
 | ✅ | R059.1 | Simultaneous partial refunds never exceed the captured amount |  |
 | ✅ | R059.2 | A provider timeout stays pending |  |
 | ✅ | R060.1 | A match with a missing fee stays open |  |
-| ✅ | R060.2 | Posting the same settlement again changes nothing |  |
+| ❌ | R060.2 | Posting the same settlement again changes nothing | the expected result itself still passes; a different bank line with the same reference is dropped without a word (42) |
 | ✅ | R061.1 | An unverified air lane offers no shipping |  |
 | ✅ | R061.2 | Pickup still checks product release |  |
 | ✅ | R062.1 | A held lot or wrong size blocks the label |  |
@@ -212,7 +212,7 @@ This is one full run: 456 of 456 tests passed, so every check has a result from 
 | ✅ | R091.1 | Recalling a component blocks a built kit, an open pick and a pending transfer |  |
 | ✅ | R091.2 | Unreachable recipients are counted |  |
 | ✅ | R092.1 | A recall cannot close with unlocated units or undecided actions |  |
-| ✅ | R093.1 | Two people sharing a phone number do not see each other's history |  |
+| ❌ | R093.1 | Two people sharing a phone number do not see each other's history | the expected result itself still passes; the new name search misses customers (39, 40) |
 | ✅ | R093.2 | Guest checkout needs no account |  |
 | ✅ | R094.1 | SMS consent does not allow email |  |
 | ✅ | R094.2 | A withdrawn customer is out of the next export and pending sends stop |  |
