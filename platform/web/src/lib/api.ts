@@ -36,16 +36,17 @@ export const staff = {
 export interface Loaded<T> { data: T | null; error: ApiError | null; at: number; busy: boolean; reload: () => void }
 /** Loads and keeps the last good answer on screen when a refresh fails. `every` is in seconds. */
 export function useLoad<T = any>(load: () => Promise<T>, deps: unknown[], every = 0): Loaded<T> {
-  const [s, set] = useState<{ data: T | null; error: ApiError | null; at: number; busy: boolean }>({ data: null, error: null, at: 0, busy: true }), turn = useRef(0), fn = useRef(load); fn.current = load
-  const run = useCallback(async (fresh: boolean) => {
-    const n = ++turn.current; set(x => ({ ...(fresh ? { data: null, error: null, at: 0 } : x), busy: true }))
-    try { const data = await fn.current(); if (n === turn.current) set({ data, error: null, at: Date.now(), busy: false }) } catch (e) { const error = e instanceof ApiError ? e : new ApiError('UNAVAILABLE'); if (error.code === 'SIGN_IN') hooks.signedOut(); if (n === turn.current) set(x => ({ ...x, error, busy: false })) }
+  const none = { data: null, error: null, at: 0, busy: true }, key = JSON.stringify(deps), [s, set] = useState<{ of: string; data: T | null; error: ApiError | null; at: number; busy: boolean }>({ of: key, ...none }), turn = useRef(0), fn = useRef(load); fn.current = load
+  const run = useCallback(async (fresh: boolean, of = '') => {
+    const n = ++turn.current; set(x => fresh ? { of, ...none } : { ...x, busy: true })
+    try { const data = await fn.current(); if (n === turn.current) set(x => ({ of: x.of, data, error: null, at: Date.now(), busy: false })) } catch (e) { const error = e instanceof ApiError ? e : new ApiError('UNAVAILABLE'); if (error.code === 'SIGN_IN') hooks.signedOut(); if (n === turn.current) set(x => ({ ...x, error, busy: false })) }
   }, [])
   // No answer: ask again after 3 seconds, then ever less often, and at once when another request gets through.
   const tries = useRef(0), silent = !!s.error && ['OFFLINE', 'UNAVAILABLE'].includes(s.error.code)
   useEffect(() => { if (!s.error) tries.current = 0; if (!silent || !hooks.again || s.busy) return; const go = () => { if (!document.hidden) run(false) }, h = setInterval(go, Math.min(30, 3 * 2 ** tries.current++) * 1000), f = () => { if (!contact.failed) go() }; contact.subs.add(f); return () => { clearInterval(h); contact.subs.delete(f) } }, [s.error, s.busy, silent, run])
-  useEffect(() => { run(true); const h = every ? setInterval(() => { if (!document.hidden) run(false) }, every * 1000) : 0; return () => { turn.current++; clearInterval(h) } }, [...deps, every])
-  return { ...s, reload: useCallback(() => { run(false) }, [run]) }
+  useEffect(() => { run(true, key); const h = every ? setInterval(() => { if (!document.hidden) run(false) }, every * 1000) : 0; return () => { turn.current++; clearInterval(h) } }, [...deps, every])
+  // What is on screen answers the question asked before, until the next one has started. It never counts as the answer to this one.
+  return { ...(s.of === key ? s : none), reload: useCallback(() => { run(false) }, [run]) }
 }
 /** `on` is false for a part of the page that this person's role may not read, so nothing is asked and nothing is refused. */
 export const useView = <T = any>(name: string, q: Record<string, string | number | undefined> = {}, every = 0, on = true) => useLoad<T>(() => on ? staff.view(name, q) as Promise<T> : Promise.resolve(null as T), [name, JSON.stringify(q), on], every)

@@ -10,6 +10,8 @@ let x: Site
 before(async () => { x = await site(5392, ['--empty']) }); after(() => x?.close())
 const shots = process.env.SHOTS, today = new Date().toISOString().slice(0, 10), later = new Date(Date.now() + 300 * 86400000).toISOString().slice(0, 10), exact = (name: string | RegExp) => typeof name === 'string' ? { name, exact: true } : { name }
 
+/** The code n half minutes from now. One read just before the half minute ends would be too old when it arrives, so that moment is waited out. */
+const coder = (p: Page, secret: string) => async (n: number) => { const left = 30000 - Date.now() % 30000; if (left < 5000) await p.waitForTimeout(left + 50); return totp(secret, Math.floor(Date.now() / 30000) + n) }
 /** Presses a button that sends. A sensitive step asks for one more code. Each code works once, so it is the one after the sign-in. */
 const codes = new Map<Page, () => Promise<string>>()
 async function press(p: Page, button: Locator, done: Locator, state: 'visible' | 'detached' = 'detached') {
@@ -41,7 +43,7 @@ const to = async (p: Page, path: string) => { await p.goto(x.base + path); await
 /** Opens an invitation, adds the authenticator, keeps the key and signs in. */
 async function join(link: string): Promise<Page> {
   const p = await x.page(); await p.goto(x.base + '/staff'); await setLang(p, 2); await p.goto('about:blank'); await p.goto(link); await p.getByRole('button', { name: 'Continue', exact: true }).click()
-  const facts = async () => (await p.locator('code').allInnerTexts()).map(x => x.replace(/\s/g, '')); await p.locator('code').first().waitFor(); await p.getByRole('img', { name: 'QR code for the authenticator app' }).waitFor(); if (shots) await p.screenshot({ path: shots + '/walk-qr.png' }); const [secret] = await facts(), code = async (n: number) => totp(secret, Math.floor(Date.now() / 30000) + n)
+  const facts = async () => (await p.locator('code').allInnerTexts()).map(x => x.replace(/\s/g, '')); await p.locator('code').first().waitFor(); await p.getByRole('img', { name: 'QR code for the authenticator app' }).waitFor(); if (shots) await p.screenshot({ path: shots + '/walk-qr.png' }); const [secret] = await facts(), code = coder(p, secret)
   await p.getByLabel('Authenticator code').fill(await code(-1)); await p.locator('button[type=submit]').click(); await p.getByText('Save both now').first().waitFor(); const [key] = await facts(); await p.locator('main button').last().click()
   await p.locator('input[type=password]').fill(key); await p.getByLabel('Authenticator code').fill(await code(0)); await p.locator('button[type=submit]').click(); await p.locator('main h1').first().waitFor(); await p.getByRole('heading', { name: 'Today' }).waitFor(); codes.set(p, () => code(1)); return p
 }
@@ -100,7 +102,7 @@ for (const [lang, handle, name] of [[0, 'id.owner', 'Indonesian'], [1, 'my.owner
     await p.goto(fresh.base + '/staff'); await setLang(p, lang); await p.goto('about:blank'); await p.goto(link); await look('invitation'); await go.click(); await p.locator('code').waitFor(); await look('authenticator')
     // The phone cannot scan its own screen, so it gets the button for its own app. A computer gets the code to scan.
     assert.match((await p.locator('a[href^=otpauth]').getAttribute('href'))!, new RegExp('^otpauth://totp/RONA:' + handle)); assert.equal(await p.getByRole('img', { name: words[1] }).isVisible(), false)
-    const secret = (await p.locator('code').innerText()).replace(/\s/g, ''), code = (n: number) => totp(secret, Math.floor(Date.now() / 30000) + n); await p.locator('input[inputmode=numeric]').fill(await code(-1)); await go.click(); await p.locator('code').nth(1).waitFor(); await look('keys')
+    const secret = (await p.locator('code').innerText()).replace(/\s/g, ''), code = coder(p, secret); await p.locator('input[inputmode=numeric]').fill(await code(-1)); await go.click(); await p.locator('code').nth(1).waitFor(); await look('keys')
     const key = (await p.locator('code').first().innerText()).replace(/\s/g, ''); await p.locator('main button').last().click(); await look('sign-in'); await p.locator('input[type=password]').fill(key); await p.locator('input[inputmode=numeric]').fill(await code(0)); await go.click()
     await p.locator('input[type=password]').waitFor({ state: 'detached' }); await p.goto(fresh.base + '/staff/setup'); await p.locator('li[aria-current=step]').waitFor(); await look('first-steps')
   } finally { await fresh.close() }

@@ -73,6 +73,12 @@ test('R054 prices show per product, the basket survives another screen and chang
   await beam(p, my.S01); await p.waitForURL(/staff\/till$/); await p.waitForFunction(() => document.querySelector('main li .text-lg')?.innerText === '1')
   await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('F2'); await p.keyboard.type('Sela'); await p.locator('section li button').filter({ hasText: 'Sela 30 ml' }).first().click(); await button(p, 'One more Sela 30 ml').waitFor(); await p.waitForFunction(() => !document.getElementById('till-pay').disabled); await p.keyboard.press('F8'); await see(dialog(p), /^RM/)
 })
+test('R054 a new product shuts "Take payment" in the same moment, until its price is in', async () => {
+  const p = await person(plain, 'cashier', '/staff/till', 'MY'); await see(p, 'Scan the first product.'); await beam(p, my.S01); await see(p, /RM\s?[\d.,]+ each/); await p.waitForFunction(() => !document.getElementById('till-pay').disabled)
+  await p.evaluate(() => { new MutationObserver(() => { if (document.querySelector('[aria-label="One more Sela 30 ml"]') && !window.asked) { window.asked = true; window.shut = document.getElementById('till-pay').disabled } }).observe(document.body, { childList: true, subtree: true }) })
+  await p.locator('section li button').filter({ hasText: 'Sela 30 ml' }).first().click(); await button(p, 'One more Sela 30 ml').waitFor(); assert.equal(await p.evaluate(() => window.shut), true, 'the old total can not be paid')
+  await p.waitForFunction(() => !document.getElementById('till-pay').disabled); await p.keyboard.press('F8'); await see(dialog(p), /^RM/)
+})
 test('R055 the receipt fits 80 mm and 58 mm rolls, prints alone and its bars read back', async () => {
   const p = await person(plain, 'manager', `/staff/orders/${sale}/receipt`, 'MY'); await see(p, 'Copy'); const o = await api(p, 'order?id=' + sale)
   await p.emulateMedia({ media: 'print' })
