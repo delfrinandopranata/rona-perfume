@@ -41,6 +41,22 @@ test('R026 a purchase order the supplier will not finish is closed and leaves re
   assert.equal((await t.do('ID', 'buyer', 'po.close', { id: none.id, reason: 'Wrong supplier' })).state, 'cancelled')
 })
 
+test('R026 a supplier bill is due until one bank line pays it, a wrong one is put right, and none is paid twice', async () => {
+  const w = t.w.ID, supplier = w.doc['supplier.ember'], today = (n: number) => new Date(t.now + n * DAY + 7 * 3600000).toISOString().slice(0, 10), see = async () => (await t.view('ID', 'finance', 'purchasing')).bills as any[]
+  const po = await t.do('ID', 'buyer', 'po.save', { supplier, lines: [{ sku: w.sku.P01, ordered: 3, unit_cost: 1000 }] }); await stock(w.sku.P01, { po: po.id, ownership: 'purchased' })
+  const bill = async (number: string, amount: number, due?: string) => (await t.do('ID', 'finance', 'po.invoice', { po: po.id, number, amount, ...(due ? { due } : {}) })).id as string, a = await bill('B-1', 1500, today(-1)), b = await bill('B-2', 700, today(2)), c = await bill('B-3', 50)
+  assert.deepEqual((await see()).map(x => [x.id, x.asked, x.arrived]), [[a, 2250, 2000], [b, 2250, 2000], [c, 2250, 2000]], 'the soonest due first, next to what arrived')
+  const job = async (who: string) => (await t.view('ID', who, 'console')).work.find((x: any) => x.id === 'bill'); assert.deepEqual([(await job('finance')).n, (await job('finance')).late], [2, 1]); assert.equal(await job('buyer'), undefined)
+  await refuses(t.do('ID', 'buyer', 'po.invoice_fix', { id: b, amount: 500, reason: 'Typed wrongly' }), 'FORBIDDEN'); await t.do('ID', 'finance', 'po.invoice_fix', { id: b, amount: 500, due: today(20), reason: 'Typed wrongly' }); await t.do('ID', 'finance', 'po.invoice_fix', { id: c, amount: 0, reason: 'Withdrawn' }); assert.deepEqual((await see()).map(x => x.id), [a, b])
+  const line = async (reference: string, amount: number) => { await t.do('ID', 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference, amount, day: today(0) }] }); return (await t.db.one('SELECT id FROM bank_entry WHERE reference LIKE ?', reference + '%'))!.id as string }, pay = (bank: string, bills: string[], as = 'supplier') => t.do('ID', 'finance', 'bank.book', { bank, as, bills })
+  const one = await line('PAY-1', -2000), two = await line('PAY-2', -2000), back = await line('PAY-3', 2000), owed = await t.account('ID', 'payable:supplier')
+  await refuses(pay(one, [a]), 'BANK_DIFFERENCE'); await refuses(pay(back, [a, b]), 'BANK_SIDE'); await refuses(pay(one, [a, b], 'rent'), 'BANK_SIDE'); await refuses(pay(one, [a, c]), 'TARGET'); await refuses(pay(one, [a, 'si_none']), 'TARGET')
+  const other = await t.do('ID', 'buyer', 'po.save', { supplier: w.doc['supplier.veil'], lines: [{ sku: w.sku.P02, ordered: 1, unit_cost: 500 }] }), veil = (await t.do('ID', 'finance', 'po.invoice', { po: other.id, number: 'B-1', amount: 500 })).id; await refuses(pay(one, [a, veil]), 'TARGET')
+  assert.equal((await Promise.allSettled([pay(one, [a, b]), pay(two, [b, a])])).filter(x => x.status === 'fulfilled').length, 1, 'two lines at the same moment pay the bills once'); assert.equal(await t.account('ID', 'payable:supplier') - owed, 2000)
+  await refuses(t.do('ID', 'finance', 'po.invoice_fix', { id: a, amount: 1, reason: 'Late' }), 'BILL_PAID'); assert.deepEqual((await see()).map(x => x.id), [veil]); assert.equal((await t.do('ID', 'finance', 'po.invoice', { po: po.id, number: 'B-3', amount: 50 })).duplicate, true, 'a withdrawn number stays taken')
+  assert.equal((await t.view('ID', 'finance', 'purchasing')).orders.find((o: any) => o.id === po.id).invoices.filter((i: any) => i.paid).length, 2); await refuses(t.do('MY', 'finance', 'po.invoice_fix', { id: veil, amount: 1, reason: 'x' }), 'BILL')
+  await t.balanced()
+})
 test('R028 goods are owed to, and go back to, a supplier that exists', async () => {
   const w = t.w.ID
   await refuses(stock(w.sku.P01, { ownership: 'consignment', supplier: 'dc_typo', unit_cost: 1000 }), 'SUPPLIER')

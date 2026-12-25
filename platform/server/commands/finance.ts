@@ -37,11 +37,12 @@ const bankOut: Record<string, string> = { supplier: 'payable:supplier', tax: 'ta
 /** A bank statement often arrives after its month has closed. Its lines are then booked today and name the month they belong to. */
 export async function bankDay(c: Ctx, day: string): Promise<[string, { original?: string }]> { return await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, day.slice(0, 7)) ? [marketDay(c), { original: day.slice(0, 7) }] : [day, {}] }
 /** Money already booked as paid out that no bank line has shown yet. */
-export const outgoing = (db: Db, entity: string) => db.all(`SELECT * FROM (SELECT r.id,'refund' kind,o.number label,r.amount,r.day FROM refund r JOIN tender t ON t.id=r.tender JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||r.id)
-  UNION ALL SELECT s.id,'consignment',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=s.supplier),''),s.amount,s.day FROM consign_statement s WHERE s.entity=?1 AND s.amount>0 AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='settled:'||s.id)) ORDER BY day DESC LIMIT 60`, entity)
+export const outgoing = (db: Db, entity: string) => db.all(`SELECT * FROM (SELECT r.id,'refund' kind,o.number label,r.amount,r.day,'' supplier FROM refund r JOIN tender t ON t.id=r.tender JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||r.id)
+  UNION ALL SELECT s.id,'consignment',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=s.supplier),''),s.amount,s.day,s.supplier FROM consign_statement s WHERE s.entity=?1 AND s.amount>0 AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='settled:'||s.id)
+  UNION ALL SELECT b.id,'supplier',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=b.supplier),'')||' · '||b.number,b.amount,COALESCE(b.due,strftime('%Y-%m-%d',b.at/1000,'unixepoch')),b.supplier FROM supplier_invoice b WHERE b.entity=?1 AND b.paid IS NULL AND b.amount>0) ORDER BY day DESC LIMIT 60`, entity)
 define({
   'bank.book': {
-    roles: ['finance'], wide: true, input: { bank: id, as: oneOf('cash', 'supplier', 'owner', 'other', 'refund', 'consignment', 'tax', 'rent', 'salary', 'utilities', 'marketing', 'delivery'), target: opt(id), note: opt(s(200), '') },
+    roles: ['finance'], wide: true, input: { bank: id, as: oneOf('cash', 'supplier', 'owner', 'other', 'refund', 'consignment', 'tax', 'rent', 'salary', 'utilities', 'marketing', 'delivery'), target: opt(id), bills: opt(list(id, 50), []), note: opt(s(200), '') },
     async run(c, i) {
       const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), n = b.amount as number, [day, link] = await bankDay(c, b.day), book = (ref: string, lines: [string, number][]) => post(c, day, ref, i.note || 'Bank line', lines, link)
       c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); c.object = b.id
@@ -50,6 +51,13 @@ define({
         // The settlement already took its money out of the bank account, so the line only confirms it. The reference lets each be seen once.
         if (i.as === 'consignment') return book('settled:' + x.id, [['bank', n], ['bank', -n]])
         const kind = (await c.db.one('SELECT t.kind FROM refund r JOIN tender t ON t.id=r.tender WHERE r.id=?', x.id))!.kind; return book('repaid:' + x.id, [['bank', n], ['clearing:' + kind, -n]])
+      }
+      if (i.bills.length) {
+        // One transfer can pay several bills of one supplier. Each is paid in full and only once.
+        need(i.as === 'supplier' && n < 0, 'BANK_SIDE'); const all = JSON.stringify([...new Set(i.bills)]), open = '(SELECT count(*) FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount>0 AND id IN (SELECT value FROM json_each(?)))', x = (await c.db.one('SELECT count(*) n,count(DISTINCT supplier) who,COALESCE(sum(amount),0) sum FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount>0 AND id IN (SELECT value FROM json_each(?))', c.entity, all))!
+        need(x.n === JSON.parse(all).length && x.who === 1, 'TARGET'); need(n === -x.sum, 'BANK_DIFFERENCE', 409, { difference: x.sum + n })
+        c.guard('TARGET', open + '=? AND (SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND id IN (SELECT value FROM json_each(?)))=?', c.entity, all, x.n, c.entity, all, x.sum); c.add('UPDATE supplier_invoice SET paid=? WHERE entity=? AND id IN (SELECT value FROM json_each(?))', b.id, c.entity, all)
+        return book('bank:' + b.id, [['bank', n], ['payable:supplier', -n]])
       }
       if (i.as === 'cash') {
         if (n < 0) return book('bank:' + b.id, [['bank', n], ['safe', -n]])
