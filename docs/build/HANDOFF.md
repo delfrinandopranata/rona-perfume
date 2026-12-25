@@ -104,6 +104,18 @@ Measured on 2026-12-25 with `node platform/tools/archive.ts proof 50000 200000` 
 - Processor time on Cloudflare is not measured. Locally one pack took about 3 ms of the 10 ms that the free plan allows.
 - None of this has run on the live site.
 
+## Starting a real company
+
+The demo data is only for the synthetic site. A real company starts empty:
+
+1. Create a separate database and Worker for it, and apply the migrations. No tool here creates them, because that is the owner's decision. `platform:deploy` only handles `rona-synthetic`.
+2. `node platform/tools/begin.ts <address> ID "<registered name>" "<owner>" MY "<registered name>" "<owner>"` writes `proof/begin.sql` for the empty database and a private file with the owners' links, valid for 2 days. It sends nothing.
+3. The owner signs in and follows **First steps** (`/staff/setup`): staff, store, payment account, tax rule, products, texts, product files, prices, stock, till. The last step opens the web shop and needs a second person (`shop.open`).
+
+Products and opening stock can come from sheets on **Opening data**. `onboard.apply` turns the accepted rows into products with prices, or into lots in quarantine, after a second person agrees. Opening stock is booked against `opening_balance`, never as a debt to a supplier. Supplier and pending order sheets are only checked.
+
+`platform/tests/begin.test.ts` walks the whole path in both markets from an empty database to a store sale and a web order.
+
 ## Random shop days
 
 `node platform/tests/days.ts [first seed] [how many] [steps]` plays random days of sales, returns, counts, transfers, gift value, consignment and recalls, some at the same moment. After them stock, payments, points, gift value and the books must agree. `SHOW=1` prints what was done and refused. Two short days are part of the regular tests (`platform/tests/agree.test.ts`). A failure prints the seed that repeats it.
