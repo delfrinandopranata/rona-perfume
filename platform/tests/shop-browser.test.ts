@@ -24,13 +24,20 @@ async function sound(page: Page, name: string) {
   await page.evaluate(axe); const bad = await page.evaluate<string[]>("axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then(r => r.violations.map(v => v.id + ': ' + v.nodes.slice(0, 3).map(n => n.html.slice(0, 160)).join(' | ')))"); assert.deepEqual(bad, [], name)
   if (shots) await page.screenshot({ path: `${shots}/${name.replace(/\W+/g, '-')}.png`, fullPage: true })
 }
+/** Waits for a condition in the page. Playwright's own way uses eval, which the site's script policy forbids. */
+const until = async (page: Page, what: string) => { for (let i = 0; i < 150; i++) { if (await page.evaluate(what)) return; await page.waitForTimeout(100) } throw new Error('never: ' + what) }
 const ready = (page: Page) => page.locator('main h1').first().waitFor()
 
 // Runs first and alone, because it needs a country with no approved carrier yet.
 test('delivery appears only with an approved carrier, needs an address and charges its fee', { skip }, async () => {
   const { ctx, page, wrong } = await visit(390), s = say(2), rig = x.rig; await page.goto(`${x.base}/id/en/scent/ember`); await ready(page); await page.locator('form button').first().click(); await page.goto(`${x.base}/id/en/checkout`); await page.getByText(s('no_delivery')).waitFor()
   rig.now = Date.now(); await rig.approve('ID', 'warehouse', 'safety', 'lane', 'example-road', { carrier: 'Example', service: 'Road', direction: 'outward', mode: 'road', from: 'Jakarta', to: 'Jakarta', max_ml: 100, max_units: 4, fee: 18000, classification: 'Fictional', contract: 'EXAMPLE', accepted: true, promise_days: 3, expires: iso(rig.now + 200 * 86400000) })
-  await page.reload(); const way = page.getByRole('radio', { name: new RegExp(s('delivery')) }); await way.check(); await page.getByText(s('shipping'), { exact: true }).waitFor(); const place = page.locator('button[type=submit]'); await place.click(); await page.getByRole('alert').first().waitFor(); await sound(page, 'id-en-delivery@390')
+  // The option stands before the first price and nothing moves when the price comes, without one more request.
+  const lists: string[] = []; page.on('request', q => { if (/\/api\/v1\/shop\//.test(q.url()) && !q.serviceWorker()) lists.push(new URL(q.url()).pathname.split('/').pop()!) }); let priced = false
+  await page.addInitScript("window.moved = 0; new PerformanceObserver(l => l.getEntries().forEach(e => { if (!e.hadRecentInput) moved += e.value })).observe({ type: 'layout-shift', buffered: true })")
+  await page.route('**/shop/quote', async q => { await new Promise(f => setTimeout(f, 700)); priced = true; await q.continue() }, { times: 1 }); await rig.db.batch([rig.db.q('DELETE FROM shop_page')])
+  await page.reload(); const way = page.getByRole('radio', { name: new RegExp(s('delivery')) }); await way.waitFor(); assert.equal(priced, false, 'delivery stands before the price'); assert(await way.isEnabled()); const top = () => page.getByLabel(s('contact_by')).evaluate((e: any) => e.getBoundingClientRect().top + e.ownerDocument.defaultView.scrollY), was = await top()
+  await page.getByRole('button', { name: s('see_sum') }).waitFor(); assert.equal(await top(), was); assert(await page.evaluate<number>('moved') < .02); assert.deepEqual([...new Set(lists)].sort(), ['catalogue', 'quote']); await way.check(); await page.getByText(s('shipping'), { exact: true }).waitFor(); const place = page.locator('button[type=submit]'); await place.click(); await page.getByRole('alert').first().waitFor(); await sound(page, 'id-en-delivery@390')
   await page.getByLabel(s('address')).fill('Example street 1, Jakarta 10000'); await place.click(); await page.locator('[data-key]').waitFor(); const o = (await rig.db.one('SELECT * FROM orders WHERE lookup_hash=?', await sha((await page.locator('[data-key]').textContent())!.replaceAll('-', ''))))!
   assert.equal(o.fulfil, 'delivery'); assert.equal(o.fee, 18000); assert(!o.gift.includes('Example street'), 'the address is stored sealed'); assert.deepEqual(wrong, []); await ctx.close()
 })
@@ -127,6 +134,8 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 3
   await button(s('again')).click(); await page.waitForURL('**/bag'); await page.getByRole('link', { name: s('checkout'), exact: true }).waitFor()
   // Pages that wait for an answer stand still when it comes.
   await page.addInitScript("window.moved = 0; new PerformanceObserver(l => l.getEntries().forEach(e => { if (!e.hadRecentInput) moved += e.value })).observe({ type: 'layout-shift', buffered: true })")
+  // Other tests here publish a new release and approve carriers behind the server's back. Neither is what is measured.
+  await page.addInitScript("navigator.serviceWorker.register = () => new Promise(() => {})"); await x.rig.db.batch([x.rig.db.q('DELETE FROM shop_page')])
   // A slow price has to land in the room that was kept for it.
   await page.route('**/shop/quote', async r => { await new Promise(f => setTimeout(f, 300)); await r.continue() })
   for (const p of ['order', 'member', 'journal', 'gift', 'visit', 'checkout', 'compare']) { await go(p); await page.waitForTimeout(p === 'checkout' ? 900 : 400); const by = await page.evaluate<number>('moved'); assert(by < .05, `${p} moved by ${by}`) }
@@ -138,14 +147,14 @@ test('bags stay with their country and the language never changes the price', { 
   await page.goto(`${x.base}/my/ms/bag`); await page.getByText(copy.bag_empty[1]).waitFor(); await page.getByText(copy.bag_other[1].replace('{x}', 'Indonesia')).waitFor(); await page.goto(`${x.base}/id/en/bag`); await page.getByRole('link', { name: 'Pagi' }).waitFor(); await ctx.close()
 })
 test('one visit is enough to open the shop offline, and nothing private is kept', { skip }, async () => {
-  const { ctx, page } = await visit(390), s = say(2); await page.goto(`${x.base}/my/en/scent/pagi`); await ready(page); await page.waitForFunction("caches.keys().then(async k => k.length === 1 && (await (await caches.open(k[0])).keys()).some(r => /shell-.*js$/.test(r.url)))")
+  const { ctx, page } = await visit(390), s = say(2); await page.goto(`${x.base}/my/en/scent/pagi`); await ready(page); await until(page, "caches.keys().then(async k => k.length === 1 && (await (await caches.open(k[0])).keys()).some(r => /shell-.*js$/.test(r.url)))")
   const held = await page.evaluate<string[]>("caches.keys().then(async k => (await (await caches.open(k[0])).keys()).map(r => new URL(r.url).pathname))"); assert(held.every(p => p === '/' || /^\/(app|assets)\//.test(p)), held.join())
   await ctx.setOffline(true); await page.getByText(s('off_b')).waitFor(); await sound(page, 'my-en-lost@390'); await page.reload(); await page.getByText(s('e_OFFLINE')).waitFor(); assert.equal(await page.getByText(/RM\s?\d/).count(), 0, 'no old price is shown'); await sound(page, 'my-en-offline@390')
   await ctx.setOffline(false); await page.locator('main h1', { hasText: 'Pagi' }).waitFor(); await page.goto(x.base); await page.waitForURL('**/my/en'); await ctx.close()
 })
 test('a new release is offered, and only the page that accepts it reloads', { skip }, async () => {
-  const { ctx, page } = await visit(390), s = 'A new version is ready'; await page.goto(`${x.base}/id/en/collection`); await ready(page); await page.waitForFunction('!!navigator.serviceWorker.controller'); const other = await ctx.newPage(); await other.goto(`${x.base}/id/en/order`); await ready(other); await other.getByLabel(copy.key[2]).fill('half typed')
-  await page.waitForFunction("caches.keys().then(k => k.length === 1)"); assert.equal(await page.getByText(s).count(), 0); x.swap.set('/sw.js', Buffer.from(readFileSync(import.meta.dirname + '/../web/dist/sw.js', 'utf8').replace(/rona-[0-9a-f]{12}/, 'rona-next')))
+  const { ctx, page } = await visit(390), s = 'A new version is ready'; await page.goto(`${x.base}/id/en/collection`); await ready(page); await until(page, '!!navigator.serviceWorker.controller'); const other = await ctx.newPage(); await other.goto(`${x.base}/id/en/order`); await ready(other); await other.getByLabel(copy.key[2]).fill('half typed')
+  await until(page, "caches.keys().then(k => k.length === 1)"); assert.equal(await page.getByText(s).count(), 0); x.swap.set('/sw.js', Buffer.from(readFileSync(import.meta.dirname + '/../web/dist/sw.js', 'utf8').replace(/rona-[0-9a-f]{12}/, 'rona-next')))
   try { await page.evaluate("navigator.serviceWorker.getRegistration().then(r => r.update()).then(() => 1)"); await page.getByText(s).waitFor(); await sound(page, 'id-en-release@390'); await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload', exact: true }).click()]); await ready(page); assert.deepEqual(await page.evaluate('caches.keys()'), ['rona-next']); assert.equal(await page.getByText(s).count(), 0); await other.getByText(s).waitFor(); assert.equal(await other.getByLabel(copy.key[2]).inputValue(), 'half typed') } finally { x.swap.delete('/sw.js'); await ctx.close() }
 })
 for (const l of [0, 1, 2]) test(`on a phone the price, the filters and the total are within reach: ${['id', 'ms', 'en'][l]}`, { skip }, async () => {
@@ -171,10 +180,29 @@ test('the first picture starts, on its own colour, before a slow catalogue answe
     await ready(page); assert(picture > 0 && picture < answered - 500, `picture ${picture}, catalogue ${answered}`); assert.equal(await page.evaluate('document.documentElement.dataset.field ?? ""'), ''); assert(await page.evaluate<number>('window.moved') < 0.02, 'nothing jumps'); assert.deepEqual(wrong, []); await ctx.close()
   }
 })
+for (const [code, width] of [['id/id', 390], ['my/ms', 390], ['id/en', 390], ['id/en', 820], ['my/en', 1440]] as const) test(`the bottle stands before the catalogue answers and the page takes over in the same place: ${code} at ${width}`, { skip }, async () => {
+  for (const path of ['', ...(width < 1024 ? ['/scent/sela'] : [])]) {
+    const { ctx, page, wrong } = await visit(width, 844); let answered = false; await page.addInitScript("window.moved = 0; window.what = []; new PerformanceObserver(l => l.getEntries().forEach(e => { moved += e.value; what.push(Math.round(e.startTime), e.value, ...e.sources.map(s => [(s.node?.outerHTML ?? s.node?.data ?? '').slice(0, 60), s.previousRect.y, s.previousRect.height, s.currentRect.y, s.currentRect.height].join())) })).observe({ type: 'layout-shift', buffered: true })")
+    await page.route('**/shop/catalogue**', async r => { await new Promise(f => setTimeout(f, 1800)); answered = true; await r.continue() }); await page.goto(`${x.base}/${code}${path}`, { waitUntil: 'commit' })
+    const box = (sel: string) => page.evaluate<number[]>(`[...document.querySelectorAll('${sel}')].slice(0, 1).flatMap(e => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) })`)
+    await page.locator('#early img').evaluate(async (i: any) => { await i.decode(); await Promise.all(i.ownerDocument.getAnimations().map((a: any) => a.finished)) }); const bottle = await box('#early img'), word = await box('#early p'), stage = await box('#early'); assert.equal(answered, false); assert.equal(await page.locator('#early').getAttribute('aria-hidden'), 'true')
+    await ready(page); await page.locator('#early').waitFor({ state: 'detached' }); const near = (a: number[], b: number[], what: string) => assert(a.length === 4 && a.every((v, i) => Math.abs(v - b[i]!) <= 1), `${what} ${a} then ${b}`)
+    near(bottle, await box('main section img'), 'bottle'); near(word, await box(path ? 'main h1' : 'main section p[aria-hidden]'), 'word'); near(stage.slice(0, 2).concat(0, 0), (await box('main section')).slice(0, 2).concat(0, 0), 'stage')
+    assert(await page.evaluate<number>('moved') < .02, await page.evaluate<string>('what.join(" | ")')); assert.deepEqual(wrong, []); await ctx.close()
+  }
+})
+test('an early picture leaves when the page shows something else or is touched', { skip }, async () => {
+  const { ctx, page } = await visit(390); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); await page.locator('#early').waitFor({ state: 'detached' })
+  await page.route('**/shop/catalogue**', async r => { const a = await r.fetch(), b = await a.json(); await r.fulfill({ response: a, json: { ...b, items: b.items.filter((i: any) => i.slug !== 'pagi') } }) })
+  await page.goto(`${x.base}/id/en`); await ready(page); assert.equal(await page.locator('#early').count(), 0); assert.equal(await page.locator('main section[data-field]').first().getAttribute('data-field'), 'floral'); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); assert.equal(await page.locator('#early').count(), 0); await ctx.close()
+  // A tab opened in the background gets no frames until it is looked at. The drawing must not arrive on top of a finished page.
+  const later = await visit(390); await later.page.addInitScript("window.held = []; const raf = requestAnimationFrame.bind(window); window.requestAnimationFrame = f => held ? held.push(f) : raf(f); window.show = () => { const all = held; held = null; all.forEach(f => raf(f)) }"); await later.page.goto(`${x.base}/id/en`); await ready(later.page); await later.page.evaluate('show()'); await later.page.waitForTimeout(300); assert.equal(await later.page.locator('#early').count(), 0); await later.ctx.close()
+})
 test('the first picture is asked for early and loaded once', { skip }, async () => {
   for (const [path, file] of [['id/en', 'bottle-fresh'], ['my/ms/scent/sela', 'bottle-floral']] as const) {
     const { ctx, page, wrong } = await visit(390), seen: string[] = []; page.on('request', r => { if (r.serviceWorker()) return; seen.push(new URL(r.url()).pathname) }); await page.goto(`${x.base}/${path}`); await ready(page); await page.locator('main img').first().evaluate(async (i: any) => i.decode())
-    assert.equal(seen.filter(u => u.includes(file)).length, 1, seen.join(' ')); assert.equal(seen.filter(u => u.endsWith('/shop/catalogue')).length, 1); assert.deepEqual(wrong, []); await ctx.close()
+    // The page's own picture may ask again once the service worker is in charge. The browser then answers from its cache.
+    assert(seen.some(u => u.includes(file))); assert.equal(await page.evaluate(`performance.getEntriesByType('resource').filter(r => r.name.includes('${file}') && r.transferSize > 0).length`), 1, seen.join(' ')); assert.equal(seen.filter(u => u.endsWith('/shop/catalogue')).length, 1); assert.deepEqual(wrong, []); await ctx.close()
   }
 })
 test('the home screen button appears only when the browser offers it', { skip }, async () => {
@@ -183,7 +211,7 @@ test('the home screen button appears only when the browser offers it', { skip },
 })
 test('the finder, filters and dialogs work from the keyboard, and losing the network says so', { skip }, async () => {
   const { ctx, page, wrong } = await visit(1280); await page.goto(`${x.base}/id/en/collection`); await ready(page); await page.keyboard.press('Tab'); await page.keyboard.press('Enter'); assert.equal(await page.evaluate('document.activeElement.id'), 'main')
-  await page.keyboard.press('Tab'); await page.keyboard.type('jasmin'); await page.waitForURL('**/collection?q=jasmin'); await page.locator('[data-scent=sela]').waitFor(); await page.waitForFunction("document.querySelectorAll('[data-scent]').length === 1"); assert.equal(await page.locator('[data-scent]').count(), 1); await page.reload(); await page.locator('[data-scent=sela]').waitFor(); assert.equal(await page.locator('[data-scent]').count(), 1)
+  await page.keyboard.press('Tab'); await page.keyboard.type('jasmin'); await page.waitForURL('**/collection?q=jasmin'); await page.locator('[data-scent=sela]').waitFor(); await until(page, "document.querySelectorAll('[data-scent]').length === 1"); assert.equal(await page.locator('[data-scent]').count(), 1); await page.reload(); await page.locator('[data-scent=sela]').waitFor(); assert.equal(await page.locator('[data-scent]').count(), 1)
   await page.goto(`${x.base}/id/en/finder`); await ready(page); await page.locator('input[name=warmth]').first().focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.getByRole('heading', { name: copy.quiz_out[2] }).waitFor(); assert(!page.url().includes('?'), 'answers stay out of the address')
   await page.goto(`${x.base}/id/en/order`); await page.getByRole('button', { name: copy.forget[2] }).focus(); await page.keyboard.press('Enter'); await page.getByRole('dialog').waitFor(); await page.keyboard.press('Escape'); await page.getByRole('dialog').waitFor({ state: 'hidden' }); assert.equal(await page.evaluate('document.activeElement.textContent'), copy.forget[2])
   await ctx.setOffline(true); await page.getByLabel(copy.key[2]).fill('A'.repeat(40)); await page.getByRole('button', { name: copy.key_open[2] }).click(); await page.getByText(copy.e_OFFLINE[2]).waitFor(); assert.deepEqual(wrong, []); await ctx.close()

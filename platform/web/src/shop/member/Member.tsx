@@ -3,14 +3,14 @@ import { shop, useLoad } from '../../lib/api.ts'
 import type { ApiError, Row } from '../../lib/api.ts'
 import { date, num } from '../../lib/format.ts'
 import { lang } from '../../lib/lang.ts'
-import { Badge, Button, Check, Dialog, Field, Input, Notice, Section, Select, Table, Textarea } from '../../ui/index.tsx'
+import { Badge, Button, Check, Dialog, Field, Input, Notice, Select, Table, Textarea } from '../../ui/index.tsx'
 import { asError, explain, useShop } from '../context.tsx'
 import { isKey, s } from '../lang.ts'
 import { isSet } from '../lib/catalogue.ts'
 import { zone } from '../lib/money.ts'
 import type { Profile, Purpose } from '../lib/types.ts'
 import { Credits, Forget, KeyForm, KeyPick } from '../order/Orders.tsx'
-import { Head, Wait } from '../parts.tsx'
+import { Head, Section, Wait, sub } from '../parts.tsx'
 
 export function Member() {
   const { keys, market } = useShop(), mine = keys.filter(k => k.market === market), [pick, setPick] = useState(''), key = mine.find(k => k.key === pick)?.key ?? mine[0]?.key ?? ''
@@ -30,10 +30,10 @@ const granted = (p: Profile, purpose: Purpose) => p.consents.some(c => c.purpose
 function Wallet({ p }: { p: Profile }) {
   const { currency } = useShop(), tz = zone[p.market], w = p.wallet
   return <div className="grid gap-10 lg:grid-cols-2"><div className="grid content-start gap-6"><section data-field="mixed" className="grid content-start gap-5 bg-(--field) p-5 text-(--on) sm:p-8"><h3 className="font-display text-6xl leading-none text-(--word) lining-nums sm:text-8xl">{s('points', { n: num(p.points) })}</h3><p>{s('points_b', { x: p.seller })}</p>
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">{(['pending', 'earned', 'spent', 'reversed', 'expired'] as const).map(k => <div key={k} className="border-t border-current/30 pt-2"><dt className="text-sm">{s(`p_${k}`)}</dt><dd className="text-xl font-bold tabular-nums">{num(w[k])}</dd></div>)}</dl>
+    <dl className="grid sm:grid-cols-5 sm:gap-x-4">{(['pending', 'earned', 'spent', 'reversed', 'expired'] as const).map(k => <div key={k} className="flex items-baseline justify-between gap-3 border-t border-current/30 py-2 sm:block"><dt className="text-sm">{s(`p_${k}`)}</dt><dd className="text-xl font-bold tabular-nums">{num(w[k])}</dd></div>)}</dl>
     {w.next && <p>{s('p_next', { n: num(w.next.n), x: date(w.next.at, tz) })}</p>}</section>
     {w.entries.length ? <Table caption={s('history')} rows={w.entries.map((e, i) => ({ ...e, i }))} id={e => String(e.i)} cols={[{ head: s('when'), cell: e => date(e.at, tz) }, { head: s('what'), cell: e => s(`p_${e.kind}`) }, { head: s('pts'), num: true, cell: e => (e.delta > 0 ? '+' : '') + num(e.delta) }]} /> : <p className="text-sm">{s('points_none')}</p>}</div>
-    <section className="grid content-start gap-4 self-start bg-wash p-5 sm:p-6"><h3 className="font-display text-4xl text-wine">{s('credits')}</h3>{p.credits.length ? <Credits items={p.credits} currency={currency} tz={tz} /> : <p>{s('credits_none')}</p>}<p className="text-sm text-soft">{s('credit_4')}</p></section></div>
+    <section className="grid content-start gap-4 self-start bg-wash p-5 sm:p-6"><h3 className={sub}>{s('credits')}</h3>{p.credits.length ? <Credits items={p.credits} currency={currency} tz={tz} /> : <p>{s('credits_none')}</p>}<p className="text-sm text-soft">{s('credit_4')}</p></section></div>
 }
 function Notes({ p, act, say, busy }: Part) {
   const { scents } = useShop(), on = granted(p, 'journal'), remind = granted(p, 'reminder'), [pick, setPick] = useState('')

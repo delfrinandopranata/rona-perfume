@@ -26,6 +26,12 @@ test('R099 the recipient gives the address, the sender never sees it, and packin
   assert(!JSON.stringify(await see(w.secret)).includes('Example lane')); assert(!JSON.stringify(await t.db.all('SELECT gift FROM orders')).includes('Example lane'))
   assert.deepEqual(await pub.deliveryAddress(t.env, t.w.ID.entity, w.o.id), { address: home, name: 'Example friend' }); await pack(); await refuses(gift(o.gift_code, { address: 'Another street 12345' }), 'ADDRESS_CLOSED')
 })
+test('the product list names the accepted ways to deliver with their limits, and the price decides', async () => {
+  const list = async () => (await pub.catalogue(t.env, 'ID', t.now)).lanes, read = async (path: string) => JSON.parse(await (await handle(new Request('https://rona.example/api/v1/shop/' + path), t.env, t.now)).text()); assert.deepEqual(await list(), []); assert.deepEqual((await read('catalogue?market=ID')).lanes, [])
+  const id = await lane(), card = { id, carrier: 'Example', service: 'Road', fee: 18000, days: 3 }; assert.deepEqual(await list(), [{ ...card, max_ml: 100, max_units: 9 }]); assert.deepEqual((await pub.catalogue(t.env, 'MY', t.now)).lanes, [])
+  const priced = async () => (await pub.quote(t.env, { market: 'ID', location: t.w.ID.store, lines: kit('ID'), fulfil: 'pickup' }, '1.2.3.4', t.now)).options.lanes; assert.deepEqual(await priced(), [card])
+  t.now += 201 * DAY; assert.deepEqual(await list(), [], 'an expired carrier is not offered')
+})
 test('R099 a gift code opens only its own order', async () => {
   const id = await lane(), send = () => t.web('ID', kit('ID'), { fulfil: 'delivery', lane: id }, { gift: { wrap: false, ask_address: true } }), a = (await see((await send()).secret)).gift_code as string, b = (await see((await send()).secret)).gift_code as string
   const mix = a.slice(0, -12) + b.slice(-12); assert.notEqual(mix, a); await refuses(gift(mix), 'ORDER'); await refuses(gift('ID-R-999999-ABCDEFABCDEF'), 'ORDER'); await refuses(gift(a.replace('ID-', 'MY-')), 'ORDER')

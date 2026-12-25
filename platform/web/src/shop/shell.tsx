@@ -46,6 +46,14 @@ function useHead(route: Route | null, cat: Catalogue | null) {
     }
   })
 }
+/** Takes off the picture that assets/early.js drew: when the page's own bottle is ready in the same place, or at once if the page shows something else or is touched. */
+function settle(ready: boolean) {
+  const early = document.getElementById('early'); if (!early) return
+  const mine = document.querySelector<HTMLImageElement>('main section img'), off = () => early.remove()
+  if (!ready || mine?.getAttribute('src') !== early.querySelector('img')!.getAttribute('src')) return off()
+  for (const e of ['pointerdown', 'keydown', 'popstate']) addEventListener(e, off, { once: true, capture: true })
+  Promise.all([mine!.decode(), ...early.getAnimations({ subtree: true }).map(a => a.finished)]).then(off, off)
+}
 export default function ShopShell() {
   const url = useUrl(), [path = '/', query = ''] = url.split('?'), current = useLang(), route = parse(path, query, { market: device.loadMarket(kept), lang: lang() })
   const market: Market = route?.market ?? (path.startsWith('/my') ? 'MY' : 'ID')
@@ -63,7 +71,7 @@ export default function ShopShell() {
   useEffect(() => { addEventListener('online', cat.reload); return () => removeEventListener('online', cat.reload) }, [cat.reload])
   useEffect(() => { if (!data) return; const h = setTimeout(() => { for (const f of loads) f().catch(() => {}) }, 2500); return () => clearTimeout(h) }, [!data])
   // The colour that assets/early.js put on the whole page gives way to the page's own.
-  useLayoutEffect(() => { if (data || cat.error || !route) delete document.documentElement.dataset.field }, [data, cat.error, !route])
+  useLayoutEffect(() => { if (data || cat.error || !route) { delete document.documentElement.dataset.field; settle(!!data) } }, [data, cat.error, !route])
   useHead(route, data)
   if (path === '/') return null
   const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
@@ -82,7 +90,7 @@ export default function ShopShell() {
     {(!data || data.synthetic) && <aside aria-label={s('demo')} className="grid min-h-14 content-center bg-wine px-4 py-2 text-center text-sm text-paper sm:min-h-9">{s('demo')}</aside>}
     <div data-field={field || undefined} className="bg-(--field) text-(--on) transition-colors duration-700 ease-pour"><header className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-4 sm:gap-x-8 pb-2 sm:pb-4 sm:px-8">
       <Link href={to()} className="mr-auto font-display text-3xl leading-11 tracking-[.12em] min-[360px]:text-4xl min-[360px]:tracking-[.18em] text-(--word) lg:mr-0">RONA</Link>
-      <nav aria-label={s('nav_main')} className="order-last -mx-1 flex w-full flex-wrap gap-x-1 lg:order-none lg:mr-auto lg:w-auto lg:gap-x-3">{nav.map(([p, name]) => <Link key={p} href={to(p)} aria-current={route?.page === p ? 'page' : undefined} className="inline-flex min-h-11 items-center px-1 text-sm underline-offset-8 sm:text-[.9375rem] hover:underline aria-[current=page]:font-bold aria-[current=page]:underline sm:px-2">{name}</Link>)}</nav>
+      <nav aria-label={s('nav_main')} className="order-last -mx-1 flex w-full flex-wrap gap-x-1 whitespace-nowrap min-[23.4rem]:flex-nowrap lg:order-none lg:mr-auto lg:w-auto lg:gap-x-3">{nav.map(([p, name]) => <Link key={p} href={to(p)} aria-current={route?.page === p ? 'page' : undefined} className="inline-flex min-h-11 items-center px-1 text-sm underline-offset-8 sm:text-[.9375rem] hover:underline aria-[current=page]:font-bold aria-[current=page]:underline sm:px-2">{name}</Link>)}</nav>
       <div className="flex flex-wrap items-center gap-2">
         <Choice name={s('country')} short={market === 'ID' ? 'Rp' : 'RM'} value={market} onChange={v => swap(v as Market, at.lang)}><option value="ID">Indonesia, Rp</option><option value="MY">Malaysia, RM</option></Choice>
         <Choice name={s('language')} short={langs[at.lang].code.toUpperCase()} value={at.lang} onChange={v => swap(market, Number(v) as Lang)}>{langs.map(l => <option key={l.code} value={l.lang} lang={l.code}>{l.name}</option>)}</Choice>
@@ -92,12 +100,12 @@ export default function ShopShell() {
     <main id="main" tabIndex={-1} className={'mx-auto min-h-dvh w-full max-w-7xl flex-1 px-4 pb-20 outline-none sm:px-8'}>
       {(lost || cat.error) && data && <div className="py-3"><Notice tone="warn" title={s('off_t')} action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{cat.error && !lost ? explain(cat.error) : s('off_b')}</Notice></div>}
       {!route ? <Missing to={to} /> : value && Screen ? <ShopContext value={value}><Suspense fallback={<Wait />}><Screen key={market + route.page + (route.page === 'scent' ? route.slug : '')} /></Suspense></ShopContext>
-        : cat.error ? <div className="grid gap-4 py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div> : <p role="status" className="py-24 text-(--on)">{s('loading')}</p>}
+        : cat.error ? <div className="grid gap-4 py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div> : <p role="status" className="py-24 text-(--on) in-[:root[data-field]]:pt-[min(50svh,104vw)]">{s('loading')}</p>}
     </main>
     <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-10 [body:has([data-buy])_&]:bottom-24 flex justify-center px-4">{said.text && <p key={said.n} className="pointer-events-auto flex items-center gap-4 rounded-md bg-ink px-4 py-2 text-sm text-paper shadow-lg">{said.text}{said.act ? <button type="button" className={toast} onClick={() => { said.act!.run(); announce('') }}>{said.act.label}</button> : <Link href={to('bag')} className={toast}>{s('view_bag')}</Link>}</p>}</div>
-    <footer className="bg-wash"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:px-8"><div className="grid content-start gap-1 text-sm">{data && <p className="font-bold">{s('sold_by', { x: data.seller })}</p>}<p className="text-soft">{s('impression')}</p>
+    <footer className="border-t border-line bg-wash"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:px-8"><div className="grid content-start gap-1 text-sm">{data && <p className="font-bold">{s('sold_by', { x: data.seller })}</p>}<p className="text-soft">{s('impression')}</p>
       {app.install === 'ask' ? <Button look="plain" className="mt-3 justify-self-start" onClick={install}>{s('home_add')}</Button> : app.install === 'manual' && <details><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{s('home_add')}</summary><p>{s('home_how')}</p></details>}</div>
-      <nav aria-label={s('nav_foot')} className="flex flex-wrap gap-x-6">{([['order', s('nav_order')], ['member', s('nav_member')], ['gift', s('nav_gift')], ['visit', s('nav_visit')], ['compare', s('nav_compare')]] as [Page, string][]).map(([p, name]) => <Link key={p} href={to(p)} className="inline-flex min-h-11 items-center text-sm font-bold text-wine underline-offset-4 hover:underline">{name}</Link>)}</nav></div></footer>
+      <nav aria-label={s('nav_foot')} className="grid grid-cols-2 content-start gap-x-6 sm:flex sm:flex-wrap">{([['order', s('nav_order')], ['member', s('nav_member')], ['gift', s('nav_gift')], ['visit', s('nav_visit')], ['compare', s('nav_compare')]] as [Page, string][]).map(([p, name]) => <Link key={p} href={to(p)} className="inline-flex min-h-11 items-center text-sm font-bold text-wine underline-offset-4 hover:underline">{name}</Link>)}</nav></div></footer>
   </div>
 }
 /** A phone has no room for both full names, so it shows short ones over the same control. The list and its spoken name stay complete. */

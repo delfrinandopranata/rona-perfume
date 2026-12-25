@@ -28,7 +28,7 @@ const value = async (r: Rig) => {
 }
 check('R099.3', 'gift value cannot be spent and taken back at once, used by another seller, or used after it ends', async r => {
   const v = await value(r), g = await v.sell(), back = () => r.dual('ID', 'cashier', 'manager', 'gift_value.cancel', { id: g.id, shift: v.shift, reason: 'Changed mind' })
-  const out = await race([v.buy(g.code), back()]); assert.equal(out.won.length, 1, 'only one of the two happens'); await r.balanced(); assert.equal(await r.account('ID', 'gift_liability'), -(await v.left(g.code)))
+  const out = await race([v.buy(g.code), back()]); assert.equal(out.won.length, 1, 'only one of the two happens'); await r.balanced(); assert.equal(await r.account('ID', 'gift_liability') + await v.left(g.code), 0)
   const h = await v.sell(), my = (await r.do('MY', 'cashier', 'shift.open', { till: r.w.MY.till, float: 0 })).id; assert(my); await refused(r.do('MY', 'cashier', 'gift_value.check', { code: h.code })); await refused(r.view('ID', 'manager', 'gift_code', { id: h.id }))
   assert.equal((await r.db.one('SELECT expires n FROM gift_value WHERE id=?', h.id))!.n, r.now + 30 * DAY); await r.db.batch([r.db.q('UPDATE gift_value SET expires=? WHERE id=?', r.now - 1, h.id)]); await refused(v.buy(h.code)); assert.equal(await v.left(h.code), 500000, 'the money is still owed')
 })

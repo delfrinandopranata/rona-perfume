@@ -3,7 +3,7 @@ import { shop, useLoad } from '../../lib/api.ts'
 import type { ApiError } from '../../lib/api.ts'
 import { date, dateTime, money } from '../../lib/format.ts'
 import { Link, go } from '../../lib/router.tsx'
-import { Button, Check, cn, Dialog, Field, Input, Notice, Section } from '../../ui/index.tsx'
+import { Button, Check, cn, Dialog, Field, Input, Notice } from '../../ui/index.tsx'
 import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import type { Key } from '../lang.ts'
@@ -12,7 +12,7 @@ import type { Held } from '../lib/device.ts'
 import { zone } from '../lib/money.ts'
 import type { Credit, Order } from '../lib/types.ts'
 import { ReturnForm } from './ReturnForm.tsx'
-import { Copy, Head, Wait } from '../parts.tsx'
+import { Copy, Head, Section, Wait, sub } from '../parts.tsx'
 import { Thumb } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
 
@@ -44,7 +44,7 @@ export function Credits({ items, currency, tz }: { items: Credit[]; currency: st
 }
 export function Orders() {
   const { keys, market } = useShop(), [pick, setPick] = useState(''), key = keys.find(k => k.key === pick)?.key ?? keys.find(k => k.market === market)?.key ?? keys[0]?.key ?? ''
-  return <><Head title={s('or_t')} lead={key ? undefined : s('or_b')} /><div className="grid gap-10">
+  return <>{key ? <h1 className="pt-8 pb-3 font-bold text-soft lg:pt-12">{s('or_t')}</h1> : <Head title={s('or_t')} lead={s('or_b')} />}<div className="grid gap-10">
     <KeyPick keys={keys} value={key} onPick={setPick} label={s('or_t')} />{key && <Detail key={key} secret={key} />}
     <details open={!key} className="border-t border-line pt-5"><summary className="min-h-11 cursor-pointer font-bold text-wine">{s('key_open')}</summary><div className="pt-3"><KeyForm onOpen={setPick} /></div></details><Forget /></div></>
 }
@@ -61,7 +61,7 @@ function Detail({ secret }: { secret: string }) {
     {o.gift_code && <div className="grid gap-2 bg-wash p-5"><b>{s('gc_t')}</b><span className="flex flex-wrap items-center gap-3"><code className="font-sans text-xl font-bold tracking-wider break-all">{o.gift_code}</code><Copy text={o.gift_code} label={s('gc_t')} /></span><p className="text-sm">{s(o.gift_address === 'given' ? 'gc_given' : 'gc_wait')}</p></div>}
     {due && <Section title={s('pay_t')}>{cat.synthetic && <Notice tone="warn">{s('pay_demo')}</Notice>}<p>{s('pay_b', { x: money(o.total, o.currency), y: dateTime(o.expires, tz), n: o.number })}</p><ul className="grid gap-2">{o.routes.map(r => <li key={r.kind} className="flex flex-wrap items-center gap-3"><b>{r.label}</b><span className="break-all">{r.reference}</span><Copy text={r.reference} label={r.label} /></li>)}</ul></Section>}
   </div>
-  <aside className="grid content-start gap-3 self-start lg:row-span-2 bg-wash p-5"><h3 className="font-bold">{s('key_t')}</h3><p className="text-sm">{s('key_b')}</p><code className="font-sans text-lg leading-relaxed font-bold tracking-wider break-words" data-key>{showKey(secret)}</code><div className="flex flex-wrap gap-2"><Copy text={showKey(secret)} label={s('key')} />{remembered ? <span className="self-center text-sm">{s('key_kept')}</span> : <Button look="plain" size="sm" onClick={() => hold(secret, o.market, true)}>{s('key_keep')}</Button>}</div><p className="text-sm text-soft">{s('key_shared')}</p><Link href={to('member')} className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{s('nav_member')}</Link></aside>
+  <aside className="grid content-start gap-3 self-start lg:row-span-2 bg-wash p-5"><h3 className={sub}>{s('key_t')}</h3><p className="text-sm">{s('key_b')}</p><code className="font-sans text-lg leading-relaxed font-bold tracking-wider break-words" data-key>{showKey(secret)}</code><div className="flex flex-wrap gap-2"><Copy text={showKey(secret)} label={s('key')} />{remembered ? <span className="self-center text-sm">{s('key_kept')}</span> : <Button look="plain" size="sm" onClick={() => hold(secret, o.market, true)}>{s('key_keep')}</Button>}</div><p className="text-sm text-soft">{s('key_shared')}</p><Link href={to('member')} className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{s('nav_member')}</Link></aside>
   <div className="grid min-w-0 content-start gap-7"><Section title={s('summary')}><ul className="grid gap-3">{o.lines.map((l, i) => { const left = l.qty - l.fulfilled - l.cancelled; const x = scents.find(y => y.slug === l.slug); return <li key={i} className="flex items-center gap-4">{x && <Thumb scent={x} kind={l.ml <= 2 && x.own ? 'vial' : undefined} className="w-16 shrink-0" />}<span className="min-w-0 flex-1">{l.qty} × {l.name}, {l.ml} ml<span className="block text-sm text-soft">{[left > 0 && open && !due && s('l_open'), l.fulfilled > 0 && s('l_done', { n: l.fulfilled }), l.cancelled > 0 && s('l_cancelled', { n: l.cancelled }), l.returned > 0 && s('l_returned', { n: l.returned })].filter(Boolean).join(', ')}</span></span><span className="tabular-nums">{money(l.net, o.currency)}</span></li> })}</ul>
       <dl className="grid gap-1 border-t border-line pt-3">{o.fee > 0 && <div className="flex justify-between"><dt>{s('shipping')}</dt><dd className="tabular-nums">{money(o.fee, o.currency)}</dd></div>}<div className="flex justify-between text-lg font-bold"><dt>{s('total')}</dt><dd className="tabular-nums">{money(o.total, o.currency)}</dd></div></dl>{o.promise && open && <p className="text-sm">{s(o.fulfil)}, {date(o.promise)}</p>}{o.sets.map((x, i) => <p key={i} className="text-sm">{s('own_set', { x: x.join(', ') })}</p>)}{o.parcels.filter(p => p.tracking).map(p => <p key={p.tracking}>{s('tracking', { x: p.tracking! })}</p>)}</Section>
     {o.credits.length > 0 && <Section title={s('credits')}><Credits items={o.credits} currency={o.currency} tz={tz} />{o.credits.some(c => c.code) && <Button asChild look="plain" className="justify-self-start"><Link href={to('collection', '', 'format=bottle')}>{s('credit_use')}</Link></Button>}</Section>}

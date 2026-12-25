@@ -35,6 +35,9 @@
   body { min-height: 100dvh }
   h1, h2, h3, b, strong, th { font-weight: 700 }
   :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }
+  /* A finger covers what it presses, so the whole control answers. */
+  a, button, summary, label { -webkit-tap-highlight-color: transparent }
+  :is(a, summary, [role=tab], label:has(input:enabled)):active { opacity: .7 }
   dialog::backdrop { background: rgb(48 38 33 / .45) }
   body:has(dialog[open]) { overflow: hidden }
   table { font-variant-numeric: tabular-nums }
