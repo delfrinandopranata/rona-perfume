@@ -1,4 +1,5 @@
 // A company with hundreds of records: nothing that still needs somebody may fall off a list, and a list that stops says so.
+import * as pub from '../server/public.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Row } from '../server/core.ts'
@@ -47,9 +48,20 @@ test('a range of 700 products is listed, priced and checked in full, and an old 
     has((await t.view('MY', 'cashier', 'catalogue')).items, 'id', 'catalogue'); const priced = (await t.view('MY', 'owner', 'prices')).items as Row[]; has(priced, 'id', 'prices'); assert.equal(priced.length, old + n); assert(priced.filter(x => ids.includes(x.id)).every(x => x.live), 'a priced product looks unpriced')
     has((await t.view('MY', 'owner', 'compliance')).items, 'id', 'compliance'); has((await t.view('MY', 'buyer', 'trade')).skus, 'id', 'trade')
     await db.batch(Array.from({ length: 90 }, (_, i) => db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,'A',?,100,'MYR',?,?)", 'bk_many' + i, e, 'LL-' + i, i ? '2026-02-01' : '2026-01-01', i ? 'matched' : 'open')))
+    await db.batch(ids.map(id => db.q("INSERT INTO stock(entity,lot,location,bucket,qty) VALUES(?,?,?,'available',1)", e, 'lt_' + id, w.store)))
+    has((await t.view('MY', 'warehouse', 'sheet', { location: w.store })).items, 'sku', 'count sheet')
     const shop = w.conn['shopee-my']
     await db.batch(Array.from({ length: 90 }, (_, i) => db.q("INSERT INTO statement(id,entity,connection,ext,rev,digest,currency,net,declared,day,state) VALUES(?,?,?,?,1,?,'MYR',?,?,?,'current')", 'sm_many' + i, e, shop, 'LS' + i, 'd' + i, i ? 0 : 500, i ? 0 : 500, i ? '2026-02-01' : '2026-01-01')))
     assert.equal((await t.view('MY', 'finance', 'settlements')).statements.filter((s: Row) => s.id === 'sm_many0').length, 1, 'an old payout that never reached the bank fell off the list')
     assert.equal((await t.view('MY', 'finance', 'settlements')).bank.filter((b: Row) => b.id === 'bk_many0').length, 1, 'an old bank line without a match fell off the list')
+  } finally { await t.close() }
+})
+test('a busy store does not push another store off the list of free visit times', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, add = (id: string, location: string, days: number) => t.db.q("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,'consultation',?,'id','',1)", id, w.entity, location, t.now + days * 86400000)
+    await t.db.batch([...Array.from({ length: 90 }, (_, i) => add('sl_many' + i, w.store, 1 + i / 100)), add('sl_other', w.second!, 9)])
+    const items = (await pub.slots(t.env, 'ID', t.now)).items as Row[]; assert(items.some(x => x.id === 'sl_other')); assert(items.length < 90)
+    assert.deepEqual(items.map(x => x.starts), items.map(x => x.starts as number).sort((a, b) => a - b))
   } finally { await t.close() }
 })
