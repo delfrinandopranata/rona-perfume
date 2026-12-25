@@ -45,8 +45,8 @@ export async function unseal(env: Env, purpose: string, value: string) {
 }
 
 // Usage is accumulated per isolate and flushed by the request handler, so metering does not double every write.
-export const meter = { requests: 0, read: 0, written: 0, bytes: 0, since: 0, calls: 0 }
-const count = (r: D1Result<any>) => { meter.read += r.meta?.rows_read ?? 0; meter.written += r.meta?.rows_written ?? 0; meter.bytes = r.meta?.size_after ?? meter.bytes; return r }
+export const meter = { requests: 0, read: 0, written: 0, bytes: 0, since: 0, calls: 0, sql: 0 }
+const count = (r: D1Result<any>) => { meter.sql++; meter.read += r.meta?.rows_read ?? 0; meter.written += r.meta?.rows_written ?? 0; meter.bytes = r.meta?.size_after ?? meter.bytes; return r }
 
 export class Db {
   raw: D1Database

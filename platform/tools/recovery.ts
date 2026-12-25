@@ -10,7 +10,7 @@ export interface Copy { format: 1; at: number; auditSeq: number; tables: Record<
 export interface Totals { journal: Rows; stock: Rows; consent: Rows; customers: number; orders: number }
 const all = async (db: D1Database, sql: string, ...a: any[]) => (await db.prepare(sql).bind(...a).all()).results as Rows
 /** Sign-in material never leaves with a recovery copy. Staff enrol again after a restore. */
-const skip = ['session', 'invite', 'throttle', 'oauth_state', 'idem', 'usage_day', 'quote', 'basket']
+const skip = ['session', 'invite', 'throttle', 'oauth_state', 'idem', 'usage_day', 'quote', 'basket', 'shop_page']
 const secretColumns: Record<string, string[]> = { staff: ['totp', 'key_hash', 'recovery_hash'], connection: ['token_enc', 'refresh_enc'] }
 
 export async function totals(db: D1Database): Promise<Totals> {
@@ -51,8 +51,8 @@ export async function restore(db: D1Database, copy: Copy, schema: string[]) {
   await db.batch(schema.filter(s => /^CREATE TRIGGER/i.test(s)).map(s => db.prepare(s)))
 }
 export interface Later { since: number; append: [string, Rows][]; update: Record<string, Rows> }
-/** Rebuilt by the restore itself (stock), decided by a person when the shop reopens (setting), or never carried (skip). */
-const own = ['stock', 'setting', ...skip]
+/** Rebuilt by the triggers (stock, running totals), decided by a person when the shop reopens (setting), or never carried (skip). */
+const own = ['stock', 'running', 'setting', ...skip]
 const keys = async (db: D1Database, t: string) => (await all(db, 'SELECT name FROM pragma_table_xinfo(?) WHERE pk>0 ORDER BY pk', t)).map(c => c.name as string)
 const tag = (r: Record<string, any>, k: string[]) => JSON.stringify(k.map(x => r[x]))
 /** Everything recorded after the copy: later sales with their payments and refunds, stock moved with them, permissions withdrawn, people erased. */
@@ -67,7 +67,7 @@ export async function later(db: D1Database, copy: Copy): Promise<Later> {
   return { since: copy.at, append, update }
 }
 /** Nothing that arrives can sign in, send or sell until a person reopens it. */
-const quiet: Record<string, Record<string, any>> = { staff: { state: 'recovering' }, connection: { mode: 'disabled', grant_state: 'revoked' }, outbox: { state: 'blocked', lease: null } }
+const quiet: Record<string, Record<string, any>> = { staff: { state: 'recovering' }, connection: { mode: 'disabled', grant_state: 'revoked' }, outbox: { state: 'blocked', lease: null }, /* The bank matches that follow count it up again. */ tender: { banked: 0 } }
 /** Safe to run twice. Returns how many rows were carried. */
 export async function carry(db: D1Database, l: Later) {
   const stmts: D1PreparedStatement[] = []

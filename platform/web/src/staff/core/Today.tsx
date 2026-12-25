@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react'
-import { useEffect } from 'react'
-import { useView } from '../../lib/api.ts'
+import { useEffect, useRef } from 'react'
+import { staff, useLoad } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
@@ -26,7 +26,12 @@ function Holds({ rows }: { rows: Row[] }) {
   return <Table caption={t('td.holds')} rows={rows} id={r => r.scope + r.target + r.channel} cols={[{ head: t('f.scope'), cell: r => t('v.scope.' + r.scope) }, { head: t('f.subject'), cell: what }, { head: t('f.channel'), cell: r => channel(r.channel) }]} />
 }
 export default function Today() {
-  useLang(); const me = useMe(), d = useView('console', {}, 60)
+  // The list of work is read every minute. The figures under it count the whole stock, so they come with the first read and then every quarter of an hour.
+  const kept = useRef({ at: 0, page: {} as Row }), read = async () => {
+    if (Date.now() - kept.current.at < 900000) return kept.current.page = { ...kept.current.page, ...await staff.view('work') }
+    const page = await staff.view('console'); kept.current = { at: Date.now(), page }; return page
+  }
+  useLang(); const me = useMe(), d = useLoad<Row>(read, [], 60)
   useEffect(() => { if (d.data) setWork(d.data.work) }, [d.data])
   return <Page title={t('nav.today')} lead={t('td.lead')}><Ready of={d}>{c => {
     const work = c.work as Row[], late = work.filter(x => x.late > 0), next = work.filter(x => !x.late), facts: [string, string][] = [['td.available', num(c.stock.available ?? 0)], ['td.blocked', num(c.stock.blocked ?? 0)]]

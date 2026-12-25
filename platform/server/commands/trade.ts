@@ -42,7 +42,7 @@ export async function standing(c: Ctx, account: string) {
   return { owed, prepaid: 0 - prepaid, reserved, parcels: open.length }
 }
 async function lotFor(c: Ctx, sku: string, location: string, qty: number, used = new Map<string, number>()) {
-  const rows = await c.db.all("SELECT s.lot,s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, location, sku, c.now + 30 * DAY)
+  const rows = await c.db.all("SELECT s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, location, sku, c.now + 30 * DAY)
   return { rows, take: (n: number) => { const f = rows.find(x => x.qty - (used.get(x.lot) ?? 0) >= n); need(f, 'SHORT', 409, { sku }); used.set(f.lot, (used.get(f.lot) ?? 0) + n); return f.lot as string }, qty }
 }
 /** Units promised to other channels stay theirs. */

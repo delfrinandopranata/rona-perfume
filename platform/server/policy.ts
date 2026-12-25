@@ -9,6 +9,8 @@ export const RELEASED = `EXISTS(SELECT 1 FROM sku k JOIN scent c ON c.id=k.scent
  AND EXISTS(SELECT 1 FROM doc d WHERE d.entity=k.entity AND d.subject=k.id AND d.kind='dossier.'||?4 AND d.state='approved' AND d.expires>?5)
  AND (h.kind='own' OR EXISTS(SELECT 1 FROM doc d WHERE d.entity=k.entity AND d.subject=h.id AND d.kind='supplier' AND d.state='approved' AND d.expires>?5
   AND EXISTS(SELECT 1 FROM json_each(d.data,'$.markets') WHERE value=?4) AND EXISTS(SELECT 1 FROM json_each(d.data,'$.channels') WHERE value IN ('*',?3)))))`
+/** Free units of one product in one place, read from that product's lots. `free_stock` answers the same for whole companies. */
+export const freeUnits = (entity: string, location: string, sku: string) => `(SELECT sum(s.qty) FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id AND s.location=${location} AND s.bucket='available' WHERE l.entity=${entity} AND l.sku=${sku} AND l.state='released' AND (l.expiry IS NULL OR l.expiry>unixepoch()*1000+2592000000))`
 export const releasedGuard = (db: Db, sku: string, entity: string, channel: string, market: string, now: number): Stmt => db.guard('NOT_RELEASED', RELEASED, sku, entity, channel, market, now)
 export async function released(db: Db, sku: string, entity: string, channel: string, market: string, now: number) {
   return !!(await db.one(`SELECT ${RELEASED} ok`, sku, entity, channel, market, now))!.ok
@@ -117,7 +119,7 @@ export function quoteGuards(db: Db, entity: string, location: string, channel: s
 
 /** Earliest suitable life date first, then oldest receipt. Units inside the 30-day buffer are skipped. */
 export async function lotPicker(db: Db, entity: string, skus: string[], location: string, now: number) {
-  const rows = await db.all("SELECT l.sku,s.lot,s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=?1 AND s.location=?2 AND s.bucket='available' AND s.qty>0 AND l.sku IN (SELECT value FROM json_each(?3)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?4) ORDER BY l.expiry IS NULL,l.expiry,l.received_at,l.id", entity, location, JSON.stringify([...new Set(skus)]), now + 30 * DAY)
+  const rows = await db.all("SELECT l.sku,s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=?1 AND s.location=?2 AND s.bucket='available' AND s.qty>0 AND l.sku IN (SELECT value FROM json_each(?3)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?4) ORDER BY l.expiry IS NULL,l.expiry,l.received_at,l.id", entity, location, JSON.stringify([...new Set(skus)]), now + 30 * DAY)
   /** Units handed out once are not offered again, so two lines may ask for the same SKU. */
   return (sku: string, qty: number) => {
     const picks: { lot: string; qty: number }[] = []; let left = qty
