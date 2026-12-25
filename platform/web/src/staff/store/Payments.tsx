@@ -5,13 +5,13 @@ import { date, dateTime, money } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { useUrl } from '../../lib/router.tsx'
 import { Badge, Button, Check, Dialog, Field, Input, Notice, Outcome, Page, Ready, Section, Table, Textarea, problem } from '../../ui/index.tsx'
-import { useMe } from '../me.ts'
+import { holds, useMe } from '../me.ts'
 import { Act, Parts, Row2, To, one, partOf, ref, text, useChoices, whole, why } from '../parts/index.tsx'
 import { refundShapes, useShift } from './Order.tsx'
 import { readBank } from './bank.ts'
 
 export default function Payments() {
-  useLang(); const me = useMe(), part = partOf(useUrl()), d = useView('tenders'), open = useView('orders', { state: 'open' }), pick = useChoices(), finance = me.grants.some(g => ['finance', 'owner'].includes(g.role)), shift = useShift(me.can.includes('pos.sale')), routes = me.market === 'ID' ? ['transfer', 'qris'] : ['transfer', 'duitnow'], unpaid = ((open.data?.items ?? []) as Row[]).filter(o => !['paid', 'external'].includes(o.pay))
+  useLang(); const me = useMe(), part = partOf(useUrl()), d = useView('tenders'), open = useView('orders', { state: 'open' }), pick = useChoices(), finance = holds(me, ['finance', 'owner'], true), shift = useShift(me.can.includes('pos.sale')), routes = me.market === 'ID' ? ['transfer', 'qris'] : ['transfer', 'duitnow'], unpaid = ((open.data?.items ?? []) as Row[]).filter(o => !['paid', 'external'].includes(o.pay))
   return <Page title={t('nav.payments')} lead={t('py.lead')} action={<Act op="tender.record" label={t('pay.unknown')} shapes={{ kind: one(routes), amount: whole(1), reference: text(80), location: ref() }} picks={{ location: pick.location }} fixed={{ evidence: 'provider_confirmed' }} about={t('pay.unknown.what')} done={d.reload} />}>
     <Parts base="/staff/payments" on={part} label={t('nav.payments')} items={[{ id: '', label: t('py.review'), n: d.data?.review.length }, { id: 'refunds', label: t('rf.title'), n: d.data?.refunds.length }, ...(finance ? [{ id: 'bank', label: t('py.bank') }] : [])]} />
     {part === '' && <><Notice>{t('py.review.what')}</Notice><Ready of={d} empty={x => !x.review.length && t('py.noreview')}>{x => <Table caption={t('py.review')} rows={x.review as Row[]} id={r => r.id} cols={[{ at: 'side', head: t('f.amount'), cell: r => <b>{money(r.amount, r.currency)}</b>, num: true }, { at: 'note', head: t('f.kind'), cell: r => t('v.kind.' + r.kind) }, { at: 'lead', head: t('f.reference'), cell: r => r.reference ?? <Badge tone="warn">{t('py.noref')}</Badge> }, { at: 'note', head: t('py.why'), cell: r => t('tn.' + r.note.replaceAll(' ', '_')) }, { at: 'note', head: t('nav.orders'), cell: r => r.order_id ? <To href={'/staff/orders/' + r.order_id}>{t('open')}</To> : '–' }, { at: 'note', head: t('f.at'), cell: r => dateTime(r.at) }, { at: 'end', head: '', cell: r => <Row2>

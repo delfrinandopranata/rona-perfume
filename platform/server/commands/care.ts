@@ -100,5 +100,5 @@ define({
     }
   },
 
-  'audit.seal': { roles: ['admin', 'owner'], input: {}, async run(c) { const last = await c.db.one('SELECT * FROM audit_seal ORDER BY upto DESC LIMIT 1'), rows = await c.db.all('SELECT seq,id,at,entity,person,op,object,reason,revision,detail,correlation FROM audit WHERE seq>? ORDER BY seq LIMIT 500', last?.upto ?? 0); need(rows.length, 'NOTHING_NEW'); const h = await sha((last?.digest ?? '') + JSON.stringify(rows)); c.add('INSERT INTO audit_seal(upto,digest,at) VALUES(?,?,?)', rows.at(-1)!.seq, h, c.now); return { upto: rows.at(-1)!.seq, digest: h } } }
+  'audit.seal': { roles: ['admin', 'owner'], wide: true, input: {}, async run(c) { const last = await c.db.one('SELECT * FROM audit_seal ORDER BY upto DESC LIMIT 1'), rows = await c.db.all('SELECT seq,id,at,entity,person,op,object,reason,revision,detail,correlation FROM audit WHERE seq>? ORDER BY seq LIMIT 500', last?.upto ?? 0); need(rows.length, 'NOTHING_NEW'); const h = await sha((last?.digest ?? '') + JSON.stringify(rows)); c.add('INSERT INTO audit_seal(upto,digest,at) VALUES(?,?,?)', rows.at(-1)!.seq, h, c.now); return { upto: rows.at(-1)!.seq, digest: h } } }
 })

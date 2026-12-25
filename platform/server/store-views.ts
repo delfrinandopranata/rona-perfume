@@ -8,6 +8,10 @@ const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehou
 const costRoles: Role[] = ['finance', 'owner', 'buyer', 'studio'], sellable = "('bottle','partner','vial','kit')"
 /** Outlet filter for a view's roles, as SQL plus its one JSON parameter. */
 const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return p === null ? { sql: '(1=1 OR ?=0)', arg: '' } : { sql: `${col} IN (SELECT value FROM json_each(?))`, arg: JSON.stringify(p) } }
+/** Roles that follow a batch through every store, because a recall needs it. */
+const chain: Role[] = ['owner', 'safety', 'studio']
+/** Where a batch may be followed: everywhere for those roles, else the person's own stores. For movements (m) and orders (o). */
+export const whereabouts = (c: Ctx) => ['m.from_loc', 'm.to_loc', 'o.location'].map(col => c.has(...chain) ? { sql: '(1=1 OR ?=0)', arg: '' } : within(c, ['manager', 'warehouse'], col))
 const countRoles: Role[] = ['warehouse', 'manager', 'cashier'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
 /** Arrivals fill the earliest promised day first, so `left` is what each day still owes. */
@@ -56,13 +60,13 @@ export const storeViews: Record<string, View> = {
   },
   lot: {
     roles: all, async run(c, p) {
-      const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles)
+      const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles), [from, to, at] = whereabouts(c)
       const [stock, movements, contains, inside, orders] = await Promise.all([
         c.db.all(`SELECT s.location,n.name place,s.bucket,s.qty FROM stock s JOIN location n ON n.id=s.location WHERE s.entity=? AND s.lot=? AND s.qty>0 AND ${f.sql} ORDER BY n.name,s.bucket`, c.entity, p.id, f.arg),
-        deep ? c.db.all('SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? ORDER BY m.seq DESC LIMIT 100', c.entity, p.id) : [],
+        deep ? c.db.all('SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? AND ((' + from.sql + ') OR (' + to.sql + ')) ORDER BY m.seq DESC LIMIT 100', c.entity, p.id, from.arg, to.arg) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.child WHERE x.parent=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.parent WHERE x.child=? AND l.entity=?', p.id, c.entity) : [],
-        deep ? c.db.all('SELECT o.id,o.number,o.channel,h.qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? ORDER BY o.at DESC LIMIT 100', c.entity, p.id) : []])
+        deep ? c.db.all('SELECT o.id,o.number,o.channel,h.qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? AND (' + at.sql + ') ORDER BY o.at DESC LIMIT 100', c.entity, p.id, at.arg) : []])
       return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements, contains, inside, orders, deep }
     }
   },

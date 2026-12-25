@@ -46,11 +46,11 @@ export default function Shell() {
   // The menu is taller than most screens, so the page you are on is brought into view.
   useEffect(() => { document.querySelector('aside [aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [path, me])
   // Fetch the other screens while the connection is good, so an outage does not take them away.
-  useEffect(() => { if (me) { const h = setTimeout(() => { for (const r of routes) if (holds(me, r.roles)) r.load().catch(() => {}) }, 1500); return () => clearTimeout(h) } }, [me])
+  useEffect(() => { if (me) { const h = setTimeout(() => { for (const r of routes) if (holds(me, r.roles, r.wide)) r.load().catch(() => {}) }, 1500); return () => clearTimeout(h) } }, [me])
   // Screens that failed to load get a second chance when contact returns.
   const lost = useRef(false)
   useEffect(() => { const f = () => { if (contact.failed) lost.current = true; else if (lost.current) { lost.current = false; for (const r of routes) screens.set(r.path, screen(r.load)); again(n => n + 1) } }; contact.subs.add(f); return () => { contact.subs.delete(f) } }, [])
-  const app = useApp(), mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles)) : [], [me])
+  const app = useApp(), mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles, r.wide)) : [], [me])
   const counts = perScreen(useWork(!!me, path === '/staff'))
   // The shortcut stays out of the way while another dialog is open, so a half-filled form is never left by accident.
   useEffect(() => { if (!me) { setFind(false); return } const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) setFind(true) } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [me])

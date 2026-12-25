@@ -8,6 +8,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   PARCEL_DOCUMENTS: ['Tulis dokumen pengiriman yang disertakan.', 'Tulis dokumen penghantaran yang disertakan.', 'Name the shipping documents that go with the parcel.'],
   QUIET_HOURS: ['Pengingat hanya disiapkan antara pukul 09.00 dan 20.00.', 'Peringatan hanya disediakan antara 9.00 pagi dan 8.00 malam.', 'Reminders are prepared only between 9 am and 8 pm.'],
   CAMPAIGN_NOT_STARTED: ['Kampanye ini belum mulai.', 'Kempen ini belum bermula.', 'This campaign has not started yet.'],
+  COMPANY_ONLY: ['Angka ini mencakup seluruh perusahaan. Peran Anda dibatasi pada toko tertentu.', 'Angka ini merangkumi seluruh syarikat. Peranan anda dihadkan kepada kedai tertentu.', 'These figures cover the whole company. Your role is limited to certain stores.'],
   CHANNEL: ['Saluran ini tidak dikenal.', 'Saluran ini tidak dikenali.', 'This sales channel is not known.'],
   // Selling
   TAX_REVIEW: ['Aturan pajak untuk barang ini belum disetujui bagian keuangan.', 'Peraturan cukai barang ini belum diluluskan oleh kewangan.', 'Finance has not approved a tax rule for this item.'],

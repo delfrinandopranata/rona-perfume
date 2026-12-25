@@ -51,15 +51,15 @@ async function openTakedown(c: Ctx, where: string, item: string) {
 }
 define({
   'location.save': {
-    roles: ['owner', 'admin'], input: { name: s(80), kind: oneOf('store', 'warehouse'), tz: s(60), pickup_capacity: opt(int(0, 1000), 20) },
+    roles: ['owner', 'admin'], wide: true, input: { name: s(80), kind: oneOf('store', 'warehouse'), tz: s(60), pickup_capacity: opt(int(0, 1000), 20) },
     async run(c, i) {
       const ok: Record<string, string[]> = { ID: ['Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura', 'Asia/Pontianak'], MY: ['Asia/Kuala_Lumpur', 'Asia/Kuching'] }
       need(ok[c.actor.market].includes(i.tz), 'TIMEZONE', 400)
       const l = newId('lc'); c.add('INSERT INTO location(id,entity,name,kind,tz,pickup_capacity) VALUES(?,?,?,?,?,?)', l, c.entity, i.name, i.kind, i.tz, i.pickup_capacity); return { id: l }
     }
   },
-  'location.source': { roles: ['owner', 'admin'], input: { store: id, warehouse: id }, async run(c, i) { await c.location(i.store); await c.location(i.warehouse); c.add('INSERT INTO store_source(entity,store,warehouse) VALUES(?,?,?)', c.entity, i.store, i.warehouse) } },
-  'setting.save': { roles: ['owner', 'finance'], step: true, input: { key: oneOf('safety_units', 'discovery_value', 'points_unit', 'points_days', 'sample_daily_cap', 'reward_points', 'reward_value'), value: int(), reason: s() }, async run(c, i) { c.object = i.key; c.add('INSERT INTO setting(entity,key,value) VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', c.entity, i.key, String(i.value)) } },
+  'location.source': { roles: ['owner', 'admin'], wide: true, input: { store: id, warehouse: id }, async run(c, i) { await c.location(i.store); await c.location(i.warehouse); c.add('INSERT INTO store_source(entity,store,warehouse) VALUES(?,?,?)', c.entity, i.store, i.warehouse) } },
+  'setting.save': { roles: ['owner', 'finance'], wide: true, step: true, input: { key: oneOf('safety_units', 'discovery_value', 'points_unit', 'points_days', 'sample_daily_cap', 'reward_points', 'reward_value'), value: int(), reason: s() }, async run(c, i) { c.object = i.key; c.add('INSERT INTO setting(entity,key,value) VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', c.entity, i.key, String(i.value)) } },
   'switch.set': {
     roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(id, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
     dual: (c, i) => i.state === 'open' ? ['owner', 'safety'] : null,
@@ -123,7 +123,8 @@ define({
     roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
     async run(c, i) {
       const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403)
-      const data = obj(k.fields)(i.data, 'data'), expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
+      const data = obj(k.fields)(i.data, 'data'), here = (d: Row) => { if ('location' in k.fields) c.at(d.location, ...k.write) }; here(data)
+      const expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
       const p = k.check?.(data, k.first); need(!p, p!, 409)
       if (i.kind === 'filing') await filingOk(c, data, i.id)
@@ -134,7 +135,7 @@ define({
         c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d, 1, k.first, body, c.actor.person, 'created', c.now)
         return { id: d, rev: 1, state: k.first }
       }
-      const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=? AND kind=?', i.id, c.entity, i.kind)
+      const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=? AND kind=?', i.id, c.entity, i.kind); here(JSON.parse(d.data))
       need(d.rev === i.rev, 'STALE'); need(!['retired', 'acknowledged', 'printed'].includes(d.state) && !k.locked?.includes(d.state), 'CLOSED')
       const caseLike = !k.reviewed.length, state = caseLike ? d.state : k.first
       c.revision = d.rev + 1; await impact(c, d, d.state, state)
@@ -151,7 +152,7 @@ define({
       const reviewed = k.reviewed.includes(i.to), who = reviewed || ['suspended', 'rejected', 'retired'].includes(i.to) ? [...new Set([...k.review, ...(reviewed ? [] : k.write)])] : k.write
       need(c.has(...who), 'FORBIDDEN', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
-      const data = JSON.parse(d.data), p = k.check?.(data, i.to); need(!p, p!, 409)
+      const data = JSON.parse(d.data), p = k.check?.(data, i.to); if ('location' in k.fields) c.at(data.location, ...who); need(!p, p!, 409)
       need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')
       if (d.kind === 'season' && reviewed && data.cutoff < new Date(c.now).toISOString().slice(0, 10)) {
         need(data.promise > data.cutoff && /moved|digeser|dipindah/i.test(data.promise_note), 'PROMISE_NOT_UPDATED')

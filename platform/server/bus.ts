@@ -15,6 +15,12 @@ export class Ctx {
   has(...want: Role[]) { return this.actor.grants.some(g => want.includes(g.role)) }
   /** Which locations a role covers. null means every location in the entity. */
   places(...want: Role[]) { const g = this.actor.grants.filter(x => want.includes(x.role)); return g.some(x => x.location === '*') ? null : g.map(x => x.location) }
+  /** True when one of the roles is held for the whole company, not for named stores. */
+  wide(...want: Role[]) { return this.places(...want) === null }
+  /** True when one of the roles is held at this location. A role in another store does not count. */
+  near(location: string, ...want: Role[]) { const p = this.places(...want); return p === null || p.includes(location) }
+  /** True when the roles reach every place that `base` opens, so an extra column never shows a store where the person lacks the role. */
+  covers(want: Role[], base: Role[]) { const p = this.places(...want), b = this.places(...base); return p === null || (b !== null && b.every(x => p.includes(x))) }
   at(location: string, ...want: Role[]) { const p = this.places(...want); need(p === null || p.includes(location), 'LOCATION', 403) }
   async location(id: string) { return this.db.must('LOCATION', "SELECT * FROM location WHERE id=? AND entity=? AND state='active'", id, this.entity) }
   async day(location: string, at = this.now) { return localDay((await this.location(location)).tz, at) }
@@ -29,6 +35,8 @@ export interface Command {
   step?: boolean
   /** When it returns roles, a different person holding one of them must approve this exact input. */
   dual?: (c: Ctx, i: Row) => Role[] | null | Promise<Role[] | null>
+  /** Changes something every store shares, so a role limited to one store is not enough. */
+  wide?: boolean
   /** Returns the location the caller must be allowed to act in. */
   place?: (i: Row, c: Ctx) => string | undefined | Promise<string | undefined>
   run: (c: Ctx, i: Row) => Promise<Row | void>
@@ -52,6 +60,7 @@ export async function run(env: Env, actor: Actor, op: string, raw: any, key: str
   need(actor.grants.some(g => cmd.roles.includes(g.role)), 'FORBIDDEN', 403)
   const input = obj(cmd.input)(raw, '')
   const c = new Ctx(env, actor, now)
+  if (cmd.wide) need(c.wide(...cmd.roles), 'COMPANY_ONLY', 403)
   if (cmd.place && !approval) { const where = await cmd.place(input, c); if (where) c.at(where, ...cmd.roles) }
   const digest = await sha(op + canonical(input))
   const scope = actor.entity + ':' + actor.person
@@ -102,6 +111,7 @@ define({
       need(a.state === 'pending' && a.expires > c.now, 'APPROVAL_CLOSED')
       need(a.requester !== c.actor.person, 'SELF_APPROVAL', 403)
       const ask = JSON.parse(a.summary) as { approvers: Role[]; place?: string }; need(c.has(...ask.approvers), 'FORBIDDEN', 403); if (ask.place && ask.place !== '*') c.at(ask.place, ...ask.approvers)
+      need(!registry[a.op].wide || c.wide(...ask.approvers), 'COMPANY_ONLY', 403)
       c.object = c.correlation = a.id
       c.guard('APPROVAL_CLOSED', "EXISTS(SELECT 1 FROM approval WHERE id=? AND state='pending' AND digest=?)", a.id, a.digest)
       if (!i.accept) { c.add("UPDATE approval SET state='rejected',approver=? WHERE id=?", c.actor.person, a.id); return { id: a.id, state: 'rejected' } }
@@ -112,6 +122,8 @@ define({
       need(await sha(a.op + canonical(input)) === a.digest, 'APPROVAL_CHANGED')
       const cmd = registry[a.op], inner = new Ctx(c.env, who, c.now)
       need(who.grants.some(g => cmd.roles.includes(g.role)), 'REQUESTER_REVOKED', 403)
+      need(!cmd.wide || inner.wide(...cmd.roles), 'REQUESTER_REVOKED', 403)
+      const where = await cmd.place?.(input, inner); need(!where || inner.near(where, ...cmd.roles), 'REQUESTER_REVOKED', 403)
       const result = (await cmd.run(inner, input)) ?? {}
       c.stmts.push(...inner.stmts)
       c.add("UPDATE approval SET state='used',approver=?,result=? WHERE id=?", c.actor.person, JSON.stringify(result), a.id)

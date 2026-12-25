@@ -4,8 +4,8 @@ const money: Role[] = ['finance', 'owner'], reports: Role[] = ['finance', 'owner
 export const routes: Route[] = [
   { path: '/staff/performance', nav: { group: 'finance', label: 'nav.performance', order: 10 }, roles: reports, load: () => import('./Performance.tsx') },
   { path: '/staff/performance/lines', roles: reports, load: () => import('./Lines.tsx') },
-  { path: '/staff/books', nav: { group: 'finance', label: 'nav.books', order: 40 }, roles: money, load: () => import('./Books.tsx') },
-  { path: '/staff/books/:ym/:account', roles: money, load: () => import('./Ledger.tsx') },
-  { path: '/staff/filings', nav: { group: 'finance', label: 'nav.filings', order: 50 }, roles: money, load: () => import('./Filings.tsx') },
-  { path: '/staff/filings/:id', roles: money, load: () => import('./Filing.tsx') }
+  { path: '/staff/books', nav: { group: 'finance', label: 'nav.books', order: 40 }, wide: true, roles: money, load: () => import('./Books.tsx') },
+  { path: '/staff/books/:ym/:account', wide: true, roles: money, load: () => import('./Ledger.tsx') },
+  { path: '/staff/filings', nav: { group: 'finance', label: 'nav.filings', order: 50 }, wide: true, roles: money, load: () => import('./Filings.tsx') },
+  { path: '/staff/filings/:id', wide: true, roles: money, load: () => import('./Filing.tsx') }
 ]

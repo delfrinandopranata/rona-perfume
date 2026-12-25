@@ -14,6 +14,8 @@ export interface Route {
   nav?: { group: typeof groups[number]; label: string; order?: number }
   /** Who sees it. The server decides again on every request. */
   roles?: Role[]
+  /** Company figures: people limited to named stores do not see the page. */
+  wide?: boolean
   load: () => Promise<{ default: ComponentType<{ params: Params }> }>
 }
 addPack(refusals)
