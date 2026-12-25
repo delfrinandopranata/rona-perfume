@@ -8,10 +8,11 @@ import { Busy, Timeout, routes, transports } from './adapters.ts'
 import { confirmAllocation, ingest, stopWrites, stopped } from './commands/channels.ts'
 import { keepReturns, offer, permitted, rightOf, ship, stale } from './commands/actions.ts'
 import type { Mode } from './usage.ts'
+import { archive } from './archive.ts'
 
 export const systemCtx = async (env: Env, entity: string, now: number) => { const db = new Db(env.DB), e = await db.must('ENTITY', 'SELECT * FROM entity WHERE id=?', entity); return new Ctx(env, { staff: 'system', person: 'system', name: '', entity, market: e.market, currency: e.currency, grants: [], session: '', stepUp: 0, lang: 2 }, now) }
 export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
-  const db = new Db(env.DB), done = { expired: 0, sent: 0, unknown: 0, heard: 0, pulled: 0, returned: 0 }
+  const db = new Db(env.DB), done = { expired: 0, sent: 0, unknown: 0, heard: 0, pulled: 0, returned: 0, archived: 0 }
   for (const o of await db.all("SELECT * FROM orders WHERE state='open' AND pay IN ('unpaid','part') AND fulfil IN ('pickup','delivery') AND expires<=? ORDER BY expires LIMIT 2", now)) {
     const c = await systemCtx(env, o.entity, now)
     try { await closeOrder(c, o, 'expired', 'expired'); c.add("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'system','order.expire',?)", newId('a'), now, o.entity, o.id); await db.batch(c.stmts); done.expired++ } catch (e) { if (!(e instanceof Fail)) throw e }
@@ -27,6 +28,8 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
     db.q("UPDATE connection SET grant_state='expired',mode='paused',last_error='grant expired' WHERE grant_state='verified' AND grant_expires<=?", now)])
   await expireContent(db, now); await expirePoints(db, now)
   if (mode === 'NORMAL' || mode === 'REVIEW') Object.assign(done, await dispatch(env, now), { heard: await hear(env, now), pulled: await pull(env, now), returned: await returned(env, now) })
+  // Old records leave last. A full database pauses sales, and this is what makes room again, so only the daily allowance holds it back.
+  done.archived = await archive(env, now)
   return done
 }
 /** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown. */

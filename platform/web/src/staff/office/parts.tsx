@@ -40,6 +40,8 @@ export function Act({ op, label, title, lead, shapes = {}, initial, picks, hints
 export function Limited({ roles, what }: { roles: Role[]; what: string }) { const me = useMe(); return holds(me, roles) && !holds(me, roles, true) ? <Notice title={t('lm.title')}>{t('lm.' + what)}</Notice> : null }
 /** Steps that only pass work on, so nobody has to explain them. */
 const plain = ['review', 'working', 'waiting']
+/** Says so when older rows are in an archive that can't be reached. */
+export const Away = ({ of }: { of: Row }) => of.away ? <Notice tone="warn">{t('of.away')}</Notice> : null
 /** Moves a reviewed record along, with its history. `skip` hides moves that have their own command. */
 export function Flow({ id, after, skip = [] }: { id: string; after?: () => void; skip?: string[] }) {
   useLang(); const me = useMe(), d = useView('doc', { id }), [reason, setReason] = useState(''), move = useDo(() => { setReason(''); say(t('saved')); d.reload(); after?.() })

@@ -4,6 +4,7 @@
 import type { Ctx } from './bus.ts'
 import type { Row } from './core.ts'
 import { part } from './books.ts'
+import { monthGone } from './archive.ts'
 import { layouts, monthly, taxCodes } from './layouts.ts'
 import type { Layout } from './layouts.ts'
 
@@ -40,7 +41,7 @@ export function once(c: Ctx, d: Row, id: string): Rule[] {
   // A correction keeps its place: the month file already left the original out. A frozen month file is judged by what it holds.
   if (key === 'order' && !d.corrects) rules.push({
     code: 'IN_MONTH_FILE', args: [c.entity, d.order],
-    sql: `NOT EXISTS(SELECT 1 FROM hold h JOIN orders o ON o.id=h.order_id JOIN journal j ON j.entity=?1 AND j.ref='fulfil:'||h.id JOIN doc f ON f.entity=?1 AND f.kind='filing' AND f.state IN ${LIVE} AND ${field('template')} IN ${MONTHS} AND ${field('month')}=substr(j.day,1,7) WHERE h.order_id=?2 AND (${field('template')}='coretax_retail' OR (o.origin IN ('pos','web') AND o.total<=${OVER})) AND (f.state='approved' OR EXISTS(SELECT 1 FROM filing_packet p,json_each(p.body,'$.lines') l WHERE p.doc=f.id AND json_extract(l.value,'$.number')=o.number)))`
+    sql: `NOT EXISTS(SELECT 1 FROM hold h JOIN orders o ON o.id=h.order_id JOIN journal_ref j ON j.entity=?1 AND j.ref='fulfil:'||h.id JOIN doc f ON f.entity=?1 AND f.kind='filing' AND f.state IN ${LIVE} AND ${field('template')} IN ${MONTHS} AND ${field('month')}=substr(j.day,1,7) WHERE h.order_id=?2 AND (${field('template')}='coretax_retail' OR (o.origin IN ('pos','web') AND o.total<=${OVER})) AND (f.state='approved' OR EXISTS(SELECT 1 FROM filing_packet p,json_each(p.body,'$.lines') l WHERE p.doc=f.id AND json_extract(l.value,'$.number')=o.number)))`
   })
   return rules
 }
@@ -53,6 +54,7 @@ async function sales(c: Ctx, d: Row, find: (code: string, stop: boolean, more?: 
     const rows = await c.db.all(`SELECT o.id,o.number,o.origin,j.day,-sum(CASE WHEN l.account IN ('revenue','tax_payable') THEN l.amount ELSE 0 END) net,-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END) tax,-sum(CASE WHEN l.account='shipping_income' THEN l.amount ELSE 0 END) fee,
       EXISTS(SELECT 1 FROM doc f WHERE f.entity=o.entity AND f.kind='filing' AND f.state IN ('approved','pending','acknowledged','rejected') AND json_extract(f.data,'$.template') IN ('coretax','myinvois') AND json_extract(f.data,'$.order')=o.id) own,o.total,${rounded} rounded
       FROM journal j JOIN hold h ON h.id=substr(j.ref,8) JOIN orders o ON o.id=h.order_id JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND j.day BETWEEN ?2||'-01' AND ?2||'-31' AND j.ref LIKE 'fulfil:%' GROUP BY j.id ORDER BY o.number,j.day LIMIT ${LIMIT + 1}`, c.entity, d.month)
+    if (await monthGone(c, d.month)) find('MONTH_ARCHIVED', true)
     if (rows.length > LIMIT) find('TOO_MANY', true, { n: LIMIT })
     if (d.month >= new Date(c.now + 7 * 3600000).toISOString().slice(0, 7)) find('MONTH_OPEN', true)
     const numbers = (xs: Row[]) => ({ n: new Set(xs.map(x => x.id)).size, list: [...new Set(xs.map(x => x.number as string))].slice(0, 20) })

@@ -25,6 +25,8 @@ writeFileSync(join(proof, 'cloudflare-plan.json'), JSON.stringify({ workers_plan
 const list = () => JSON.parse(wrangler(['d1', 'list', '--json'])) as { name: string; uuid: string }[]
 let db = list().find(d => d.name === name); if (!db) { wrangler(['d1', 'create', name, '--location', 'apac']); db = list().find(d => d.name === name)! }
 const c = parse(String(readFileSync(join(platform, 'wrangler.example.jsonc')))); c.d1_databases[0].database_id = db.uuid
+// The second database for old records is a person's decision. It is used when it exists and never created here.
+const far = list().find(d => d.name === name + '-archive'); if (far) c.d1_databases.push({ binding: 'ARCHIVE', database_name: far.name, database_id: far.uuid, migrations_dir: 'archive' })
 let version = 'local'; try { version = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() } catch { /* not a checkout */ }
 c.vars.VERSION = version; writeFileSync(config, JSON.stringify(c, null, 2)); say('✓ Database ready')
 
@@ -32,7 +34,7 @@ c.vars.VERSION = version; writeFileSync(config, JSON.stringify(c, null, 2)); say
 execFileSync('npx', ['vite', 'build', '--config', 'platform/web/vite.config.ts'], { cwd: root, stdio: 'pipe' }); execFileSync(process.execPath, ['platform/tools/gate.ts', config, '--deploy'], { cwd: root, stdio: 'inherit' })
 
 // 4. Schema first, so the running version keeps working, then data into an empty database only.
-wrangler(['d1', 'migrations', 'apply', name, '--remote', '-c', config])
+wrangler(['d1', 'migrations', 'apply', name, '--remote', '-c', config]); if (far) { wrangler(['d1', 'migrations', 'apply', far.name, '--remote', '-c', config]); say('✓ Archive database connected') }
 const rows = (sql: string) => JSON.parse(wrangler(['d1', 'execute', name, '--remote', '--json', '-c', config, '--command', sql]))[0].results
 if (!rows('SELECT count(*) n FROM entity')[0].n) {
   const sql = await syntheticSql()

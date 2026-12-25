@@ -4,6 +4,7 @@ import { shipment } from './commands/actions.ts'
 import { Fail, day, need } from './core.ts'
 import type { Market, Row } from './core.ts'
 import type { Ctx } from './bus.ts'
+import { asTable, withPast } from './archive.ts'
 import type { View } from './views.ts'
 
 const DAY = 86400000
@@ -54,7 +55,11 @@ export const channelViews: Record<string, View> = {
     })
   },
   /** Who changed a connection, listing, slice or message, newest first. Words only, no vendor payloads. */
-  channeltrail: { roles: ['channels', 'owner', 'manager', 'finance'], run: async (c, p) => ({ items: await c.db.all("SELECT a.at,a.op,a.reason,a.detail,COALESCE((SELECT name FROM staff f WHERE f.person=a.person AND f.entity=a.entity LIMIT 1),a.person) name FROM audit a WHERE a.entity=? AND a.object=? AND substr(a.op,1,instr(a.op,'.')-1) IN ('connection','listing','offer','allocation','outbox','oversell','statement','bank','variance','import') ORDER BY a.seq DESC LIMIT 40", c.entity, p.id ?? '') }) },
+  channeltrail: { roles: ['channels', 'owner', 'manager', 'finance'], async run(c, p) {
+    const cols = "SELECT a.seq,a.at,a.op,a.reason,a.detail,COALESCE((SELECT name FROM staff f WHERE f.person=a.person AND f.entity=a.entity LIMIT 1),a.person) name FROM", ours = "substr(a.op,1,instr(a.op,'.')-1) IN ('connection','listing','offer','allocation','outbox','oversell','statement','bank','variance','import')", id = p.id ?? ''
+    const past = await withPast(c, 'audit', id, await c.db.all(`${cols} audit a WHERE a.entity=? AND a.object=? AND ${ours} ORDER BY a.seq DESC LIMIT 40`, c.entity, id), 40, r => r.object === id, json => c.db.all(`${cols} ${asTable('audit')} a WHERE ${ours}`, json))
+    return { items: past.rows.map(({ seq, ...r }) => r), ...(past.away ? { away: true } : {}) }
+  } },
   statement: { wide: true, roles: ['finance', 'owner', 'channels'], async run(c, p) { const x = await c.db.must('STATEMENT', 'SELECT s.*,n.route,n.shop FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id=? AND s.entity=?', p.id ?? '', c.entity); return { ...x, lines: await c.db.all('SELECT l.*,o.number FROM statement_line l LEFT JOIN orders o ON o.id=l.order_id WHERE l.statement=? ORDER BY l.n', x.id), revisions: await c.db.all('SELECT id,rev,net,declared,day,state FROM statement WHERE entity=? AND connection=? AND ext=? ORDER BY rev DESC', c.entity, x.connection, x.ext), bank: await c.db.all("SELECT b.reference,b.day,m.amount FROM bank_match m JOIN bank_entry b ON b.id=m.bank WHERE m.kind='statement' AND m.target=?", x.id) } } },
   /** Reads the vendor's own statements and books nothing. A person imports each one after looking at it. */
   payouts: {

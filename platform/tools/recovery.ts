@@ -37,7 +37,7 @@ function need(ok: unknown, why: string): asserts ok { if (!ok) throw Error(why) 
 /** Load into an empty database. `schema` is the ordered list of migration statements. Triggers come last, because the movements were already applied to the stock rows. */
 export async function restore(db: D1Database, copy: Copy, schema: string[]) {
   need(!(await all(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='entity'")).length, 'The target already holds data. Restore only into a new database.')
-  await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'), ...schema.filter(s => !/^CREATE TRIGGER/i.test(s)).map(s => db.prepare(s))])
+  await db.batch([db.prepare('PRAGMA defer_foreign_keys=ON'), ...schema.filter(s => !/^(CREATE|DROP) TRIGGER/i.test(s)).map(s => db.prepare(s))])
   const stmts: D1PreparedStatement[] = []
   for (const [t, rows] of Object.entries(copy.tables)) {
     const have = await columns(db, t); need(have.length, 'Unknown table ' + t)
@@ -48,11 +48,13 @@ export async function restore(db: D1Database, copy: Copy, schema: string[]) {
     // Every send stays off, and the shop stays closed, until a person reopens it.
     db.prepare("UPDATE connection SET mode='disabled',grant_state='revoked',last_error='restored copy'"), db.prepare("UPDATE outbox SET state='blocked',lease=NULL,receipt='restored copy' WHERE state<>'confirmed'"),
     db.prepare("INSERT INTO setting(entity,key,value) VALUES('*','mode','BLOCK') ON CONFLICT(entity,key) DO UPDATE SET value='BLOCK'"), db.prepare("UPDATE staff SET state='recovering' WHERE state='active'")])
-  await db.batch(schema.filter(s => /^CREATE TRIGGER/i.test(s)).map(s => db.prepare(s)))
+  await db.batch(schema.filter(s => /^(CREATE|DROP) TRIGGER/i.test(s)).map(s => db.prepare(s)))
 }
 export interface Later { since: number; append: [string, Rows][]; update: Record<string, Rows> }
+/** What left for the archive after the copy is still in the copy, so its receipts stay behind too. */
+const left = ['archive_pack', 'archive_mark', 'movement_carried', 'journal_gone']
 /** Rebuilt by the triggers (stock, running totals), decided by a person when the shop reopens (setting), or never carried (skip). */
-const own = ['stock', 'running', 'setting', ...skip]
+const own = ['stock', 'running', 'setting', ...left, ...skip]
 const keys = async (db: D1Database, t: string) => (await all(db, 'SELECT name FROM pragma_table_xinfo(?) WHERE pk>0 ORDER BY pk', t)).map(c => c.name as string)
 const tag = (r: Record<string, any>, k: string[]) => JSON.stringify(k.map(x => r[x]))
 /** Everything recorded after the copy: later sales with their payments and refunds, stock moved with them, permissions withdrawn, people erased. */
@@ -82,7 +84,7 @@ export async function carry(db: D1Database, l: Later) {
 export async function reconcile(db: D1Database, expect: Totals): Promise<string[]> {
   const now = await totals(db), out: string[] = []; for (const k of ['journal', 'stock', 'consent', 'customers', 'orders'] as const) if (JSON.stringify(now[k]) !== JSON.stringify(expect[k])) out.push(k + ' differs from the source')
   if ((await all(db, 'SELECT journal FROM journal_line GROUP BY journal HAVING sum(amount)<>0')).length) out.push('unbalanced journal')
-  if ((await all(db, "SELECT 1 FROM stock s LEFT JOIN (SELECT entity,lot,loc,bucket,sum(q) q FROM (SELECT entity,lot,to_loc loc,to_bucket bucket,qty q FROM movement UNION ALL SELECT entity,lot,from_loc,from_bucket,-qty FROM movement WHERE from_loc IS NOT NULL) GROUP BY 1,2,3,4) m ON m.entity=s.entity AND m.lot=s.lot AND m.loc=s.location AND m.bucket=s.bucket WHERE s.qty<>COALESCE(m.q,0)")).length) out.push('stock does not equal its movements')
+  if ((await all(db, "SELECT 1 FROM stock s LEFT JOIN (SELECT entity,lot,loc,bucket,sum(q) q FROM (SELECT entity,lot,to_loc loc,to_bucket bucket,qty q FROM movement UNION ALL SELECT entity,lot,from_loc,from_bucket,-qty FROM movement WHERE from_loc IS NOT NULL UNION ALL SELECT entity,lot,location,bucket,qty FROM movement_carried) GROUP BY 1,2,3,4) m ON m.entity=s.entity AND m.lot=s.lot AND m.loc=s.location AND m.bucket=s.bucket WHERE s.qty<>COALESCE(m.q,0)")).length) out.push('stock does not equal its movements')
   if ((await all(db, "SELECT 1 FROM consent q JOIN customer c ON c.id=q.customer WHERE c.state='erased' AND q.state='granted' AND q.seq=(SELECT max(seq) FROM consent p WHERE p.customer=q.customer AND p.purpose=q.purpose AND p.channel=q.channel)")).length) out.push('an erased person is still contactable')
   if ((await all(db, "SELECT 1 FROM connection WHERE mode<>'disabled'")).length) out.push('a marketplace connection is on')
   return out

@@ -44,7 +44,7 @@ Measured on 2026-12-25 with `node platform/tools/load.ts` (30 seconds): 50,008 m
 
 - The limits come from Cloudflare's own pages, read on 2026-12-24. They hold for the whole account and start again at 00:00 UTC.
 - The day behind these numbers is an assumption: `day` in `platform/tools/load.ts`. It has 40 percent website sales, 50 product list views for each of them, three signed-in devices a store for twelve hours, ten owner reports and a new shop list every ten minutes. Change it there and run the tool again.
-- **Storage fills first.** One database may hold [500 MB](https://developers.cloudflare.com/d1/platform/limits/). An order takes about 6.9 KB with its stock movements, payment, bookkeeping and log, of which about 0.6 KB goes after 60 days. That is about 78,000 orders: 18 months at 140 a day, 5 months at 500 a day. Nothing moves old years elsewhere yet.
+- **Storage fills first.** One database may hold [500 MB](https://developers.cloudflare.com/d1/platform/limits/). An order takes about 6.9 KB with its stock movements, payment, bookkeeping and log, of which about 0.6 KB goes after 60 days. That is about 78,000 orders: 18 months at 140 a day, 5 months at 500 a day. Moving old records out is built but switched off, see [Old records](#old-records).
 - A request makes at most 17 trips to the database. The free plan allows 1,000.
 - Processor time (10 ms a request on the free plan) can't be measured on a local machine. It is still open.
 
@@ -56,6 +56,46 @@ What keeps old history out of everyday reads, all in migration 0025:
 - `INDEXED BY` is deliberate. Without statistics SQLite picks the primary key of `stock` and reads the whole company.
 - Searching customers by name still reads every customer of the company, 20,001 rows for 20,000 customers when nobody matches.
 - `platform/tests/history.test.ts` fails when an everyday request costs more after five times the history.
+
+## Old records
+
+A second free D1 database can take the records that fill the first one. It is **switched off**, and the second database does not exist yet. Code: `platform/server/archive.ts`, migration 0027 and `platform/archive/`.
+
+| | |
+| --- | --- |
+| Can leave | Stock movements, book entries of closed months and the audit trail |
+| Always stays | Orders, payments, stock on hand, ledger totals, points, gift value, returns, recalls. Also lot receipts, refills, returns, trade sales, payouts and corrections, because later work reads them |
+
+One pack moves in each 15-minute run. It is written to the second database, read back and compared by digest. Only then do the rows leave the main database, and a trigger refuses any other deletion. A run is skipped once half of a daily limit is used. The books, ledger, lot page, recall trace and audit trail read both databases.
+
+Turning it on, for the owner:
+
+1. `npx wrangler d1 create rona-synthetic-archive` in the deployment folder. The free plan allows [10 databases of 500 MB](https://developers.cloudflare.com/d1/platform/limits/) for the whole account.
+2. `npm run platform:deploy`. It finds the database by name and prepares it. It never creates one.
+3. Limits page, "Old records": choose how many months stay (3 to 120) and press "Dry run". It changes nothing.
+4. Press "Turn on". A second person from finance, an owner or an administrator confirms.
+5. Back up both databases from then on. For the second one: `node platform/tools/archive.ts export <config> <file>`, then `check <file>`. The key is `RONA_RECOVERY_KEY`.
+
+"Turn off" stops further moves. Moved records stay in the second database and stay readable. Nothing moves them back.
+
+Measured on 2026-12-25 with `node platform/tools/archive.ts proof 50000 200000` (16 minutes, local database): 424,738 records moved in 4,924 packs. 194 answers were compared before and after and none differed.
+
+| | Off | On |
+| --- | --- | --- |
+| Main database for each order | 6.7 KB | 3.6 KB once its records have moved |
+| Orders until 500 MB, everything kept | 75,000 | |
+| Orders until 500 MB at 140 a day, 12 months kept | 75,000 (18 months) | 95,000 (22 months) |
+| Orders until 500 MB at 140 a day, 3 months kept | 75,000 (18 months) | 128,000 (30 months) |
+| Second database for each order | | 1 KB, room for about 510,000 orders |
+| Rows written for each order | 77 | 116 |
+| Room for sales a day in 5 stores | 1,283 | about 850 while moving keeps pace |
+
+- It delays the storage limit. It does not remove it, because orders stay: 139,000 orders is the ceiling at any setting.
+- At most 96 packs a day move, about 970 orders' worth. Skipped runs lower that.
+- The file of the main database does not shrink. The freed room is used again, so start before it is full.
+- The tax file of a month whose entries have moved can't be made again (`MONTH_ARCHIVED`). Make it first.
+- Processor time on Cloudflare is not measured. Locally one pack took about 3 ms of the 10 ms that the free plan allows.
+- None of this has run on the live site.
 
 ## Outside this repository
 

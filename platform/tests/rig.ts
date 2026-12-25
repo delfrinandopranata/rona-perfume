@@ -16,7 +16,7 @@ export const T0 = Date.parse('2026-12-10T04:00:00Z')
 export const migrations = import.meta.dirname + '/../migrations/'
 /** SQL files split on statement ends. Trigger bodies stay whole. */
 export function statements(sql: string) { const out: string[] = []; let cur = '', trigger = false; for (const line of sql.split('\n')) { if (/^--/.test(line)) continue; if (/^CREATE TRIGGER/i.test(line)) trigger = true; cur += line + '\n'; if (trigger ? /(^|;\s*)END;\s*$/.test(line) : /;\s*$/.test(line)) { out.push(cur.trim()); cur = ''; trigger = false } } return out }
-const config = (resourcePersistencePath: string) => ({ ...convertV4MiniflareOptions({ modules: true, script: 'export default { fetch() { return new Response("ok") } }', d1Databases: ['DB'], compatibilityDate: '2025-12-01' }), resourcePersistencePath })
+const config = (resourcePersistencePath: string) => ({ ...convertV4MiniflareOptions({ modules: true, script: 'export default { fetch() { return new Response("ok") } }', d1Databases: ['DB', 'ARCHIVE'], compatibilityDate: '2025-12-01' }), resourcePersistencePath })
 const envFor = async (mf: Miniflare) => ({ DB: await mf.getD1Database('DB') as unknown as D1Database, APP_KEY: 'test-only-key-'.padEnd(48, 'x') }) as Env
 export async function migrate(env: Env) { for (const f of readdirSync(migrations).sort()) await env.DB.batch(statements(String(readFileSync(migrations + f))).map(s => env.DB.prepare(s))) }
 type Market = 'ID' | 'MY'
@@ -39,9 +39,11 @@ export async function open(at = T0) {
   const db = new Db(env.DB), w = JSON.parse(String(readFileSync(from + '/world.json'))) as Record<Market, World>
   let now = at
   const t = {
-    mf, env, db, w, get now() { return now }, set now(v: number) { now = v },
+    mf, env, db, w, dir, get now() { return now }, set now(v: number) { now = v },
     do: (m: 'ID' | 'MY', who: string, op: string, input: Row, k = key()) => run(env, w[m].who[who], op, input, k, now),
     view: (m: 'ID' | 'MY', who: string, name: string, p: Record<string, string> = {}) => view(new Ctx(env, w[m].who[who], now), name, p),
+    /** Connects the empty second database for old records, as a deployment with its own binding would. */
+    async shelf() { const far = await mf.getD1Database('ARCHIVE') as unknown as D1Database; await far.batch(statements(String(readFileSync(migrations + '../archive/0001_packs.sql'))).map(s => far.prepare(s))); env.ARCHIVE = far; return new Db(far, true) },
     /** Ask as one person, approve as another. */
     async dual(m: 'ID' | 'MY', who: string, by: string, op: string, input: Row) { const a = await t.do(m, who, op, input); assert(a.pending, 'expected an approval'); return (await t.do(m, by, 'approval.decide', { id: a.pending, accept: true, reason: 'Checked' })).result as Row },
     async approve(m: 'ID' | 'MY', by: string, reviewer: string, kind: string, subject: string, data: Row) { const d = await t.do(m, by, 'doc.save', { kind, subject, data }); await t.do(m, by, 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Ready' }); await t.do(m, reviewer, 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Checked' }); return d.id as string },

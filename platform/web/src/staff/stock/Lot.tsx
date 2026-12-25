@@ -4,6 +4,7 @@ import { date, dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { go, useUrl } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
+import { Away } from '../office/parts.tsx'
 import { Facts, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
 import { Records } from '../core/Records.tsx'
 import { useMe } from '../me.ts'
@@ -27,7 +28,7 @@ export default function Lot({ params }: { params: Params }) {
       {gone.length > 0 && <Section title={t('lot.gone')}><Facts items={gone.map(s => [`${t('bucket.' + s.bucket)} · ${s.place}`, num(s.qty)])} /></Section>}</>}
     {part === 'trace' && x.deep && <><Section title={t('lot.contains')}><Links rows={x.contains} /></Section><Section title={t('lot.inside')}><Links rows={x.inside} /></Section>
       <Section title={t('nav.orders')}>{x.orders.length ? <Table caption={t('nav.orders')} rows={x.orders as Row[]} id={r => r.id + r.state} cols={[{ at: 'lead', head: t('f.number'), cell: r => <To href={'/staff/orders/' + r.id}>{r.number}</To> }, { at: 'side', head: t('f.units'), cell: r => num(r.qty), num: true }, { at: 'note', head: 'Status', cell: r => t('hold.' + r.state) }]} /> : <p className="text-soft">{t('none')}</p>}</Section>
-      <Section title={t('lot.ledger')}><Table caption={t('lot.ledger')} rows={x.movements as Row[]} id={r => String(r.seq)} cols={[{ at: 'note', head: t('f.at'), cell: r => dateTime(r.at) }, { at: 'side', head: t('f.units'), cell: r => num(r.qty), num: true }, { at: 'fact', head: t('lot.from'), cell: r => r.from_bucket ? `${t('bucket.' + r.from_bucket)} · ${r.from_place}` : t('lot.outside') }, { at: 'fact', head: t('lot.to'), cell: r => `${t('bucket.' + r.to_bucket)} · ${r.to_place}` }, { at: 'note', head: t('reason'), cell: r => r.reason }]} /></Section></>}
+      <Section title={t('lot.ledger')}><Away of={x} /><Table caption={t('lot.ledger')} rows={x.movements as Row[]} id={r => String(r.seq)} cols={[{ at: 'note', head: t('f.at'), cell: r => dateTime(r.at) }, { at: 'side', head: t('f.units'), cell: r => num(r.qty), num: true }, { at: 'fact', head: t('lot.from'), cell: r => r.from_bucket ? `${t('bucket.' + r.from_bucket)} · ${r.from_place}` : t('lot.outside') }, { at: 'fact', head: t('lot.to'), cell: r => `${t('bucket.' + r.to_bucket)} · ${r.to_place}` }, { at: 'note', head: t('reason'), cell: r => r.reason }]} /></Section></>}
     {part === 'file' && reads(file) && <><Notice>{t(file === 'lotfile' ? 'dv.lotfile' : 'pt.auth')}</Notice><Records key={file} kind={file} subject={x.id} /></>}
   </Page> }}</Ready>
 }

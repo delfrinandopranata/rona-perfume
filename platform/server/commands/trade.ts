@@ -18,7 +18,7 @@ export const unitAt = (data: Row, sku: string, units: number) => { const line = 
 export const taxRules = async (c: Ctx, d: string) => { const m = new Map<string, number>(); for (const t of await c.db.all("SELECT json_extract(data,'$.tax_class') k,json_extract(data,'$.rate_bp') bp FROM doc WHERE entity=? AND kind='tax' AND state='approved' AND json_extract(data,'$.starts')<=? ORDER BY json_extract(data,'$.starts')", c.entity, d)) m.set(t.k, t.bp); return m }
 /** Quoted unit prices include tax. */
 export const taxIn = (value: number, bp: number) => value - Math.round(value * 10000 / (10000 + bp))
-const balanceSql = "(SELECT COALESCE(sum(l.amount),0) FROM journal_line l JOIN journal j ON j.id=l.journal WHERE j.entity=? AND l.account=?)"
+const balanceSql = "(SELECT COALESCE(sum(amount),0) FROM running WHERE entity=? AND kind='ledger' AND key=?)"
 const balance = async (c: Ctx, account: string) => (await c.db.one(`SELECT ${balanceSql} n`, c.entity, account))!.n as number
 
 async function quoteOf(c: Ctx, quote: string, state: string) {

@@ -89,8 +89,8 @@ test('a buyer changes a purchase order, sees its versions, then closes it', asyn
   await b.getByRole('button', { name: 'Close order' }).first().click(); await fill(dialog(b), { Reason: 'Supplier stopped' }); await button(dialog(b), 'Close order').click(); await see(b, /Cancelled/i)
 })
 test('a count shows no system figure and another person approves the difference', async () => {
-  const w = await as('warehouse', '/staff/transfers'); await button(w, 'Record a count').click(); const d = dialog(w); await fill(d, { Location: 'Senopati', Lot: 'S02-A6 · Sela', Counted: '17' }); await button(d, 'Record a count').click(); await w.waitForTimeout(400)
-  const m = await as('manager', '/staff/transfers?part=counts'); await see(m, 'S02-A6'); await button(m, 'Approve').click(); await see(dialog(m), 'by -1 units'); await fill(dialog(m), { Reason: 'Counted twice' }); await button(dialog(m), 'Approve').click(); await see(m, 'No differences to check.')
+  const w = await as('warehouse', '/staff/transfers'); await button(w, 'Record a count').click(); const d = dialog(w); await fill(d, { Location: 'Senopati', Lot: 'S02-A2 · Sela', Counted: '17' }); await button(d, 'Record a count').click(); await w.waitForTimeout(400)
+  const m = await as('manager', '/staff/transfers?part=counts'); await see(m, 'S02-A2'); await button(m, 'Approve').click(); await see(dialog(m), 'by -1 units'); await fill(dialog(m), { Reason: 'Counted twice' }); await button(dialog(m), 'Approve').click(); await see(m, 'No differences to check.')
 })
 test('one sample per visitor, and a new code for the next', async () => {
   const p = await as('adviser', '/staff/discovery?part=give'); if (await p.getByLabel('Location').count()) await fill(p, { Location: 'Senopati' }); const vial = n => p.getByRole('checkbox', { name: n }); await vial(/Pagi/).check(); await vial(/Sela/).check(); await button(p, 'Give 2 samples').click(); await see(p, 'Sample recorded.')

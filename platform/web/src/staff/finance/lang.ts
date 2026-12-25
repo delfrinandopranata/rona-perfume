@@ -80,6 +80,7 @@ export const words: Pack = {
   'v.buyer_id_type.ARMY': ['Kartu tentara', 'Kad tentera', 'Army card'],
   'v.buyer_id_type.OTHER': ['Lainnya', 'Lain-lain', 'Other'],
   'fd.TOO_MANY': ['Lebih dari {n} serah terima dalam sebulan.', 'Lebih daripada {n} serahan dalam sebulan.', 'More than {n} handovers in the month.'],
+  'fd.MONTH_ARCHIVED': ['Entri bulan ini sudah pindah ke database kedua, jadi file bulanannya tidak bisa dibuat lagi.', 'Catatan bulan ini sudah berpindah ke pangkalan data kedua, jadi fail bulanannya tidak boleh dibuat lagi.', 'The entries of this month moved to the second database, so its month file can no longer be made.'],
   'fd.MONTH_OPEN': ['Bulan ini belum berakhir.', 'Bulan ini belum tamat.', 'The month is not over yet.'],
   'fd.OWN_DOCUMENT': ['{n} pesanan punya dokumen sendiri dan tidak ikut: {list}', '{n} pesanan ada dokumen sendiri dan tidak disertakan: {list}', '{n} orders have their own document and are left out: {list}'],
   'fd.PLATFORM_SALES': ['{n} pesanan marketplace tidak ikut. Pastikan marketplace menerbitkan e-Invoicenya: {list}', '{n} pesanan marketplace tidak disertakan. Pastikan marketplace mengeluarkan e-Invoisnya: {list}', '{n} marketplace orders are left out. Confirm that the marketplace issues their e-Invoices: {list}'],
