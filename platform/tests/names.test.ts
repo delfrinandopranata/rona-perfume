@@ -17,8 +17,8 @@ test('R093 a customer is found by the start of any word of the name, or by the p
   assert((await find('')).includes('cu_e'), 'without a search the newest are listed')
 })
 test('R008 a changed or erased name leaves the search in the same step', async () => {
-  await t.db.batch([t.db.q("UPDATE customer SET name='Dewi Lestari' WHERE id='cu_b'")]); assert.deepEqual(await words('cu_b'), ['dewi', 'lestari']); assert.deepEqual(await find('aminah'), ['cu_a']); assert.deepEqual(await find('lest'), ['cu_b'])
-  await t.db.batch([t.db.q("UPDATE customer SET state='erased',name='' WHERE id='cu_b'")]); assert.deepEqual(await words('cu_b'), []); assert.deepEqual(await find('dewi'), []); assert.deepEqual(await find('cu_b'), [])
+  await t.db.batch([t.db.q("UPDATE customer SET name='Dewi Lestari' WHERE id='cu_b'")]); assert.deepEqual(await words('cu_b'), ['', 'dewi', 'lestari']); assert.deepEqual(await find('aminah'), ['cu_a']); assert.deepEqual(await find('lest'), ['cu_b'])
+  await t.do('ID', 'care', 'customer.erase', { id: 'cu_b', basis: 'Written request' }); assert.deepEqual(await words('cu_b'), ['']); assert.deepEqual(await find('dewi'), []); assert.deepEqual(await find('cu_b'), [])
 })
 test('R006 a store finds only customers it has served', async () => {
   const { o } = await t.web('ID', [{ sku: t.w.ID.sku.S01, qty: 1 }], {}, { name: 'Ratna Sari', contact: 'ratna@example.com', contact_kind: 'email' }), id = (await t.db.one('SELECT customer FROM orders WHERE id=?', o.id))!.customer
