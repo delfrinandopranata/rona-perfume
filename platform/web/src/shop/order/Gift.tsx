@@ -1,19 +1,21 @@
 import { useState } from 'react'
 import { shop } from '../../lib/api.ts'
 import { Button, Field, Input, Notice, Textarea } from '../../ui/index.tsx'
-import { asError, explain } from '../context.tsx'
+import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import type { GiftView } from '../lib/types.ts'
 import { sub } from '../parts.tsx'
-import { Band } from '../stage.tsx'
+import { Band, Thumb, card, onField } from '../stage.tsx'
+import { Link } from '../../lib/router.tsx'
 
 export function Gift() {
-  const [code, set] = useState(''), [gift, setGift] = useState<GiftView | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
+  const { scents, to } = useShop(), [code, set] = useState(''), [gift, setGift] = useState<GiftView | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const at = () => document.getElementById('gift-code')?.focus()
   async function open() { const c = code.toUpperCase().replace(/[^A-Z0-9-]/g, ''); if (!c) { setError(s('gf_bad')); at(); return } setBusy(true); setError(''); try { setGift(await shop.post('gift', { code: c }) as GiftView); set(c); scrollTo(0, 0); document.getElementById('main')?.focus({ preventScroll: true }) } catch (x) { const e = asError(x); setError(e.status === 404 || e.code === 'INPUT' ? s('gf_bad') : explain(e)); at() } finally { setBusy(false) } }
-  if (!gift) return <Band field="mixed" name={s('gf_t')} lead={s('gf_b')} art={<form noValidate data-field="paper" className="grid gap-4 rounded-lg bg-(--field) p-5 text-(--on) sm:p-6" onSubmit={e => { e.preventDefault(); open() }}><Field label={s('gf_code')} error={error || undefined}><Input id="gift-code" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={40} value={code} onChange={e => { set(e.target.value); setError('') }} /></Field><Button type="submit" busy={busy} className="justify-self-start">{s('gf_open')}</Button></form>} />
-  return <><Band field="mixed" name={gift.recipient ? s('gf_for', { x: gift.recipient }) : s('gf_t')}>{gift.message && <blockquote className="max-w-[24ch] font-display text-4xl leading-tight text-(--word) sm:text-6xl">{gift.message}</blockquote>}<ul className="grid gap-1 text-lg">{gift.items.map((i, n) => <li key={n}>{i.qty} × {i.name}</li>)}</ul>
-    <p role="status" className="font-bold">{gift.fulfil === 'pickup' ? s(gift.ready ? 'gf_ready' : 'gf_wait', { x: gift.store }) : gift.address === 'waiting' && gift.open ? s('gf_ask') : s(`gf_${gift.state}`)}</p></Band>
+  if (!gift) return <Band full field="mixed" name={s('gf_t')} lead={s('gf_b')} art={<form noValidate data-field="paper" className={card} onSubmit={e => { e.preventDefault(); open() }}><Field label={s('gf_code')} error={error || undefined}><Input id="gift-code" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={40} value={code} onChange={e => { set(e.target.value); setError('') }} /></Field><Button type="submit" busy={busy} className="justify-self-start">{s('gf_open')}</Button></form>} />
+  return <><Band full={!gift.open} field="mixed" name={gift.recipient ? s('gf_for', { x: gift.recipient }) : s('gf_t')}
+      art={<ul className="flex flex-wrap gap-5 text-lg md:justify-end">{gift.items.map((i, n) => { const x = scents.find(y => y.name === i.name); return <li key={n} className="grid content-start gap-2">{x && <Thumb scent={x} className="w-32 ring-1 ring-current/25 lg:w-44" />}<span>{i.qty} × {i.name}</span></li> })}</ul>}>{gift.message && <blockquote className="max-w-[24ch] font-display text-4xl leading-tight text-(--word) lg:text-6xl">{gift.message}</blockquote>}
+    <p role="status" className="font-bold">{gift.fulfil === 'pickup' ? s(gift.ready ? 'gf_ready' : 'gf_wait', { x: gift.store }) : gift.address === 'waiting' && gift.open ? s('gf_ask') : s(`gf_${gift.state}`)}</p>{!gift.open && <Button asChild className={onField}><Link href={to('collection')}>{s('see_collection')}</Link></Button>}</Band>
     {gift.open && <Address code={code} given={gift.address === 'given'} onDone={setGift} />}</>
 }
 /** The recipient's address goes straight to the packing team. The sender only sees that one arrived. */
