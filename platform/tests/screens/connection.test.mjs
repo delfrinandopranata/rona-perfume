@@ -70,7 +70,7 @@ test('sale: a dropped connection keeps the basket and says nothing was saved', a
   await pay(); await see(c, 'Sale complete'); assert.equal(await sales(), n + 1)
 })
 test('sale: scans made without a connection wait and join the basket when it returns', async () => {
-  await c.goto(base + '/staff/till'); const f = c.getByLabel(/Scan a barcode/); await f.waitFor(); const light = await dark(c)
+  await c.goto(base + '/staff/till'); const f = c.locator('#till-find'); await f.waitFor(); const light = await dark(c)
   for (let i = 0; i < 2; i++) { await f.fill(s.barcode); await f.press('Enter'); await c.waitForTimeout(400) }
   await see(c, 'Not looked up, because no answer came'); assert.equal(await c.getByText(`${s.barcode}, ${s.barcode}`).count(), 1)
   await light(); await button(c, 'Cash, exact amount').waitFor(); await c.getByText('Not looked up').waitFor({ state: 'detached' })
@@ -86,11 +86,11 @@ test('pickup: slow, lost and dropped each hand the order over once', async () =>
   await cut(p, 'order.collect'); await code(2); await dialog(p).getByText('It was not saved').waitFor(); assert.equal(await state(2), 'open'); assert.equal(await dialog(p).getByRole('textbox').first().inputValue(), s.pickups[2].code)
   await dialog(p).locator('button[type=submit]').click(); await dialog(p).waitFor({ state: 'detached' }); assert.equal(await state(2), 'done')
 })
-const goods = async code => { await w.getByLabel('Location').selectOption(s.at); await w.getByLabel(/^Lot/).fill(code); const o = w.getByLabel('Ownership'); await w.getByLabel('SKU').selectOption({ index: 1 }); if (await o.count()) await o.selectOption({ index: 1 }); const cost = w.getByLabel(/cost/i).first(); if (await cost.count()) await cost.fill('90'); await w.getByLabel('Good units').fill('6') }
+const goods = async code => { await w.locator(`input[name=place][value="${s.at}"]`).check({ force: true }); const none = w.getByRole('radio', { name: 'No purchase order' }); if (!await none.isChecked()) await none.check({ force: true }); await w.getByLabel(/^Lot/).fill(code); await w.getByLabel('SKU').selectOption({ index: 1 }); const o = w.getByRole('radio', { name: 'Bought' }); if (await o.count()) await o.check({ force: true }); const cost = w.getByLabel(/cost/i).first(); if (await cost.count()) await cost.fill('90'); await w.getByLabel('Good units').fill('6') }
 const receive = () => button(w, 'Receive into quarantine').click()
 test('receiving: a change after a lost answer is not received a second time', async () => {
-  w = await person('warehouse', '/staff/receive'); await w.getByLabel('Location').waitFor(); await w.waitForTimeout(500)
-  await goods('W-1'); await lose(w, 'lot.receive'); await receive(); await see(w, 'It was saved after all'); await w.getByLabel(/^Note/).fill('One box dented'); await receive()
+  w = await person('warehouse', '/staff/receive'); await w.locator('input[name=place]').first().waitFor({ state: 'attached' }); await w.waitForTimeout(500)
+  await goods('W-1'); await lose(w, 'lot.receive'); await receive(); await see(w, 'It was saved after all'); await w.getByText('Damaged units or a note').click(); await w.getByLabel(/^Note/).fill('One box dented'); await receive()
   await dialog(w).getByText('The same one, do not send again').click(); await see(w, 'W-1'); assert.equal(await lots('W-1'), 1); assert.equal(await w.getByLabel(/^Lot/).inputValue(), '')
 })
 test('receiving: a dropped connection or a reload keeps what was typed', async () => {
@@ -101,12 +101,12 @@ test('receiving: a dropped connection or a reload keeps what was typed', async (
   await slow(w, 'lot.receive'); await receive(); await see(w, 'Still waiting…'); await w.getByText('W-2').first().waitFor(); assert.equal(await lots('W-2'), 1)
 })
 test('count: every line sent once, and lines without an answer stay until it is known', async () => {
-  await w.goto(base + '/staff/transfers?part=sheet'); await w.getByLabel('Location').selectOption(s.at); const f = w.locator('form ul input'); await f.nth(2).waitFor(); const counts = async () => (await api(w, 'lots')).counts?.length ?? 0, before = await counts()
+  await w.goto(base + '/staff/transfers?part=sheet'); await w.locator(`input[name=place][value="${s.at}"]`).check({ force: true }); const f = w.locator('form ul input'); await f.nth(2).waitFor(); const counts = async () => (await api(w, 'lots')).counts?.length ?? 0, before = await counts()
   let asked = 0; w.on('request', r => { if (r.url().endsWith('/do/count.submit')) asked++ })
   for (let i = 0; i < 3; i++) await f.nth(i).fill(String(i + 1)); await lose(w, 'count.submit'); await w.locator('form button[type=submit]').click(); await see(w, 'may or may not be saved'); await see(w, 'Counts sent: 1.')
   assert.equal(await f.nth(0).inputValue(), '', 'saved, so it left the sheet'); assert.equal(await f.nth(1).inputValue(), '2'); await w.reload(); await f.nth(1).waitFor(); assert.equal(await f.nth(1).inputValue(), '2')
   await cut(w, 'count.submit'); await w.locator('form button[type=submit]').click(); await see(w, 'It was not saved'); assert.equal(await f.nth(1).inputValue(), '2')
-  await w.locator('form button[type=submit]').click(); await see(w, 'Counts sent: 2.'); assert.equal(await f.nth(2).inputValue(), ''); assert.equal(asked, 4); assert.ok(await counts() >= before)
+  await w.locator('form button[type=submit]').click(); await see(w, 'Counts sent: 2.'); assert.equal(await f.nth(2).inputValue(), ''); assert.equal(await w.locator('form ul').getByText(/^Counted \d/).count(), 3, 'every line that was sent says so'); assert.equal(asked, 4); assert.ok(await counts() >= before)
 })
 test('transfer: changing the units after a lost answer does not send stock twice', async () => {
   const sent = async () => (await api(w, 'lots')).transfers.length, fill = async n => { const l = dialog(w).getByLabel('Lot', { exact: true }), o = l.locator('option').nth(1); await o.waitFor({ state: 'attached' }); await l.selectOption({ index: 1 }); const to = dialog(w).getByLabel('To', { exact: true }); if (!await to.inputValue()) await to.selectOption({ index: 1 }); await dialog(w).getByLabel('Units').fill(n) }, go = () => button(dialog(w), 'Send stock').click()

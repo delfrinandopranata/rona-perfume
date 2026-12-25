@@ -8,7 +8,7 @@ self.addEventListener('install', e => e.waitUntil(caches.open(name).then(async c
   const page = await fetch('/', { cache: 'reload' }); if (!page.ok) throw new Error('no page'); const html = await page.clone().text(); await c.put('/', page)
   await keep(c, ['/assets/mark.svg', ...[...html.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1])])
 })))
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== name).map(k => caches.delete(k)))).then(() => self.clients.claim())))
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== name && k !== 'rona-words').map(k => caches.delete(k)))).then(() => self.clients.claim())))
 self.addEventListener('message', e => {
   // A new release waits until the person says so, or until every Rona page is closed.
   if (e.data === 'now') return self.skipWaiting()
@@ -21,3 +21,12 @@ self.addEventListener('fetch', e => {
   if (e.request.mode === 'navigate') return e.respondWith((async () => { const r = await fetch(e.request).catch(() => null); return r && r.status !== 429 && r.status < 500 ? r : (await (await caches.open(name)).match('/')) ?? r ?? Response.error() })())
   if (own(u.pathname)) e.respondWith(caches.open(name).then(async c => { const hit = await c.match(e.request); if (hit) return hit; const r = await fetch(e.request); if (good(r)) await c.put(e.request, r.clone()); return r }))
 })
+// A message says only that an order waits. The words are the ones this device keeps in its person's language. Every message must be shown, or Safari takes the permission back.
+self.addEventListener('push', e => e.waitUntil((async () => {
+  for (const c of await pages()) c.postMessage('order')
+  const words = await caches.match('/words', { cacheName: 'rona-words' }).then(r => r?.json()).catch(() => null) ?? { title: 'Rona', body: '', lang: 'id' }
+  await self.registration.showNotification(words.title, { body: words.body, lang: words.lang, tag: 'order', renotify: true, icon: '/assets/icon-192.png' })
+})()))
+const pages = async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter(c => new URL(c.url).pathname.startsWith('/staff'))
+// An open staff page comes to the front as it is, so nothing half-typed is lost. It shows the notice itself.
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(pages().then(p => p.length ? p[0].focus() : self.clients.openWindow('/staff/dispatch'))) })

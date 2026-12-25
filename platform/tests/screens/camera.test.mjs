@@ -17,7 +17,7 @@ const ean = c => '101' + [...c.slice(1, 7)].map((d, i) => (P[c[0]][i] === 'L' ? 
 function film(path, scenes) {
   const w = 640, h = 480, grey = Buffer.alloc(w * h / 2, 128), out = [Buffer.from(`YUV4MPEG2 W${w} H${h} F5:1 Ip A1:1 C420\n`)]
   for (const code of scenes) for (let f = 0; f < 10; f++) {
-    const y = Buffer.alloc(w * h, 200); if (code) { const bits = ean(code), m = 4, x0 = (w - bits.length * m) >> 1; for (let r = 90; r < 390; r++) for (let x = 0; x < bits.length * m; x++) if (bits[x / m | 0] === '1') y[r * w + x0 + x + ((r - 240) / 12 | 0)] = 40 }
+    const y = Buffer.alloc(w * h, 200); if (code) { const bits = /^\d{13}$/.test(code) ? ean(code) : bars(code).map((n, i) => (i % 2 ? '0' : '1').repeat(n)).join(''), m = bits.length > 120 ? 3 : 4, x0 = (w - bits.length * m) >> 1; for (let r = 90; r < 390; r++) for (let x = 0; x < bits.length * m; x++) if (bits[x / m | 0] === '1') y[r * w + x0 + x + ((r - 240) / 12 | 0)] = 40 }
     out.push(Buffer.from('FRAME\n'), y, grey)
   }
   writeFileSync(path, Buffer.concat(out))
@@ -99,7 +99,7 @@ test('R036 a whole place is counted with a scanner and only differences wait for
   await w.getByLabel(new RegExp(b.code)).fill(String(have(b))); await beam(w, 'NOT-HERE'); await see(w, 'This lot or product is not recorded here.'); await button(w, 'Send counts (2)').click(); await see(w, 'Counts sent: 2.')
   const m = await person(plain, 'manager', '/staff/transfers?part=counts', 'MY'), open = (await api(m, 'lots')).counts; assert.deepEqual(open.map(c => c.lot_code), [a.code]); await see(m, a.code)
 })
-const p0 = (w, name) => w.getByLabel('Location').selectOption({ label: name })
+const p0 = (w, name) => w.getByRole('radio', { name }).check({ force: true })
 test('R036 lots are found by product barcode', async () => {
   const w = await person(plain, 'warehouse', '/staff/lots'); await w.getByLabel('Search').fill(codes.S01); await w.locator('main tbody tr').filter({ hasText: 'Sela' }).first().waitFor({ state: 'detached' }); assert.ok(await w.locator('main tbody tr').filter({ hasText: 'S01-' }).count())
 })
@@ -108,8 +108,8 @@ test('R062 a warehouse worker picks with a handheld scanner and never touches th
   const at = (await api(m, 'organisation')).locations.find(l => l.kind === 'store').id, items = (await api(m, 'catalogue')).items, q = await shop('quote', { market: 'MY', location: at, lines: ['S01', 'S02'].map(c => ({ sku: items.find(k => k.code === c).id, qty: 1 })), fulfil: 'pickup' }), o = await shop('order', { quote: q.id, secret: 'cd'.repeat(24), total: q.total, lang: 2 })
   await post(m, 'tender.record', { order: o.id, kind: 'transfer', amount: q.total, evidence: 'provider_confirmed', reference: 'TRF-PICK-1' })
   const w = await person(plain, 'warehouse', '/staff/dispatch', 'MY', 390), v = await api(w, 'order?id=' + o.id); await w.locator('main tr, main li').filter({ hasText: v.number }).first().getByRole('link', { name: 'Start picking' }).click(); const d = dialog(w); await see(d, 'Lot 1 of 2')
-  for (const h of v.holds) { const code = my[v.lines.find(l => l.id === h.line).code]; await d.getByText('Scan the pack').or(d.getByLabel(/pack/i)).first().waitFor(); await beam(w, code); await d.getByLabel('Scan or type the lot number').waitFor(); await beam(w, h.lot_code); await button(d, 'Sealed, no leak').click() }
-  await button(d, 'Goods are ready').click(); await d.waitFor({ state: 'detached' }); await w.waitForURL(/staff\/dispatch$/); assert.ok((await api(w, 'order?id=' + o.id)).holds.every(h => h.state === 'picked'))
+  for (const h of v.holds) { const code = my[v.lines.find(l => l.id === h.line).code]; await d.getByText('Scan the pack').or(d.getByLabel(/pack/i)).first().waitFor(); await beam(w, code); await d.getByLabel('Scan or type the lot number').waitFor(); await beam(w, h.lot_code); await button(d, h === v.holds.at(-1) ? 'Sealed, no leak. Goods are ready' : 'Sealed, no leak').click() }
+  await d.waitFor({ state: 'detached' }); await w.waitForURL(/staff\/dispatch$/); assert.ok((await api(w, 'order?id=' + o.id)).holds.every(h => h.state === 'picked'))
   await w.goto(base + '/staff/orders/' + o.id); assert.match(await w.locator('[aria-current=step]').innerText(), /Handed over/)
 })
 test('R104 a personal label is previewed, approved by someone else, printed alone and printed again', async () => {
@@ -120,5 +120,23 @@ test('R104 a personal label is previewed, approved by someone else, printed alon
   await a.reload(); await button(a, 'Print').click(); await see(a, 'The text can no longer change.'); await button(a, 'Print again').click(); await dialog(a).getByLabel('Reason').fill('Smudged'); await button(dialog(a), 'Print again').click(); await dialog(a).waitFor({ state: 'detached' })
   await a.emulateMedia({ media: 'print' }); const pdf = (await a.pdf({ preferCSSPageSize: true })).toString('latin1'); assert.equal(pdf.match(/\/Type \/Page\b/g).length, 1); const box = pdf.match(/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/).slice(1).map(x => Math.round(x / 72 * 25.4)); assert.deepEqual(box, [50, 25])
   assert.equal(await a.locator('button:visible, nav:visible').count(), 0)
+})
+test('a pickup code on the customer\'s phone is read by the till\'s camera and hands the order over once', async () => {
+  const m = await person(plain, 'manager', '/staff', 'MY'), shop = (path, body) => m.evaluate(async ([path, body]) => { const r = await fetch('/api/v1/shop/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1' }, body: JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw Error(path + JSON.stringify(j)); return j }, [path, body])
+  const at = (await api(m, 'organisation')).locations.find(l => l.kind === 'store').id, items = (await api(m, 'catalogue')).items, secret = 'EFGH'.repeat(10), q = await shop('quote', { market: 'MY', location: at, lines: [{ sku: items.find(k => k.code === 'S02').id, qty: 1 }], fulfil: 'pickup' }), o = await shop('order', { quote: q.id, secret, total: q.total, lang: 2 })
+  await post(m, 'tender.record', { order: o.id, kind: 'transfer', amount: q.total, evidence: 'provider_confirmed', reference: 'TRF-CAM-1' }); const h = (await api(m, 'order?id=' + o.id)).holds[0], w = await person(plain, 'warehouse', '/staff', 'MY'); await post(w, 'pick.confirm', { order: o.id, items: [{ hold: h.id, barcode: my.S02, lot_code: h.lot_code, seal_ok: true, leak_ok: true }] })
+  const code = (await shop('lookup', { secret })).pickup; assert.match(code, /^\S{10}$/)
+  // What the shop draws for the customer is the same code.
+  const buyer = await (await plain.newContext({ viewport: { width: 390, height: 844 } })).newPage(); await buyer.goto(base + '/my/en/order'); const key = buyer.locator('main').getByRole('textbox').first(); await key.fill(secret); await key.press('Enter')
+  const drawn = await buyer.getByRole('img', { name: 'Pickup code as a barcode' }).evaluate(e => ({ rects: [...e.querySelectorAll('rect')].map(r => [+r.getAttribute('x'), +r.getAttribute('width')]), all: +e.getAttribute('viewBox').split(' ')[2], wide: e.getBoundingClientRect().width })), width = drawn.all * 3, data = new Uint8Array(width * 40).fill(255)
+  for (const [x, n] of drawn.rects) for (let y = 0; y < 40; y++) data.fill(0, y * width + x * 3, y * width + (x + n) * 3)
+  assert.equal(readPicture({ width, height: 40, data }), code); assert.ok(drawn.wide > drawn.all * 1.4, `bars of at least 1.4 px on a phone, got ${drawn.wide / drawn.all}`)
+  film(join(dir, 'code.y4m'), [code]); const phone = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + join(dir, 'code.y4m')] })
+  try {
+    const c = await person(phone, 'cashier', '/staff/orders?do=collect', 'MY', 390, { permissions: ['camera'] }); await button(dialog(c), 'Scan the customer\'s code').click(); await c.waitForURL(/orders\/or_/); await see(c, 'Give these goods to the customer'); await c.getByText(h.lot_code).first().waitFor()
+    assert.equal((await api(c, 'order?id=' + o.id)).state, 'done')
+    // The same code again is refused, and it stays in the field with its reason.
+    await c.goto(base + '/staff/orders?do=collect'); await button(dialog(c), 'Scan the customer\'s code').click(); await dialog(c).locator('[role=alert]').first().waitFor(); assert.equal(await dialog(c).getByLabel('Code').inputValue(), code)
+  } finally { await phone.close() }
 })
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))

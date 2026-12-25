@@ -61,6 +61,31 @@ for (const width of [390, 1024]) test(`a web order at ${width} px is announced, 
   await p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }) }); await order(); await minutes(); await news.waitFor(); assert.equal(await p.evaluate(() => window.rung), 4)
   await news.getByRole('link', { name: 'Prepare orders' }).click(); await p.waitForURL('**/staff/dispatch'); await news.waitFor({ state: 'detached' }); assert.match(await p.title(), /Prepare orders · Rona$/); await x.close(); await f.context().close()
 })
+// The push host is made up here, and so is the subscription: this shows what our own pages, server and worker do, not that a real phone rings.
+test('a message while asleep: the owner allows it, a person asks on their device, an order wakes it, and signing out ends it', async () => {
+  const o = await person('owner', '/staff/organisation?tab=rules', 1024); await see(o, 'Not allowed'); await button(o, 'Allow').click(); await dialog(o).getByLabel('Reason').fill('Night orders'); await wide(o)
+  await dialog(o).locator('button[type=submit]').click(); await see(o, 'Allowed'); if (process.env.SHOTS) await o.screenshot({ path: `${process.env.SHOTS}/push-owner.png`, fullPage: true }); await o.context().close()
+  const x = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }); await x.grantPermissions(['notifications'], { origin: base })
+  await x.addInitScript(() => {
+    localStorage.setItem('rona.lang', '2'); const key = 'test.sub', of = v => v && { endpoint: v, options: {}, unsubscribe: async () => { sessionStorage.removeItem(key); return true } }
+    // The small headless browser grants the permission and still reads it back as refused.
+    Object.defineProperty(Notification, 'permission', { get: () => 'granted' })
+    PushManager.prototype.getSubscription = async () => of(sessionStorage.getItem(key)); PushManager.prototype.subscribe = async o => { window.asked = [o.userVisibleOnly, o.applicationServerKey.length]; sessionStorage.setItem(key, 'https://fcm.googleapis.com/fcm/send/made-up'); return of(sessionStorage.getItem(key)) }
+  })
+  const p = await x.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push('push: ' + e.message)); await p.goto(`${base}/__dev/login?as=warehouse&market=MY&to=/staff/lots`); await p.locator('main h1').waitFor(); await p.evaluate(async () => { await navigator.serviceWorker.ready })
+  await button(p, 'Menu').click(); const ask = p.getByRole('button', { name: /Message while asleep/ }).last(); assert.equal(await ask.getAttribute('aria-pressed'), 'false'); await ask.click(); await p.getByRole('button', { name: 'Message while asleep: on' }).last().waitFor(); await wide(p)
+  assert.deepEqual(await p.evaluate(() => window.asked), [true, 65]); assert.equal((await api(p, 'me')).push.devices.length, 1); if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}/push-menu.png` })
+  await p.reload(); await button(p, 'Menu').click(); await p.getByRole('button', { name: 'Message while asleep: on' }).last().waitFor(); await p.keyboard.press('Escape')
+  const f = await person('finance'), q = await send(f, 'shop/quote', { market: 'MY', location: s.at, lines: [{ sku: s.sku, qty: 1 }], fulfil: 'pickup' }), made = await send(f, 'shop/order', { quote: q.id, secret: crypto.randomUUID() + crypto.randomUUID(), total: q.total, lang: 2, name: 'Aina', contact: 'aina@example.com', contact_kind: 'email', marketing: false })
+  await send(f, 'staff/do/tender.record', { order: made.id, kind: 'transfer', amount: q.total, reference: 'PUSH-1', evidence: 'provider_confirmed' }); let hits = []; for (let i = 0; i < 40 && !hits.length; i++) { hits = await (await fetch(base + '/__dev/pushes')).json(); await p.waitForTimeout(100) } assert.deepEqual(hits, ['https://fcm.googleapis.com/fcm/send/made-up'])
+  // The browser hands the empty message to our worker, which shows the words of this person's language and tells the open page.
+  const worker = x.serviceWorkers()[0]; await worker.evaluate(() => { self.registration.showNotification = async (title, o) => { self.shown = [title, o.body, o.lang, o.tag] } })
+  const cdp = await x.newCDPSession(p); let id; cdp.on('ServiceWorker.workerRegistrationUpdated', e => { id ??= e.registrations[0]?.registrationId }); await cdp.send('ServiceWorker.enable'); for (let i = 0; i < 40 && !id; i++) await p.waitForTimeout(100)
+  await cdp.send('ServiceWorker.deliverPushMessage', { origin: base, registrationId: id, data: '' }); await p.getByText('New order to prepare').first().waitFor()
+  assert.deepEqual(await worker.evaluate(() => self.shown), ['New order to prepare', 'Open Rona to prepare it.', 'en', 'order'])
+  await button(p, 'Menu').click(); await button(p, 'Sign out').click(); await p.getByLabel('Name').or(p.locator('form')).first().waitFor(); assert.equal(await p.evaluate(() => sessionStorage.getItem('test.sub')), null); assert.equal(await p.evaluate(() => localStorage.getItem('rona.push')), null)
+  await p.goto(`${base}/__dev/login?as=warehouse&market=MY&to=/staff/lots`); await p.locator('main h1').waitFor(); assert.equal((await api(p, 'me')).push.devices.length, 0); await button(p, 'Menu').click(); await p.getByRole('button', { name: 'Message while asleep: off' }).last().waitFor(); await x.close(); await f.context().close()
+})
 let sold
 test('refund: asked for straight from the return, approved with names and money, then paid back at the till', async () => {
   sold = await sell(); const d = await back(sold), total = 'RM ' + (sold.total / 100).toFixed(2); await wide(c); await d.getByRole('link', { name: 'Request refund' }).click()
@@ -72,6 +97,25 @@ test('refund: asked for straight from the return, approved with names and money,
 })
 test('exchange: the replacement is sold straight from the return', async () => {
   const d = await back(await sell()); await d.getByRole('link', { name: 'Sell replacement' }).click(); await c.getByRole('button', { name: /Sela 30 ml/ }).first().click(); await button(c, 'Cash, exact amount').click(); await button(dialog(c), 'Complete sale').click(); await see(c, 'Sale complete')
+  await see(c, /for the old goods is not refunded yet/); await wide(c); const receipt = c.url().replace(/receipt.*/, 'receipt?sale=1'); await c.getByRole('link', { name: 'Request refund' }).click(); assert.equal(await dialog(c).getByLabel('Reason').inputValue(), 'Damaged'); await dialog(c).locator('button[type=submit]').click(); await dialog(c).getByText('Waiting for approval').first().waitFor()
+  await c.goto(receipt); await see(c, 'Sale complete'); assert.equal(await c.getByText(/for the old goods/).count(), 0, 'asked for once')
+})
+test('return: another reason is written down, and is asked for only when it is needed', async () => {
+  const o = await sell(); await c.goto(base + '/staff/returns?do=take'); const d = dialog(c); await d.getByLabel('Number on the receipt').fill(o.number); await button(d, 'Find').click(); await d.locator('label:has(input[name=lot])').first().click(); await d.getByText('Sealed', { exact: true }).click(); assert.equal(await d.getByLabel('Write the reason').count(), 0)
+  await d.getByText('Something else', { exact: true }).click(); assert.ok(await button(d, 'Receive goods').isDisabled()); await d.getByLabel('Write the reason').fill('Gift not wanted'); await button(d, 'Receive goods').click(); await d.getByText('Goods received into quarantine').waitFor(); assert.equal((await api(c, 'order?id=' + o.id)).returns[0].reason, 'Gift not wanted')
+})
+test('till: one field takes a name, a part of a name and a code', async () => {
+  await c.goto(base + '/staff/till'); const f = c.getByRole('searchbox', { name: 'Scan or find a product' }), clear = button(c, 'Clear'); await f.fill('pagi 30'); await f.press('Enter'); await f.fill('S01'); await f.press('Enter'); await clear.waitFor(); await c.getByText('Pagi 30 ml', { exact: true }).first().waitFor()
+  await f.fill('sela'); await f.press('Enter'); await c.getByRole('button', { name: /^Pagi/ }).first().waitFor({ state: 'detached' }); await c.waitForTimeout(400); assert.equal(await f.inputValue(), 'sela', 'several fit, so the person chooses'); await c.getByRole('button', { name: /^Sela 30 ml/ }).click(); assert.equal(await f.inputValue(), '')
+  await f.fill('nothing like it'); await f.press('Enter'); await c.getByRole('alert').first().waitFor(); await wide(c); await c.keyboard.press('Escape'); await clear.click(); await f.waitFor()
+})
+test('receiving: a scan leaves the deliveries that wait for the product, and a wrong product is said at once', async () => {
+  const b = await person('buyer'), items = (await api(b, 'catalogue')).items, id = k => items.find(x => x.code === k).id, supplier = (await api(b, 'purchasing')).suppliers[0].id, code = async k => (await api(b, 'sku?id=' + id(k))).aliases.find(a => a.kind === 'barcode').value; for (const n of [7, 9]) await send(b, 'staff/do/po.save', { supplier, lines: [{ sku: id('P01'), ordered: n, unit_cost: 9000 }] })
+  const w = await person('warehouse', '/staff/receive'), go = button(w, 'Receive into quarantine'), scan = async k => { await w.getByLabel('Scan a barcode or type a code').fill(await code(k)); await button(w, 'Find').click() }; await w.getByRole('radio', { name: 'Bangsar' }).check({ force: true }); assert.equal(await w.getByLabel('Unit cost').count(), 0, 'cost is asked only without an order')
+  await scan('P01'); await w.getByRole('radio', { name: /7 × Ember/ }).check(); await scan('S01'); await see(w, /Pagi 30 ml is not due on order PO-/); assert.ok(await go.isDisabled()); await scan('P01'); await w.getByText(/is not due on order/).waitFor({ state: 'detached' }); await button(w, 'All 7 arrived').click(); await wide(w)
+  await w.getByLabel(/^Lot/).fill('P01-C1'); if (!await w.getByRole('radio', { name: 'Bought' }).isChecked()) await w.getByRole('radio', { name: 'Bought' }).check({ force: true }); await go.click(); await see(w, 'Received 7 units of lot P01-C1'); assert.ok(await w.evaluate(() => scrollY < 5), 'the outcome is in view')
+  // That order is complete, so the other one is next, and never "No purchase order" by itself.
+  assert.equal(await w.getByRole('radio', { name: 'No purchase order' }).isChecked(), false)
 })
 test('pickup: a typed code survives a reload, and leaving the page forgets it', async () => {
   await c.goto(base + '/staff/orders?do=collect'); await dialog(c).getByRole('textbox').first().fill('ABCD-1234'); await c.waitForTimeout(200); await c.reload(); await dialog(c).waitFor(); assert.equal(await dialog(c).getByRole('textbox').first().inputValue(), 'ABCD-1234')
