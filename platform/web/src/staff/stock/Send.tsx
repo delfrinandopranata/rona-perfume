@@ -26,5 +26,5 @@ function Form({ done }: { done: () => void }) {
       <Field label={t('f.lot')}><Select value={lot} onChange={e => { setMiss(''); setLot(e.target.value) }}><option value="">{t('choose')}</option>{lots.map(l => <option key={l.id} value={l.id}>{skuName(l)} · {l.code}</option>)}</Select></Field>
       <Field label={t('lot.to')}><Select value={to} onChange={e => setGoal(e.target.value)}><option value="">{t('choose')}</option>{targets.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field>
       <Field label={t('f.units')} hint={chosen ? t('tr.from.free', { n: num(free) }) : undefined} error={n > free && chosen ? t('tr.from.free', { n: num(free) }) : undefined}><Input inputMode="numeric" autoComplete="off" value={qty} onChange={e => setQty(e.target.value.replace(/\D/g, '').slice(0, 6))} /></Field></>}
-    {act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" busy={act.busy} disabled={!chosen || !to || n < 1 || n > free} className={thumb}>{t('tr.go')}</Button></form>
+    {act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" busy={act.busy} need={[!from && t('lot.from'), !chosen && t('f.lot'), !to && t('lot.to'), (n < 1 || (!!chosen && n > free)) && t('f.units')]} className={thumb}>{t('tr.go')}</Button></form>
 }

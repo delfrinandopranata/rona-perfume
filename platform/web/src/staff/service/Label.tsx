@@ -27,7 +27,7 @@ function Make({ done, from }: { done: (r: Row) => void; from?: Row }) {
   return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); save() }}>{!from && <Field label={t('or.number')} hint={t('lb.order')} error={miss ? t('or.none') : undefined}><Input autoComplete="off" value={v.number} onChange={e => set({ ...v, number: e.target.value })} /></Field>}
     <Field label={t('f.label')} hint={t('lb.text')} error={bad ? t('err.LABEL_CHARACTERS') : undefined}><Input maxLength={24} autoComplete="off" value={v.label} onChange={e => set({ ...v, label: e.target.value, ok: false })} /></Field><div className="justify-self-center"><Bottle text={v.label} /></div>
     <Check label={t('lb.clear')} checked={v.clear} onChange={e => set({ ...v, clear: e.target.checked })} /><Check label={t('f.customer_ok')} checked={v.ok} onChange={e => set({ ...v, ok: e.target.checked })} />{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}
-    <Button type="submit" busy={act.busy} disabled={(!from && !v.number.trim()) || !fits(v.label.trim()) || !v.ok || !v.clear}>{t('save')}</Button></form>
+    <Button type="submit" busy={act.busy} need={[!from && !v.number.trim() && t('or.number'), !fits(v.label.trim()) && t('f.label'), !v.clear && t('lb.clear'), !v.ok && t('f.customer_ok')]}>{t('save')}</Button></form>
 }
 /** One label: proof, approval, first print and every later print. */
 export default function Label({ params }: { params: Params }) {
