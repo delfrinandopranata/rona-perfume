@@ -2,9 +2,9 @@
 
 Revision af5e8cb, 2026-12-25. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 289 pass · ❌ 0 fail · ⏳ 0 pending, out of 289 checks
+✅ 285 pass · ❌ 4 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only new and changed files were run, first on eb86154. `server/names`, `previews` and `bankcharge` passed 22 of 22, so defects 39 to 42 are fixed. The new files `server/bankbook` and `additions` passed 20 of 32 there. The 12 failures were defects 43 to 48, and all 12 pass on 64565a8. `server/selling`, which had one date changed, passed 23 of 23 on 64565a8. The full set has not been run on 64565a8 by this test thread.
+The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only new and changed files were run, first on eb86154. `server/names`, `previews` and `bankcharge` passed 22 of 22, so defects 39 to 42 are fixed. The new files `server/bankbook` and `additions` passed 20 of 32 there. The 12 failures were defects 43 to 48, and all 12 pass on 64565a8. `server/selling`, which had one date changed, passed 23 of 23 on 64565a8. On c2a01ae the new files `server/bills`, `server/freshlist` and `screens/buying` passed 26 of 34. The 8 failures are defects 49 to 52 in DEFECTS.md, each in both countries. This test thread has not run the full set after af5e8cb.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -25,7 +25,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only n
 | ✅ | R005.4 | An expired session is refused |  |
 | ✅ | R006.1 | Finance reads landed cost and a picker gets no cost field at all |  |
 | ✅ | R006.2 | Suspending a shop refuses its next API and export request |  |
-| ✅ | R006.3 | Every role is refused each action outside its scope |  |
+| ❌ | R006.3 | Every role is refused each action outside its scope | the expected result itself still passes; finance of one store can change any supplier bill (49) |
 | ✅ | R007.1 | A requester cannot approve their own refund, including from a second login |  |
 | ✅ | R007.2 | Changing an amount after approval invalidates the approval |  |
 | ✅ | R007.3 | An approval cannot be used twice |  |
@@ -71,8 +71,8 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only n
 | ✅ | R024.1 | A missing release document quarantines the lot for POS, online and sample assembly alike |  |
 | ✅ | R025.1 | A distributor approved for Indonesia only cannot supply a Malaysian listing |  |
 | ✅ | R026.1 | Receiving 8 of 12 leaves 4 outstanding |  |
-| ✅ | R026.2 | The same supplier invoice twice creates one review case |  |
-| ✅ | R026.3 | A purchase order holds a minimum quantity and a delivery schedule, and a change makes a new version |  |
+| ❌ | R026.2 | The same supplier invoice twice creates one review case | the expected result itself still passes; other capitals or spaces make a second bill (52) |
+| ❌ | R026.3 | A purchase order holds a minimum quantity and a delivery schedule, and a change makes a new version | the expected result itself still passes; the supplier and the minimum are lost after 60 newer orders (51) |
 | ✅ | R027.1 | Suspicious stock stays segregated though its barcode matches |  |
 | ✅ | R027.2 | No authenticity claim is published automatically |  |
 | ✅ | R028.1 | A return after supplier settlement creates an adjustment linked to its statement and leaves the paid statement unchanged |  |
@@ -94,7 +94,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only n
 | ✅ | R035.2 | Competing picks never take eligible stock below zero |  |
 | ✅ | R035.3 | Units inside the expiry buffer are not shown as in stock, promised to a channel or counted as free |  |
 | ✅ | R036.1 | An unapproved count variance leaves stock unchanged |  |
-| ✅ | R036.2 | Recalled stock and testers are left out of purchase suggestions |  |
+| ❌ | R036.2 | Recalled stock and testers are left out of purchase suggestions | the expected result itself still passes; units that arrived and wait for release are suggested again (50) |
 | ✅ | R036.3 | Discounted sales do not raise a purchase suggestion |  |
 | ✅ | R037.1 | A three-vial kit cannot be built from two vials and consumes nothing |  |
 | ✅ | R037.2 | Recalling one component names every affected kit |  |
