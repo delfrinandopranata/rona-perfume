@@ -11,7 +11,7 @@ function drawCart(){
  $('bag').textContent=t('Tas','Beg','Bag')+' ('+lines.reduce((n,x)=>n+x.qty,0)+')'
  $('cartTitle').textContent=t('Pilihanmu','Pilihan anda','Your edit')
  $('empty').textContent=lines.length?'':t('Belum ada produk.','Belum ada produk.','Your bag is empty.')
- $('lines').replaceChildren()
+ $('said').textContent='';$('lines').replaceChildren()
  for(const {id,qty} of lines){
   const p=catalog.find(x=>x.id===id),row=item('div','')
   row.className='line'
@@ -36,8 +36,11 @@ function drawGrid(){
   card.dataset.tone=p.family;row.className='row'
   card.append(item('small',p.brand+' · '+(p.kit?'3 × ':'')+p.ml+' ml'),item('h3',p.name),item('p',p.notes[lang]))
   const label=t('Tambah','Tambah','Add')
-  const add=button(label,()=>{bag.set(p.id,(bag.get(p.id)||0)+1);drawCart();drawGrid();$('drawer').showModal()})
-  add.setAttribute('aria-label',label+' '+p.name);add.disabled=!stock||(bag.get(p.id)||0)>=Math.min(9,stock[p.id]||0)
+  const add=button(label,()=>{bag.set(p.id,(bag.get(p.id)||0)+1);drawCart();drawGrid()
+   // The grid was drawn again, so the new button takes the focus. The dialog hands it back there when it closes.
+   ;([...grid.children].map(c=>c.lastChild.lastChild).find(b=>b.dataset.id===p.id&&!b.disabled)||$('bag')).focus()
+   $('drawer').showModal();$('said').textContent=t('Ditambahkan: ','Ditambah: ','Added: ')+p.name+' · '+bag.get(p.id)})
+  add.dataset.id=p.id;add.setAttribute('aria-label',label+' '+p.name);add.disabled=!stock||(bag.get(p.id)||0)>=Math.min(9,stock[p.id]||0)
   row.append(item('strong',money(p[market])),add);card.append(row);grid.append(card)
  }
 }
