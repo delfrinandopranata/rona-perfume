@@ -17,3 +17,13 @@ export async function meet(r: Rig, first: Act, second: Act, when: (sql: string) 
   const one = await settle(first({ ...r.env, DB }, r.now)); if (!other) throw Error('the first never came to its write, so the two did not meet: ' + one.code)
   return { first: one, second: other, codes: [one.code, other.code] }
 }
+/** Like `meet`, but `first` is stopped earlier: after it looked for an earlier answer and before it reads anything else. */
+export async function meetEarly(r: Rig, first: Act, second: Act) {
+  let other: Awaited<ReturnType<typeof settle>> | undefined, looked = false; const raw = r.env.DB as any
+  const wrap = (s: any, sql: string): any => new Proxy(s, { get: (o, k) => k === 'bind' ? (...a: unknown[]) => wrap(o.bind(...a), sql) : k === 'all' ? async () => { if (looked && !other) other = await settle(second(r.env, r.now)); const x = await o.all(); if (/FROM idem/.test(sql)) looked = true; return x } : typeof o[k] === 'function' ? o[k].bind(o) : o[k] })
+  // A batch needs the real statements, so each wrapper remembers its own.
+  const real = new WeakMap<object, any>(), track = (s: any, sql: string): any => { const w = wrap(s, sql); real.set(w, s); return new Proxy(w, { get: (o, k) => k === 'bind' ? (...a: unknown[]) => { const b = s.bind(...a), x = wrap(b, sql); real.set(x, b); return x } : o[k] }) }
+  const DB = new Proxy(raw, { get: (o, k) => k === 'prepare' ? (sql: string) => track(o.prepare(sql), sql) : k === 'batch' ? (list: any[]) => o.batch(list.map(x => real.get(x) ?? x)) : typeof o[k] === 'function' ? o[k].bind(o) : o[k] })
+  const one = await settle(first({ ...r.env, DB }, r.now)); if (!other) throw Error('the two did not meet: ' + one.code)
+  return { first: one, second: other, codes: [one.code, other.code] }
+}

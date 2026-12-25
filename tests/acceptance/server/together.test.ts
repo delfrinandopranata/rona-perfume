@@ -2,7 +2,7 @@
 import { sweep } from '../../../platform/server/jobs.ts'
 import { DAY } from '../../../platform/server/core.ts'
 import { cancel, quote, submit } from '../../../platform/server/public.ts'
-import { act, meet, settle } from '../lib/meet.ts'
+import { act, meet, meetEarly, settle } from '../lib/meet.ts'
 import type { Act } from '../lib/meet.ts'
 import { assert, check, collected, hire, key, lookup } from '../lib/platform.ts'
 import type { Rig, Row } from '../lib/platform.ts'
@@ -102,8 +102,8 @@ for (const m of ['ID', 'MY'] as M[]) {
     const x = await meet(r, act(r, m, 'cashier', 'shift.close', { shift, counted: 0 }), sell()); assert.equal(x.second.code, 'done'); if (x.first.code === 'done') { const s = await one(r, 'SELECT expected FROM shift WHERE id=?', shift); assert.equal(s.expected, total, 'the count missed a sale') } else { clear(x.codes); assert.equal((await one(r, 'SELECT state FROM shift WHERE id=?', shift)).state, 'open') }
     if (x.first.code !== 'done') { const y = await meet(r, sell(), act(r, m, 'cashier', 'shift.close', { shift, counted: total })); assert.equal(y.second.code, 'done'); assert.notEqual(y.first.code, 'done', 'a sale went into a counted till'); clear(y.codes) } await steady(r)
   })
-  check('R050.2', `${m}: a request that is sent twice at once gives the same answer twice`, async r => {
-    fresh(r); const w = r.w[m], sku = w.sku.S02, wrong: string[] = [], twice = async (name: string, who: string, op: string, input: Row) => { const k = key(), x = await meet(r, act(r, m, who, op, input, k), act(r, m, who, op, input, k)); assert.equal(x.second.code, 'done', name); if (x.first.code !== 'done') wrong.push(`${name}: ${x.first.code}`); else if (x.first.result?.id !== x.second.result?.id) wrong.push(name + ': another result') }
+  for (const [moment, together] of [['when it is about to write', meet], ['when it has only begun', meetEarly]] as const) check('R050.2', `${m}: a request sent twice gives the same answer twice, also when the second finishes ${moment}`, async r => {
+    fresh(r); const w = r.w[m], sku = w.sku.S02, wrong: string[] = [], twice = async (name: string, who: string, op: string, input: Row) => { const k = key(), x = await together(r, act(r, m, who, op, input, k), act(r, m, who, op, input, k)); assert.equal(x.second.code, 'done', name); if (x.first.code !== 'done') wrong.push(`${name}: ${x.first.code}`); else if (x.first.result?.id !== x.second.result?.id) wrong.push(name + ': another result') }
     const shift = (await r.do(m, 'cashier', 'shift.open', { till: w.till, float: 0 })).id, total = (await r.view(m, 'cashier', 'price', { lines: JSON.stringify([{ sku, qty: 1 }]) })).total, sale = { shift, lines: [{ sku, qty: 1 }], expect: total, tenders: [{ kind: 'cash', amount: total }] }
     await twice('sale at the till', 'cashier', 'pos.sale', sale); const a = await r.web(m, [{ sku, qty: 1 }], {}, buyer); await twice('payment', 'finance', 'tender.record', { order: a.o.id, kind: 'transfer', amount: a.q.total, reference: 'TWICE-1', evidence: 'provider_confirmed' }); await r.pick(m, a.o.id)
     await twice('collection', 'cashier', 'order.collect', { code: (await lookup(r, a.secret)).pickup }); const line = (await one(r, 'SELECT id FROM order_line WHERE order_id=?', a.o.id)).id, lot = (await one(r, 'SELECT lot FROM hold WHERE order_id=?', a.o.id)).lot, back = await r.do(m, 'cashier', 'rma.open', { order: a.o.id, line, qty: 1, reason: 'Unwanted', seal: 'sealed' })
@@ -111,6 +111,13 @@ for (const m of ['ID', 'MY'] as M[]) {
     await twice('approval', 'finance', 'approval.decide', { id: ask, accept: true, reason: 'Checked' }); await twice('refund', 'finance', 'refund.confirm', { id: (await one(r, 'SELECT id FROM refund WHERE order_id=?', b.o.id)).id, outcome: 'confirmed', reference: 'TWICE-2' })
     for (let n = await r.free(sku); n > 1; n = await r.free(sku)) await r.web(m, [{ sku, qty: Math.min(9, n - 1) }]); await twice('sale of the last bottle', 'cashier', 'pos.sale', sale); await twice('till count', 'cashier', 'shift.close', { shift, counted: total * 2 }); await steady(r)
     assert.deepEqual(wrong, [], 'the work was done once, but one of the two answers says it was refused')
+  })
+  check('R050.2', `${m}: only the same request of the same person gets the first answer`, async r => {
+    fresh(r); const w = r.w[m], pay = (x: any, who: string, k: string, amount = x.q.total) => act(r, m, who, 'tender.record', { order: x.o.id, kind: 'transfer', amount, reference: 'SAME-' + x.o.id, evidence: 'provider_confirmed' }, k)
+    for (const together of [meet, meetEarly]) {
+      const x = await r.web(m, [{ sku: w.sku.S02, qty: 1 }], {}, buyer), k = key(), y = await together(r, pay(x, 'finance', k, x.q.total - 1), pay(x, 'finance', k)); assert.equal(y.second.code, 'done'); assert.notEqual(y.first.code, 'done', 'a changed amount under the same key was answered as if done')
+      const a = await r.web(m, [{ sku: w.sku.S02, qty: 1 }], {}, buyer), n = key(), z = await together(r, pay(a, 'manager', n), pay(a, 'finance', n)); assert.equal(z.second.code, 'done'); assert.notEqual(z.first.result?.id, z.second.result!.id, 'one person got the answer of another'); assert.equal((await one(r, "SELECT COALESCE(sum(amount),0) n FROM tender WHERE order_id=? AND state='confirmed'", a.o.id)).n, a.q.total)
+    } await steady(r)
   })
   check('R050.2 R050.1', `${m}: a buyer's order for the last bottle, sent twice at once, gives the same order twice`, async r => {
     const w = r.w[m], sku = w.sku.S02; for (let n = await r.free(sku); n > 1; n = await r.free(sku)) await r.web(m, [{ sku, qty: Math.min(9, n - 1) }]); const q = await quote(r.env, { market: m, location: w.store, lines: [{ sku, qty: 1 }], fulfil: 'pickup' }, '8.8.8.8', r.now), body = { quote: q.id, secret: 'd'.repeat(48), total: q.total, lang: 2 }, send: Act = (env, now) => submit(env, body, '8.8.8.9', now)

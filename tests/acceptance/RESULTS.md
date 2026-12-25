@@ -2,9 +2,9 @@
 
 Revision 4dd9366, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
+✅ 289 pass · ❌ 0 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on 4dd9366 gave 289 of 289. It was not repeated on c069633 (25 December 2026). On c069633 these files were run: `server/askreturn.test.ts` (11 of 11), `server/month.test.ts` (14 of 14) and `server/together.test.ts` (22 of 24). The other checks carry the result of the last run that covered them. The older tests of R050.2 use the shop's checkout and pass; the new case covers staff actions and fails.
+The full run on 4dd9366 gave 289 of 289. It was not repeated on 62c80f3 (25 December 2026). On 62c80f3 `server/together.test.ts` was run (28 of 28). The other checks carry the result of the last run that covered them.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -127,7 +127,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on c069633 (25 Dece
 | ✅ | R049.1 | Changing market keeps the earlier basket apart |  |
 | ✅ | R049.2 | A changed price or stock level requires a fresh review |  |
 | ✅ | R050.1 | Two buyers of the last bottle give one order |  |
-| ❌ | R050.2 | A network retry returns the first result with no second order | staff actions: a request sent twice at the same moment is done once, but one answer says it was refused |
+| ✅ | R050.2 | A network retry returns the first result with no second order |  |
 | ✅ | R050.3 | The same key with a different body is refused |  |
 | ✅ | R051.1 | A basket with a blocked carrier offers pickup or a chosen split, with no silent substitution |  |
 | ✅ | R051.2 | A full store takes no further pickup order, and the promise date moves after the cutoff |  |
