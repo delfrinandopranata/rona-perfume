@@ -5,17 +5,17 @@ import type { Row } from '../../lib/api.ts'
 import { money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Fields, Fold, MoneyInput, tidy } from '../../ui/form.tsx'
-import { Button, Dialog, Field, Input, Outcome, Select, thumb } from '../../ui/index.tsx'
+import { Button, Dialog, Field, Input, Outcome, Select, Waiting, thumb } from '../../ui/index.tsx'
 import { say } from '../office/parts.tsx'
 import { useMe } from '../me.ts'
 import { Row2, dayOf, group, list, ref, text, useChoices, useDraft, whole } from '../parts/index.tsx'
 
 const rest = { min_units: whole(1, true), schedule: { ...list(group({ day: dayOf(), units: whole(1) })), optional: true } }, line = { sku: ref(), ordered: whole(1), unit_cost: whole(), ...rest }, shapes = { supplier: ref(), terms: text(300, true), reason: text(200, true), lines: list(group(line)) }
 type Draft = { supplier: string; terms: string; reason: string; lines: Row[] }
-/** `from` is an order to change. `like` is one to repeat. */
-export function Purchase({ label, look = 'plain', size, from, like, orders, suppliers, done }: { label: string; look?: 'primary' | 'plain'; size?: 'sm'; from?: Row; like?: Row; orders: Row[]; suppliers: { value: string; label: string }[]; done: () => void }) {
+/** `from` is an order to change. `like` is one to repeat. Until `ready`, the form waits, because it fills in the supplier and the last cost only once, as it opens. */
+export function Purchase({ label, look = 'plain', size, from, like, orders, suppliers, ready = true, done }: { label: string; ready?: boolean; look?: 'primary' | 'plain'; size?: 'sm'; from?: Row; like?: Row; orders: Row[]; suppliers: { value: string; label: string }[]; done: () => void }) {
   useLang(); const me = useMe(), [open, set] = useState(false)
-  return me.can.includes('po.save') ? <><Button look={look} size={size} onClick={() => set(true)}>{label}</Button><Dialog open={open} onClose={() => set(false)} title={from ? `${label} · ${from.number}` : label}>{open && <Form from={from} like={like} orders={orders} suppliers={suppliers} done={() => { set(false); say(t('saved')); done() }} />}</Dialog></> : null
+  return me.can.includes('po.save') ? <><Button look={look} size={size} onClick={() => set(true)}>{label}</Button><Dialog open={open} onClose={() => set(false)} title={from ? `${label} · ${from.number}` : label}>{open && (ready ? <Form from={from} like={like} orders={orders} suppliers={suppliers} done={() => { set(false); say(t('saved')); done() }} /> : <Waiting />)}</Dialog></> : null
 }
 const copy = (o: Row, whole: boolean): Row[] => (o.lines as Row[]).map(l => ({ sku: l.sku, ordered: l.ordered, unit_cost: l.unit_cost, ...(l.min_units > 1 ? { min_units: l.min_units } : {}), ...(whole && l.schedule.length ? { schedule: (l.schedule as Row[]).map(s => ({ day: s.day, units: s.units })) } : {}) }))
 function Form({ from, like, orders, suppliers, done }: { from?: Row; like?: Row; orders: Row[]; suppliers: { value: string; label: string }[]; done: () => void }) {

@@ -72,8 +72,8 @@ test('[R117] a new company reaches its first sale by hand', { timeout: 240000 },
   await fill(d, {}); await d.getByRole('button', exact('Save')).click(); await d.waitFor({ state: 'detached' }); await act(stock, 'Publish')
   await step('Approve the product files'); await to(stock, '/staff/market-files?part=dossier'); await act(stock, 'New record', {}, 'Save'); await send(stock); await to(check, '/staff/market-files?part=dossier'); await approve(check)
   await step('Enter and release stock'); await sheet(stock, 'opening', 'key,sku,lot,qty,unit_cost\n1,A30,FIRST-1,5,120000'); await act(stock, /^Create stock lots/); await agree(check)
-  const lot = async (p: Page) => { await to(p, '/staff/lots'); await p.getByRole('link', { name: /FIRST-1/ }).first().click(); await p.getByRole('link', { name: 'Batch release file' }).click() }
-  await step('Enter and release stock'); await owner.getByText('Lots waiting: 1').waitFor(); await lot(stock); await act(stock, 'New record', { Quality: 'Pass' }, 'Save'); await send(stock); await lot(check); await approve(check); await act(check, 'Release for sale')
+  const lot = async (p: Page) => { await to(p, '/staff/lots'); await p.getByRole('link', { name: /FIRST-1/ }).first().click() }
+  await step('Enter and release stock'); await owner.getByText('Lots waiting: 1').waitFor(); await lot(stock); await stock.getByRole('link', exact('Batch release file')).click(); await act(stock, 'New record', { Quality: 'Pass' }, 'Save'); await send(stock); await lot(check); await act(check, 'Approve file and release')
   await step('Add a till'); await to(shop, '/staff/till'); await shop.getByText('Your store has no till yet').waitFor(); await shop.getByRole('link', exact('First steps')).last().click(); await shop.getByRole('link', { name: /Add a till/ }).click(); await act(shop, 'New till')
 
   // The first sale in the store, for cash.
