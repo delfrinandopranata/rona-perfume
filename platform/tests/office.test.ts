@@ -178,6 +178,10 @@ test('launch, code, picker, audit and capacity reads show what is held and stay 
     const codes = (await r.view('ID', 'buyer', 'aliases')).items; assert.ok(codes.length >= 1 && codes.every((x: Row) => x.value === '00417')); for (const v of ['launch', 'aliases']) { const x = await r.view('MY', 'manager', v); assert.equal((x.holds ?? x.items).length, 0) }
     const names = (await r.view('ID', 'cashier', 'choices')).people.map((x: Row) => x.id); assert.ok(names.includes(r.w.ID.who.cashier.staff)); assert.ok(!names.includes(r.w.MY.who.cashier.staff)); await refuses(r.view('ID', 'cashier', 'launch'), 'FORBIDDEN')
     const log = await r.view('ID', 'owner', 'audit'); assert.ok(log.items[0].name); assert.ok(log.unsealed > 0); assert.equal(log.seal, null); assert.ok((await r.view('ID', 'owner', 'audit', { before: String(log.items[1].seq) })).items.every((x: Row) => x.seq < log.items[1].seq))
+    // An entry names the lot, product or record it is about, and a person can look for the code that is printed on it. The other market finds nothing.
+    const lot = r.w.ID.lot.S01, code = (await r.db.one('SELECT code FROM lot WHERE id=?', lot))!.code; await r.do('ID', 'safety', 'lot.hold', { id: lot, reason: 'Checking a leak' })
+    const about = await r.view('ID', 'owner', 'audit', { object: code }); assert.ok(about.items.length > 0 && about.items.every((x: Row) => x.object === lot || x.correlation === lot)); assert.equal(about.names[lot].name, code); assert.deepEqual(about.items, (await r.view('ID', 'owner', 'audit', { object: lot })).items)
+    assert.equal((await r.view('MY', 'owner', 'audit', { object: lot })).items.length, 0); assert.equal(Object.keys((await r.view('MY', 'owner', 'audit')).names).filter(x => x in log.names).length, 0)
     const cap = await r.view('ID', 'manager', 'capacity'); assert.equal(cap.mode, 'AUTO'); assert.equal(cap.measured, 'NORMAL'); await refuses(r.view('ID', 'cashier', 'capacity'), 'FORBIDDEN')
   } finally { await r.close() }
 })
