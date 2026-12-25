@@ -16,7 +16,7 @@ const Bottle = ({ text }: { text: string }) => <figure className="grid w-52 just
 export function Labels() {
   const me = useMe(), d = useLong('docs', { kind: 'personal' }), [make, setMake] = useState(false), writes = me.kinds.find(k => k.kind === 'personal')?.canWrite
   return <>{writes && <><Button className="justify-self-start" onClick={() => setMake(true)}>{t('lb.new')}</Button><Dialog open={make} onClose={() => setMake(false)} title={t('lb.new')}><Make done={r => { setMake(false); go('/staff/labels/' + r.id) }} /></Dialog></>}
-    <Ready of={d} empty={x => !x.items.length && t('none')}>{x => <Table caption={t('kind.personal')} rows={x.items as Row[]} id={r => r.id} cols={[{ head: t('f.label'), cell: r => <To href={'/staff/labels/' + r.id}>{r.data.label}</To> }, { head: 'Status', cell: r => <State of={r.state} /> }, { head: t('f.reprints'), cell: r => num(r.data.reprints), num: true }, { head: t('f.waste'), cell: r => num(r.data.waste), num: true }]} />}</Ready><More of={d} /></>
+    <Ready of={d} empty={x => !x.items.length && t('none')}>{x => <Table whole caption={t('kind.personal')} rows={x.items as Row[]} id={r => r.id} cols={[{ head: t('f.label'), cell: r => <To href={'/staff/labels/' + r.id}>{r.data.label}</To> }, { head: 'Status', cell: r => <State of={r.state} /> }, { head: t('f.reprints'), cell: r => num(r.data.reprints), num: true }, { head: t('f.waste'), cell: r => num(r.data.waste), num: true }]} />}</Ready><More of={d} /></>
 }
 const said = { label: { t: 'text' as const } }
 /** Text, proof and the customer's yes in one step. The order is named by its number, as printed on the receipt. */

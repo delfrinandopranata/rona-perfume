@@ -1,5 +1,5 @@
 // Reads for trade, books, reports, customer care, membership and launch.
-import { need } from './core.ts'
+import { RANGE, need } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
@@ -49,8 +49,8 @@ export const office: Record<string, View> = {
       const w = within(c, ['manager', 'warehouse', 'buyer', 'finance', 'owner'], 'p.location'), rich = c.covers(['buyer', 'finance', 'owner', 'manager'], ['manager', 'warehouse', 'buyer', 'finance', 'owner'])
       const [parcels, quotes, accounts, skus] = await Promise.all([
         c.db.all(`SELECT p.id,p.quote,p.sku,k.code,s.name,${field} field,p.qty,p.unit,p.state,p.problem,p.location,p.purge_at,p.delivered,p.delivered_at,p.recipient_enc IS NOT NULL addressed FROM trade_parcel p JOIN sku k ON k.id=p.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE p.entity=? AND (?='' OR p.quote=?) AND ${w.sql} ORDER BY CASE p.state WHEN 'held' THEN 0 WHEN 'reserved' THEN 1 ELSE 2 END,p.purge_at DESC LIMIT 200`, c.entity, p.quote ?? '', p.quote ?? '', ...w.args),
-        c.db.all("SELECT * FROM doc WHERE entity=? AND kind='trade_quote' AND state<>'retired' ORDER BY updated DESC LIMIT 60", c.entity), c.db.all("SELECT * FROM doc WHERE entity=? AND kind='trade_account' AND state<>'retired' ORDER BY updated DESC LIMIT 60", c.entity),
-        c.db.all(`SELECT k.id,k.code,s.name,${field} field FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=? AND k.kind IN ('bottle','partner','vial','kit') AND k.state='active' ORDER BY s.name,k.code LIMIT 200`, c.entity)])
+        c.db.all("SELECT * FROM doc WHERE entity=? AND kind='trade_quote' AND state<>'retired' ORDER BY state='closed',updated DESC LIMIT 200", c.entity), c.db.all("SELECT * FROM doc WHERE entity=? AND kind='trade_account' AND state<>'retired' ORDER BY updated DESC LIMIT 500", c.entity),
+        c.db.all(`SELECT k.id,k.code,s.name,${field} field FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=? AND k.kind IN ('bottle','partner','vial','kit') AND k.state='active' ORDER BY s.name,k.code LIMIT ${RANGE}`, c.entity)])
       const used = await c.db.all("SELECT quote,sku,sum(CASE WHEN state='held' THEN qty ELSE 0 END) held,sum(CASE WHEN state='reserved' THEN qty ELSE 0 END) reserved,sum(CASE WHEN state IN ('sent','purged') THEN qty ELSE 0 END) sent FROM trade_parcel p WHERE entity=? AND NOT (state='purged' AND problem='RELEASED') GROUP BY quote,sku", c.entity)
       const paid = rich ? await c.db.all("SELECT substr(note,7) quote,sum(amount) n FROM tender WHERE entity=? AND substr(note,1,6)='trade:' AND state='confirmed' GROUP BY note", c.entity) : []
       // Tax comes from the approved rules in force today. A product without one leaves the tax open instead of guessing.
@@ -214,7 +214,7 @@ export const office: Record<string, View> = {
       const label = "CASE w.scope WHEN 'sku' THEN COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=w.target),w.target) WHEN 'house' THEN COALESCE((SELECT name FROM house WHERE id=w.target),w.target) ELSE w.target END label,COALESCE((SELECT name FROM staff t WHERE t.person=w.owner AND t.entity=w.entity LIMIT 1),w.owner) owner_name"
       const [holds, history, skus, houses, channels] = await Promise.all([
         c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=?1 AND w.state='held' AND w.seq=(SELECT max(t.seq) FROM launch_switch t WHERE t.entity=w.entity AND t.scope=w.scope AND t.target=w.target AND t.channel=w.channel AND t.starts<=?2) ORDER BY w.review_at IS NULL,w.review_at LIMIT 100`, c.entity, c.now),
-        c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=? ORDER BY w.seq DESC LIMIT 60`, c.entity), c.db.all('SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? ORDER BY s.name,k.code LIMIT 300', c.entity), c.db.all('SELECT id,name FROM house WHERE entity=? ORDER BY name', c.entity), c.db.all('SELECT DISTINCT origin FROM connection WHERE entity=? ORDER BY origin', c.entity)])
+        c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=? ORDER BY w.seq DESC LIMIT 60`, c.entity), c.db.all(`SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? ORDER BY s.name,k.code LIMIT ${RANGE}`, c.entity), c.db.all('SELECT id,name FROM house WHERE entity=? ORDER BY name', c.entity), c.db.all('SELECT DISTINCT origin FROM connection WHERE entity=? ORDER BY origin', c.entity)])
       return { holds, history, skus, houses, channels: ['pos', 'web', 'trade', ...channels.map(x => x.origin)] }
     }
   },
@@ -225,8 +225,8 @@ export const office: Record<string, View> = {
   /** Names for pickers: active colleagues at the caller's outlets, and pictures whose rights still run. */
   choices: {
     roles: ['care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse', 'finance', 'safety', 'channels', 'buyer'], async run(c) {
-      const places = c.places('care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse', 'finance', 'safety', 'channels', 'buyer'), [people, pictures] = await Promise.all([c.db.all("SELECT t.id,t.name FROM staff t WHERE t.entity=? AND t.state='active' AND (? IS NULL OR EXISTS(SELECT 1 FROM staff_grant g WHERE g.staff=t.id AND (g.location='*' OR g.location IN (SELECT value FROM json_each(?))))) ORDER BY t.name LIMIT 200", c.entity, places === null ? null : 'x', JSON.stringify(places ?? [])),
-        c.db.all("SELECT id,json_extract(data,'$.path') path,json_extract(data,'$.expires') expires FROM doc WHERE entity=? AND kind='media' AND state='approved' AND expires>? ORDER BY updated DESC LIMIT 100", c.entity, c.now)])
+      const places = c.places('care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse', 'finance', 'safety', 'channels', 'buyer'), [people, pictures] = await Promise.all([c.db.all("SELECT t.id,t.name FROM staff t WHERE t.entity=? AND t.state='active' AND (? IS NULL OR EXISTS(SELECT 1 FROM staff_grant g WHERE g.staff=t.id AND (g.location='*' OR g.location IN (SELECT value FROM json_each(?))))) ORDER BY t.name LIMIT 500", c.entity, places === null ? null : 'x', JSON.stringify(places ?? [])),
+        c.db.all("SELECT id,json_extract(data,'$.path') path,json_extract(data,'$.expires') expires FROM doc WHERE entity=? AND kind='media' AND state='approved' AND expires>? ORDER BY updated DESC LIMIT 500", c.entity, c.now)])
       return { people, pictures }
     }
   },

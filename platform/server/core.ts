@@ -84,6 +84,8 @@ export function localDay(tz: string, at: number) {
 }
 /** SQL for the colour ground of a scent row: its family for our own brand, `house` for a partner's. */
 export const ground = (scent: string) => `CASE (SELECT kind FROM house WHERE id=${scent}.house) WHEN 'own' THEN ${scent}.family ELSE 'house' END field`
+/** The most products a list holds. A product beyond a lower number would look unsold, unpriced or never due for more. */
+export const RANGE = 2000
 export const DAY = 86400000
 /** Round-half-up share of an integer amount. rate is basis points. */
 export const bp = (amount: number, rate: number) => { const v = Math.floor((amount * rate + 5000) / 10000); need(Number.isSafeInteger(amount * rate), 'MONEY'); return v }
