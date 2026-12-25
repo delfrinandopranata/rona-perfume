@@ -77,7 +77,7 @@ test('[R117] a new company reaches its first sale by hand', { timeout: 240000 },
   await step('Enter and release stock'); await sheet(stock, 'opening', 'key,sku,lot,qty,unit_cost\n1,A30,FIRST-1,5,120000'); await act(stock, /^Create stock lots/); await agree(check)
   const lot = async (p: Page) => { await to(p, '/staff/lots'); await p.getByRole('link', { name: /FIRST-1/ }).first().click() }
   await step('Enter and release stock'); await owner.getByText('Lots waiting: 1').waitFor(); await lot(stock); await stock.getByRole('link', exact('Batch release file')).click(); await act(stock, 'New record', { Quality: 'Pass' }, 'Save'); await send(stock); await lot(check); await act(check, 'Approve file and release')
-  await step('Add a till'); await to(shop, '/staff/till'); await shop.getByText('Your store has no till yet').waitFor(); await shop.getByRole('link', exact('First steps')).last().click(); await shop.getByRole('link', { name: /Add a till/ }).click(); await act(shop, 'New till')
+  await step('Add a till'); await to(shop, '/staff/till'); await shop.getByText('Your store has no till yet').waitFor(); await shop.getByRole('link', exact('First steps')).last().click(); await shop.getByRole('link', { name: /Add a till/ }).click(); await act(shop, 'New till', {}, 'Save')
 
   // The first sale in the store, for cash.
   await to(shop, '/staff/till'); await fill(shop.locator('main form'), { Cash: '0' }); await press(shop, shop.getByRole('button', exact('Open the till')), shop.getByRole('heading', { name: 'Example' }), 'visible')

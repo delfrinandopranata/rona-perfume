@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { dateTime, money } from '../../lib/format.ts'
+import { date, dateTime, money } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import { cash, inside } from '../../ui/form.tsx'
@@ -12,7 +12,7 @@ import { channel } from '../parts/index.tsx'
 import { Badge, Button, Dialog, Facts, Field, Notice, Outcome, Page, Ready, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 
 /** The name behind the key of a row: an order number, a product, a way of paying, a shop. */
-const named = (a: Row, v: unknown) => { const n = typeof v === 'string' ? a.names?.[v] as string | undefined : undefined; if (n?.startsWith('kind:')) return t('v.kind.' + n.slice(5)); const at = n?.startsWith('route:') && n.split(':'); return at ? channel(at[1]) + ' · ' + at.slice(2).join(':') : n }
+const named = (a: Row, v: unknown) => { const n = typeof v === 'string' ? a.names?.[v] as string | undefined : undefined; if (n?.startsWith('kind:')) return t('v.kind.' + n.slice(5)); const at = n?.startsWith('route:') && n.split(':'); return at ? channel(at[1]) + ' · ' + at.slice(2).join(':') : n?.replace(/\b\d{4}-\d\d-\d\d$/, x => date(x)) }
 /** Money reads as money, and a key without a name as dots. */
 const told = (a: Row, k: string, v: unknown, currency: string): ReactNode => { const name = named(a, v); return k === 'order' && name ? <Link href={'/staff/orders/' + v} className="font-bold text-wine underline underline-offset-4">{name}</Link> : name ?? (typeof v === 'number' && (k === 'worth' || cash.has(k)) ? <b>{money(v, currency)}</b> : tell(k, v, currency, x => named(a, x) ?? (inside.test(x) ? '…' : x))) }
 /** The product or order and the amount, so the list can be read without opening each row. */

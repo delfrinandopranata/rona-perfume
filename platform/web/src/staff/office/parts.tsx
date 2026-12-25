@@ -40,6 +40,8 @@ export function say(words: string) { const e = document.createElement('p'); e.se
 /** The record on the left, what to do about it on the right. One column on a phone. */
 export const Split = ({ children, aside }: { children: ReactNode; aside: ReactNode }) => <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-8"><div className="grid min-w-0 gap-5">{children}</div><aside className="grid min-w-0 gap-5 lg:sticky lg:top-4">{aside}</aside></div>
 interface ActProps { op: string; /** The saved record that the form changes. */ record?: Row; label: ReactNode; title?: ReactNode; lead?: ReactNode; shapes?: Shapes; initial?: Row; picks?: Picks; hints?: Record<string, ReactNode>; heads?: Record<string, ReactNode>; fixed?: Row; map?: (v: Row, base?: Row) => Row; look?: 'primary' | 'plain' | 'danger' | 'quiet'; size?: 'sm' | 'md'; submit?: ReactNode; after?: (r: Row) => void; done?: (r: Row) => ReactNode }
+/** Steps that end something for a person, behind a quiet button. */
+const ends = new Set(['staff.suspend', 'customer.erase'])
 /** A button that opens one command's form. A plain save closes by itself. An outcome worth reading stays until the person closes it. Hidden from anyone the server would refuse. */
 export function Act({ op, record, label, title, lead, shapes = {}, initial, picks, hints, heads, fixed, map = v => v, look = 'plain', size = 'sm', submit, after, done }: ActProps) {
   useLang(); const me = useMe(), act = useDo(), [open, set] = useState(false)
@@ -47,7 +49,7 @@ export function Act({ op, record, label, title, lead, shapes = {}, initial, pick
   const close = () => { set(false); if (act.result) after?.(act.result); act.clear() }
   const send = async (v: Row, base?: Row) => { const r = await act.run(op, map({ ...fixed, ...v }, base)); if (r && !r.pending && !done) { set(false); act.clear(); say(t('saved')); after?.(r) } }
   return <><Button look={look} size={size} onClick={() => set(true)}>{label}</Button>
-    <Dialog open={open} onClose={close} title={title ?? label}>{act.result ? <><Outcome of={act} done={done?.(act.result)} /><Button className="justify-self-start" onClick={close}>{t('close')}</Button></> : <>{lead && <div className="grid gap-2 text-sm">{lead}</div>}<ShapeForm record={record} shapes={shapes} initial={initial} picks={picks} hints={hints} heads={heads} currency={me.currency} busy={act.busy} error={nice(act.error, me.currency)} submit={submit ?? label} onSubmit={send} /></>}</Dialog></>
+    <Dialog open={open} onClose={close} title={title ?? label}>{act.result ? <><Outcome of={act} done={done?.(act.result)} /><Button className="justify-self-start" onClick={close}>{t('close')}</Button></> : <>{lead && <div className="grid gap-2 text-sm">{lead}</div>}<ShapeForm record={record} shapes={shapes} initial={initial} picks={picks} hints={hints} heads={heads} currency={me.currency} busy={act.busy} error={nice(act.error, me.currency)} look={look === 'danger' || ends.has(op) ? 'danger' : 'primary'} submit={submit ?? label} onSubmit={send} /></>}</Dialog></>
 }
 /** Why a company-wide action is missing: this person's role covers named stores only. Nothing shows for anyone else. */
 export function Limited({ roles, what }: { roles: Role[]; what: string }) { const me = useMe(); return holds(me, roles) && !holds(me, roles, true) ? <Notice title={t('lm.title')}>{t('lm.' + what)}</Notice> : null }
