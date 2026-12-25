@@ -1,0 +1,49 @@
+# All checks of a pull request on top of its target. checks.yml calls it.
+# Without a base it takes the merged result that GitHub made when the run began. With one it merges the pull request into that commit first.
+name: Suite
+on:
+  workflow_call:
+    inputs:
+      base: { type: string, default: '' }
+permissions:
+  contents: read
+jobs:
+  server:
+    name: Server, types, build and release gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.base || github.sha }}', persist-credentials: false, fetch-depth: 0 }
+      - if: ${{ inputs.base }}
+        env: { HEAD: '${{ github.event.pull_request.head.sha }}' }
+        run: git -c user.name=checks -c user.email=checks@example.com merge --no-edit "$HEAD"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      # The second command fetches the local Workers runtime when npm skips install scripts.
+      - run: npm ci && node node_modules/workerd/install.js
+      - run: npm run verify
+      - run: npm run import:demo && npm run budget
+      - run: npm run platform:rehearse
+  screens:
+    name: Browser and phone ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.base || github.sha }}', persist-credentials: false, fetch-depth: 0 }
+      - if: ${{ inputs.base }}
+        env: { HEAD: '${{ github.event.pull_request.head.sha }}' }
+        run: git -c user.name=checks -c user.email=checks@example.com merge --no-edit "$HEAD"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      # The second command fetches the local Workers runtime when npm skips install scripts.
+      - run: npm ci && node node_modules/workerd/install.js
+      # The screen tests ask for the full playwright package, which brings its own Chromium. Same version as playwright-core in package.json.
+      - run: npm install --no-save "playwright@$(node -p "require('./package.json').devDependencies['playwright-core']")" && npx playwright install --with-deps chromium
+      - run: echo "CHROMIUM=$(node -p "require('playwright').chromium.executablePath()")" >> "$GITHUB_ENV"
+      - run: npm run platform:build && node platform/tests/prepare.ts
+      - run: node --test --test-concurrency=2 --test-shard=${{ matrix.part }}/4 "platform/tests/screens/*.test.mjs" "tests/acceptance/screens/*.test.ts" "tests/acceptance/browser/*.test.mjs" "tests/acceptance/platform/*.test.mjs"

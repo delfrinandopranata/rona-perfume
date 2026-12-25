@@ -30,6 +30,12 @@ test('[R009.1] the finder opened again at once stays open', async () => {
   await p.evaluate(() => { const push = history.pushState.bind(history); history.pushState = (...a) => { push(...a); queueMicrotask(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))) } })
   await p.keyboard.press('Enter'); await p.waitForURL('**/staff/returns'); await p.waitForTimeout(500); await box(p).waitFor()
 })
+test('[R009.1] the finder never says that nothing matches before it has asked', async () => {
+  const p = await open('manager'); await p.keyboard.press('Control+k'); await box(p).waitFor()
+  await p.evaluate(() => { const w = window as any, s = document.querySelector('dialog[open] [role=status]')!; w.said = []; new MutationObserver(() => w.said.push(s.textContent)).observe(s, { childList: true, characterData: true, subtree: true }) })
+  await box(p).fill('zz9'); await p.getByText('Nothing matches').waitFor(); await p.waitForTimeout(700)
+  const said = await p.evaluate(() => (window as any).said as string[]); assert.equal(said.filter(x => /Nothing matches/.test(x)).length, 1, said.join(' | ')); assert.match(said.at(-1)!, /Nothing matches/)
+})
 test('[R003.1] the finder offers only pages the person may open', async () => {
   const p = await open('cashier'); await p.keyboard.press('Control+k'); await box(p).fill('staff'); await p.getByText('Nothing matches').waitFor(); assert.equal(await p.getByRole('option', { name: /Staff access/ }).count(), 0)
   await box(p).fill('books'); await p.getByText('Nothing matches “books”').waitFor()
