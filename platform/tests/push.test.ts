@@ -85,7 +85,7 @@ test('neither the address nor the private key reaches an answer, the log, the au
   await join(t, 'warehouse', at('very-secret')); const said: string[] = [], log = console.error; console.error = (...a) => { said.push(a.join(' ')) }
   try { answer = () => { throw new Error('refused ' + at('very-secret')) }; await tell(t.env, t.now, await paid(t)) } finally { console.error = log }
   const stored = JSON.stringify([said, await t.db.all('SELECT * FROM audit'), await t.db.all('SELECT * FROM idem'), await t.db.all('SELECT * FROM push_device'), await t.db.all('SELECT * FROM push_key'), await t.view('ID', 'warehouse', 'me')])
-  assert(!stored.includes('very-secret')); assert(!/"d":|\\"d\\":/.test(stored)); const copy = JSON.stringify(await take(t.env.DB, t.now)); assert(!copy.includes('push_device') && !copy.includes('push_key'))
+  assert(!stored.includes('very-secret')); assert(!/"d":|\\"d\\":/.test(stored)); const copy = JSON.stringify(await take(t.env.DB, t.now)); assert(!copy.includes('push_device') && !copy.includes('push_key') && !copy.includes('"key":"push"'), 'the restored company starts with messages off')
 }))
 test('over HTTP: the payment tells the store after the answer, buyers have no way in, and it costs one read while nobody asked', () => rig(async (t, at) => {
   const { secret } = await import('../server/core.ts'), token = secret(32), w = t.w.ID; await t.db.batch([t.db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(token), w.who.finance.staff, t.now, t.now + 3600000, t.now, 0)])

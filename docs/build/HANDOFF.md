@@ -67,10 +67,10 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
   - The message is empty. The words come from the device, so no order data leaves. The contact that push hosts ask for is the site's address (`ORIGIN`).
   - A web order is told right after its payment is recorded. A marketplace order is told in the sweep that brings it in, so up to 15 minutes later. A failed message is tried again in each sweep, eight times at most.
   - A device is forgotten at sign-out, when its session ends (10 hours after sign-in), at recovery, suspension or loss of the role, when its push host says it is gone, and when the company stops it. The same person gets it back at the next sign-in on that device, unless they signed out.
-  - The signing key is made on the server the first time a company allows messages and is stored sealed with `APP_KEY`. A recovery copy holds neither the key nor the devices, so after a restore each person turns it on again.
+  - The signing key is made on the server the first time a company allows messages and is stored sealed with `APP_KEY`. A recovery copy holds neither the key, the devices nor the company's permission, so after a restore it is off until an owner allows it again.
   - On iPhone and iPad it works only once Rona is on the Home Screen ([Apple](https://developer.apple.com/documentation/usernotifications/sending-web-push-notifications-in-web-apps-and-browsers)).
   - Not proven: a message arriving on a real phone. The tests use a made-up push host.
-  - Cost: one row read for each web order, recorded payment and sweep while no device asked. Messages are outgoing calls, at most 20 in one run, below the free plan's 50 for each request. They add no Worker requests of their own.
+  - Cost: one row read for each web order, recorded payment and sweep while no device asked. Messages are outgoing calls, at most 20 in one run. The sweep also calls the marketplaces, up to about 25 times by reading the code (not measured), so together about 45 of the 50 that the free plan allows in one run ([Workers limits](https://developers.cloudflare.com/workers/platform/limits/)). Raising either number needs a new count. They add no Worker requests of their own.
 
 ## Room on the free plan
 

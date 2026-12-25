@@ -9,7 +9,9 @@ import { pass, pushAddress, pushKey, wake } from './vendors/push.ts'
 
 /** The people whose work list shows orders to prepare. */
 const who = jobs.find(j => j.id === 'pick')!.who as Role[], roleList = who.map(r => `'${r}'`).join()
-const HOUR = 3600000, EACH = 5, BATCH = 20
+const HOUR = 3600000, EACH = 5
+/** With the sweep's own marketplace calls this stays below the 50 outgoing calls that the free plan allows in one run. */
+const BATCH = 20
 const open = "EXISTS(SELECT 1 FROM setting x WHERE x.entity=d.entity AND x.key='push' AND x.value='1')"
 /** A device counts only while its own session holds and its person may still prepare orders. A session that merely rests keeps it, since that is what a sleeping tablet does. */
 const alive = `${open} AND EXISTS(SELECT 1 FROM session s JOIN staff t ON t.id=s.staff JOIN entity e ON e.id=t.entity WHERE s.hash=d.session AND s.staff=d.staff AND s.revoked=0 AND s.expires>?1 AND t.state='active' AND e.state='active')
