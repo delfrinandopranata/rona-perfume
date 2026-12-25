@@ -19,23 +19,24 @@ const fits = (text: string, q: string) => { const words = text.toLowerCase().spl
 
 export function Finder({ open, onClose }: { open: boolean; onClose: () => void }) { useLang(); return <Dialog open={open} onClose={onClose} title={t('fi.title')}><Box onClose={onClose} /></Dialog> }
 function Box({ onClose }: { onClose: () => void }) {
-  const me = useMe(), id = useId(), [q, setQ] = useState(''), [on, setOn] = useState(0), [found, setFound] = useState<Found>(nothing), [busy, setBusy] = useState(false), seen = useRef(new Map<string, Found>()), list = useRef<HTMLDivElement>(null)
+  const me = useMe(), id = useId(), [q, setQ] = useState(''), [on, setOn] = useState(0), [last, setLast] = useState({ key: '', found: nothing }), seen = useRef(new Map<string, Found>()), list = useRef<HTMLDivElement>(null)
   const may = (path: string) => { const r = routes.find(x => x.path === path); return !!r && holds(me, r.roles, r.wide) }, text = q.trim()
   // Order numbers carry digits, so a plain word never searches the orders.
   const orders = text.length >= 3 && /\d/.test(text) && may('/staff/orders'), products = text.length >= 2 && may('/staff/variants/:id')
+  // Worked out while drawing, so the box never says that nothing matches before the server has been asked.
+  const key = text.toLowerCase(), answer = !(orders || products) ? nothing : seen.current.get(key) ?? (last.key === key ? last.found : undefined), found = answer ?? nothing, busy = !answer
   useEffect(() => {
-    setOn(0); const key = text.toLowerCase(), known = seen.current.get(key)
-    if (known || !(orders || products)) { setFound(known ?? nothing); setBusy(false); return }
-    let live = true; setFound(nothing); setBusy(true)
+    setOn(0); setLast({ key: '', found: nothing }); if (seen.current.has(key) || !(orders || products)) return
+    let live = true
     const h = setTimeout(async () => {
       const [o, p] = await Promise.allSettled([orders ? staff.view('orders', { q: text }) : { items: [] }, products ? staff.view('catalogue', { q: text }) : { items: [] }]); if (!live) return
       const items = (r: PromiseSettledResult<any>) => r.status === 'fulfilled' ? (r.value.items as Row[]).slice(0, 6) : []
       const next = { orders: items(o).map(r => ({ href: '/staff/orders/' + r.id, label: r.number, note: `${r.store} · ${has('state.' + r.state) ? t('state.' + r.state) : r.state}` })), products: items(p).map(r => ({ href: '/staff/variants/' + r.id, label: skuName(r), note: `${r.house} · ${r.code}` })), failed: o.status === 'rejected' || p.status === 'rejected' }
       if (!next.failed) seen.current.set(key, next)
-      setFound(next); setBusy(false)
+      setLast({ key, found: next })
     }, PAUSE)
     return () => { live = false; clearTimeout(h) }
-  }, [text, orders, products])
+  }, [key, text, orders, products])
   const pages: Hit[] = [...groups.flatMap(g => routes.filter(r => r.nav?.group === g && holds(me, r.roles, r.wide)).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)).map(r => ({ href: r.path, label: t(r.nav!.label), note: t('group.' + g) }))),
     ...(text ? me.kinds.map(k => ({ href: '/staff/records/' + k.kind, label: has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title, note: t('nav.records') })) : [])].filter(p => fits(p.label + ' ' + p.note, text))
   // Pages stand first, so an answer from the server never moves the line that Enter would open.
