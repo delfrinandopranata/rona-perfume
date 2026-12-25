@@ -9,9 +9,14 @@ const parts = ['opening', 'heart', 'drydown'] as const
 /** English wording is the stable identity of a note. The label follows the reader's language. */
 export const notesOf = (s: Scent, lang: Lang): { id: string; label: string }[] => parts.map(p => ({ id: s.copy[2]![p].toLowerCase(), label: s.copy[lang]![p] }))
 export function allNotes(all: Scent[], lang: Lang) {
-  const seen = new Map<string, string>()
-  for (const s of all) if (!isSet(s)) for (const n of notesOf(s, lang)) seen.set(n.id, n.label)
-  return [...seen].map(([id, label]) => ({ id, label })).sort((a, b) => a.label.localeCompare(b.label))
+  const seen = new Map<string, { id: string; label: string; n: number }>()
+  for (const s of all) if (!isSet(s)) for (const x of notesOf(s, lang)) seen.set(x.id, { ...x, n: (seen.get(x.id)?.n ?? 0) + 1 })
+  return [...seen.values()].sort((a, b) => a.label.localeCompare(b.label))
+}
+/** The notes that most scents share, and the ones already picked. A large range has far more notes than anyone reads through. */
+export function common<N extends { id: string; n: number }>(notes: N[], picked: string[], most = 24): N[] {
+  if (notes.length <= most) return notes
+  const top = new Set([...notes].sort((a, b) => b.n - a.n).slice(0, most).map(x => x.id).concat(picked)); return notes.filter(x => top.has(x.id))
 }
 /** Ranks single scents. A disliked note always costs more than every other answer can earn. */
 export function recommend(all: Scent[], a: Answers): Match[] {

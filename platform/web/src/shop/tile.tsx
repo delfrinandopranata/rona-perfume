@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { money } from '../lib/format.ts'
 import { Link } from '../lib/router.tsx'
@@ -30,4 +31,15 @@ export function ScentTile({ scent, eager, note, heading = 'h2' }: { scent: Scent
       <Stock item={main} /><div className="flex flex-wrap gap-2"><AddButton item={main} className="flex-auto" />{!isSet(scent) && <Button look="plain" aria-pressed={on} aria-label={`${s(on ? 'shortlist_on' : 'nav_compare')}: ${scent.name}`} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'nav_compare')}</Button>}</div>
     </div>
   </article>
+}
+/** Scents drawn at once. It divides evenly into rows of two and three. */
+const STEP = 48
+/** A long list in steps. How far it was opened stays with the page's entry in the browser's history, so Back finds the same place. `of` names what is listed: another choice starts from the top. */
+export function Steps<R>({ rows, of, className, children }: { rows: R[]; of: string; className: string; children: (r: R, i: number) => ReactNode }) {
+  const [most, set] = useState<{ of: string; n: number }>(() => { const was = history.state?.shown; return was?.of === of ? was : { of, n: STEP } }), box = useRef<HTMLDivElement>(null), from = useRef(0), n = most.of === of ? most.n : STEP
+  // The keyboard goes on at the first scent that was added.
+  useEffect(() => { if (from.current) { box.current?.children[from.current]?.querySelector<HTMLElement>('a,button')?.focus({ preventScroll: true }); from.current = 0 } }, [n])
+  const more = () => { from.current = n; const next = { of, n: n + STEP }; history.replaceState({ ...history.state, shown: next }, ''); set(next) }
+  return <><div ref={box} className={className}>{rows.slice(0, n).map(children)}</div>
+    {rows.length > n && <div className="grid justify-items-center gap-3 pt-10"><p role="status" className="text-sm text-soft">{s('more_of', { n, of: rows.length })}</p><Button look="plain" onClick={more}>{s('more_go')}</Button></div>}</>
 }
