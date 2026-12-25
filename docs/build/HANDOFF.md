@@ -69,7 +69,7 @@ A second free D1 database can take the records that fill the first one. It is **
 
 | | |
 | --- | --- |
-| Can leave | Stock movements, book entries of closed months and the audit trail |
+| Can leave | Stock movements, the audit trail, and book entries of months that are closed and whose tax file is accepted |
 | Always stays | Orders, payments, stock on hand, ledger totals, points, gift value, returns, recalls. Also lot receipts, refills, returns, trade sales, payouts and corrections, because later work reads them |
 
 One pack moves in each 15-minute run. It is written to the second database, read back and compared by digest. Only then do the rows leave the main database, and a trigger refuses any other deletion. A run is skipped once half of a daily limit is used. The books, ledger, lot page, recall trace and audit trail read both databases.
@@ -99,9 +99,14 @@ Measured on 2026-12-25 with `node platform/tools/archive.ts proof 50000 200000` 
 - It delays the storage limit. It does not remove it, because orders stay: 139,000 orders is the ceiling at any setting.
 - At most 96 packs a day move, about 970 orders' worth. Skipped runs lower that.
 - The file of the main database does not shrink. The freed room is used again, so start before it is full.
-- The tax file of a month whose entries have moved can't be made again (`MONTH_ARCHIVED`). Make it first.
+- Entries stay from the first month that is still open or whose tax file is not marked accepted. The dry run names that month and the reason, because the file can't be made again once the entries have moved (`MONTH_ARCHIVED`).
+- The journal and order downloads on the audit page hold one month each and read both databases.
 - Processor time on Cloudflare is not measured. Locally one pack took about 3 ms of the 10 ms that the free plan allows.
 - None of this has run on the live site.
+
+## Random shop days
+
+`node platform/tests/days.ts [first seed] [how many] [steps]` plays random days of sales, returns, counts, transfers, gift value, consignment and recalls, some at the same moment. After them stock, payments, points, gift value and the books must agree. `SHOW=1` prints what was done and refused. Two short days are part of the regular tests (`platform/tests/agree.test.ts`). A failure prints the seed that repeats it.
 
 ## Outside this repository
 

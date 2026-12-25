@@ -1,4 +1,5 @@
 // Books: controlled adjustments, month close and tax document results.
+import { varianceMonth } from './shared.ts'
 import { Fail, bool, day, id, int, list, localDay, need, newId, obj, oneOf, opt, s, sha } from '../core.ts'
 import type { Db, Row } from '../core.ts'
 import { define } from '../bus.ts'
@@ -15,7 +16,7 @@ export const marketDay = (c: Ctx) => localDay(c.actor.market === 'ID' ? 'Asia/Ja
 
 /** What still stops a month from closing. The close itself checks the same facts inside its batch. */
 export async function closeBlockers(c: Ctx, ym: string) {
-  const r = await c.db.one(`SELECT (SELECT count(*) FROM variance WHERE entity=?1 AND state='open' AND strftime('%Y-%m',at/1000,'unixepoch')<=?2) OPEN_VARIANCE,(SELECT count(*) FROM shift WHERE entity=?1 AND state<>'sealed' AND substr(day,1,7)<=?2) SHIFT_OPEN,
+  const r = await c.db.one(`SELECT (SELECT count(*) FROM variance WHERE entity=?1 AND state='open' AND ${varianceMonth}<=?2) OPEN_VARIANCE,(SELECT count(*) FROM shift WHERE entity=?1 AND state<>'sealed' AND substr(day,1,7)<=?2) SHIFT_OPEN,
     (SELECT count(*) FROM refund WHERE entity=?1 AND state='pending' AND substr(day,1,7)<=?2) REFUND_PENDING,(SELECT count(*) FROM tender WHERE entity=?1 AND state='review' AND note<>'returned' AND substr(day,1,7)<=?2) PAYMENT_UNRESOLVED`, c.entity, ym) as Row
   return Object.entries({ MONTH_RUNNING: ym >= marketDay(c).slice(0, 7) ? 1 : 0, ...r }).filter(([, n]) => n > 0).map(([code, n]) => ({ code, n: n as number }))
 }
@@ -42,8 +43,9 @@ define({
     dual: async (c, i) => { await closable(c, i); return ['owner', 'finance'] },
     async run(c, i) {
       await closable(c, i); const rep = await monthReport(c.db, c.entity, i.ym)
-      c.guard('OPEN_VARIANCE', "NOT EXISTS(SELECT 1 FROM variance WHERE entity=? AND state='open' AND strftime('%Y-%m',at/1000,'unixepoch')<=?)", c.entity, i.ym); c.guard('SHIFT_OPEN', "NOT EXISTS(SELECT 1 FROM shift WHERE entity=? AND state<>'sealed' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('REFUND_PENDING', "NOT EXISTS(SELECT 1 FROM refund WHERE entity=? AND state='pending' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('PAYMENT_UNRESOLVED', "NOT EXISTS(SELECT 1 FROM tender WHERE entity=? AND state='review' AND note<>'returned' AND substr(day,1,7)<=?)", c.entity, i.ym)
+      c.guard('OPEN_VARIANCE', `NOT EXISTS(SELECT 1 FROM variance WHERE entity=? AND state='open' AND ${varianceMonth}<=?)`, c.entity, i.ym); c.guard('SHIFT_OPEN', "NOT EXISTS(SELECT 1 FROM shift WHERE entity=? AND state<>'sealed' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('REFUND_PENDING', "NOT EXISTS(SELECT 1 FROM refund WHERE entity=? AND state='pending' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('PAYMENT_UNRESOLVED', "NOT EXISTS(SELECT 1 FROM tender WHERE entity=? AND state='review' AND note<>'returned' AND substr(day,1,7)<=?)", c.entity, i.ym)
       c.guard('BOOKS_MOVED', "COALESCE((SELECT n FROM running WHERE entity=? AND kind='journal' AND key='' AND period=?),0)=?", c.entity, i.ym, rep.journals)
+      c.guard('PERIOD_CLOSED', "NOT EXISTS(SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed')", c.entity, i.ym)
       const text = JSON.stringify(rep); c.object = i.ym; c.add("INSERT INTO period(entity,ym,state,report,digest,at) VALUES(?,?,'closed',?,?,?)", c.entity, i.ym, text, await sha(text), c.now); return { digest: await sha(text) }
     }
   },
@@ -60,13 +62,19 @@ define({
     }
   }
 })
+/** What the inventory account should hold. An open tester was already booked as an expense, and a return keeps its cost in cogs until someone inspects it. Param: entity */
+const AT_COST = `(SELECT COALESCE(sum(s.qty*l.unit_cost),0) FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id JOIN lot l ON l.id=s.lot WHERE p.entity=?1 AND l.ownership<>'consignment' AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','recall','exception'))
+  -(SELECT COALESCE(sum(r.qty*l.unit_cost),0) FROM rma r JOIN lot l ON l.id=r.lot WHERE r.entity=?1 AND r.state='received' AND l.ownership<>'consignment')
+  -(SELECT COALESCE(sum(l.unit_cost),0) FROM tester x JOIN lot l ON l.id=x.lot WHERE x.entity=?1 AND x.state='open' AND l.state='recalled' AND l.ownership<>'consignment')`
+/** What was booked after the month. The shelves can only be read as they are now, so this takes them back to the end of the month. */
+const LATER = (account: string) => `(SELECT COALESCE(sum(amount),0) FROM running WHERE entity=?1 AND kind='ledger' AND key='${account}' AND period>?2)`
 /** Movements of the month plus the balances carried out of it. Sealed as text when the month closes. */
 export async function monthReport(db: Db, entity: string, ym: string) {
   const [rows, n, consignment, benefits, physical] = await Promise.all([
     db.all("SELECT key account,sum(CASE WHEN period=?2 THEN amount ELSE 0 END) amount,sum(amount) balance FROM running WHERE entity=?1 AND kind='ledger' AND period<=?2 GROUP BY key ORDER BY key", entity, ym),
     db.one("SELECT COALESCE(sum(n),0) n FROM running WHERE entity=? AND kind='journal' AND period=?", entity, ym),
-    db.one('SELECT COALESCE(sum(amount),0) n FROM consign_item WHERE entity=? AND statement IS NULL', entity),
+    db.one(`SELECT (SELECT COALESCE(sum(amount),0) FROM consign_item WHERE entity=?1 AND statement IS NULL)+${LATER('payable:consignment')} n`, entity, ym),
     db.one("SELECT COALESCE(sum(amount),0) n,COALESCE(sum(n),0) c FROM running WHERE entity=? AND kind='benefit' AND key LIKE '%:granted'", entity),
-    db.one("SELECT COALESCE(sum(s.qty*l.unit_cost),0) n FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id JOIN lot l ON l.id=s.lot WHERE p.entity=? AND l.ownership<>'consignment' AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','tester','recall','exception')", entity)])
+    db.one(`SELECT ${AT_COST}-${LATER('inventory')} n`, entity, ym)])
   return { ym, journals: n!.n as number, accounts: rows as { account: string; amount: number; balance: number }[], at_report: { stock_at_cost: physical!.n as number, consignment_unsettled: consignment!.n as number, benefits_open: benefits!.n as number, benefits_count: benefits!.c as number } }
 }

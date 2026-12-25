@@ -1,14 +1,21 @@
 # Open defects
 
-25 December 2026, `build/platform` 7eca339, synthetic data on a local D1 engine. Both were found in Indonesia and Malaysia.
+25 December 2026, `build/platform` 62c80f3, synthetic data on a local D1 engine.
 
-| No. | Check | What happens | Expected | Test |
-|---|---|---|---|---|
-| 25 | R002.1 | A visitor starts to load the shop's product list while no finished copy is stored. Staff stop a product before the copy is saved. The old copy is saved after the stop and shows the product for up to ten minutes. `UPDATE shop_page ... WHERE body<>''` finds no copy to mark. The same happens shortly after another change, because the mark then leaves an empty copy. An order for the product is still refused | The change is marked even when no copy is stored, so the old list is not kept | `server/oldlist.test.ts` |
-| 26 | R089.1 | Goods sold by one store and taken back by another wait in the second store's quarantine. Its manager does not see them on the returns page or the start page, because both go by the store that sold them. The selling store cannot finish the return (`RETURN_LOCATION`) | The store that holds the goods sees the return and can finish it | `server/anystore.test.ts` |
+None known on this revision.
 
-Number 24 of the sixth round is no defect: customers may bring goods back to any store. Numbers 20 to 23 are closed on this revision.
+Number 31 is closed: a staff request sent twice at once now gets the first answer both times, whether the second copy is stopped early or at the write. A request with changed content, or from another person, does not get that answer. A second close of the same month answers `PERIOD_CLOSED`.
 
-Passed on this revision with an old product list, in both countries: a product recalled, held, held for the website or held with its batch cannot be quoted or ordered, also on a quote from before. A new price is quoted before it is paid. The last bottle is sold once.
+Not tested yet: the archive side of number 29, where a closed month can leave the main database without a tax file. The archive thread has it.
 
-Not proven by any test here: live marketplace accounts, payment providers, carriers, a real device, the deployed Cloudflare account, and whether the tax offices accept these files. The marketplace checks use stand-in sellers. A pass here is not legal, tax, payment, seller or independent security approval.
+Passed on this revision, in both countries, on 28 tests. In each pair the first person was stopped just before writing, the second finished, and the first went on:
+
+- Two tills sell the last bottle once, and the till that lost takes no money.
+- A return is opened, received, refused or finished once. A bottle is never both thrown away and back on sale.
+- Two approvers decide once, also when one accepts and the other refuses. Two requests for one payment give one refund. A refund is confirmed or failed once.
+- A month closes with every entry in it or not at all. A payment or payout difference written during the close stops the close. A payment that comes after it is refused for the old month and can be booked in the new one.
+- A payment that meets the end of its order is booked, or refused and then kept for review on the second try. No money is lost and no released bottle is paid for. The buyer's own cancellation behaves the same way.
+- A bottle is collected or its order is cancelled, never both. A recall during the handover stops the handover.
+- A cash sale during a till count is in the count, or one of the two is refused.
+
+Not proven by any test here: live marketplace accounts, payment providers, carriers, a real device, the deployed Cloudflare account and its own timing, and whether the tax offices accept these files. The marketplace checks use stand-in sellers. A pass here is not legal, tax, payment, seller or independent security approval.

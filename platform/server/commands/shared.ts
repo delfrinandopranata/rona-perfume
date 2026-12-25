@@ -1,14 +1,16 @@
 import { layoutsOf, monthly } from '../layouts.ts'
 import { DAY, need, newId } from '../core.ts'
-import type { Row } from '../core.ts'
+import type { Db, Row } from '../core.ts'
 import type { Ctx } from '../bus.ts'
 /** Open one review case per reference. Repeats do not pile up. */
 export async function openIssue(c: Ctx, topic: string, ref: string) {
   const id = newId('dc')
   c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT ?1,?2,'issue',?3,'open',1,NULL,?4,NULL,?5,NULL,?6 WHERE NOT EXISTS(SELECT 1 FROM doc WHERE entity=?2 AND kind='issue' AND subject=?3 AND state<>'closed')", id, c.entity, ref, JSON.stringify({ topic, ref, owner: '', outcome: '', due: new Date(c.now + 2 * DAY).toISOString().slice(0, 10) }), c.actor.person, c.now)
 }
-export function variance(c: Ctx, kind: string, ref: string, amount: number, note: string, days = 7) {
-  c.add("INSERT INTO variance(id,entity,kind,ref,amount,currency,state,note,due,at) VALUES(?,?,?,?,?,?,'open',?,?,?) ON CONFLICT(entity,kind,ref) DO UPDATE SET amount=excluded.amount,state='open',note=excluded.note", newId('va'), c.entity, kind, ref, amount, c.actor.currency, note, c.now + days * DAY, c.now)
+/** The month a difference belongs to. A row written by an earlier version has no day and goes by the moment it was noticed. */
+export const varianceMonth = "substr(COALESCE(NULLIF(day,''),strftime('%Y-%m-%d',at/1000,'unixepoch')),1,7)"
+export function variance(c: Ctx, kind: string, ref: string, amount: number, note: string, day: string, days = 7) {
+  c.add("INSERT INTO variance(id,entity,kind,ref,amount,currency,state,note,due,at,day) VALUES(?,?,?,?,?,?,'open',?,?,?,?) ON CONFLICT(entity,kind,ref) DO UPDATE SET amount=excluded.amount,state='open',note=excluded.note,day=excluded.day", newId('va'), c.entity, kind, ref, amount, c.actor.currency, note, c.now + days * DAY, c.now, day)
 }
 /** A filing names the right tax office for its market, a real order, and a rejected original when it corrects one. */
 export async function filingOk(c: Ctx, d: Row, self?: string) {
@@ -19,4 +21,11 @@ export async function filingOk(c: Ctx, d: Row, self?: string) {
   const was = await c.db.must('CORRECTS', "SELECT data FROM doc WHERE id=? AND entity=? AND kind='filing' AND state='rejected'", d.corrects, c.entity), old = JSON.parse(was.data)
   need(['order', 'parcel', 'month'].every(k => (old[k] ?? '') === (d[k] ?? '')), 'CORRECTS_OTHER')
   need(!(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='filing' AND json_extract(data,'$.corrects')=? AND id<>?", c.entity, d.corrects, self ?? '')), 'ALREADY_CORRECTED')
+}
+/** Each month's tax file that counts now: a corrected one gives way to its correction. */
+export async function filesOf(db: Db, entity: string) {
+  const rows = await db.all(`SELECT f.id,f.state,json_extract(f.data,'$.month') ym FROM doc f WHERE f.entity=?1 AND f.kind='filing' AND json_extract(f.data,'$.template') IN ('coretax_retail','myinvois_month')
+    AND NOT EXISTS(SELECT 1 FROM doc g WHERE g.entity=?1 AND g.kind='filing' AND json_extract(g.data,'$.corrects')=f.id) ORDER BY f.state='draft',f.updated DESC`, entity), of = new Map<string, Row>()
+  for (const f of rows) if (!of.has(f.ym)) of.set(f.ym, f)
+  return of
 }

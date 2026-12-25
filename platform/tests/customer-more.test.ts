@@ -120,3 +120,9 @@ test('R093 erasing a person covers every profile merged into theirs', async () =
   await t.do('MY', 'care', 'customer.erase', { id: c, basis: 'Written request' })
   for (const id of [a, b, c]) { const x = (await t.db.one('SELECT state,name,contact_enc,contact_hash FROM customer WHERE id=?', id))!; assert.deepEqual([x.state, x.name, x.contact_enc, x.contact_hash], ['erased', '', null, null]); assert.equal((await t.db.one('SELECT state FROM consent WHERE customer=? ORDER BY seq DESC LIMIT 1', id))!.state, 'withdrawn') }
 })
+test('R097 points taken back over several small returns are whole and equal one large return', async () => {
+  const w = await t.web('ID', [{ sku: t.w.ID.sku.S02!, qty: 3 }], {}, { name: 'Points', contact: 'points@example.test', contact_kind: 'email' }); await collect('ID', w)
+  const l = (await t.db.one('SELECT id FROM order_line WHERE order_id=?', w.o.id))!, h = (await t.db.one("SELECT lot FROM hold WHERE order_id=? AND state='done'", w.o.id))!, earned = (await t.db.one("SELECT sum(delta) n FROM points WHERE kind='earned' AND ref=?", w.o.id))!.n as number; assert(earned > 0)
+  for (let i = 0; i < 3; i++) { const a = await t.do('ID', 'cashier', 'rma.open', { order: w.o.id, line: l.id, qty: 1, reason: 'Unwanted', seal: 'sealed' }); await t.do('ID', 'cashier', 'rma.receive', { id: a.id, lot: h.lot, location: t.w.ID.store, seal: 'sealed' }) }
+  const back = await t.db.all("SELECT delta FROM points WHERE kind='reversed' AND ref IN (SELECT id FROM rma WHERE order_id=?)", w.o.id); assert(back.every(x => Number.isInteger(x.delta))); assert.equal(back.reduce((a, x) => a + x.delta, 0), -earned)
+})
