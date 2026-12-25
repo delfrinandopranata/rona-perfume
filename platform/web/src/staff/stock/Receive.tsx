@@ -44,7 +44,7 @@ export default function Receive() {
         <Field label={t('f.lot')} hint={t('rv.lot')}><Input autoCapitalize="characters" autoComplete="off" maxLength={64} {...f('code')} /></Field>
         <Field label={t('f.expiry')} optional><Input type="date" {...f('expiry')} /></Field>
         <div className="grid gap-3"><Field label={t('rv.good')} error={over ? t('rv.over', { n: num(line.ordered - line.received) }) : undefined}><Input inputMode="numeric" {...f('good')} /></Field>{rest > 0 && v.good === '' && <Button look="plain" className="justify-self-start" onClick={() => set({ ...v, good: String(rest) })}>{t('tr.all', { n: num(rest) })}</Button>}</div></div>
-      <Fold key={`${last?.id}-${turn}`} label={t('rv.odd')} open={unfold}><Field label={t('rv.damaged')} hint={t('rv.damaged.what')}><Input inputMode="numeric" {...f('damaged')} /></Field><Field label={t('f.note')} optional><Textarea maxLength={300} {...f('note')} /></Field></Fold>
+      <div><Fold key={`${last?.id}-${turn}`} label={t('rv.odd')} open={unfold}><Field label={t('rv.damaged')} hint={t('rv.damaged.what')}><Input inputMode="numeric" {...f('damaged')} /></Field><Field label={t('f.note')} optional><Textarea maxLength={300} {...f('note')} /></Field></Fold></div>
       {units > 0 && <Facts items={[[t('rv.total'), num(units)], [t('bucket.quarantine'), num(good)], [t('bucket.damaged'), num(damaged)], ...(line ? [[t('pt.due'), num(line.ordered - line.received - units)] as [string, string]] : [])]} />}
       {act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<div className="sticky bottom-0 grid bg-paper py-3"><Button type="submit" busy={act.busy} disabled={!ready} className={thumb}>{t('rv.go')}</Button></div></form>}</Ready></Page>
 }
