@@ -6,14 +6,14 @@ import { s } from '../lang.ts'
 import { maxQty, stale } from '../lib/basket.ts'
 import { findItem, isSet } from '../lib/catalogue.ts'
 import { Elsewhere, Head, Stock, StorePick, kindName, sub } from '../parts.tsx'
-import { Thumb } from '../stage.tsx'
+import { Band, Bottle, Thumb, onField, onFieldPlain } from '../stage.tsx'
 
 export function Bag() {
-  const { bags, market, scents, store, currency, setQty, to, cat, sets, setSets, say, keys } = useShop(), lines = bags[market], bad = stale(scents, lines, store), other = market === 'ID' ? 'MY' : 'ID'
+  const { bags, market, scents, store, currency, setQty, to, cat, sets, setSets, say } = useShop(), lines = bags[market], bad = stale(scents, lines, store), other = market === 'ID' ? 'MY' : 'ID'
   const sum = lines.reduce((a, l) => a + (findItem(scents, l.sku)?.price ?? 0) * l.qty, 0), step = 'grid size-11 place-items-center rounded-md border border-edge bg-surface text-xl disabled:opacity-50'
+  if (!lines.length) return <EmptyBag />
   return <><Head title={s('bag_t')}>{bags[other].length > 0 && <p className="text-sm text-soft">{s('bag_other', { x: s(other) })}</p>}<StorePick /></Head>
-    {!lines.length ? <div className="grid justify-items-start gap-4"><p className="text-lg">{s('bag_empty')}</p><div className="flex flex-wrap gap-3"><Button asChild><Link href={to('sets')}>{s('home_cta')}</Link></Button><Button asChild look="plain"><Link href={to('collection')}>{s('see_collection')}</Link></Button>{keys.length > 0 && <Button asChild look="quiet"><Link href={to('order')}>{s('or_t')}</Link></Button>}</div>
-      <nav aria-label={s('home_fam')} className="grid w-full max-w-3xl gap-4 pt-6"><p className={sub}>{s('home_fam')}</p><div className="grid grid-cols-3 gap-3 sm:gap-6">{scents.filter((x, i, all) => x.own && !isSet(x) && all.findIndex(y => y.own && y.family === x.family) === i).slice(0, 3).map(x => <Link key={x.family} href={to('collection', '', `family=${x.family}`)} className="group grid gap-2"><Thumb scent={x} /><span className="font-display text-3xl leading-none text-wine underline-offset-4 group-hover:underline">{s(`fam_${x.family}`)}</span></Link>)}</div></nav></div> : <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]"><div className="grid gap-6">
+    <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]"><div className="grid gap-6">
       <ul>{lines.map(l => { const i = findItem(scents, l.sku), name = i ? `${i.name}, ${kindName(i)}` : s('gone'); const x = i && scents.find(y => y.slug === i.slug); return <li key={l.sku} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4 gap-y-3 border-t border-line py-5 *:col-start-2 sm:grid-cols-[8rem_minmax(0,1fr)_auto_8rem] sm:items-center sm:*:col-start-auto">{x ? <Thumb scent={x} kind={i.kind} className="col-start-1! row-span-3 self-start sm:row-span-1" /> : <span className="max-sm:hidden" />}<div className="grid justify-items-start gap-1">{i ? <><Link href={to('scent', i.slug)} className="font-display text-4xl leading-none text-wine underline-offset-4 hover:underline">{i.name}</Link><span className="text-sm">{i.house}, {kindName(i)}</span><Stock item={i} /></> : <b>{s('gone')}</b>}</div>
         <div className="flex items-center gap-2" role="group" aria-label={s('qty', { x: name })}>{i && <><button type="button" className={step} aria-label={s('less', { x: name })} disabled={l.qty <= 1} onClick={() => setQty(l.sku, l.qty - 1)}>−</button><output className="w-8 text-center font-bold tabular-nums">{l.qty}</output><button type="button" className={step} aria-label={s('more', { x: name })} disabled={l.qty >= maxQty} onClick={() => setQty(l.sku, l.qty + 1)}>+</button></>}<Button look="quiet" aria-label={`${s('remove')}: ${name}`} onClick={() => { setQty(l.sku, 0); say(s('removed', { x: name }), { label: s('undo'), run: () => setQty(l.sku, l.qty) }); document.getElementById('main')?.focus() }}>{s('remove')}</Button></div>
         <b className="tabular-nums sm:text-right">{i ? money(i.price * l.qty, currency) : ''}</b></li> })}</ul>
@@ -21,6 +21,14 @@ export function Bag() {
       <div className="grid gap-4 bg-wash p-5 sm:p-6 lg:sticky lg:top-4"><p className="flex justify-between text-xl"><span>{s('subtotal')}</span><b className="tabular-nums" aria-live="polite">{money(sum, currency)}</b></p><p className="text-sm text-soft">{s('bag_note')}</p>
         {bad.length > 0 && <Notice tone="warn">{s('fix_bag')}</Notice>}<Elsewhere skus={lines.map(l => l.sku)} />{!cat.checkout && <Notice tone="warn">{s('e_CHECKOUT_PAUSED')}</Notice>}
         {bad.length || !cat.checkout ? <Button disabled className="min-h-13 text-base">{s('checkout')}</Button> : <Button asChild className="min-h-13 text-base"><Link href={to('checkout')}>{s('checkout')}</Link></Button>}</div>
-    </div>}
+    </div>
   </>
+}
+/** Nothing chosen yet, at the bag and at checkout alike: the easiest first purchase, then a way in by scent. */
+export function EmptyBag() {
+  const { scents, to, keys, bags, market } = useShop(), other = market === 'ID' ? 'MY' : 'ID', set = scents.find(x => x.own && isSet(x))
+  return <><Band field="mixed" name={s('bag_t')} lead={s('bag_empty')} art={set && <Bottle scent={set} quiet eager sizes="40vw" className="mx-auto w-[min(36vw,15rem)]" />}>
+      <div className="flex flex-wrap gap-3"><Button asChild className={onField}><Link href={to('sets')}>{s('home_cta')}</Link></Button><Button asChild look="plain" className={onFieldPlain}><Link href={to('collection')}>{s('see_collection')}</Link></Button></div>
+      {bags[other].length > 0 && <p>{s('bag_other', { x: s(other) })}</p>}{keys.length > 0 && <Link href={to('order')} className="inline-flex min-h-11 items-center font-bold underline underline-offset-4">{s('or_t')}</Link>}</Band>
+    <nav aria-label={s('home_fam')} className="grid w-full gap-5 pt-12"><p className={sub}>{s('home_fam')}</p><div className="grid grid-cols-3 gap-3 sm:gap-6">{scents.filter((x, i, all) => x.own && !isSet(x) && all.findIndex(y => y.own && y.family === x.family) === i).slice(0, 3).map(x => <Link key={x.family} href={to('collection', '', `family=${x.family}`)} className="group grid gap-2"><Thumb scent={x} /><span className="font-display text-3xl leading-none text-wine underline-offset-4 group-hover:underline">{s(`fam_${x.family}`)}</span></Link>)}</div></nav></>
 }
