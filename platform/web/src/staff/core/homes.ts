@@ -1,5 +1,6 @@
 // Where a kind of record is written, when it has a page of its own.
 import { t } from '../../lib/lang.ts'
+import { match } from '../../lib/router.tsx'
 import { holds } from '../me.ts'
 import type { Me } from '../me.ts'
 import { routes } from '../registry.ts'
@@ -12,3 +13,5 @@ const homes: Record<string, string> = {
 }
 /** That page with its name, for a person whose role opens it. */
 export function homeOf(me: Me, kind: string) { const href = homes[kind], route = href && routes.find(r => r.path === href.split('?')[0]); return href && route && route.nav && holds(me, route.roles, route.wide) ? { href, label: t(route.nav.label) } : undefined }
+/** Whether this person's role opens a page. */
+export const opens = (me: Me, href: string) => routes.some(r => match(r.path, href.split('?')[0]) && holds(me, r.roles, r.wide))

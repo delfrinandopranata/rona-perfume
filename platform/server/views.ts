@@ -39,6 +39,21 @@ export function shapeDoc(c: Ctx, d: Row) {
 }
 /** The lot, product, house or fragrance that a record is about, by the name people use. */
 const aboutDoc = "COALESCE((SELECT code FROM lot WHERE id=doc.subject AND entity=doc.entity),(SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=doc.subject AND k.entity=doc.entity),(SELECT name FROM scent WHERE id=doc.subject),(SELECT name FROM house WHERE id=doc.subject),(SELECT json_extract(x.data,'$.legal_name') FROM doc x WHERE x.id=doc.subject AND x.entity=doc.entity AND x.kind='supplier'))"
+/** What a case that the system opened is about: the lot and store, or the order. Its topic alone names neither. */
+const pointers: Record<string, string> = {
+  transfer: "SELECT t.id,t.lot,l.code,k.name,b.name place,a.name origin FROM json_each(?2) j CROSS JOIN transfer t ON t.id=j.value AND t.entity=?1 JOIN lot l ON l.id=t.lot JOIN sku s ON s.id=l.sku JOIN scent k ON k.id=s.scent JOIN location a ON a.id=t.from_loc JOIN location b ON b.id=t.to_loc",
+  count: 'SELECT t.id,t.lot,l.code,k.name,b.name place FROM json_each(?2) j CROSS JOIN stock_count t ON t.id=j.value AND t.entity=?1 JOIN lot l ON l.id=t.lot JOIN sku s ON s.id=l.sku JOIN scent k ON k.id=s.scent JOIN location b ON b.id=t.location',
+  claim: "SELECT t.id,o.id 'order',o.number FROM json_each(?2) j CROSS JOIN parcel t ON t.id=j.value AND t.entity=?1 JOIN orders o ON o.id=t.order_id",
+  tender: "SELECT t.id,o.id 'order',o.number FROM json_each(?2) j CROSS JOIN tender t ON t.id=j.value AND t.entity=?1 JOIN orders o ON o.id=t.order_id",
+  extcancel: "SELECT t.id,o.id 'order',o.number FROM json_each(?2) j CROSS JOIN order_line t ON t.id=j.value JOIN orders o ON o.id=t.order_id AND o.entity=?1"
+}
+async function pointed(c: Ctx, rows: Row[]) {
+  await Promise.all(Object.entries(pointers).map(async ([k, sql]) => {
+    const of = rows.filter(r => r.kind === 'issue' && r.subject?.startsWith(k + ':')); if (!of.length) return
+    const found = new Map((await c.db.all(sql, c.entity, JSON.stringify(of.map(r => r.subject.slice(k.length + 1))))).map(({ id, ...x }) => [id, x]))
+    for (const r of of) r.point = found.get(r.subject.slice(k.length + 1))
+  })); return rows
+}
 const readers = (kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])] }
 const canRead = (c: Ctx, kind: string) => { const who = readers(kind); return kinds[kind].wide ? c.wide(...who) : c.has(...who) }
 /** Records that name a store are read by the people of that store. */
@@ -98,7 +113,7 @@ export const views: Record<string, View> = {
     }
   },
   /** What somebody still has to finish comes first, so no number of newer records can push it off the list. */
-  docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); const f = placed(c, p.kind), n = many(p, 100); return cut((await c.db.all(`SELECT *,${aboutDoc} about FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY state IN ('open','review','pending','working','waiting','draft') DESC,updated DESC LIMIT ${n + 1}`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg)).map(d => shapeDoc(c, d)), n) } },
+  docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); const f = placed(c, p.kind), n = many(p, 100), page = cut((await c.db.all(`SELECT *,${aboutDoc} about FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY state IN ('open','review','pending','working','waiting','draft') DESC,updated DESC LIMIT ${n + 1}`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg)).map(d => shapeDoc(c, d)), n); await pointed(c, page.items); return page } },
   /** How many records of each kind wait for a review or run out soon, so the list of records starts with the work. */
   records: { roles: all, async run(c) {
     const mine = Object.keys(kinds).filter(k => canRead(c, k)), counted = "kind,sum(state='review') review,sum(state='approved' AND expires IS NOT NULL AND expires<=?1+60*86400000) expiring,count(*) n"

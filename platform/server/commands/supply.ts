@@ -281,12 +281,12 @@ define({
   'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='held',rev=rev+1 WHERE id=?", l.id).add("INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,qty,location,'available',location,'quarantine','hold',lot,?,? FROM stock WHERE entity=? AND lot=? AND bucket='available' AND qty>0", c.actor.person, c.now, c.entity, l.id) } },
   'lot.reject': { roles: ['safety', 'buyer'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='rejected',rev=rev+1 WHERE id=?", l.id) } },
   'stock.move': {
-    roles: ['warehouse', 'manager'], place: i => i.location, input: { lot: id, location: id, from: oneOf('available', 'quarantine', 'damaged', 'exception', 'recall'), to: oneOf('quarantine', 'damaged', 'disposed', 'supplier_return'), qty: int(1), reason: s() },
-    // Recalled units leave only with a second signature from safety, and never back towards the shelf.
-    dual: (c, i) => i.from === 'recall' ? ['safety'] : null,
+    roles: ['warehouse', 'manager'], place: i => i.location, input: { lot: id, location: id, from: oneOf('available', 'quarantine', 'damaged', 'exception', 'recall'), to: oneOf('available', 'quarantine', 'damaged', 'disposed', 'supplier_return'), qty: int(1), reason: s() },
+    // Recalled units leave only with a second signature from safety, and never back towards the shelf. Missing units that turn up go on sale again once a second person has seen them, as after a count.
+    dual: (c, i) => i.from === 'recall' ? ['safety'] : i.from === 'exception' && i.to === 'available' ? ['manager', 'finance'] : null,
     async run(c, i) {
-      need(i.from !== i.to, 'SAME_BUCKET', 400); need(i.from !== 'recall' || ['disposed', 'supplier_return'].includes(i.to), 'RECALLED')
-      const l = await lotOf(c, i.lot); need(i.to !== 'supplier_return' || l.ownership !== 'own', 'OWNERSHIP'); if (i.to === 'supplier_return') returnable(c, l); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
+      need(i.from !== i.to, 'SAME_BUCKET', 400); need(i.to !== 'available' || i.from === 'exception', 'INPUT', 400, { field: 'to' }); need(i.from !== 'recall' || ['disposed', 'supplier_return'].includes(i.to), 'RECALLED')
+      const l = await lotOf(c, i.lot); if (i.to === 'available') c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); need(i.to !== 'supplier_return' || l.ownership !== 'own', 'OWNERSHIP'); if (i.to === 'supplier_return') returnable(c, l); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
       if (['disposed', 'supplier_return'].includes(i.to) && l.ownership !== 'consignment') post(c, await c.day(i.location), 'dispose:' + newId('x'), 'Stock ' + i.to, [[i.to === 'disposed' ? 'write_off' : 'payable:supplier', l.unit_cost * i.qty], ['inventory', -l.unit_cost * i.qty]])
     }
   },
@@ -331,10 +331,13 @@ define({
       if (!i.accept) { c.add("UPDATE stock_count SET state='rejected' WHERE id=?", k.id); return }
       const l = await lotOf(c, k.lot), diff = k.counted - k.book
       c.guard('BOOK_MOVED', "COALESCE((SELECT qty FROM stock WHERE entity=? AND lot=? AND location=? AND bucket='available'),0)=?", c.entity, k.lot, k.location, k.book)
-      if (diff > 0) move(c, k.lot, diff, null, [k.location, 'available'], 'count', k.id)
+      // Units found again are first the ones that were missing here. Their value never left the books, so only what goes beyond them is new.
+      const missing = diff > 0 ? (await c.db.one("SELECT qty FROM stock WHERE entity=? AND lot=? AND location=? AND bucket='exception'", c.entity, k.lot, k.location))?.qty ?? 0 : 0, back = Math.min(diff, missing), extra = diff - back
+      if (back > 0) move(c, k.lot, back, [k.location, 'exception'], [k.location, 'available'], 'count', k.id)
+      if (diff > 0 && extra > 0) move(c, k.lot, extra, null, [k.location, 'available'], 'count', k.id)
       // Missing units keep their value in the exception bucket. They are written off once, when someone disposes of the exception.
       if (diff < 0) { move(c, k.lot, -diff, [k.location, 'available'], [k.location, 'exception'], 'count', k.id); await openIssue(c, `Count short by ${-diff}`, 'count:' + k.id) }
-      if (diff > 0 && l.ownership !== 'consignment') post(c, await c.day(k.location), 'count:' + k.id, 'Count variance', [['inventory', diff * l.unit_cost], ['write_off', -diff * l.unit_cost]])
+      if (diff > 0 && extra > 0 && l.ownership !== 'consignment') post(c, await c.day(k.location), 'count:' + k.id, 'Count variance', [['inventory', extra * l.unit_cost], ['write_off', -extra * l.unit_cost]])
       c.add("UPDATE stock_count SET state='posted' WHERE id=?", k.id); return { posted: diff }
     }
   },
