@@ -49,7 +49,7 @@ test('every role in both markets gets a list, and every link opens for the role 
   const acts: Record<string, string> = { recall: 'recall.resolve', oversell: 'oversell.resolve', held: 'order.unhold', pick: 'pick.confirm', pack: 'parcel.pack', parcel: 'parcel.update', till: 'shift.close', payment: 'tender.match', refund: 'refund.confirm', payback: 'refund.confirm', visit: 'booking.attend', rma: 'rma.receive', inspect: 'rma.close', arrive: 'lot.receive', overdue: 'po.save', bill: 'po.invoice_fix', transfer: 'transfer.receive', lot: 'lot.release', count: 'count.approve', tester: 'tester.close', shift: 'shift.approve', bank: 'variance.explain', shop: 'connection.retry', trade: 'trade.dispatch', setup: 'location.save' }
   for (const j of jobs) {
     const r = routes.find(r => r.path === j.href.split('?')[0].replace(/records\/.*/, 'records/:kind')); assert(r, j.href); if (r.roles) assert.deepEqual(j.who.filter(x => !r.roles.includes(x)), [], j.id + ' leads to a closed screen')
-    if (j.id === 'approval' || j.id === 'renew') continue
+    if (['approval', 'refused', 'renew'].includes(j.id)) continue
     const may = acts[j.id] ? registry[acts[j.id]].roles : kinds[j.id].write; assert.deepEqual(j.who.filter(x => !may.includes(x)), [], j.id + ' is shown to someone who cannot finish it')
   }
   try { for (const m of ['ID', 'MY'] as const) for (const who of Object.keys(t.w[m].who)) { const { work } = await t.view(m, who, 'console'); assert(Array.isArray(work)); assert.deepEqual((await t.view(m, who, 'work')).work, work, 'the menu and the start page agree'); for (const x of work) assert(x.n > 0 && x.late <= x.n && x.href.startsWith('/staff'), `${who} ${x.id}`) } } finally { await t.close() }
@@ -61,5 +61,15 @@ test('the start page reads open work through indexes, not whole tables', async (
       const plan = await t.db.all(`EXPLAIN QUERY PLAN SELECT count(*) n FROM ${j.from}${j.from.includes('?8') ? '' : ' AND ?8 IS NOT NULL'}`, t.w.ID.entity, t.now, 'p', 's', 'n', '2026-12-10', null, '[]')
       const scans = plan.map(x => x.detail as string).filter(d => /^SCAN/.test(d) && !/VIRTUAL TABLE|CONSTANT ROW|\bq\b/.test(d)); assert.deepEqual(scans.filter(d => !/^SCAN (r|p)\b.*/.test(d) || !['recall', 'arrive', 'overdue'].includes(j.id)), [], j.id)
     }
+  } finally { await t.close() }
+})
+test('whoever asked learns who said no and why, or that nobody answered, for a day on the start page', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, ask = async (reason: string) => (await t.do('ID', 'finance', 'price.set', { sku: w.sku.S01, amount: 1000, reason })).pending as string, mine = async (id: string) => (await t.view('ID', 'finance', 'approvals')).items.find((a: any) => a.id === id), news = async (who: any) => (await t.view('ID', who, 'work')).work.find((x: any) => x.id === 'refused')
+    const no = await ask('Clearance'), late = await ask('Second try'), yes = await ask('Third try'); assert.equal(await news('finance'), undefined); assert.equal((await mine(no)).answer, undefined)
+    await t.do('ID', 'owner', 'approval.decide', { id: no, accept: false, reason: 'Below cost' }); const seen = await mine(no); assert.equal(seen.state, 'rejected'); assert.equal(seen.answer.reason, 'Below cost'); assert.equal(seen.answer.at, t.now); assert.equal(seen.answer.name, (await t.db.one('SELECT name FROM staff WHERE id=?', w.who.owner.staff))!.name)
+    assert.equal((await news('finance')).n, 1); assert.equal(await news('owner'), undefined); await t.do('ID', 'owner', 'approval.decide', { id: yes, accept: true, reason: 'Agreed' }); assert.equal((await mine(yes)).answer.reason, 'Agreed'); assert.equal((await news('finance')).n, 1)
+    t.now = (await mine(late)).expires + 1; assert.equal((await mine(late)).state, 'expired'); assert.equal((await news('finance')).n, 1, 'the no of three days ago is no longer news'); t.now += 86400000; assert.equal(await news('finance'), undefined)
   } finally { await t.close() }
 })

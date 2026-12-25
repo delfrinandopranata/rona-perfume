@@ -50,6 +50,9 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
     const s = JSON.parse(a.summary), mine = a.requester === c.actor.person, places = c.places(...s.approvers), covers = c.has(...s.approvers) && (places === null || registry[a.op]?.wide !== true && (!s.place || s.place === '*' || places.includes(s.place)))
     return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: s.input, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
   })
+  // Whoever asked learns who answered, when and why. The trail keeps that. Without an answer in time a request has ended, also before the nightly run marks it.
+  const answers = new Map((await c.db.all("SELECT a.correlation id,a.at,a.reason,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name FROM audit a WHERE a.entity=?1 AND a.correlation IN (SELECT value FROM json_each(?2)) AND a.op='approval.decide'", c.entity, JSON.stringify(rows.filter((a: Row) => a.approver).map((a: Row) => a.id)))).map(({ id, ...x }) => [id, x]))
+  for (const a of rows as Row[]) { if (answers.has(a.id)) a.answer = answers.get(a.id); if (a.state === 'pending' && a.expires <= c.now) a.state = 'expired' }
   // Some requests name only a row. Whoever decides needs what stands in it: the amount, the lot, the shop as it is now.
   const facts: Record<string, [string, string]> = {
     'tender.return': ['id', "SELECT order_id 'order',amount,kind FROM tender WHERE id=? AND entity=?"], 'gift_value.cancel': ['id', 'SELECT g.value amount,t.kind FROM gift_value g JOIN tender t ON t.id=g.tender WHERE g.id=? AND g.entity=?'],
@@ -91,7 +94,7 @@ export const views: Record<string, View> = {
         c.has(...back) ? c.db.all("SELECT kind,count(*) n FROM doc WHERE entity=? AND kind IN ('issue','takedown') AND state<>'closed' GROUP BY kind", c.entity) : [],
         c.has(...back) ? c.db.one("SELECT count(*) n FROM oversell WHERE entity=? AND state='open'", c.entity) : null,
         approvalsFor(c)])
-      return { work: await todo(c, ap.filter(a => a.can)), orders, stock, holds, deposits: dep?.n ?? null, channels: conns.map(x => ({ ...x, coverage: x.last_ok ? 'known' : 'unknown' })), cases, oversell: over?.n ?? null, approvals: ap.filter(a => a.can || (a.mine && a.state === 'pending' && a.expires > c.now)).length }
+      return { work: await todo(c, ap), orders, stock, holds, deposits: dep?.n ?? null, channels: conns.map(x => ({ ...x, coverage: x.last_ok ? 'known' : 'unknown' })), cases, oversell: over?.n ?? null, approvals: ap.filter(a => a.can || (a.mine && a.state === 'pending' && a.expires > c.now)).length }
     }
   },
   /** What somebody still has to finish comes first, so no number of newer records can push it off the list. */
@@ -105,7 +108,7 @@ export const views: Record<string, View> = {
   } },
   doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', `SELECT *,${aboutDoc} about FROM doc WHERE id=? AND entity=?`, p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); return { ...x, history: await c.db.all('SELECT rev,state,person,note,at FROM doc_rev WHERE id=? ORDER BY at DESC LIMIT 50', d.id) } } },
   /** The list of the start page alone, for the counts in the menu. */
-  work: { roles: all, run: async c => ({ work: await todo(c, (await approvalsFor(c)).filter(a => a.can)) }) },
+  work: { roles: all, run: async c => ({ work: await todo(c, await approvalsFor(c)) }) },
   approvals: { roles: all, run: async c => ({ items: await approvalsFor(c) }) },
   staff: { roles: ['owner', 'admin'], run: async c => ({ items: await c.db.all("SELECT t.id,t.person,t.handle,t.name,t.state,(SELECT group_concat(role||'@'||location,', ') FROM staff_grant g WHERE g.staff=t.id) grants FROM staff t WHERE t.entity=? ORDER BY t.name", c.entity) }) },
   organisation: { roles: all, run: async c => ({ locations: await c.db.all('SELECT l.*,(SELECT group_concat(warehouse) FROM store_source s WHERE s.store=l.id) sources FROM location l WHERE entity=?', c.entity), switches: c.has(...back) ? await c.db.all('SELECT * FROM launch_switch WHERE entity=? ORDER BY seq DESC LIMIT 40', c.entity) : [], settings: c.has('owner', 'finance', 'manager') ? await c.db.all('SELECT key,value FROM setting WHERE entity=?', c.entity) : [], merchants: c.has('owner', 'finance', 'manager') ? await c.db.all('SELECT id,kind,label,reference,state FROM merchant WHERE entity=?', c.entity) : [], tills: await c.db.all('SELECT * FROM till WHERE entity=?', c.entity) }) },
