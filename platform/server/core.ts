@@ -95,6 +95,8 @@ export type Check = ((v: any, path: string) => any) & { shape?: Shape }
 const as = (shape: Shape, f: Check): Check => { f.shape = shape; return f }
 export const shapeOf = (fields: Record<string, Check>): Record<string, Shape> => Object.fromEntries(Object.entries(fields).map(([k, c]) => [k, c.shape ?? { t: 'text' }]))
 const bad = (p: string): never => { throw new Fail('INPUT', 400, { field: p }) }
+/** Splits a bank line's own words from the hidden tail that tells two lines with the same words apart. Typed text can not hold it. */
+export const TAIL = '\u001f'
 export const s = (max = 200, min = 1): Check => as({ t: 'text', min, max }, (v, p) => typeof v === 'string' && v.trim().length >= min && v.length <= max && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(v) ? v.trim() : bad(p))
 export const id: Check = as({ t: 'id' }, (v, p) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(v) ? v : bad(p))
 export const int = (min = 0, max = 10000000000): Check => as({ t: 'int', min, max }, (v, p) => Number.isSafeInteger(v) && v >= min && v <= max ? v : bad(p))

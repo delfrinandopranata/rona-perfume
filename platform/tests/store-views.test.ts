@@ -113,6 +113,15 @@ test('money the bank took is a stated charge, and money that came in still needs
     await refuses(t.do('MY', 'finance', 'bank.match', { bank: fee, targets: [], fee: 1200, note: 'Again' }), 'BANK')
   } finally { await t.close() }
 })
+test('bank lines with the same words are kept apart by day and amount, and a file loaded twice adds nothing', async () => {
+  const t = await open()
+  try {
+    const fee = (day: string, amount = -1000) => ({ reference: 'ADMIN FEE', amount, day }), load = (...rows: any[]) => t.do('MY', 'finance', 'bank.import', { account: 'MAIN', rows }), dec = [fee('2026-12-10'), fee('2026-12-10'), fee('2026-12-10', -50), { reference: 'IN-1', amount: 500, day: '2026-12-10' }]
+    assert.deepEqual(await load(fee('2026-11-10')), { added: 1, kept: 0 }); assert.deepEqual(await load(...dec), { added: 4, kept: 0 }); assert.deepEqual(await load(...dec), { added: 0, kept: 4 }); assert.deepEqual(await load(fee('2026-11-10'), ...dec, fee('2026-12-11')), { added: 1, kept: 5 })
+    const bank = (await t.view('MY', 'finance', 'settlements')).bank.filter((b: any) => b.amount < 0); assert.equal(bank.length, 5); assert(bank.every((b: any) => b.reference === 'ADMIN FEE'), 'the bank’s own words are shown')
+    const both = await Promise.allSettled([load({ reference: 'NEW', amount: 1, day: '2026-12-10' }), load({ reference: 'NEW', amount: 2, day: '2026-12-10' })]), n = both.filter(x => x.status === 'fulfilled').length; assert(n >= 1); assert.equal((await t.view('MY', 'finance', 'settlements')).bank.filter((b: any) => b.reference === 'NEW').length, n, 'two people at once lose nothing in silence')
+  } finally { await t.close() }
+})
 test('records are counted for the people who may read them, and named by what they are about', async () => {
   const t = await open()
   try {
