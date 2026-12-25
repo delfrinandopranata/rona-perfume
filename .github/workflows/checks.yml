@@ -1,0 +1,70 @@
+# Every pull request is checked here, and merged by itself once every check has passed.
+# Runs on GitHub's standard runners, which cost nothing for a public repository. It publishes nothing.
+name: Checks
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+permissions:
+  contents: read
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  server:
+    name: Server, types, build and release gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run verify
+      - run: npm run import:demo && npm run budget
+      - run: npm run platform:rehearse
+  screens:
+    name: Browser and phone ${{ matrix.part }} of 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      # The screen tests ask for the full playwright package, which brings its own Chromium. Same version as playwright-core in package.json.
+      - run: npm install --no-save "playwright@$(node -p "require('./package.json').devDependencies['playwright-core']")" && npx playwright install --with-deps chromium
+      - run: npm run platform:build && node platform/tests/prepare.ts
+      - run: node --test --test-concurrency=2 --test-shard=${{ matrix.part }}/4 "platform/tests/screens/*.test.mjs" "tests/acceptance/screens/*.test.ts" "tests/acceptance/browser/*.test.mjs" "tests/acceptance/platform/*.test.mjs"
+  merge:
+    name: Merge when green
+    needs: [server, screens]
+    # A draft waits for its author. A pull request from a copy of the repository is never merged by itself.
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One at a time per target, so that two green pull requests can't pass each other untested.
+    concurrency: { group: "merge-${{ github.base_ref }}", cancel-in-progress: false }
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # This job holds write access, so it runs no code from the pull request.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.base_ref }}
+          TESTED: ${{ github.sha }}
+        run: |
+          pr=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '[.state, .draft, .head.sha, .base.ref] | join(" ")')
+          if [ "$pr" != "open false $HEAD $BASE" ]; then echo "::notice::The pull request changed after these checks, so it is not merged from here."; exit 0; fi
+          before=$(gh api "repos/$REPO/commits/$TESTED" --jq '.parents[0].sha')
+          now=$(gh api "repos/$REPO/git/ref/heads/$BASE" --jq '.object.sha')
+          if [ "$before" != "$now" ]; then echo "::error::$BASE moved to $now after these checks began. Merge $BASE into this branch and push, and the checks run again."; exit 1; fi
+          gh api -X PUT "repos/$REPO/pulls/$NUMBER/merge" -f merge_method=merge -f sha="$HEAD" --jq .message

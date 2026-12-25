@@ -10,6 +10,15 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 - Each blocked or waiting requirement names its reason and next action in that file.
 - The staff phone tests take two minutes per language. They are one file each, so run them side by side.
 
+## Pull requests
+
+`.github/workflows/checks.yml` checks every pull request on GitHub: `npm run verify`, the recovery rehearsal, and all browser and phone tests in four parts. When all of them pass, the pull request merges by itself.
+
+- Keep a pull request as a draft while it must not merge. Marking it ready runs the checks and merges it.
+- If the target branch moved while the checks ran, the merge step stops and says so. Merge the target branch in and push.
+- A pull request from a copy of the repository is checked but never merged by itself. GitHub also refuses the automatic merge of a change to the workflow file.
+- Merging publishes nothing. `npm run platform:deploy` stays a separate step.
+
 ## Store limits
 
 A role held for one store reads and changes only that store. A command says so in one of three ways: `place` names the store, `c.at(...)` checks it inside, or `wide` asks for a role held for the whole company (`'asker'` lets the second person come from one store). A view uses `wide`, `within` or `scoped`. Two exceptions are deliberate: customers may bring goods back to any store, and a manager of one store may stop all sales in an emergency but not start them again. `tests/acceptance/server/scope.test.ts` and `acts.test.ts` try every read and every action as staff of another store, so a new one without a limit fails there.
