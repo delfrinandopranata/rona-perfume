@@ -13,7 +13,6 @@ jobs:
   checks:
     name: Checks
     uses: ./.github/workflows/suite.yml
-    with: { commit: "${{ github.sha }}" }
   merge:
     name: Merge
     needs: checks
@@ -23,14 +22,13 @@ jobs:
       contents: write
       pull-requests: write
     uses: ./.github/workflows/land.yml
-    with: { tested: "${{ github.sha }}" }
   # Another pull request was merged while this one was checked. The new result is checked once more in full, up to two times.
   checks2:
     name: Second checks
     needs: merge
     if: ${{ needs.merge.outputs.next }}
     uses: ./.github/workflows/suite.yml
-    with: { commit: "${{ needs.merge.outputs.next }}" }
+    with: { base: "${{ needs.merge.outputs.next }}" }
   merge2:
     name: Second merge
     needs: [merge, checks2]
@@ -38,13 +36,13 @@ jobs:
       contents: write
       pull-requests: write
     uses: ./.github/workflows/land.yml
-    with: { tested: "${{ needs.merge.outputs.next }}" }
+    with: { base: "${{ needs.merge.outputs.next }}" }
   checks3:
     name: Third checks
     needs: merge2
     if: ${{ needs.merge2.outputs.next }}
     uses: ./.github/workflows/suite.yml
-    with: { commit: "${{ needs.merge2.outputs.next }}" }
+    with: { base: "${{ needs.merge2.outputs.next }}" }
   merge3:
     name: Third merge
     needs: [merge2, checks3]
@@ -52,4 +50,4 @@ jobs:
       contents: write
       pull-requests: write
     uses: ./.github/workflows/land.yml
-    with: { tested: "${{ needs.merge2.outputs.next }}", last: true }
+    with: { base: "${{ needs.merge2.outputs.next }}", last: true }

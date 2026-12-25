@@ -1,10 +1,10 @@
 # Merges a pull request whose merged result has passed all checks. checks.yml calls it.
-# When the target moved in the meantime it merges nothing, and names the new merged result to check instead.
+# When the target moved in the meantime it merges nothing, and names the commit it moved to, so that everything is checked again on top of that.
 name: Land
 on:
   workflow_call:
     inputs:
-      tested: { type: string, required: true }
+      base: { type: string, default: '' }
       last: { type: boolean, default: false }
     outputs:
       next: { value: "${{ jobs.merge.outputs.next }}" }
@@ -27,20 +27,14 @@ jobs:
           NUMBER: ${{ github.event.pull_request.number }}
           HEAD: ${{ github.event.pull_request.head.sha }}
           BASE: ${{ github.base_ref }}
-          TESTED: ${{ inputs.tested }}
+          TESTED: ${{ inputs.base }}
+          FIRST: ${{ github.sha }}
           LAST: ${{ inputs.last }}
         run: |
           pr=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '[.state, .draft, .head.sha, .base.ref] | join(" ")')
           if [ "$pr" != "open false $HEAD $BASE" ]; then echo "::notice::The pull request changed after these checks, so it is not merged from here."; exit 0; fi
-          before=$(gh api "repos/$REPO/commits/$TESTED" --jq '.parents[0].sha')
+          before=${TESTED:-$(gh api "repos/$REPO/commits/$FIRST" --jq '.parents[0].sha')}
           now=$(gh api "repos/$REPO/git/ref/heads/$BASE" --jq '.object.sha')
           if [ "$before" = "$now" ]; then gh api -X PUT "repos/$REPO/pulls/$NUMBER/merge" -f merge_method=merge -f sha="$HEAD" --jq .message; exit 0; fi
           if [ "$LAST" = true ]; then echo "::error::$BASE kept moving while this was checked. Merge $BASE into this branch and push."; exit 1; fi
-          # Asking for the pull request makes GitHub work out the merged result again, which takes a few seconds.
-          for i in $(seq 20); do
-            read -r able next < <(gh api "repos/$REPO/pulls/$NUMBER" --jq '"\(.mergeable) \(.merge_commit_sha)"')
-            if [ "$able" = false ]; then echo "::error::$BASE moved and now conflicts with this branch. Merge $BASE into it and push."; exit 1; fi
-            if [ "$able" = true ] && [ "$(gh api "repos/$REPO/commits/$next" --jq '.parents[0].sha')" = "$now" ]; then echo "next=$next" >> "$GITHUB_OUTPUT"; echo "::notice::$BASE moved, so everything is checked again on top of it."; exit 0; fi
-            sleep 5
-          done
-          echo "::error::GitHub did not work out the merged result. Merge $BASE into this branch and push."; exit 1
+          echo "next=$now" >> "$GITHUB_OUTPUT"; echo "::notice::$BASE moved, so everything is checked again on top of it."
