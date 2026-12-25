@@ -1,23 +1,14 @@
 # Open defects
 
-25 December 2026, `build/platform` 62fce5f, synthetic data on a local D1 engine. All were found in Indonesia. The code is the same for Malaysia. The tests are in `server/acts.test.ts`.
+25 December 2026, `build/platform` 7eca339, synthetic data on a local D1 engine. Both were found in Indonesia and Malaysia.
 
-Each action below was tried by people whose role covers the second store only, on something that belongs to the first store. It went through. The expected answer is a refusal. When one role succeeds, the record has changed, so the other roles of the same action could not always be judged.
+| No. | Check | What happens | Expected | Test |
+|---|---|---|---|---|
+| 25 | R002.1 | A visitor starts to load the shop's product list while no finished copy is stored. Staff stop a product before the copy is saved. The old copy is saved after the stop and shows the product for up to ten minutes. `UPDATE shop_page ... WHERE body<>''` finds no copy to mark. The same happens shortly after another change, because the mark then leaves an empty copy. An order for the product is still refused | The change is marked even when no copy is stored, so the old list is not kept | `server/oldlist.test.ts` |
+| 26 | R089.1 | Goods sold by one store and taken back by another wait in the second store's quarantine. Its manager does not see them on the returns page or the start page, because both go by the store that sold them. The selling store cannot finish the return (`RETURN_LOCATION`) | The store that holds the goods sees the return and can finish it | `server/anystore.test.ts` |
 
-| No. | Check | Actions that go through | Roles seen |
-|---|---|---|---|
-| 20 | R006.3 | A connected shop that ships from another store: `import.stage`, `import.reject`, `listing.save`, `alias.order`, `connection.retry`, `connection.test`, `offer.check`, `offer.send`, `outbox.confirm`, `shopreturn.close` | channels. Also owner for `connection.test`, manager for `offer.check` and `shopreturn.close` |
-| 21 | R006.3 | A customer whom only another store has served: `customer.verify`, `customer.erase`. The profile itself is refused to the same person | care, and adviser and manager for `customer.verify` |
-| 22 | R006.3 | Matching a waiting payment to an order of another store: `tender.match` | finance |
-| 23 | R006.3 | A personal label for an order of another store: `doc.move` to approved and printed, `label.reprint` | manager, adviser |
-| 24 | R006.3 | Opening a return for an order of another store: `rma.open` | cashier |
+Number 24 of the sixth round is no defect: customers may bring goods back to any store. Numbers 20 to 23 are closed on this revision.
 
-Number 24 is a defect only if a customer may not return goods at any store. No document says which it is. `rma.receive` fits the same question: a warehouse person of the second store could take in a return of the first store at their own store.
-
-Closed off as expected: 54 other requests on orders, payments, parcels, returns, stock, counts, prices, tills, visits, trade orders and care requests, and every action marked as company-wide.
-
-Not judged as defects: `lot.hold` and `lot.reject` work from any store, and they change the batch in every store. `gift_value.cancel` and a cash `refund.confirm` through the person's own till were not tried.
-
-The three defects of the fifth round are closed on this revision.
+Passed on this revision with an old product list, in both countries: a product recalled, held, held for the website or held with its batch cannot be quoted or ordered, also on a quote from before. A new price is quoted before it is paid. The last bottle is sold once.
 
 Not proven by any test here: live marketplace accounts, payment providers, carriers, a real device, the deployed Cloudflare account, and whether the tax offices accept these files. The marketplace checks use stand-in sellers. A pass here is not legal, tax, payment, seller or independent security approval.

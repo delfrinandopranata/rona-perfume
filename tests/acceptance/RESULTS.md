@@ -2,16 +2,16 @@
 
 Revision 4dd9366, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
+✅ 287 pass · ❌ 2 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on 4dd9366 gave 289 of 289. It was not repeated on 62fce5f. On 62fce5f these files were run: `server/scope.test.ts` (4 of 4), `server/start.test.ts` (4 of 4), `server/packing.test.ts` (3 of 3) and `server/acts.test.ts` (3 of 7). R006.3 is marked with the four tests of `acts.test.ts` that fail.
+The full run on 4dd9366 gave 289 of 289. It was not repeated on 7eca339. On 7eca339 these files were run: `server/acts.test.ts` (7 of 7), `server/scope.test.ts` (4 of 4), `server/start.test.ts` (4 of 4), `server/oldlist.test.ts` (12 of 14) and `server/anystore.test.ts` (2 of 4). R002.1 and R089.1 are marked with the tests that fail.
 
 | | Check | Expected | Note |
 |---|---|---|---|
 | ✅ | R001.1 | 16:30 UTC on 24 December is 25 December for a Bali store, 24 December for Jakarta and 25 December for Jayapura and Kuala Lumpur |  |
 | ✅ | R001.2 | A Malaysian store is refused stock from an Indonesian warehouse and neither balance moves |  |
 | ✅ | R001.3 | A store cannot be created with a currency or time zone that does not fit its market |  |
-| ✅ | R002.1 | Withdrawing Malaysian partner listings hides them there and leaves the Indonesian Rona listing visible |  |
+| ❌ | R002.1 | Withdrawing Malaysian partner listings hides them there and leaves the Indonesian Rona listing visible | a stop made while a visitor loads the list leaves the product on it for ten minutes |
 | ✅ | R002.2 | A direct order request for the held variant is refused |  |
 | ✅ | R002.3 | A hold shows its owner, reason, evidence and next review date |  |
 | ✅ | R002.4 | A hold with a later start date begins on that date and not before |  |
@@ -25,7 +25,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on 62fce5f. On 62fc
 | ✅ | R005.4 | An expired session is refused |  |
 | ✅ | R006.1 | Finance reads landed cost and a picker gets no cost field at all |  |
 | ✅ | R006.2 | Suspending a shop refuses its next API and export request |  |
-| ❌ | R006.3 | Every role is refused each action outside its scope | actions on another store go through: matching a payment, opening a return, a connected shop, a customer profile, a personal label |
+| ✅ | R006.3 | Every role is refused each action outside its scope |  |
 | ✅ | R007.1 | A requester cannot approve their own refund, including from a second login |  |
 | ✅ | R007.2 | Changing an amount after approval invalidates the approval |  |
 | ✅ | R007.3 | An approval cannot be used twice |  |
@@ -205,7 +205,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on 62fce5f. On 62fc
 | ✅ | R087.2 | A reopened dispute links to its original period |  |
 | ✅ | R088.1 | IDR and MYR are never added together |  |
 | ✅ | R088.2 | A return updates its cohort and leaves the original sale |  |
-| ✅ | R089.1 | An opened bottle goes to quarantine |  |
+| ❌ | R089.1 | An opened bottle goes to quarantine | the store that holds returned goods does not see them waiting when another store sold them |
 | ✅ | R089.2 | A platform refund does not restock by itself |  |
 | ✅ | R090.1 | A marketing user cannot read health notes |  |
 | ✅ | R090.2 | Missing identifiers open an investigation and no diagnosis is stored |  |

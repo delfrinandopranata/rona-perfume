@@ -37,6 +37,8 @@ One idea carries the shop. A Rona scent stands on its own colour, with its name 
 - Staff screens keep paper grounds. They may use a field colour to mark a scent, never for a state: good, warn and bad keep their own tones.
 - The bottle, vial and ingredient pictures in `platform/web/public/assets/scent` are cut from or drawn for the campaign concept. They are illustrations, and their alternative text says so. Replace them with approved photographs before launch.
 - Staff screens open with one focus: the figure that decides today's work, set large in DM Sans, with supporting figures small beside it (`Focus` in `platform/web/src/staff/office/parts.tsx`). It turns red only when something is wrong. A scent in a list carries a small round mark in its field colour, always beside its name (`Scent`). On a phone the first cell of a table row is the heading of its card.
+- Month end is one road of five steps: tills and payments, marketplace payouts, bank, close, tax file. `MonthStep` (`platform/web/src/staff/finance/Path.tsx`) wraps every screen on it, marks where you are and keeps the next step at the foot of the window once a month is over. `/staff/month` lists what is open, first things first. A bank line left open does not stop the close.
+- An action that needs a role for the whole company is not offered to a person limited to stores. `Limited` says why in its place.
 - Method: one reference, one signature, reviewed by screenshot, after the MIT-licensed Motionsites-AI web builder guide. None of its code or media is in this repository.
 
 ## Customer journey
