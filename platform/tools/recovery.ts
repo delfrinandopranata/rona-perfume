@@ -10,7 +10,7 @@ export interface Copy { format: 1; at: number; auditSeq: number; tables: Record<
 export interface Totals { journal: Rows; stock: Rows; consent: Rows; customers: number; orders: number }
 const all = async (db: D1Database, sql: string, ...a: any[]) => (await db.prepare(sql).bind(...a).all()).results as Rows
 /** Sign-in material never leaves with a recovery copy. Staff enrol again after a restore. */
-const skip = ['session', 'invite', 'throttle', 'oauth_state', 'idem', 'usage_day', 'quote', 'basket', 'shop_page']
+const skip = ['session', 'invite', 'throttle', 'oauth_state', 'idem', 'usage_day', 'quote', 'basket', 'shop_page', 'push_key', 'push_device']
 const secretColumns: Record<string, string[]> = { staff: ['totp', 'key_hash', 'recovery_hash'], connection: ['token_enc', 'refresh_enc'] }
 
 export async function totals(db: D1Database): Promise<Totals> {
@@ -28,6 +28,8 @@ export async function take(db: D1Database, at: number): Promise<Copy> {
     if (skip.includes(name)) continue
     const drop = secretColumns[name] ?? []; tables[name] = (await all(db, `SELECT ${(await columns(db, name)).filter(c => !drop.includes(c)).map(c => `"${c}"`).join(',')} FROM "${name}"`))
   }
+  // The key and the devices stay behind, so messages to them start switched off and an owner decides again.
+  if (tables.setting) tables.setting = tables.setting.filter(r => r.key !== 'push')
   return { format: 1, at, auditSeq, tables, totals: await totals(db) }
 }
 export function sealCopy(copy: Copy, key: string) { need(/^[0-9a-f]{64}$/.test(key), 'RONA_RECOVERY_KEY must be 64 hex characters'); const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', Buffer.from(key, 'hex'), iv), body = Buffer.concat([c.update(JSON.stringify(copy)), c.final()]); return Buffer.concat([Buffer.from('RONA1'), iv, c.getAuthTag(), body]) }

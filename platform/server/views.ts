@@ -1,4 +1,5 @@
 // Staff reads. Every query is bound to the session's entity, then to the outlets its role covers.
+import { pushState } from './push.ts'
 import { TAIL, Fail, ground, need, newId, shapeOf, unseal } from './core.ts'
 import type { Row } from './core.ts'
 import { registry } from './bus.ts'
@@ -61,7 +62,7 @@ const reach = (c: Ctx) => {
 }
 export const views: Record<string, View> = {
   ...storeViews,
-  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, ...reach(c), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write), ...('location' in v.fields && c.has(...v.write) && !c.wide(...v.write) ? { at: c.places(...v.write)! } : {}) })) }) },
+  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, push: await pushState(c), ...reach(c), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write), ...('location' in v.fields && c.has(...v.write) && !c.wide(...v.write) ? { at: c.places(...v.write)! } : {}) })) }) },
   console: {
     roles: all, async run(c) {
       const f = scoped(c, all, 'o.location'), g = scoped(c, all, 'l.id')

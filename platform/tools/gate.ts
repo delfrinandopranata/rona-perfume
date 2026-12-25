@@ -4,6 +4,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { first } from '../server/head.ts'
+import { pushHosts } from '../server/vendors/push.ts'
 
 const root = join(import.meta.dirname, '..')
 /** Configuration that stays inside Workers Free, Static Assets and D1 Free. Everything unlisted is refused, so a new product needs a decision here first. */
@@ -28,12 +29,15 @@ export function checkSource(name: string, text: string) {
   if (/INSERT INTO \w+ (?:VALUES|SELECT)/.test(text)) out.push(`${name}: insert without a column list breaks when a column is added`)
   return out
 }
+/** Messages to staff phones go to the browsers' own free push hosts and nowhere else. A leading dot stands for any name below it. */
+export const push = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', '.push.apple.com', '.notify.windows.com']
+export const checkPush = (list: string[]) => list.filter(h => !push.includes(h)).map(h => `server/vendors/push.ts: unapproved push host ${h}`)
 export function checkMigration(name: string, sql: string) { return /\b(DROP\s+(TABLE|COLUMN|INDEX)|RENAME\s+(TO|COLUMN)|DELETE\s+FROM)\b/i.test(sql.replace(/--.*/g, '')) ? [`${name}: destructive change needs its own reviewed contract release`] : [] }
 export function checkPlan(p: any, now: number) { return !p ? ['No proof of the account plan. Billing is unknown, so nothing is deployed.'] : p.workers_plan !== 'free' ? ['The account is not on Workers Free.'] : !(now - Date.parse(p.checked_at) < 7 * 86400000) ? ['The plan proof is older than 7 days.'] : [] }
 export const parse = (t: string) => JSON.parse(t.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*/g, (_, s) => s ?? ''))
 const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p] })
 if (process.argv[1] === import.meta.filename) {
-  const file = process.argv.slice(2).find(x => !x.startsWith('--')) ?? join(root, 'wrangler.example.jsonc'), found = checkConfig(parse(String(readFileSync(file))))
+  const file = process.argv.slice(2).find(x => !x.startsWith('--')) ?? join(root, 'wrangler.example.jsonc'), found = [...checkConfig(parse(String(readFileSync(file)))), ...checkPush(pushHosts)]
   for (const f of walk(join(root, 'server'))) found.push(...checkSource(f.slice(root.length + 1), String(readFileSync(f))))
   for (const f of [...walk(join(root, 'migrations')), ...walk(join(root, 'archive'))]) found.push(...checkMigration(f.slice(root.length + 1), String(readFileSync(f))))
   const dist = join(root, 'web/dist'); if (existsSync(dist)) { const files = walk(dist); if (files.length > 20000 || files.some(f => statSync(f).size > 25 * 1048576)) found.push('Static files exceed the Free limits') } else found.push('Build the web app first')

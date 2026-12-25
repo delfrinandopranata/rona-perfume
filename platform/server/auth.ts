@@ -94,7 +94,7 @@ export async function session(env: Env, token: string | null, now: number): Prom
   if (now - x.seen > 5 * 60000) await db.batch([db.q('UPDATE session SET seen=? WHERE hash=?', now, hash)])
   return loadActor(db, x.staff, hash, x.step_up)
 }
-export async function logout(env: Env, actor: Actor) { const db = new Db(env.DB); await db.batch([db.q('UPDATE session SET revoked=1 WHERE hash=?', actor.session)]) }
+export async function logout(env: Env, actor: Actor) { const db = new Db(env.DB); await db.batch([db.q('UPDATE session SET revoked=1 WHERE hash=?', actor.session), db.q('DELETE FROM push_device WHERE session=?', actor.session)]) }
 export async function stepUp(env: Env, actor: Actor, code: string, now: number) {
   const db = new Db(env.DB); await throttle(db, 'step:' + actor.staff, 8, 15 * 60000, now)
   const t = await db.must('STAFF', 'SELECT * FROM staff WHERE id=?', actor.staff)
