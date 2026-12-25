@@ -91,7 +91,7 @@ test('R036 a whole place is counted with a scanner and only differences wait for
   const w = await person(plain, 'warehouse', '/staff/transfers?part=sheet', 'MY', 390), lots = (await api(w, 'lots')).items, at = (await api(w, 'organisation')).locations.find(l => l.kind === 'store'), have = l => l.stock.find(s => s.location === at.id && s.bucket === 'available')?.qty ?? 0, a = lots.find(l => l.sku_code === 'S01' && have(l)), b = lots.find(l => l.sku_code === 'S02' && have(l))
   await p0(w, at.name); await w.getByLabel(new RegExp(a.code)).waitFor(); assert.ok(!(await w.locator('main').innerText()).match(/system/i))
   await beam(w, a.code); await beam(w, a.code); await w.waitForFunction(c => [...document.querySelectorAll('main li')].find(l => l.innerText.includes(c)).querySelector('input').value === '2', a.code)
-  await w.getByLabel(new RegExp(b.code)).fill(String(have(b))); await beam(w, 'NOT-HERE'); await see(w, 'This lot or product is not recorded here.'); await button(w, 'Send 2 counts').click(); await see(w, '2 counts sent.')
+  await w.getByLabel(new RegExp(b.code)).fill(String(have(b))); await beam(w, 'NOT-HERE'); await see(w, 'This lot or product is not recorded here.'); await button(w, 'Send counts (2)').click(); await see(w, 'Counts sent: 2.')
   const m = await person(plain, 'manager', '/staff/transfers?part=counts', 'MY'), open = (await api(m, 'lots')).counts; assert.deepEqual(open.map(c => c.lot_code), [a.code]); await see(m, a.code)
 })
 const p0 = (w, name) => w.getByLabel('Location').selectOption({ label: name })

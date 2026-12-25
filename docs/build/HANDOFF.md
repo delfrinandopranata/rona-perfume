@@ -5,7 +5,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 ## State
 
 - The server covers all 30 modules, with 40 staff screens and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
-- All 355 server tests and 76 browser, screen and release tests pass, with none pending.
+- At round 9 all 618 server tests and 160 browser, phone, screen and release tests pass, and the recovery rehearsal passes. `specs/status.json` names the evidence for each requirement.
 - `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`; never edit it by hand to a better state.
 - Each blocked or waiting requirement names its reason and next action in that file.
 - The staff phone tests take two minutes per language. They are one file each, so run them side by side.
@@ -20,6 +20,7 @@ Waiting for the test site: migrations 0025, 0026 and 0027 are not applied there 
 
 - Run Node 24. TypeScript runs directly, so use erasable syntax and `.ts` import endings.
 - Staff change: `POST /api/v1/staff/do/<command>` with JSON input, header `x-rona: 1` and `idempotency-key`. Staff read: `GET /api/v1/staff/<view>`. Commands are registered with `define()`, reads in `platform/server/views.ts`.
+- A staff change without an answer: `POST /api/v1/staff/settle` with `{op, key}` says whether it was saved, and closes the key for good when it was not. The screens use it through `platform/web/src/lib/unsure.ts` (`commit`), which `useDo` calls. New screens that send a change call `useDo` or `commit`, not `staff.do`.
 - A result of `{ "pending": "ap_…" }` means another person has to run `approval.decide`.
 - Refusals are `{ "code": "…", "detail": {} }`. `STEP_UP` asks for a fresh authenticator code at `/api/v1/staff/step-up`.
 - Reviewed records use `doc.save` and `doc.move` with the kinds in `platform/server/kinds.ts`.
