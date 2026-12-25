@@ -123,13 +123,14 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
   const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB); await throttle(db, 'look:' + await mac(env, 'ip', ip), 60, 600000, now)
   const o = await db.must('ORDER', 'SELECT o.*,l.name store,e.name seller,e.market FROM orders o JOIN location l ON l.id=o.location JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret)), g = JSON.parse(o.gift ?? '{}')
   const [lines, credits, parcels, pays] = await Promise.all([db.all(`SELECT l.sku,l.qty,l.cancelled,l.fulfilled,l.returned,l.net,l.unit,l.snapshot,k.volume_ul,c.slug,c.id scent,${received} received FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? ORDER BY l.id`, o.id), db.all("SELECT * FROM benefit WHERE source_order=?", o.id), db.all('SELECT state,tracking FROM parcel WHERE order_id=?', o.id), db.all('SELECT kind,label,reference FROM merchant WHERE entity=? AND state=\'active\' AND kind<>\'cash\'', o.entity)])
+  const asks = await db.all(`SELECT state,updated at FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)
   const mine = await db.all("SELECT subject,state,data FROM doc WHERE entity=? AND kind='review' AND id IN (SELECT value FROM json_each(?))", o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))
   const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
   return { sets: ((g.sets ?? []) as string[][]).map(x => x.map(called)), gift: g.message || g.recipient || g.wrap ? { recipient: g.recipient ?? '', wrap: !!g.wrap } : null,
     // The sender learns that an address arrived, never what it is.
     gift_code: g.ask_address && o.state === 'open' ? await giftCode(env, o) : null, gift_address: g.ask_address ? (g.address ? 'given' : 'waiting') : null,
     number: o.number, market: o.market, seller: o.seller, store: o.store, state: o.state, pay: o.pay, fulfil: o.fulfil, total: o.total, tax: o.tax, fee: o.fee, currency: o.currency, day: o.day, expires: o.expires, promise: g.promise, ready: !!o.ready_at, pickup: o.fulfil === 'pickup' && o.ready_at && o.pay === 'paid' && o.state === 'open' ? await pickupCode(env, o.id) : null,
-    lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, routes: o.pay === 'paid' ? [] : pays, credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))) }
+    lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, asks, routes: o.pay === 'paid' ? [] : pays, credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))) }
 }
 /** Opens one delivery gift. It names the order and proves itself, so nothing extra is stored. */
 const giftCode = async (env: Env, o: Row) => `${o.market}-${o.number}-${(await mac(env, 'gift', o.id)).slice(0, 12).toUpperCase()}`
@@ -161,6 +162,17 @@ export async function review(env: Env, raw: any, ip: string, now: number) {
   need(i.rating, 'INPUT', 400, { field: 'rating' }); need(!/@|(?:\d[\s-]?){8,}|https?:|www\./i.test(i.text), 'REVIEW_CONTACT', 400); need(!claimProblem(i.text), 'REVIEW_CLAIM', 400)
   await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'review',?,'review',1,NULL,?,NULL,'customer',NULL,?) ON CONFLICT(id) DO UPDATE SET state='review',rev=rev+1,live_rev=NULL,data=excluded.data,reviewer=NULL,updated=excluded.updated", key, o.entity, x.id, JSON.stringify({ rating: i.rating, text: i.text, lang: i.lang, order: o.id }), now)])
   return { state: 'review' }
+}
+const asked = "kind='care' AND json_extract(data,'$.topic')='Customer: return' AND json_extract(data,'$.order')=?"
+/** A buyer asks to send something back. It reaches the care inbox of the store that sold it. A person decides; no goods or money move here. */
+export async function askReturn(env: Env, raw: any, ip: string, now: number) {
+  const i = obj({ secret: s(100, 40), line: int(0, 499), qty: int(1, 500), reason: oneOf('damaged', 'wrong', 'reaction', 'mind', 'other'), seal: oneOf('sealed', 'opened'), note: opt(s(500), '') })(raw, ''), db = new Db(env.DB); await throttle(db, 'return:' + await mac(env, 'ip', ip), 20, 600000, now)
+  const o = await db.must('ORDER', 'SELECT id,entity,customer,location FROM orders WHERE lookup_hash=?', await sha(i.secret)), l = (await db.all(`SELECT l.fulfilled-l.returned kept,l.snapshot,k.volume_ul,${received} received FROM order_line l JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY l.id`, o.id))[i.line]
+  need(l?.received && i.qty <= l.kept, 'RETURN_NONE')
+  const note = [`${i.qty} × ${JSON.parse(l.snapshot).name}, ${l.volume_ul / 1000} ml`, i.seal, i.reason, i.note].filter(Boolean).join('. '), due = new Date(now + (i.reason === 'reaction' ? 0 : 2) * DAY).toISOString().slice(0, 10)
+  await db.batch([db.guard('RETURN_ASKED', `NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND state<>'closed' AND ${asked})`, o.entity, o.id),
+    db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", newId('dc'), o.entity, JSON.stringify({ topic: 'Customer: return', ...(o.customer ? { customer: o.customer } : {}), order: o.id, location: o.location, note, due }), now)])
+  return { state: 'open' }
 }
 export async function reviews(env: Env, m: string, slug: string) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market')), of = "FROM doc d JOIN scent c ON c.id=d.subject WHERE d.entity=? AND d.kind='review' AND d.state='approved' AND c.entity=d.entity AND c.state='published' AND c.slug=?", a = [e.id, id(slug, 'slug')]

@@ -35,6 +35,7 @@ export interface Order {
   pay: 'unpaid' | 'part' | 'paid' | 'review' | 'external'; fulfil: 'pickup' | 'delivery'; total: number; tax: number; fee: number; currency: string
   day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
   lines: { slug: string; reviewable: boolean; review: Review | null; name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
+  asks: { state: 'open' | 'working' | 'waiting' | 'closed'; at: number }[]
   parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]
 }
 export type Purpose = 'marketing' | 'reminder' | 'journal' | 'attribution'

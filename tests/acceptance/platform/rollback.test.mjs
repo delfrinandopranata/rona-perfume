@@ -9,7 +9,7 @@ import {root} from '../lib/repo.mjs'
 const git = (...a) => execFileSync('git', a, {cwd: root, encoding: 'utf8'}).trim()
 /** The server from just before the newest migration, laid over today's schema. */
 async function older(t, use) {
-  const now = readdirSync(`${root}/platform/migrations`).sort(), added = git('log', '--diff-filter=A', '-1', '--format=%H', '--', `platform/migrations/${now.at(-1)}`)
+  const now = readdirSync(`${root}/platform/migrations`).sort(), added = git('log', '--first-parent', '-m', '--diff-filter=A', '-1', '--format=%H', '--', `platform/migrations/${now.at(-1)}`)
   if (!added) return t.todo('the history that holds the earlier server is missing')
   const dir = mkdtempSync(`${tmpdir()}/rona-older-`)
   try {

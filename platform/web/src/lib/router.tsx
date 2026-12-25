@@ -2,9 +2,27 @@ import { useSyncExternalStore } from 'react'
 import type { AnchorHTMLAttributes, ComponentType } from 'react'
 
 const subs = new Set<() => void>(), tell = () => subs.forEach(f => f())
-addEventListener('popstate', tell)
+/** How far each page was read stays with its entry in the browser's history, so Back returns to that place even when the page has to load first. */
+const keep = () => { clearTimeout(later); if (!seeking) history.replaceState({ ...history.state, y: Math.round(scrollY) }, '') }, still = () => { seeking = 0 }
+let later = 0, seeking = 0
+function seek(y: number, until = Date.now() + 5000) {
+  const turn = ++turns; seeking = turn
+  const step = () => {
+    if (seeking !== turn) return
+    const room = document.documentElement.scrollHeight - innerHeight, done = room >= y || Date.now() > until
+    if (done) { scrollTo(0, y); requestAnimationFrame(() => { if (seeking === turn) seeking = 0 }) } else requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+let turns = 0
+history.scrollRestoration = 'manual'
+if (history.state?.y > 0) seek(history.state.y)
+addEventListener('scroll', () => { clearTimeout(later); later = window.setTimeout(keep, 200) }, { passive: true }); addEventListener('pagehide', keep)
+for (const k of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(k, still, { passive: true })
+// A link inside the page also lands here, without a stored place. The browser has already moved for it.
+addEventListener('popstate', e => { clearTimeout(later); tell(); if (e.state) seek(e.state.y ?? 0) })
 export const useUrl = () => useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f) }, () => location.pathname + location.search)
-export function go(to: string, replace = false) { history[replace ? 'replaceState' : 'pushState'](null, '', to); tell(); if (!replace) { scrollTo(0, 0); requestAnimationFrame(() => document.getElementById('main')?.focus({ preventScroll: true })) } }
+export function go(to: string, replace = false, top = !replace) { if (replace) history.replaceState(history.state ?? {}, '', to); else { still(); keep(); history.pushState({}, '', to) } tell(); if (top) { still(); scrollTo(0, 0); requestAnimationFrame(() => document.getElementById('main')?.focus({ preventScroll: true })) } }
 export function Link({ href, onClick, ...p }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   return <a href={href} {...p} onClick={e => { onClick?.(e); if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || p.target) return; e.preventDefault(); go(href) }} />
 }

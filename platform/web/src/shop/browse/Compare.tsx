@@ -1,20 +1,32 @@
+import type { CSSProperties, ReactNode } from 'react'
 import { money } from '../../lib/format.ts'
-import { Link } from '../../lib/router.tsx'
-import { Button, Table } from '../../ui/index.tsx'
+import { Button, cn } from '../../ui/index.tsx'
 import { useShop } from '../context.tsx'
-import { s } from '../lang.ts'
+import { isKey, s } from '../lang.ts'
+import { isSet } from '../lib/catalogue.ts'
+import { strength } from '../lib/search.ts'
+import type { Scent } from '../lib/types.ts'
 import { Poster } from '../tile.tsx'
-import { Head, PerMl, Vial, kindName, strengthName } from '../parts.tsx'
+import { AddButton, Head, PerMl, Stock, kindName } from '../parts.tsx'
 
+const Meter = ({ n }: { n: number }) => <span aria-hidden className="mt-1 flex gap-1">{[1, 2, 3, 4, 5].map(i => <span key={i} className={cn('h-2 flex-1 rounded-full', i <= n ? 'bg-wine' : 'bg-line')} />)}</span>
+/** One row for each question, so the same answer sits at the same height for every scent. */
 export function Compare() {
-  const { scents, list, toggle, route, currency, to } = useShop(), rows = scents.filter(x => list.includes(x.slug)), l = route.lang
-  if (!rows.length) return <Head title={s('cmp_t')} lead={s('cmp_empty')}><Button asChild className="justify-self-start"><Link href={to('collection')}>{s('see_collection')}</Link></Button></Head>
-  return <><Head title={s('cmp_t')} />
-    <div className="grid gap-x-6 gap-y-10 pb-12 sm:grid-cols-2 lg:grid-cols-3">{rows.map(x => <section key={x.slug} className="grid content-start gap-4"><Poster scent={x} heading="h2" eager /><Vial scent={x} lang={l} /><Button look="plain" size="sm" className="min-h-11 justify-self-start" aria-label={`${s('remove')}: ${x.name}`} onClick={() => toggle(x.slug)}>{s('remove')}</Button></section>)}</div>
-    <Table caption={s('cmp_t')} rows={rows} id={x => x.slug} cols={[
-      { head: s('notes_add'), cell: x => <b>{x.name}</b> }, { head: s('f_house'), cell: x => x.house }, { head: s('f_family'), cell: x => s(`fam_${x.family}`) }, { head: s('intensity'), cell: x => strengthName(x.intensity) },
-      { head: s('cmp_sizes'), cell: x => <ul className="grid gap-2">{x.items.map(i => <li key={i.id}>{kindName(i)}: <b className="tabular-nums">{money(i.price, currency)}</b><br /><PerMl item={i} /></li>)}</ul> },
-      { head: s('cmp_try'), cell: x => { const v = x.items.find(i => i.kind === 'vial'); return v ? s('yes_vial', { x: money(v.price, currency) }) : s('no_vial') } },
-    ]} />
+  const { scents, list, toggle, route, currency } = useShop(), rows = scents.filter(x => list.includes(x.slug)), rest = scents.filter(x => !isSet(x) && !list.includes(x.slug)), l = route.lang
+  const facts: [string, (x: Scent) => ReactNode][] = [
+    [s('opening'), x => x.copy[l]!.opening], [s('heart'), x => x.copy[l]!.heart], [s('drydown'), x => x.copy[l]!.drydown],
+    [s('f_family'), x => s(`fam_${x.family}`)], [s('intensity'), x => <>{s(`int_${strength(x.intensity)}`)}<Meter n={x.intensity} /></>], [s('occasion'), x => { const k = 'occ_' + x.occasion; return isKey(k) ? s(k) : '–' }],
+    [s('cmp_try'), x => { const v = x.items.find(i => i.kind === 'vial'); return v ? s('yes_vial', { x: money(v.price, currency) }) : s('no_vial') }],
+    [s('cmp_sizes'), x => <ul className="grid gap-3">{x.items.map(i => <li key={i.id}>{kindName(i)}<b className="block text-lg leading-tight tabular-nums">{money(i.price, currency)}</b><PerMl item={i} /></li>)}</ul>],
+    [s('store'), x => <Stock item={x.items[0]!} />],
+  ]
+  const row = 'grid grid-cols-[repeat(var(--n),minmax(9.5rem,1fr))] gap-x-4 lg:grid-cols-[9rem_repeat(var(--n),minmax(12rem,1fr))] lg:gap-x-6', head = 'sticky left-0 col-span-full justify-self-start pt-3 text-sm text-soft lg:static lg:col-span-1 lg:py-3'
+  return <><Head title={s('cmp_t')} lead={rows.length < 2 ? s('cmp_empty') : undefined} />
+    {rows.length > 0 && <div className="-mx-4 overflow-x-auto px-4 sm:-mx-8 sm:px-8"><div role="table" aria-label={s('cmp_t')} className="min-w-max lg:min-w-0" style={{ '--n': rows.length } as CSSProperties}>
+      <div role="row" className={row}><span role="columnheader" className="sr-only lg:not-sr-only"><span className="sr-only">{s('details')}</span></span>{rows.map(x => <div key={x.slug} role="columnheader" className="grid content-start gap-2 pb-4"><Poster scent={x} heading="h2" eager className="aspect-[4/5]" /><span className="text-sm">{x.house}</span><Button look="quiet" className="justify-self-start px-0" aria-label={`${s('remove')}: ${x.name}`} onClick={() => { toggle(x.slug); document.getElementById('main')?.focus({ preventScroll: true }) }}>{s('remove')}</Button></div>)}</div>
+      {facts.map(([name, tell]) => <div key={name} role="row" className={cn(row, 'border-t border-line')}><span role="rowheader" className={head}>{name}</span>{rows.map(x => <div key={x.slug} role="cell" className="min-w-0 pt-1 pb-3 font-bold break-words lg:py-3">{tell(x)}</div>)}</div>)}
+      <div role="row" className={cn(row, 'border-t border-line pt-4')}><span role="rowheader" className="sr-only lg:not-sr-only"><span className="sr-only">{s('add')}</span></span>{rows.map(x => <div key={x.slug} role="cell"><AddButton item={x.items[0]!} className="w-full px-2" /></div>)}</div>
+    </div></div>}
+    {rest.length > 0 && <section className="grid gap-4 pt-10"><h2 className="font-display text-4xl text-wine">{s('cmp_add')}</h2><div className="flex flex-wrap gap-2">{rest.map(x => <Button key={x.slug} look="plain" onClick={() => toggle(x.slug)}><span aria-hidden>+</span> {x.name}</Button>)}</div></section>}
   </>
 }

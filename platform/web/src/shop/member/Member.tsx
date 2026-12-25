@@ -10,7 +10,7 @@ import { isSet } from '../lib/catalogue.ts'
 import { zone } from '../lib/money.ts'
 import type { Profile, Purpose } from '../lib/types.ts'
 import { Credits, Forget, KeyForm, KeyPick } from '../order/Orders.tsx'
-import { Head } from '../parts.tsx'
+import { Head, Wait } from '../parts.tsx'
 
 export function Member() {
   const { keys, market } = useShop(), mine = keys.filter(k => k.market === market), [pick, setPick] = useState(''), key = mine.find(k => k.key === pick)?.key ?? mine[0]?.key ?? ''
@@ -18,7 +18,7 @@ export function Member() {
 }
 function Home({ secret }: { secret: string }) {
   const got = useLoad<Profile>(() => shop.post('profile', { secret, action: 'view' }) as Promise<Profile>, [secret]), [fresh, setFresh] = useState<Profile | null>(null), [busy, setBusy] = useState(''), [out, setOut] = useState<{ at: string; error?: ApiError; text?: string } | null>(null), p = fresh ?? got.data
-  if (!p) return got.error ? <Notice tone={got.error.code === 'PROFILE' ? 'plain' : 'bad'}>{explain(got.error)}</Notice> : <p role="status">{s('loading')}</p>
+  if (!p) return got.error ? <Notice tone={got.error.code === 'PROFILE' ? 'plain' : 'bad'}>{explain(got.error)}</Notice> : <Wait />
   async function act(at: string, body: Row, text = s('saved')) { setBusy(at); setOut(null); try { setFresh(await shop.post('profile', { secret, ...body }) as Profile); setOut({ at, text }); return true } catch (e) { setOut({ at, error: asError(e) }); return false } finally { setBusy('') } }
   const say = (at: string) => out?.at === at && <Notice tone={out.error ? 'bad' : 'good'}>{out.error ? explain(out.error) : out.text}</Notice>
   const props = { p, act, say, busy }

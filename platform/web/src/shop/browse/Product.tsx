@@ -7,7 +7,7 @@ import { isKey, s } from '../lang.ts'
 import { ReviewList } from './ReviewList.tsx'
 import { isSet, level } from '../lib/catalogue.ts'
 import type { Scent } from '../lib/types.ts'
-import { AddButton, Head, PerMl, Stock, StorePick, Vial, kindName, strengthName } from '../parts.tsx'
+import { AddButton, Elsewhere, Head, PerMl, Stock, StorePick, Vial, kindName, strengthName } from '../parts.tsx'
 import { Bottle, Word, fieldOf } from '../stage.tsx'
 
 export function Product() {
@@ -30,8 +30,8 @@ function Page({ scent }: { scent: Scent }) {
       <form data-field="paper" className="grid content-start gap-4 bg-(--field) p-4 pt-6 text-(--on) sm:px-8 lg:self-center lg:rounded-lg lg:p-6" onSubmit={e => e.preventDefault()}>
         <div className="grid gap-2"><p className="font-bold">{scent.house}. <span className="font-normal text-soft">{s(scent.own ? 'own' : 'partner')}</span></p><p className="text-lg">{copy.story}</p></div>
         <fieldset className="grid gap-2"><legend className="pb-2 font-bold">{s('formats')}</legend>{scent.items.map(i => <label key={i.id} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-edge bg-surface px-3 py-2 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine"><input type="radio" name="format" className="size-5 accent-wine" checked={i.id === item.id} onChange={() => setPick(i.id)} /><span className="min-w-0 flex-1"><span className="block font-bold">{kindName(i)}</span><PerMl item={i} /></span><b className="tabular-nums">{money(i.price, currency)}</b></label>)}</fieldset>
-        <StorePick /><div aria-live="polite"><Stock item={item} /></div>
-        <div ref={buy} className="grid"><AddButton item={item} className="min-h-13 text-base" /></div>{!isSet(scent) && <Button look="plain" aria-pressed={on} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'shortlist_add')}</Button>}
+        <StorePick /><div aria-live="polite" className="grid gap-2"><Stock item={item} /><Elsewhere skus={[item.id]} /></div>
+        <div ref={buy} className="grid"><AddButton item={item} className="min-h-13 text-base" /></div>{!isSet(scent) && <Button look="plain" aria-pressed={on} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'shortlist_add')}</Button>}{on && <Link href={to('compare')} className="inline-flex min-h-11 items-center justify-self-center font-bold text-wine underline underline-offset-4">{s('cmp_go', { n: list.length })}</Link>}
         {isSet(scent) && <Link href={to('sets')} className="text-sm font-bold text-wine underline underline-offset-4">{s('credit_t')}</Link>}
       </form>
     </div></section>
