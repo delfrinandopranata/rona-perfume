@@ -6,7 +6,7 @@ import { setLang, site, small, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5391, ['--empty']) }); after(() => x?.close())
+before(async () => { x = await site(['--empty']) }); after(() => x?.close())
 const looked = new Set<string>()
 /** Resolves once the page has asked for everything it needs and shows something. */
 function watch(p: Page) {

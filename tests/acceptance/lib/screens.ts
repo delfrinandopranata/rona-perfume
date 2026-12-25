@@ -1,23 +1,18 @@
 // The built site under its production headers, driven by a real browser.
-import { spawn } from 'node:child_process'
-import type { ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Browser, Page } from 'playwright-core'
+import { serve } from '../../../platform/tests/server.ts'
 import { audit, overflow, unreachable } from './browser.mjs'
 
-const root = import.meta.dirname + '/../../../', { chromium } = createRequire(import.meta.url)('playwright') as { chromium: { launch(): Promise<Browser> } }
+const { chromium } = createRequire(import.meta.url)('playwright') as { chromium: { launch(): Promise<Browser> } }
 export interface Site { /** What the server said while it started. */ said: string; base: string; browser: Browser; page(o?: Record<string, unknown>): Promise<Page>; staff(who: string, market: string, to?: string, o?: Record<string, unknown>): Promise<Page>; close(): Promise<void> }
 
-export async function site(port: number, more: string[] = []): Promise<Site> {
-  if (!existsSync(root + 'platform/web/dist/index.html')) throw new Error('Run npm run platform:build first')
-  const child: ChildProcess = spawn(process.execPath, ['platform/tools/dev.ts', '--dist', ...more], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
-  let out = ''; await new Promise<void>((ok, no) => { const see = (b: Buffer) => { out += b; if (/staff: http/.test(out)) ok() }; child.stdout!.on('data', see); child.stderr!.on('data', see); child.on('exit', c => no(new Error(`server stopped (${c}): ${out}`))) })
-  const base = `http://localhost:${port}`, browser = await chromium.launch()
+export async function site(more: string[] = []): Promise<Site> {
+  const { base, said, stop } = await serve(more), browser = await chromium.launch()
   const page = async (o: Record<string, unknown> = {}) => { const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', ...o })).newPage(); p.setDefaultTimeout(8000); return p }
-  return { said: out, base, browser, page, async staff(who, market, to = '/staff', o) { const p = await page(o); await p.goto(`${base}/__dev/login?as=${who}&market=${market}&to=${to}`); await p.locator('main h1').first().waitFor(); return p }, async close() { await browser.close(); child.kill() } }
+  return { said, base, browser, page, async staff(who, market, to = '/staff', o) { const p = await page(o); await p.goto(`${base}/__dev/login?as=${who}&market=${market}&to=${to}`); await p.locator('main h1').first().waitFor(); return p }, async close() { await browser.close(); stop() } }
 }
 /** No WCAG A or AA failure, nothing wider than the screen, no control outside it or too small. */
 export async function sound(page: Page, where: string) {
@@ -40,8 +35,8 @@ export async function tabTo(page: Page, match: RegExp, most = 80) {
 export const small = { viewport: { width: 320, height: 640 } }
 export const setLang = (p: Page, l: number) => p.evaluate(l => localStorage.setItem('rona.lang', String(l)), l)
 /** Every page, part and tab of the workspace on a small phone, in one language. Each language has its own file so they run side by side. */
-export function phone(lang: number, code: string, port: number, width = 320, who: string[] = ['owner'], market = 'ID') {
-  let x: Site; before(async () => { x = await site(port) }); after(() => x?.close())
+export function phone(lang: number, code: string, width = 320, who: string[] = ['owner'], market = 'ID') {
+  let x: Site; before(async () => { x = await site() }); after(() => x?.close())
   for (const role of who) test(`[R009.1] every staff page works at ${width} px: ${code}${who.length > 1 ? `, ${role} in ${market}` : ''}`, { timeout: 240000 }, async () => {
     const p = await x.staff(role, market, '/staff', { viewport: { width, height: width > 320 ? 844 : 640 } }), bad: string[] = []; await setLang(p, lang); await p.reload(); await p.locator('main h1').first().waitFor()
     const menu = p.locator('header button').first(); await menu.click(); const links: string[] = await p.locator('dialog a[href^="/staff"], [role=dialog] a[href^="/staff"]').evaluateAll((e: any[]) => [...new Set(e.map(a => a.getAttribute('href')))]); assert.ok(links.length > 0); bad.push(...await sound(p, 'menu'))

@@ -1,14 +1,8 @@
 # Open defects
 
-25 December 2026, `build/platform` 717404b, synthetic data on a local D1 engine.
+25 December 2026, `build/platform` 11bdcc2, synthetic data on a local D1 engine.
 
-| No. | Check | What happens | Expected | Test |
-|---|---|---|---|---|
-| 53 | R041.3 | A rupiah amount changed in the middle stops getting its points after a digit that leaves them in the right place. In 1.200.000, typing 3, 4, 5 after the first digit gives 1345.200.000, which the form calls unclear and will not send. Pressing Delete at the start of 1.234.567 four times leaves .567. In `ui/form.tsx`, `ours` is not renewed when the grouped text equals what was typed | The points follow every digit that is typed or removed | `screens/amounts.test.ts`, "typed and edited in the middle" |
-| 54 | R041.3 | An unclear amount pasted over a selected one can be taken as rupiah: "12.50" over 50.000 becomes 1.250, and "1.50" over 5.000 becomes 150. The same text in an empty field is refused. A paste that is one character shorter or longer counts as one key press | "12.50" stays unclear whatever it replaces | `screens/amounts.test.ts`, "pasted rupiah is read as written" |
-| 55 | R041.3 | Minor. Letters are dropped from a pasted amount, so "1e6", as a spreadsheet may write a million, becomes Rp 16 | Text that is no amount stays unclear | `screens/amounts.test.ts`, "pasted rupiah is read as written" |
-
-All three are in the amount field for rupiah, on a computer and on a phone. Nothing wrong was sent unseen: the field and the total show what was understood. Defects 1 to 52 are fixed.
+None open. Defects 1 to 55 are fixed. The next number is 57, because 56 was found and fixed in pull request 31.
 
 Passed, in both countries:
 

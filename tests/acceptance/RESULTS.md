@@ -2,9 +2,9 @@
 
 Revision af5e8cb, 2026-12-25. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
+✅ 289 pass · ❌ 0 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only new and changed files were run, first on eb86154. `server/names`, `previews` and `bankcharge` passed 22 of 22, so defects 39 to 42 are fixed. The new files `server/bankbook` and `additions` passed 20 of 32 there. The 12 failures were defects 43 to 48, and all 12 pass on 64565a8. `server/selling`, which had one date changed, passed 23 of 23 on 64565a8. On c2a01ae the new files `server/bills`, `server/freshlist` and `screens/buying` passed 26 of 34. The 8 failures were defects 49 to 52, and all 8 pass on 717404b. On 717404b the new file `server/suggest` passed 8 of 8 and `screens/amounts` 2 of 6. The 4 failures are defects 53 to 55 in DEFECTS.md. This test thread has not run the full set after af5e8cb.
+The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only new and changed files were run, first on eb86154. `server/names`, `previews` and `bankcharge` passed 22 of 22, so defects 39 to 42 are fixed. The new files `server/bankbook` and `additions` passed 20 of 32 there. The 12 failures were defects 43 to 48, and all 12 pass on 64565a8. `server/selling`, which had one date changed, passed 23 of 23 on 64565a8. On c2a01ae the new files `server/bills`, `server/freshlist` and `screens/buying` passed 26 of 34. The 8 failures were defects 49 to 52, and all 8 pass on 717404b. On 717404b the new file `server/suggest` passed 8 of 8 and `screens/amounts` 2 of 6. The 4 failures are defects 53 to 55 in DEFECTS.md. This test thread has not run the full set after af5e8cb. On 11bdcc2 `screens/amounts` passes in full, so defects 53 to 55 are fixed. There each test server also takes a free port, and the changed screen files passed while they ran side by side.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -107,7 +107,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only n
 | ✅ | R040.3 | A returned kit cannot produce another benefit |  |
 | ✅ | R041.1 | An item with no Malaysian price is absent in Malaysia |  |
 | ✅ | R041.2 | A price sent by the browser is ignored or refused |  |
-| ❌ | R041.3 | Amounts are integers | the expected result itself still passes; the rupiah field loses its points or misreads a paste (53, 54, 55) |
+| ✅ | R041.3 | Amounts are integers |  |
 | ✅ | R041.4 | A price at or near cost needs a second person |  |
 | ✅ | R042.1 | Reversing the order of lines and promotions gives equal totals |  |
 | ✅ | R042.2 | A line discount never exceeds its eligible value |  |

@@ -5,7 +5,7 @@ import { site, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5329) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 const open = async (p: any, path: string) => { await p.goto(`${x.base}/${path}`); await p.locator('main h1').first().waitFor(); await p.waitForTimeout(150) }
 const sizes = [[320, 640], [390, 844], [820, 1180], [1440, 900]] as const
 for (const [w, h] of sizes) test(`[R009.1] home, collection and scent pages at ${w} px in three languages, both countries`, async () => {

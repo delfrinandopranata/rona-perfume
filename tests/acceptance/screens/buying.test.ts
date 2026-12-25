@@ -5,7 +5,7 @@ import { setLang, site, small, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5391) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 type Row = Record<string, any>
 const dialog = (p: any) => p.locator('dialog[open]').first(), pause = (ms: number) => new Promise(r => setTimeout(r, ms))
 const view = (p: any, path: string): Promise<Row> => p.evaluate(async (u: string) => (await fetch('/api/v1/staff/' + u)).json(), path)

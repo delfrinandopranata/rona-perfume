@@ -2,9 +2,11 @@
 // Open /__dev/login?as=cashier&market=ID to sign in as anyone in the seed. That route exists only here, never in the Worker.
 // Add &at=store, &at=second or &at=warehouse to hold that role in one place only.
 // Add --empty for two companies that have just begun: no store, product or colleague. The owners' links are printed, and anyone else is hired when they first sign in.
+// Set PORT for another port than 5173. PORT=0 takes any free one, and the output names it.
 // Add --dist to serve the built files under the production security headers.
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, statSync } from 'node:fs'
+import type { AddressInfo } from 'node:net'
 import { extname } from 'node:path'
 import { createServer as vite } from 'vite'
 import { Db, secret, sha } from '../server/core.ts'
@@ -17,7 +19,9 @@ import { beginSql } from './begin.ts'
 import { staff } from './seed.ts'
 import type { World } from './seed.ts'
 
-const port = Number(process.env.PORT ?? 5173), origin = `http://localhost:${port}`, web = import.meta.dirname + '/../web', built = process.argv.includes('--dist')
+// The port is held from the start, because the links printed below name it. Free ports that a system hands out lie far above those that Chromium refuses.
+const server = createServer(); await new Promise<void>((ok, no) => { server.once('error', no).listen(Number(process.env.PORT ?? 5173), ok) })
+const port = (server.address() as AddressInfo).port, origin = `http://localhost:${port}`, web = import.meta.dirname + '/../web', built = process.argv.includes('--dist')
 const today = Math.floor(Date.now() / 86400000) * 86400000, fresh = process.argv.includes('--empty'), rig = fresh ? await begun() : await open(today), db = new Db(rig.env.DB)
 async function begun() {
   const { env } = await blank(); await migrate(env); const { sql, invites } = await beginSql([{ market: 'ID', name: 'PT Contoh Baru', owner: 'Fictional Owner' }, { market: 'MY', name: 'Contoh Baru Sdn Bhd', owner: 'Fictional Owner' }], Date.now()); await env.DB.batch(sql.map(s => env.DB.prepare(s)))
@@ -29,7 +33,7 @@ const dev = built ? null : await vite({ configFile: web + '/vite.config.ts', ser
 const rules: Record<string, string>[] = [], types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
 if (built) { let r: Record<string, string> | null = null; for (const l of String(readFileSync(web + '/dist/_headers')).split('\n')) if (/^\S/.test(l)) rules.push(r = { path: l.trim() }); else if (l.trim()) { const i = l.indexOf(':'); r![l.slice(0, i).trim()] = l.slice(i + 1).trim() } }
 if (built) rig.env.ASSETS = { fetch: async () => new Response(readFileSync(web + '/dist/index.html')) } as any
-createServer(async (req, res) => {
+server.on('request', async (req, res) => {
   const url = new URL(req.url ?? '/', origin)
   if (url.pathname === '/__dev/login') {
     const w = rig.w[url.searchParams.get('market') === 'MY' ? 'MY' : 'ID'], as = url.searchParams.get('as') ?? 'owner', at = url.searchParams.get('at'), place = at === 'store' ? w.store : at === 'second' ? w.second : at === 'warehouse' ? w.warehouse : undefined
@@ -48,4 +52,5 @@ createServer(async (req, res) => {
   let file = web + '/dist' + decodeURIComponent(url.pathname); if (url.pathname.includes('..') || !existsSync(file) || statSync(file).isDirectory()) file = web + '/dist/index.html'
   for (const r of rules) if (new RegExp('^' + r.path.replace(/[.]/g, '\\.').replace(/\*/g, '.*') + '$').test(url.pathname)) for (const [k, v] of Object.entries(r)) if (k !== 'path') res.setHeader(k, v)
   res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file))
-}).listen(port, () => console.log(`${origin}  staff: ${origin}/__dev/login?as=owner&market=ID\npeople: ${Object.keys(rig.w.ID.who).join(', ')}`))
+})
+console.log(`${origin}  staff: ${origin}/__dev/login?as=owner&market=ID\npeople: ${Object.keys(rig.w.ID.who).join(', ')}`)

@@ -5,7 +5,7 @@ import { site, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5383) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 const card = (id: string, more = {}) => ({ id, carrier: 'Carrier ' + id, service: 'Road', fee: 1000, days: 2, max_ml: 200, max_units: 9, ...more }), pause = (ms: number) => new Promise(r => setTimeout(r, ms))
 async function until(what: string, f: () => Promise<boolean>) { for (let i = 0; i < 80; i++) { if (await f()) return; await pause(100) } assert.fail(what) }
 /** A bag with one bottle, and a product list that names these carriers. The seeded server has none, so it refuses each of them. */

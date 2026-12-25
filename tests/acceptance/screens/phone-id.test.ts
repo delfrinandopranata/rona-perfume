@@ -1,3 +1,3 @@
 import { phone } from '../lib/screens.ts'
 
-phone(0, 'id', 5351)
+phone(0, 'id')

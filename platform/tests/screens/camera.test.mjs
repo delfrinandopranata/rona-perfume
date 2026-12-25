@@ -1,6 +1,5 @@
 // Camera scanning with a simulated camera, a handheld scanner, the count sheet and the printed receipt: `npm run test:screens`.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -8,9 +7,10 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { bars, readPicture } from '../../web/src/staff/store/barcode.ts'
 import { gtinCheckDigit } from '../../web/src/staff/store/scan.ts'
+import { serve } from '../server.ts'
 
-const port = 5600 + process.pid % 200, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), dir = mkdtempSync(join(tmpdir(), 'rona-cam-')), trouble = []
-let chromium, plain, camera, server, codes = {}, my = {}, sale = ''
+const require = createRequire(import.meta.url), dir = mkdtempSync(join(tmpdir(), 'rona-cam-')), trouble = []
+let base = process.env.BASE_URL, chromium, plain, camera, server, codes = {}, my = {}, sale = ''
 const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'], R = L.map(x => x.replace(/./g, c => String(1 - c))), G = R.map(x => [...x].reverse().join('')), P = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL']
 const ean = c => '101' + [...c.slice(1, 7)].map((d, i) => (P[c[0]][i] === 'L' ? L : G)[d]).join('') + '01010' + [...c.slice(7)].map(d => R[d]).join('') + '101'
 /** A Y4M film: each scene is a barcode held in front of the camera, or an empty counter, for two seconds. */
@@ -34,8 +34,7 @@ const post = (p, op, body) => p.evaluate(async ([op, body]) => { const r = await
 const beam = async (p, code) => { await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.type(code, { delay: 2 }); await p.keyboard.press('Enter') }
 before(async () => {
   if (!process.env.BASE_URL) {
-    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
-    await new Promise((ok, no) => { let out = ''; const on = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', on); server.stderr.on('data', on); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+    server = await serve(); base = server.base
   }
   try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
   plain = await chromium.launch()
@@ -44,7 +43,7 @@ before(async () => {
   film(join(dir, 'cam.y4m'), [codes.S01, null, codes.S02, null])
   camera = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + join(dir, 'cam.y4m')] })
 })
-after(async () => { await camera?.close(); await plain?.close(); server?.kill(); rmSync(dir, { recursive: true, force: true }) })
+after(async () => { await camera?.close(); await plain?.close(); server?.stop(); rmSync(dir, { recursive: true, force: true }) })
 
 test('R053 a cashier scans two products with the camera and each showing counts once', async () => {
   const p = await person(camera, 'cashier', '/staff/till', 'ID', 390, { permissions: ['camera'] })

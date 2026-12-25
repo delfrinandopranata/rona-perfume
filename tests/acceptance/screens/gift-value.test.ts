@@ -5,7 +5,7 @@ import { setLang, site, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5327) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 const dialog = (p: any) => p.locator('dialog[open], [role=dialog]').first(), heading = (p: any) => p.locator('main h1').first().waitFor()
 async function on(who: string, to: string) { const p = await x.staff(who, 'ID'); await setLang(p, 2); await p.goto(x.base + to); await heading(p); return p }
 async function move(p: any, to: RegExp) { const d = dialog(p); await d.getByLabel('Reason').fill('Checked'); await d.getByRole('button', { name: to }).first().click(); await d.waitFor({ state: 'detached' }) }
