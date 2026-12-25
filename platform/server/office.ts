@@ -4,6 +4,7 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
+import { asTable, pastEntries, plan, status, withPast } from './archive.ts'
 import { packet } from './filing.ts'
 import type { Packet } from './filing.ts'
 import { earned, feesOf, sold } from './channel-views.ts'
@@ -114,19 +115,21 @@ export const office: Record<string, View> = {
     wide: true, roles: ['finance', 'owner'], async run(c, p) {
       const ym = isMonth(p.ym ?? '') ? p.ym : marketDay(c).slice(0, 7)
       const [live, closed, entries, periods, blockers, accounts, adjustments] = await Promise.all([monthReport(c.db, c.entity, ym), c.db.one('SELECT ym,state,report,digest,at FROM period WHERE entity=? AND ym=?', c.entity, ym),
-        c.db.all('SELECT j.id,j.day,j.ref,j.memo,j.original_ym,(SELECT json_group_array(json_array(account,amount)) FROM journal_line WHERE journal=j.id) lines FROM journal j WHERE j.entity=?1 AND j.day BETWEEN ?2||\'-01\' AND ?2||\'-31\' ORDER BY j.day DESC,j.at DESC,j.id LIMIT 60', c.entity, ym),
+        c.db.all('SELECT j.id,j.day,j.ref,j.memo,j.original_ym,j.at,(SELECT json_group_array(json_array(account,amount)) FROM journal_line WHERE journal=j.id) lines FROM journal j WHERE j.entity=?1 AND j.day BETWEEN ?2||\'-01\' AND ?2||\'-31\' ORDER BY j.day DESC,j.at DESC,j.id LIMIT 60', c.entity, ym),
         c.db.all("SELECT r.period ym,r.n journals,(SELECT state FROM period p WHERE p.entity=r.entity AND p.ym=r.period) state FROM running r WHERE r.entity=? AND r.kind='journal' ORDER BY r.period DESC LIMIT 24", c.entity), closeBlockers(c, ym), accountsOf(c.db, c.entity),
         c.db.all('SELECT id,day,memo FROM journal INDEXED BY journal_original WHERE entity=? AND original_ym=? ORDER BY day LIMIT 60', c.entity, ym)])
       // A closed month is always read from its sealed text.
-      const sealed = closed ? JSON.parse(closed.report) : null
-      return { ...(sealed ?? live), closed: closed && { ym, digest: closed.digest, at: closed.at }, blockers: closed ? [] : blockers, ledger_stock: live.accounts.find(a => a.account === 'inventory')?.balance ?? 0, entries: entries.map(e => ({ ...e, lines: JSON.parse(e.lines) })), periods, chart: accounts, adjustments, today: marketDay(c) }
+      const sealed = closed ? JSON.parse(closed.report) : null, past = await pastEntries(c, ym, null, 60, true)
+      const listed = [...entries.map(e => ({ ...e, lines: JSON.parse(e.lines) }) as Row), ...past.rows.map(({ id, day, ref, memo, original_ym, at, lines }) => ({ id, day, ref, memo, original_ym, at, lines: lines.map((l: Row) => [l.account, l.amount]) }) as Row)].sort((a, b) => a.day !== b.day ? a.day < b.day ? 1 : -1 : b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, 60).map(({ at, ...e }) => e)
+      return { ...(sealed ?? live), closed: closed && { ym, digest: closed.digest, at: closed.at }, blockers: closed ? [] : blockers, ledger_stock: live.accounts.find(a => a.account === 'inventory')?.balance ?? 0, entries: listed, ...(past.away ? { away: true } : {}), periods, chart: accounts, adjustments, today: marketDay(c) }
     }
   },
   ledger: {
     wide: true, roles: ['finance', 'owner'], async run(c, p) {
       need(p.account, 'INPUT', 400, { field: 'account' }); const ym = isMonth(p.ym ?? '') ? p.ym : marketDay(c).slice(0, 7)
-      const [opening, items] = await Promise.all([c.db.one("SELECT COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key=? AND period<?", c.entity, p.account, ym), c.db.all("SELECT j.id,j.day,j.ref,j.memo,j.original_ym,(SELECT sum(amount) FROM journal_line WHERE journal=j.id AND account=?2) amount FROM journal j WHERE j.entity=?1 AND j.day BETWEEN ?3||'-01' AND ?3||'-31' AND EXISTS(SELECT 1 FROM journal_line WHERE journal=j.id AND account=?2) ORDER BY j.day,j.at LIMIT 300", c.entity, p.account, ym)])
-      return { account: p.account, ym, opening: opening!.n, items }
+      const [opening, items] = await Promise.all([c.db.one("SELECT COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key=? AND period<?", c.entity, p.account, ym), c.db.all("SELECT j.id,j.day,j.ref,j.memo,j.original_ym,j.at,(SELECT sum(amount) FROM journal_line WHERE journal=j.id AND account=?2) amount FROM journal j WHERE j.entity=?1 AND j.day BETWEEN ?3||'-01' AND ?3||'-31' AND EXISTS(SELECT 1 FROM journal_line WHERE journal=j.id AND account=?2) ORDER BY j.day,j.at,j.id LIMIT 300", c.entity, p.account, ym)])
+      const past = await pastEntries(c, ym, p.account, 300, false), all = [...items, ...past.rows.map(({ id, day, ref, memo, original_ym, at, lines }) => ({ id, day, ref, memo, original_ym, at, amount: lines.reduce((t: number, l: Row) => t + (l.account === p.account ? l.amount : 0), 0) }) as Row)]
+      return { account: p.account, ym, opening: opening!.n, items: all.sort((a, b) => a.day !== b.day ? a.day < b.day ? -1 : 1 : a.at - b.at || (a.id < b.id ? -1 : 1)).slice(0, 300).map(({ at, ...r }) => r), ...(past.away ? { away: true } : {}) }
     }
   },
   /** The packet a person files by hand. It never says that anything was submitted. */
@@ -165,8 +168,14 @@ export const office: Record<string, View> = {
       const places = c.places('owner', 'admin', 'finance', 'safety', 'manager'), own = places ? c.actor.person : '', near = JSON.stringify(places ?? [])
       const [items, seal, waiting] = await Promise.all([c.db.all("SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail,a.correlation FROM audit a WHERE " + (p.object ? 'a.seq IN (SELECT seq FROM audit WHERE entity=?1 AND object=?2 UNION SELECT seq FROM audit WHERE entity=?1 AND correlation=?2)' : "+a.entity=?1 AND ?2=''") + ` AND a.seq<?3 AND (?4='' OR a.person=?4 OR ${ofStores.replace('?', '?5')}) ORDER BY a.seq DESC LIMIT 60`, c.entity, p.object ?? '', +(p.before ?? 0) || Number.MAX_SAFE_INTEGER, own, near),
         c.db.one('SELECT upto,digest,at FROM audit_seal ORDER BY upto DESC LIMIT 1'), c.db.one('SELECT count(*) n FROM (SELECT 1 FROM audit WHERE seq>COALESCE((SELECT max(upto) FROM audit_seal),0) AND +entity=? LIMIT 1001)', c.entity)])
-      return { items, seal, unsealed: waiting!.n, own: !!own }
+      const object = p.object ?? '', before = +(p.before ?? 0) || Number.MAX_SAFE_INTEGER
+      const past = await withPast(c, 'audit', object, items, 60, r => r.seq < before && (!object || r.object === object || r.correlation === object), json => c.db.all(`SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail,a.correlation FROM ${asTable('audit', '?1')} a WHERE ?2='' OR a.person=?2 OR ${ofStores.replace('?', '?3')}`, json, own, near), before)
+      return { items: past.rows, seal, unsealed: waiting!.n, own: !!own, ...(past.away ? { away: true } : {}) }
     }
+  },
+  /** Old records: whether the archive is connected and on, what left, and on request a dry run that changes nothing. */
+  archive: {
+    wide: true, roles: ['owner', 'finance', 'admin'], async run(c, p) { const months = Math.trunc(+(p.months ?? 0)); return { ...await status(c), ...(p.months ? (need(months >= 3 && months <= 120, 'INPUT', 400, { field: 'months' }), { plan: await plan(c, months) }) : {}) } }
   },
   capacity: {
     roles: ['owner', 'admin', 'manager'], async run(c) {

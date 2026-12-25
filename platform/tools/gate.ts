@@ -9,7 +9,7 @@ const root = join(import.meta.dirname, '..')
 const allowed: Record<string, (v: any) => boolean> = {
   $schema: () => true, name: v => /^rona-/.test(v), main: v => v === 'server/index.ts', compatibility_date: () => true, workers_dev: v => typeof v === 'boolean', preview_urls: v => v === false, account_id: () => true,
   assets: v => Object.keys(v).every(k => ['directory', 'not_found_handling', 'run_worker_first'].includes(k)) && v.directory === 'web/dist' && v.run_worker_first?.join() === '/api/*',
-  d1_databases: v => v.length === 1 && v[0].binding === 'DB' && /^rona-/.test(v[0].database_name), triggers: v => Object.keys(v).join() === 'crons' && v.crons.length <= 1,
+  d1_databases: v => v[0]?.binding === 'DB' && /^rona-/.test(v[0].database_name) && (v.length === 1 || (v.length === 2 && v[1].binding === 'ARCHIVE' && v[1].database_name === v[0].database_name + '-archive' && v[1].database_id !== v[0].database_id)), triggers: v => Object.keys(v).join() === 'crons' && v.crons.length <= 1,
   vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION', 'ORIGIN'].includes(k)) && v.PROFILE === 'synthetic' && (v.ORIGIN === undefined || /^https:\/\/rona-synthetic\.[\w-]+\.workers\.dev$/.test(v.ORIGIN))
 }
 export function checkConfig(c: Record<string, any>) { return Object.entries(c).flatMap(([k, v]) => !allowed[k] ? [`${k}: not classified as free`] : allowed[k](v) ? [] : [`${k}: value not allowed`]) }
@@ -32,7 +32,7 @@ const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = jo
 if (process.argv[1] === import.meta.filename) {
   const file = process.argv.slice(2).find(x => !x.startsWith('--')) ?? join(root, 'wrangler.example.jsonc'), found = checkConfig(parse(String(readFileSync(file))))
   for (const f of walk(join(root, 'server'))) found.push(...checkSource(f.slice(root.length + 1), String(readFileSync(f))))
-  for (const f of walk(join(root, 'migrations'))) found.push(...checkMigration(f.slice(root.length + 1), String(readFileSync(f))))
+  for (const f of [...walk(join(root, 'migrations')), ...walk(join(root, 'archive'))]) found.push(...checkMigration(f.slice(root.length + 1), String(readFileSync(f))))
   const dist = join(root, 'web/dist'); if (existsSync(dist)) { const files = walk(dist); if (files.length > 20000 || files.some(f => statSync(f).size > 25 * 1048576)) found.push('Static files exceed the Free limits') } else found.push('Build the web app first')
   if (process.argv.includes('--deploy')) { const p = join(root, '../proof/cloudflare-plan.json'); found.push(...checkPlan(existsSync(p) ? JSON.parse(String(readFileSync(p))) : null, Date.now())) }
   console.log(found.length ? found.map(x => '✗ ' + x).join('\n') : '✓ Free-only configuration, no unapproved calls, additive migrations'); process.exit(found.length ? 1 : 0)

@@ -2,6 +2,7 @@
 import { DAY, ground } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
+import { asTable, withPast } from './archive.ts'
 
 type View = { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -67,7 +68,8 @@ export const storeViews: Record<string, View> = {
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.child WHERE x.parent=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.parent WHERE x.child=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT o.id,o.number,o.channel,h.qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? AND (' + at.sql + ') ORDER BY o.at DESC LIMIT 100', c.entity, p.id, at.arg) : []])
-      return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements, contains, inside, orders, deep }
+      const past = deep ? await withPast(c, 'movement', p.id, movements, 100, m => m.lot === p.id, json => c.db.all(`SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM ${asTable('movement')} m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE (${from.sql}) OR (${to.sql})`, json, from.arg, to.arg)) : { rows: movements }
+      return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements: past.rows, ...(past.away ? { away: true } : {}), contains, inside, orders, deep }
     }
   },
   /** Kits, what can be assembled where, and the sample giveaways of the last 28 days. */

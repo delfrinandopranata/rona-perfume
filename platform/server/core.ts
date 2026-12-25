@@ -1,5 +1,5 @@
 // Shared primitives: database access, guards, ids, digests, time and money.
-export interface Env { DB: D1Database; ASSETS?: Fetcher; APP_KEY: string; ORIGIN?: string; PROFILE?: string; VERSION?: string }
+export interface Env { DB: D1Database; /** The second database for old records. Absent until an owner creates it. */ ARCHIVE?: D1Database; ASSETS?: Fetcher; APP_KEY: string; ORIGIN?: string; PROFILE?: string; VERSION?: string }
 export type Row = Record<string, any>
 export type Stmt = D1PreparedStatement
 export type Market = 'ID' | 'MY'
@@ -46,13 +46,14 @@ export async function unseal(env: Env, purpose: string, value: string) {
 
 // Usage is accumulated per isolate and flushed by the request handler, so metering does not double every write.
 export const meter = { requests: 0, read: 0, written: 0, bytes: 0, since: 0, calls: 0, sql: 0 }
-const count = (r: D1Result<any>) => { meter.sql++; meter.read += r.meta?.rows_read ?? 0; meter.written += r.meta?.rows_written ?? 0; meter.bytes = r.meta?.size_after ?? meter.bytes; return r }
+const count = (r: D1Result<any>, side = false) => { meter.sql++; meter.read += r.meta?.rows_read ?? 0; meter.written += r.meta?.rows_written ?? 0; if (!side) meter.bytes = r.meta?.size_after ?? meter.bytes; return r }
 
 export class Db {
-  raw: D1Database
-  constructor(raw: D1Database) { this.raw = raw }
+  raw: D1Database; side: boolean
+  /** `side` marks the archive, whose size is not the size of the main database. */
+  constructor(raw: D1Database, side = false) { this.raw = raw; this.side = side }
   q(sql: string, ...args: any[]): Stmt { return this.raw.prepare(sql).bind(...args.map(a => a === undefined ? null : a)) }
-  async all(sql: string, ...args: any[]): Promise<Row[]> { meter.calls++; return count(await this.q(sql, ...args).all()).results as Row[] }
+  async all(sql: string, ...args: any[]): Promise<Row[]> { meter.calls++; return count(await this.q(sql, ...args).all(), this.side).results as Row[] }
   async one(sql: string, ...args: any[]): Promise<Row | null> { return (await this.all(sql, ...args))[0] ?? null }
   async must(code: string, sql: string, ...args: any[]): Promise<Row> { const r = await this.one(sql, ...args); need(r, code, 404); return r }
   /** Abort the surrounding batch with a readable code when the condition is not true. Writes nothing. */
@@ -61,7 +62,7 @@ export class Db {
   }
   async batch(stmts: Stmt[]) {
     meter.calls++
-    try { return (await this.raw.batch(stmts)).map(count) } catch (e) { throw translate(e) }
+    try { return (await this.raw.batch(stmts)).map(r => count(r, this.side)) } catch (e) { throw translate(e) }
   }
 }
 export function translate(e: unknown): Error {
