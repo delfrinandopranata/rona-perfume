@@ -55,3 +55,7 @@ test('[R009.1] a menu item shows what waits behind it, also after a change on an
 test('[R014.2] a page that does not exist says so and leads back', async () => {
   for (const to of ['/staff/nowhere', '/staff/books']) { const p = await open('cashier', to); assert.equal(await p.locator('main h1').innerText(), 'Page not found'); assert.deepEqual(await sound(p, to), []); await p.getByRole('link', { name: 'Back to Today' }).click(); await p.locator('main h1', { hasText: 'Today' }).waitFor() }
 })
+test('[R009.1] on a phone the menu opens at its top, not at the language field below it', async () => {
+  const p = await open('cashier', '/staff', small); await p.getByRole('button', { name: 'Menu' }).click(); const menu = p.locator('dialog[open]'); await menu.getByRole('link', { name: /Till/ }).waitFor()
+  await p.waitForTimeout(300); assert.equal(await menu.evaluate((e: Element) => e.scrollTop), 0); assert.notEqual(await p.evaluate(() => document.activeElement?.tagName), 'SELECT')
+})

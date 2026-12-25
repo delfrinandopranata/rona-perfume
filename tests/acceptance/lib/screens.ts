@@ -28,6 +28,8 @@ export async function sound(page: Page, where: string) {
 }
 /** Tabs until the control matching the test has focus, as a keyboard user would. */
 export async function tabTo(page: Page, match: RegExp, most = 80) {
+  // Eighty presses take less time than a slow answer, so what is still loading is waited for first.
+  await page.waitForTimeout(50); await page.locator('main .animate-pulse').first().waitFor({ state: 'detached' })
   for (let i = 0; i < most; i++) {
     await page.keyboard.press('Tab')
     const e = await page.evaluate(() => { const e = document.activeElement as HTMLElement, l = (e as HTMLInputElement).labels?.[0]; return (e.getAttribute('aria-label') ?? '') + '|' + (l?.textContent ?? '') + '|' + (/SELECT/.test(e.tagName) ? '' : e.textContent ?? '').trim() })
