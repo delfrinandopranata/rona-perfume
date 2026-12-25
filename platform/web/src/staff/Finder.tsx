@@ -11,7 +11,7 @@ import { skuName } from './parts/index.tsx'
 import { groups, routes } from './registry.ts'
 
 interface Hit { href: string; label: string; note: string }
-interface Found { orders: Hit[]; products: Hit[]; failed: boolean }
+interface Found { orders: Hit[]; products: Hit[]; failed: boolean; /** The text this answers. */ key?: string }
 const PAUSE = 400, nothing: Found = { orders: [], products: [], failed: false }
 export const chord = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'
 /** Every word typed must start a word of the name, so "stock c" finds "Stock counts". */
@@ -19,20 +19,22 @@ const fits = (text: string, q: string) => { const words = text.toLowerCase().spl
 
 export function Finder({ open, onClose }: { open: boolean; onClose: () => void }) { useLang(); return <Dialog open={open} onClose={onClose} title={t('fi.title')}><Box onClose={onClose} /></Dialog> }
 function Box({ onClose }: { onClose: () => void }) {
-  const me = useMe(), id = useId(), [q, setQ] = useState(''), [on, setOn] = useState(0), [found, setFound] = useState<Found>(nothing), [busy, setBusy] = useState(false), seen = useRef(new Map<string, Found>()), list = useRef<HTMLDivElement>(null)
+  const me = useMe(), id = useId(), [q, setQ] = useState(''), [on, setOn] = useState(0), [got, setFound] = useState<Found>(nothing), seen = useRef(new Map<string, Found>()), list = useRef<HTMLDivElement>(null)
   const may = (path: string) => { const r = routes.find(x => x.path === path); return !!r && holds(me, r.roles, r.wide) }, text = q.trim()
   // Order numbers carry digits, so a plain word never searches the orders.
   const orders = text.length >= 3 && /\d/.test(text) && may('/staff/orders'), products = text.length >= 2 && may('/staff/variants/:id')
+  // Worked out while drawing, so "nothing matches" is never shown before the server was asked.
+  const key = text.toLowerCase(), busy = (orders || products) && got.key !== key, found = got.key === key ? got : nothing
   useEffect(() => {
-    setOn(0); const key = text.toLowerCase(), known = seen.current.get(key)
-    if (known || !(orders || products)) { setFound(known ?? nothing); setBusy(false); return }
-    let live = true; setFound(nothing); setBusy(true)
+    setOn(0); const known = seen.current.get(key)
+    if (known || !(orders || products)) { setFound(known ?? nothing); return }
+    let live = true
     const h = setTimeout(async () => {
       const [o, p] = await Promise.allSettled([orders ? staff.view('orders', { q: text }) : { items: [] }, products ? staff.view('catalogue', { q: text }) : { items: [] }]); if (!live) return
       const items = (r: PromiseSettledResult<any>) => r.status === 'fulfilled' ? (r.value.items as Row[]).slice(0, 6) : []
-      const next = { orders: items(o).map(r => ({ href: '/staff/orders/' + r.id, label: r.number, note: `${r.store} · ${has('state.' + r.state) ? t('state.' + r.state) : r.state}` })), products: items(p).map(r => ({ href: '/staff/variants/' + r.id, label: skuName(r), note: `${r.house} · ${r.code}` })), failed: o.status === 'rejected' || p.status === 'rejected' }
+      const next: Found = { key, orders: items(o).map(r => ({ href: '/staff/orders/' + r.id, label: r.number, note: `${r.store} · ${has('state.' + r.state) ? t('state.' + r.state) : r.state}` })), products: items(p).map(r => ({ href: '/staff/variants/' + r.id, label: skuName(r), note: `${r.house} · ${r.code}` })), failed: o.status === 'rejected' || p.status === 'rejected' }
       if (!next.failed) seen.current.set(key, next)
-      setFound(next); setBusy(false)
+      setFound(next)
     }, PAUSE)
     return () => { live = false; clearTimeout(h) }
   }, [text, orders, products])
