@@ -3,6 +3,12 @@
 import type { Pack } from '../lib/lang.ts'
 export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
+  PERIOD: ['Waktu selesai harus sesudah waktu mulai.', 'Masa tamat mesti selepas masa mula.', 'The end has to come after the start.'],
+  ALIAS: ['Kedua kode ini sama.', 'Kedua-dua kod ini sama.', 'These two codes are the same.'],
+  ORIGIN_UNRESOLVED: ['Asal pesanan ini tidak cocok dengan toko marketplace yang dipilih.', 'Asal pesanan ini tidak sepadan dengan kedai marketplace yang dipilih.', 'This order does not come from the marketplace shop that was chosen.'],
+  TENDER: ['Sudah ditangani orang lain, atau tidak ada lagi. Muat ulang.', 'Sudah diuruskan orang lain, atau tiada lagi. Muat semula.', 'Someone else has dealt with this, or it is gone. Reload.'],
+  OUTBOX: ['Sudah ditangani orang lain, atau tidak ada lagi. Muat ulang.', 'Sudah diuruskan orang lain, atau tiada lagi. Muat semula.', 'Someone else has dealt with this, or it is gone. Reload.'],
+  TESTER: ['Sudah ditangani orang lain, atau tidak ada lagi. Muat ulang.', 'Sudah diuruskan orang lain, atau tiada lagi. Muat semula.', 'Someone else has dealt with this, or it is gone. Reload.'],
   ASK_AGAIN: ['Alamat ini sudah pernah dibuka. Minta lagi.', 'Alamat ini sudah pernah dibuka. Minta sekali lagi.', 'This address was already shown once. Ask for it again.'],
   DOCUMENTS: ['Mutu harus lulus dan minimal satu dokumen dicantumkan.', 'Mutu mesti lulus dan sekurang-kurangnya satu dokumen disenaraikan.', 'Quality has to pass and at least one document has to be listed.'],
   PARCEL_DOCUMENTS: ['Tulis dokumen pengiriman yang disertakan.', 'Tulis dokumen penghantaran yang disertakan.', 'Name the shipping documents that go with the parcel.'],

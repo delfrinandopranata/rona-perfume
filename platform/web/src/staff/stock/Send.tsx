@@ -13,7 +13,7 @@ import { count } from './Lots.tsx'
 export function Send({ start, done }: { start?: boolean; done: () => void }) {
   useLang(); const me = useMe(), [open, set] = useState(!!start)
   if (!may(me, 'transfer.send')) return null
-  return <><Button onClick={() => set(true)}>{t('tr.go')}</Button><Dialog open={open} onClose={() => set(false)} title={t('tr.go')}><Form done={() => { set(false); done() }} /></Dialog></>
+  return <><Button onClick={() => set(true)}>{t('tr.go')}</Button><Dialog keeps open={open} onClose={() => set(false)} title={t('tr.go')}><Form done={() => { set(false); done() }} /></Dialog></>
 }
 function Form({ done }: { done: () => void }) {
   const me = useMe(), pick = useChoices(), d = useView('lots'), places = pick.location.filter(l => may(me, 'transfer.send', l.value)), [from, setFrom] = usePlace(places), { v: { lot, goal, qty }, set, clear, note, draft } = useDraft('rona.draft.send', { lot: '', goal: '', qty: '' }, x => !!(x.lot || x.qty)), [miss, setMiss] = useState(''), act = useDo(() => { clear(); done() }, draft)
