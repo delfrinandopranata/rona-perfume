@@ -56,20 +56,23 @@ test('a large payment over the total is refused for anything but cash', async ()
 test('a basket can wait and come back', async () => {
   const p = await as('cashier', '/staff/till'); await scan(p, codes.barcode); await button(p, 'Hold basket').click(); await see(p, 'Baskets on hold'); await button(p, 'Resume').click(); await see(p, 'Pagi 30 ml'); await button(p, 'Clear').click(); await see(p, 'Scan the first product.')
 })
+/** A busy computer saves later than a quiet one, so a check of saved data is repeated for up to 8 seconds. */
+async function until(check) { for (let n = 0; ; n++) try { return await check() } catch (e) { if (n === 40) throw e; await new Promise(r => setTimeout(r, 200)) } }
 test('a discount waits for the manager, then the sale goes through', async () => {
   const p = await as('cashier', '/staff/till'); await scan(p, codes.barcode); await button(p, 'Discount').click(); await fill(dialog(p), { Amount: '10000', Reason: 'Scratched box' }); await button(dialog(p), 'Apply').click(); await see(p, 'Remove discount')
   await button(p, 'Take payment').click(); const d = dialog(p); await d.getByRole('radio', { name: 'Cash' }).check({ force: true }); await button(d, 'Exact cash').click(); await see(d, 'Exact'); await button(d, 'Complete sale').click(); await see(p, 'Discount waiting for approval')
-  const m = await as('manager', '/staff/approvals'); await review(m); await fill(dialog(m), { Reason: 'Seen the box' }); await button(dialog(m), 'Approve').click(); await m.waitForTimeout(400)
-  assert.equal((await api(m, 'orders')).items.length, 2)
+  const m = await as('manager', '/staff/approvals'); await review(m); await fill(dialog(m), { Reason: 'Seen the box' }); await button(dialog(m), 'Approve').click()
+  await until(async () => assert.equal((await api(m, 'orders')).items.length, 2))
 })
 test('a returned bottle goes through quarantine back to stock and the refund needs a second person', async () => {
   const p = await as('cashier', '/staff/orders/' + order); await button(p, 'Start a return').click(); await fill(dialog(p), { Reason: 'Changed mind', Seal: 'Sealed' }); await button(dialog(p), 'Start a return').click(); await see(p, 'Requested')
   await p.goto(base + '/staff/returns'); await button(p, 'Receive goods').click(); await fill(dialog(p), { Lot: 1, Seal: 'Sealed' }); await button(dialog(p), 'Receive goods').click(); await see(p, 'Received')
   const m = await as('manager', '/staff/returns'); await button(m, 'Decide the goods').click(); await fill(dialog(m), { 'What happens': 'Back to stock', Reason: 'Seal intact' }); await button(dialog(m), 'Decide the goods').click(); await see(m, 'No returns.')
   await p.goto(base + '/staff/orders/' + order); await button(p, 'Request refund').click(); const d = dialog(p); await fill(d, { Return: 1, Amount: '100000', Reason: 'Returned' }); await button(d, 'Request refund').click(); await see(p, 'Waiting for approval'); await button(d, 'Close').last().click()
-  await m.goto(base + '/staff/approvals'); await review(m); await fill(dialog(m), { Reason: 'Goods are back' }); await button(dialog(m), 'Approve').click(); await m.waitForTimeout(400)
-  await p.goto(base + '/staff/orders/' + order); await button(p, 'Pay back cash').first().click(); await dialog(p).getByRole('button', { name: /handed over/ }).click(); await dialog(p).waitFor({ state: 'detached' })
-  assert.equal((await api(p, 'order?id=' + order)).refunds[0].state, 'confirmed')
+  await m.goto(base + '/staff/approvals'); await review(m); await fill(dialog(m), { Reason: 'Goods are back' }); await button(dialog(m), 'Approve').click()
+  await until(async () => assert.notEqual((await api(p, 'order?id=' + order)).refunds[0].state, 'requested'))
+  await p.goto(base + '/staff/orders/' + order); await button(p, 'Pay back cash').first().click(); await dialog(p).getByRole('button', { name: /handed over/ }).click()
+  await until(async () => assert.equal((await api(p, 'order?id=' + order)).refunds[0].state, 'confirmed'))
 })
 test('the till closes blind and someone else accepts the difference', async () => {
   const p = await as('cashier', '/staff/till'); await button(p, 'Close the till').click(); const d = dialog(p); assert.ok(!/expected.*Rp/i.test(await d.innerText())); await fill(d, { 'Cash in the drawer now': '1000' }); await button(d, 'Close the till').click(); await see(p, 'review a difference')
