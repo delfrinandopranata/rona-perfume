@@ -47,6 +47,8 @@ export async function memberOf(c: Ctx, customer: string) {
   return (await c.db.one('WITH RECURSIVE m(id,into_id,n) AS (SELECT id,merged_into,0 FROM customer WHERE id=?1 AND entity=?2 UNION ALL SELECT x.id,x.merged_into,n+1 FROM customer x JOIN m ON x.id=m.into_id WHERE x.entity=?2 AND n<20) SELECT id FROM m ORDER BY n DESC LIMIT 1', customer, c.entity))?.id as string ?? customer
 }
 export async function order(c: Ctx, id: string) { return c.db.must('ORDER', 'SELECT * FROM orders WHERE id=? AND entity=?', id, c.entity) }
+/** The store an order belongs to. */
+export const orderAt = async (c: Ctx, id: string) => (await c.db.one('SELECT location FROM orders WHERE id=? AND entity=?', id, c.entity))?.location as string | undefined
 /** Move an order forward only from the version that was read. */
 export function bump(c: Ctx, o: Row, sets: Record<string, any> = {}) {
   const k = Object.keys(sets)

@@ -6,7 +6,7 @@ import { Ctx, define, registry } from '../bus.ts'
 import { Busy, Timeout, routes, transport } from '../adapters.ts'
 import type { Bundle, ExtReturn, Label, Package, VendorTransport } from '../adapters.ts'
 import { claimProblem } from '../kinds.ts'
-import { connection } from './channels.ts'
+import { connection, shopAt } from './channels.ts'
 
 const writes = ['limited', 'monitored'], reads = ['read', 'shadow', ...writes]
 /** The right each queued step needs. */
@@ -110,14 +110,14 @@ define({
   'shipment.label': { roles: ['warehouse', 'manager'], place: seat, input: { parcel: id }, async run(c, i) { const { p, x, cancelled } = await bundle(c, i.parcel); c.object = p.id; need(permitted(c, x, 'label') && of(c, x).label, 'OPERATION_NOT_GRANTED'); need(open.includes(p.state), 'PARCEL'); need(!cancelled, 'SOURCE_CANCELLED'); return { id: p.id } } },
 
   'offer.check': {
-    roles: ['channels', 'manager'], input: { connection: id, item: s(64), variation: opt(s(64), '') },
+    roles: ['channels', 'manager'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, item: s(64), variation: opt(s(64), '') },
     async run(c, i) {
       const x = await connection(c, i.connection); await mapped(c, i); c.object = x.id; need(permitted(c, x, 'offer', reads), 'OPERATION_NOT_GRANTED'); const t = of(c, x); need(t.offer, 'OPERATION_NOT_GRANTED')
       const o = await ask(() => t.offer!(x.id, i.item, i.variation, c)); c.add('UPDATE listing SET title=?,price=?,locked=?,remote_at=? WHERE connection=? AND item=? AND variation=?', o.title.slice(0, 200), o.price, o.locked ? 1 : 0, c.now, x.id, i.item, i.variation); return { ...o }
     }
   },
   'offer.send': {
-    roles: ['channels'], dual: () => ['owner', 'manager'], input: { connection: id, item: s(64), variation: opt(s(64), ''), what: oneOf('price', 'title'), price: opt(int(1, 10000000000)), title: opt(s(255)), reason: s() },
+    roles: ['channels'], place: (i, c) => shopAt(c, i.connection), dual: () => ['owner', 'manager'], input: { connection: id, item: s(64), variation: opt(s(64), ''), what: oneOf('price', 'title'), price: opt(int(1, 10000000000)), title: opt(s(255)), reason: s() },
     async run(c, i) {
       const x = await connection(c, i.connection), g = await mapped(c, i), t = of(c, x), right = rightOf[i.what]; c.object = x.id
       need(g.state === 'mapped', 'UNMAPPED'); need(!['disabled', 'paused'].includes(x.mode), 'CONNECTION_PAUSED')
@@ -142,5 +142,5 @@ define({
       c.guard('RETURN', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='open')", d.id, d.rev); c.add("UPDATE doc SET state='closed',rev=rev+1,data=json_set(data,'$.rma',json(?)),editor=?,updated=? WHERE id=?", JSON.stringify(out), c.actor.person, c.now, d.id); return { id: d.id, opened: out.length }
     }
   },
-  'shopreturn.close': { roles: ['manager', 'care', 'channels'], input: { id, reason: s() }, async run(c, i) { const d = await c.db.must('RETURN', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='shopreturn' AND state='open'", i.id, c.entity); c.object = d.id; c.guard('RETURN', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='open')", d.id, d.rev); c.add("UPDATE doc SET state='closed',rev=rev+1,data=json_set(data,'$.outcome',?),editor=?,updated=? WHERE id=?", i.reason, c.actor.person, c.now, d.id) } }
+  'shopreturn.close': { roles: ['manager', 'care', 'channels'], place: async (i, c) => shopAt(c, String((await c.db.one("SELECT subject FROM doc WHERE id=? AND entity=? AND kind='shopreturn'", i.id, c.entity))?.subject ?? '').split(':')[0]), input: { id, reason: s() }, async run(c, i) { const d = await c.db.must('RETURN', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='shopreturn' AND state='open'", i.id, c.entity); c.object = d.id; c.guard('RETURN', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='open')", d.id, d.rev); c.add("UPDATE doc SET state='closed',rev=rev+1,data=json_set(data,'$.outcome',?),editor=?,updated=? WHERE id=?", i.reason, c.actor.person, c.now, d.id) } }
 })

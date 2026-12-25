@@ -8,7 +8,7 @@ import { post } from '../books.ts'
 const chart = ['cash', 'safe', 'bank', 'inventory', 'cogs', 'revenue', 'revenue:trade', 'tax_payable', 'tax_withheld', 'shipping_income', 'discounts', 'deposits', 'unallocated', 'suspense', 'sales_returns', 'sampling', 'write_off', 'cash_variance', 'expense:petty',
   'payable:supplier', 'payable:consignment', 'receivable:dispute', 'marketplace_reserve', 'fees:merchant', 'fees:carrier', 'fees:commission', 'fees:service', 'fees:affiliate', 'clearing:transfer', 'clearing:qris', 'clearing:duitnow', 'clearing:marketplace', 'benefit_liability', 'gift_liability']
 /** Accounts an adjustment may use: the standard chart plus any the entity already posted to. */
-export const accountsOf = async (db: Db, entity: string) => [...new Set([...chart, ...(await db.all('SELECT DISTINCT l.account FROM journal_line l JOIN journal j ON j.id=l.journal WHERE j.entity=?', entity)).map(x => x.account as string)])].sort()
+export const accountsOf = async (db: Db, entity: string) => [...new Set([...chart, ...(await db.all("SELECT DISTINCT key account FROM running WHERE entity=? AND kind='ledger'", entity)).map(x => x.account as string)])].sort()
 export const isMonth = (v: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v)
 /** The western-most zone of the market. Its day ends last, so a month is over everywhere once it is over there. */
 export const marketDay = (c: Ctx) => localDay(c.actor.market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', c.now)
@@ -43,7 +43,7 @@ define({
     async run(c, i) {
       await closable(c, i); const rep = await monthReport(c.db, c.entity, i.ym)
       c.guard('OPEN_VARIANCE', "NOT EXISTS(SELECT 1 FROM variance WHERE entity=? AND state='open' AND strftime('%Y-%m',at/1000,'unixepoch')<=?)", c.entity, i.ym); c.guard('SHIFT_OPEN', "NOT EXISTS(SELECT 1 FROM shift WHERE entity=? AND state<>'sealed' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('REFUND_PENDING', "NOT EXISTS(SELECT 1 FROM refund WHERE entity=? AND state='pending' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('PAYMENT_UNRESOLVED', "NOT EXISTS(SELECT 1 FROM tender WHERE entity=? AND state='review' AND note<>'returned' AND substr(day,1,7)<=?)", c.entity, i.ym)
-      c.guard('BOOKS_MOVED', '(SELECT count(*) FROM journal WHERE entity=? AND substr(day,1,7)=?)=?', c.entity, i.ym, rep.journals)
+      c.guard('BOOKS_MOVED', "COALESCE((SELECT n FROM running WHERE entity=? AND kind='journal' AND key='' AND period=?),0)=?", c.entity, i.ym, rep.journals)
       const text = JSON.stringify(rep); c.object = i.ym; c.add("INSERT INTO period(entity,ym,state,report,digest,at) VALUES(?,?,'closed',?,?,?)", c.entity, i.ym, text, await sha(text), c.now); return { digest: await sha(text) }
     }
   },
@@ -63,10 +63,10 @@ define({
 /** Movements of the month plus the balances carried out of it. Sealed as text when the month closes. */
 export async function monthReport(db: Db, entity: string, ym: string) {
   const [rows, n, consignment, benefits, physical] = await Promise.all([
-    db.all('SELECT l.account,sum(CASE WHEN substr(j.day,1,7)=?2 THEN l.amount ELSE 0 END) amount,sum(l.amount) balance FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND substr(j.day,1,7)<=?2 GROUP BY l.account ORDER BY l.account', entity, ym),
-    db.one('SELECT count(*) n FROM journal WHERE entity=? AND substr(day,1,7)=?', entity, ym),
+    db.all("SELECT key account,sum(CASE WHEN period=?2 THEN amount ELSE 0 END) amount,sum(amount) balance FROM running WHERE entity=?1 AND kind='ledger' AND period<=?2 GROUP BY key ORDER BY key", entity, ym),
+    db.one("SELECT COALESCE(sum(n),0) n FROM running WHERE entity=? AND kind='journal' AND period=?", entity, ym),
     db.one('SELECT COALESCE(sum(amount),0) n FROM consign_item WHERE entity=? AND statement IS NULL', entity),
-    db.one("SELECT COALESCE(sum(value),0) n,count(*) c FROM benefit WHERE entity=? AND state='granted'", entity),
-    db.one("SELECT COALESCE(sum(s.qty*l.unit_cost),0) n FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND l.ownership<>'consignment' AND s.bucket NOT IN ('sold','consumed','disposed','supplier_return')", entity)])
+    db.one("SELECT COALESCE(sum(amount),0) n,COALESCE(sum(n),0) c FROM running WHERE entity=? AND kind='benefit' AND key LIKE '%:granted'", entity),
+    db.one("SELECT COALESCE(sum(s.qty*l.unit_cost),0) n FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id JOIN lot l ON l.id=s.lot WHERE p.entity=? AND l.ownership<>'consignment' AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','tester','recall','exception')", entity)])
   return { ym, journals: n!.n as number, accounts: rows as { account: string; amount: number; balance: number }[], at_report: { stock_at_cost: physical!.n as number, consignment_unsettled: consignment!.n as number, benefits_open: benefits!.n as number, benefits_count: benefits!.c as number } }
 }

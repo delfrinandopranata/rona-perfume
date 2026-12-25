@@ -31,6 +31,18 @@ async function body(req: Request) {
   need(Number(req.headers.get('content-length') ?? 0) <= 150000, 'TOO_LARGE', 413); const t = await req.text(); need(t.length <= 150000, 'TOO_LARGE', 413)
   try { const v = JSON.parse(t); need(v && typeof v === 'object' && !Array.isArray(v), 'JSON', 400); return v as Row } catch (e) { if (e instanceof Fail) throw e; throw new Fail('JSON', 400) }
 }
+/** The shop's product list is the most visited read and by far the largest, so one copy serves everybody for ten minutes. A stock level can be that late here, never in a quote or an order. */
+async function shopPage(env: Env, m: string, now: number) {
+  const db = new Db(env.DB), kept = await db.one("SELECT entity,body FROM shop_page WHERE market=? AND body<>'' AND at BETWEEN ? AND ?", m, now - 600000, now)
+  const say = (body: string, open: boolean) => `{"checkout":${open},` + body.slice(1)
+  if (kept) return say(kept.body, !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, kept.entity)))
+  const { checkout, ...page } = await pub.catalogue(env, m, now), body = JSON.stringify(page)
+  // A change made while this was being read has marked the copy with a later time, and then this one is not kept.
+  if (body.length < 1500000) await db.batch([db.q('INSERT INTO shop_page(market,entity,at,body) VALUES(?,?,?,?) ON CONFLICT(market) DO UPDATE SET entity=excluded.entity,at=excluded.at,body=excluded.body WHERE excluded.at>shop_page.at', m, (await pub.seller(db, m)).id, now, body)])
+  return say(body, checkout)
+}
+/** Commands that change what the shop lists. After one of them the next visitor gets a new copy. */
+const relists = /^(price|doc|sku|scent|house|recipe|switch|recall|lot|location|setting|allocation|approval|entity)\./
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
   const url = new URL(req.url), path = url.pathname, ip = req.headers.get('cf-connecting-ip') ?? 'local', get = req.method === 'GET'
   need(get || req.method === 'POST', 'METHOD', 405)
@@ -54,7 +66,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (path.startsWith('/api/v1/shop/')) {
     const act = path.slice(13), m = url.searchParams.get('market') ?? ''
     if (get) {
-      if (act === 'catalogue') return reply(await pub.catalogue(env, m, now))
+      if (act === 'catalogue') return new Response(await shopPage(env, m, now), { headers })
       if (act === 'journal') return reply(await pub.journal(env, m, now))
       if (act === 'reviews') return reply(await pub.reviews(env, m, url.searchParams.get('slug') ?? ''))
       if (act === 'slots') return reply(await pub.slots(env, m, now))
@@ -80,6 +92,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (act === 'import-apply') { need(!['PAUSE_BULK', 'PRESERVE', 'BLOCK'].includes(await currentMode(env, now, actor.entity)), 'BULK_PAUSED', 503); return reply(await applyImport(env, actor, String(b.id), now)) }
   if (act.startsWith('do/')) {
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
+    if (relists.test(op) && !out.replay) { const db = new Db(env.DB); await db.batch([db.q("UPDATE shop_page SET at=?,body='' WHERE market=? AND body<>''", now, actor.market)]) }
     if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
     // Each look at an address is its own request with its own audit entry, so a used key opens nothing.
     if (['trade.address', 'order.address', 'shipment.label'].includes(op) && out.replay) throw new Fail('ASK_AGAIN', 409)

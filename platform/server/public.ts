@@ -3,7 +3,7 @@ import { DAY, Db, Fail, canonical, id, int, list, localDay, mac, need, newId, ob
 import type { Env, Row } from './core.ts'
 import { Ctx } from './bus.ts'
 import { currentMode, selling } from './usage.ts'
-import { RELEASED, choosePrice, priceQuote, pricesFor } from './policy.ts'
+import { choosePrice, freeUnits, priceQuote, pricesFor, RELEASED } from './policy.ts'
 import { closeOrder, creditCode, placeOrder } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
 import { throttle } from './auth.ts'
@@ -15,15 +15,26 @@ const systemCtx = (env: Env, e: Row, now: number) => new Ctx(env, { staff: 'publ
 const allReleased = 'SELECT k0.id FROM sku k0 WHERE k0.entity=?2 AND ?1=0 AND ' + RELEASED.replaceAll('?1', 'k0.id')
 
 // Units the website may sell: free stock less what is set aside for other channels and the safety margin.
-const webQty = "f.qty-COALESCE((SELECT sum(exposure) FROM allocation a WHERE a.entity=f.entity AND a.location=f.location AND a.sku=f.sku AND a.slice<>'web'),0)-COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=f.entity AND key='safety_units'),0)"
+const setAside = (location: string, sku: string) => `COALESCE((SELECT sum(exposure) FROM allocation a WHERE a.entity=?1 AND a.location=${location} AND a.sku=${sku} AND a.slice<>'web'),0)`
+const margin = "COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=?1 AND key='safety_units'),0)"
 
+/** What the website may sell of every product in every open store. Grouped by product only, in index order, because sorting thousands of rows counts as reading them again. */
+async function shelves(db: Db, entity: string) {
+  const [stock, aside, margin] = await Promise.all([
+    db.all(`SELECT l.sku,json_group_array(json_array(s.location,s.qty)) rows FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id AND s.bucket='available' AND s.location IN (SELECT id FROM location WHERE entity=?1 AND kind='store' AND state='active')
+      WHERE l.entity=?1 AND l.state='released' AND (l.expiry IS NULL OR l.expiry>unixepoch()*1000+2592000000) GROUP BY l.sku`, entity),
+    db.all("SELECT sku,location,sum(exposure) n FROM allocation WHERE entity=? AND slice<>'web' GROUP BY sku,location", entity),
+    db.one("SELECT CAST(value AS INTEGER) n FROM setting WHERE entity=? AND key='safety_units'", entity)])
+  const kept = new Map(aside.map(x => [x.sku + x.location, x.n as number]))
+  return stock.flatMap(x => { const sum = new Map<string, number>(); for (const [at, n] of JSON.parse(x.rows) as [string, number][]) sum.set(at, (sum.get(at) ?? 0) + n); return [...sum].map(([location, n]): Row => ({ sku: x.sku, location, qty: n - (kept.get(x.sku + location) ?? 0) - (margin?.n ?? 0) })) })
+}
 export async function catalogue(env: Env, m: string, now: number) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market'))
   const ok = (await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id as string), js = JSON.stringify(ok)
   const [items, prices, stock, stores, copy, media, claims] = await Promise.all([
     db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
     pricesFor(db, e.id, ok),
-    db.all(`SELECT f.sku,f.location,${webQty} qty FROM free_stock f WHERE f.entity=?`, e.id),
+    shelves(db, e.id),
     db.all("SELECT id,name,tz FROM location WHERE entity=? AND kind='store' AND state='active' ORDER BY name", e.id),
     db.all('SELECT t.* FROM scent_copy t WHERE t.scent IN (SELECT scent FROM sku WHERE id IN (SELECT value FROM json_each(?)))', js),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web'))", e.id, now, e.market),
@@ -52,8 +63,8 @@ const quoteIn = obj({ market, location: id, lines: list(obj({ sku: id, qty: int(
 export async function quote(env: Env, raw: any, ip: string, now: number) {
   const i = quoteIn(raw, ''), db = new Db(env.DB); await throttle(db, 'quote:' + await mac(env, 'ip', ip), 60, 600000, now)
   const e = await seller(db, i.market); await selling(env, now, e.id); const loc = await db.must('LOCATION', "SELECT * FROM location WHERE id=? AND entity=? AND kind='store' AND state='active'", i.location, e.id), today = localDay(loc.tz, now)
-  const ok = new Set((await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id)); const gone = i.lines.filter((l: Row) => !ok.has(l.sku)); need(!gone.length, 'NOT_AVAILABLE', 409, { sku: gone[0]?.sku })
-  const stock = new Map((await db.all(`SELECT f.sku,${webQty} qty FROM free_stock f WHERE f.entity=? AND f.location=?`, e.id, loc.id)).map(x => [x.sku, x.qty])); for (const l of i.lines) need((stock.get(l.sku) ?? 0) >= l.qty, 'SHORT', 409, { sku: l.sku })
+  const wanted = JSON.stringify([...new Set(i.lines.map((l: Row) => l.sku))]), ok = new Set((await db.all(allReleased + ' AND k0.id IN (SELECT value FROM json_each(?6))', 0, e.id, 'web', e.market, now, wanted)).map(x => x.id)); const gone = i.lines.filter((l: Row) => !ok.has(l.sku)); need(!gone.length, 'NOT_AVAILABLE', 409, { sku: gone[0]?.sku })
+  const stock = new Map((await db.all(`SELECT w.value sku,${freeUnits('?1', '?2', 'w.value')}-${setAside('?2', 'w.value')}-${margin} qty FROM json_each(?3) w`, e.id, loc.id, wanted)).map(x => [x.sku, x.qty])); for (const l of i.lines) need((stock.get(l.sku) ?? 0) >= l.qty, 'SHORT', 409, { sku: l.sku })
   // A customer's own set is three single vials packed together. Each vial keeps its own line, price and lot.
   const sets: string[][] = i.sets ?? [], spare = new Map<string, number>(i.lines.map((l: Row) => [l.sku, l.qty]))
   for (const x of sets.flat()) { spare.set(x, (spare.get(x) ?? 0) - 1); need(spare.get(x)! >= 0, 'SET', 400) }

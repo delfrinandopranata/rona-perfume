@@ -4,7 +4,8 @@ import type { Row } from './core.ts'
 import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
-import { releaseReasons } from './policy.ts'
+import { homeOf } from './commands/supply.ts'
+import { freeUnits, releaseReasons } from './policy.ts'
 import { storeViews, whereabouts } from './store-views.ts'
 import { resolveScan } from './commands/sales.ts'
 import { giftValueCode, tillGift } from './gift-value.ts'
@@ -19,6 +20,8 @@ export const back: Role[] = ['owner', 'admin', 'manager', 'warehouse', 'buyer', 
 export const all: Role[] = [...back, 'cashier', 'adviser'], costRoles: Role[] = ['finance', 'owner', 'buyer', 'studio']
 /** Outlet filter for the caller's grants. Returns SQL plus the JSON parameter. */
 export const scoped = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return p === null ? { sql: '1=1 OR ?=0', arg: '' } : { sql: `${col} IN (SELECT value FROM json_each(?))`, arg: JSON.stringify(p) } }
+/** How far back a part of an order number is looked for. */
+export const recentOrders = 2000
 const like = (q?: string) => '%' + (q ?? '').replace(/[%_]/g, '') + '%'
 export function shapeDoc(c: Ctx, d: Row) {
   const k = kinds[d.kind], j = JSON.parse(d.data)
@@ -28,7 +31,7 @@ export function shapeDoc(c: Ctx, d: Row) {
 const readers = (kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])] }
 const canRead = (c: Ctx, kind: string) => c.has(...readers(kind))
 /** Records that name a store are read by the people of that store. */
-const placed = (c: Ctx, kind: string) => 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
+const placed = (c: Ctx, kind: string) => kind === 'personal' ? scoped(c, readers(kind), "(SELECT location FROM orders WHERE id=json_extract(data,'$.order'))") : 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
 
 /** Requests the caller made or may decide. Owners and administrators see all. Amounts in a request can reveal cost, so nobody else gets a row. */
 async function approvalsFor(c: Ctx): Promise<Row[]> {
@@ -42,12 +45,12 @@ export const views: Record<string, View> = {
   me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, can: Object.keys(registry).filter(op => c.has(...registry[op].roles)), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: c.has(...v.write) })) }) },
   console: {
     roles: all, async run(c) {
-      const f = scoped(c, all, 'o.location'), g = scoped(c, all, 's.location')
+      const f = scoped(c, all, 'o.location'), g = scoped(c, all, 'l.id')
       const [orders, stock, holds, dep, conns, cases, over, ap] = await Promise.all([
         c.db.one(`SELECT count(*) n,sum(o.state='held') held,sum(o.ready_at IS NULL) waiting,min(o.at) oldest FROM orders o WHERE o.entity=? AND o.state IN ('open','held') AND (${f.sql})`, c.entity, f.arg),
-        c.db.one(`SELECT sum(CASE WHEN s.bucket='available' THEN s.qty END) available,sum(CASE WHEN s.bucket='reserved' THEN s.qty END) reserved,sum(CASE WHEN s.bucket IN ('quarantine','recall','exception') THEN s.qty END) blocked,(SELECT max(at) FROM movement WHERE entity=?1) at FROM stock s WHERE s.entity=?1 AND (${g.sql.replace('?', '?2')})`, c.entity, g.arg),
+        c.db.one(`SELECT sum(CASE WHEN s.bucket='available' THEN s.qty END) available,sum(CASE WHEN s.bucket='reserved' THEN s.qty END) reserved,sum(CASE WHEN s.bucket IN ('quarantine','recall','exception') THEN s.qty END) blocked FROM location l CROSS JOIN stock s INDEXED BY stock_place ON s.entity=l.entity AND s.location=l.id AND s.bucket IN ('available','reserved','quarantine','recall','exception') WHERE l.entity=?1 AND (${g.sql.replace('?', '?2')})`, c.entity, g.arg),
         c.has(...back) ? c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 50', c.entity) : [],
-        c.wide('finance', 'owner', 'manager') ? c.db.one("SELECT -COALESCE(sum(l.amount),0) n FROM journal_line l JOIN journal j ON j.id=l.journal WHERE j.entity=? AND l.account='deposits'", c.entity) : null,
+        c.wide('finance', 'owner', 'manager') ? c.db.one("SELECT -COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key='deposits'", c.entity) : null,
         c.has(...back) ? c.db.all('SELECT id,route,shop,mode,last_ok,last_error FROM connection WHERE entity=? ORDER BY route', c.entity) : [],
         c.has(...back) ? c.db.all("SELECT kind,count(*) n FROM doc WHERE entity=? AND kind IN ('issue','takedown') AND state<>'closed' GROUP BY kind", c.entity) : [],
         c.has(...back) ? c.db.one("SELECT count(*) n FROM oversell WHERE entity=? AND state='open'", c.entity) : null,
@@ -56,7 +59,7 @@ export const views: Record<string, View> = {
     }
   },
   docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); const f = placed(c, p.kind); return { items: (await c.db.all(`SELECT * FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY updated DESC LIMIT 100`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg)).map(d => shapeDoc(c, d)) } } },
-  doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d); need(!('location' in kinds[d.kind].fields) || c.near(x.data.location, ...readers(d.kind)), 'FORBIDDEN', 403); return { ...x, history: await c.db.all('SELECT rev,state,person,note,at FROM doc_rev WHERE id=? ORDER BY at DESC LIMIT 50', d.id) } } },
+  doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); return { ...x, history: await c.db.all('SELECT rev,state,person,note,at FROM doc_rev WHERE id=? ORDER BY at DESC LIMIT 50', d.id) } } },
   /** The list of the start page alone, for the counts in the menu. */
   work: { roles: all, run: async c => ({ work: await todo(c, (await approvalsFor(c)).filter(a => a.can)) }) },
   approvals: { roles: all, run: async c => ({ items: await approvalsFor(c) }) },
@@ -69,7 +72,13 @@ export const views: Record<string, View> = {
   reorder: {
     roles: ['buyer', 'manager', 'owner', 'warehouse'], async run(c, p) {
       const lead = Math.min(120, +(p.lead ?? 21)), since = c.now - 28 * 86400000
-      const rows = await c.db.all(`SELECT k.id sku,k.code,c.name,${ground('c')},l.id location,l.name store,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=k.entity AND f.sku=k.id AND f.location=l.id),0) free,COALESCE((SELECT sum(s.qty) FROM stock s JOIN lot y ON y.id=s.lot WHERE s.entity=k.entity AND y.sku=k.id AND s.location=l.id AND s.bucket='transit' AND y.state='released'),0) transit,COALESCE((SELECT sum(x.fulfilled-x.returned) FROM order_line x JOIN orders o ON o.id=x.order_id WHERE x.sku=k.id AND o.location=l.id AND o.at>? AND x.discount=0),0) demand,COALESCE((SELECT sum(i.ordered-i.received) FROM po_line i JOIN po q ON q.id=i.po WHERE i.sku=k.id AND q.entity=k.entity AND q.state='open'),0) incoming FROM sku k JOIN scent c ON c.id=k.scent JOIN location l ON l.entity=k.entity WHERE k.entity=? AND k.state='active' AND k.kind IN ('bottle','partner','vial') ORDER BY k.id,l.id LIMIT 2000`, since, c.entity)
+      // Each source is read once and then joined. Asking per product and store reads the same sales hundreds of times.
+      const rows = await c.db.all(`WITH free AS MATERIALIZED (SELECT sku,location,qty n FROM free_stock WHERE entity=?2),
+        moving AS MATERIALIZED (SELECT y.sku,s.location,sum(s.qty) n FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id AND s.bucket='transit' JOIN lot y ON y.id=s.lot WHERE p.entity=?2 AND y.state='released' GROUP BY 1,2),
+        sold AS MATERIALIZED (SELECT x.sku,o.location,sum(x.fulfilled-x.returned) n FROM orders o CROSS JOIN order_line x ON x.order_id=o.id WHERE o.entity=?2 AND o.at>?1 AND x.discount=0 GROUP BY 1,2),
+        due AS MATERIALIZED (SELECT i.sku,sum(i.ordered-i.received) n FROM po q CROSS JOIN po_line i ON i.po=q.id WHERE q.entity=?2 AND q.state='open' GROUP BY 1)
+        SELECT k.id sku,k.code,c.name,${ground('c')},l.id location,l.name store,COALESCE(f.n,0) free,COALESCE(m.n,0) transit,COALESCE(d.n,0) demand,COALESCE(u.n,0) incoming FROM sku k JOIN scent c ON c.id=k.scent JOIN location l ON l.entity=k.entity
+        LEFT JOIN free f ON f.sku=k.id AND f.location=l.id LEFT JOIN moving m ON m.sku=k.id AND m.location=l.id LEFT JOIN sold d ON d.sku=k.id AND d.location=l.id LEFT JOIN due u ON u.sku=k.id WHERE k.entity=?2 AND k.state='active' AND k.kind IN ('bottle','partner','vial') ORDER BY k.id,l.id LIMIT 2000`, since, c.entity)
       // A purchase order names no store, so its units are shared out once, largest shortage first.
       const short = (r: Row) => Math.max(0, Math.ceil(r.demand / 28 * (lead + 7)) - r.free - r.transit), left = new Map(rows.map(r => [r.sku, r.incoming as number])), out = new Map<Row, number>()
       for (const r of [...rows].sort((a, b) => short(b) - short(a) || (a.location < b.location ? -1 : 1))) { const n = Math.min(short(r), left.get(r.sku)!); left.set(r.sku, left.get(r.sku)! - n); out.set(r, short(r) - n) }
@@ -81,11 +90,12 @@ export const views: Record<string, View> = {
   // Shown to the person who sold it, on their own open shift, while nothing was spent.
   gift_code: { roles: ['cashier', 'manager'], async run(c, p) { const g = await c.db.must('GIFT_CODE', "SELECT g.id,g.value,g.currency,g.expires,n.name seller FROM gift_value g JOIN shift s ON s.id=g.shift JOIN entity n ON n.id=g.entity WHERE g.id=? AND g.entity=? AND s.staff=? AND s.state='open' AND (SELECT count(*) FROM gift_value_entry e WHERE e.gift=g.id)=1", p.id, c.entity, c.actor.staff); return { ...g, code: await giftValueCode(c.env, g.id) } } },
   scan: { roles: ['cashier', 'manager', 'warehouse', 'adviser'], async run(c, p) { const k = await resolveScan(c, p.code ?? ''); return { id: k.id, code: k.code, volume_ul: k.volume_ul, name: (await c.db.one('SELECT name FROM scent WHERE id=?', k.scent))!.name } } },
-  price: { roles: ['cashier', 'manager'], async run(c, p) { const sh = await c.db.must('SHIFT', "SELECT * FROM shift WHERE entity=? AND staff=? AND state='open'", c.entity, c.actor.staff), lines = JSON.parse(p.lines ?? '[]'); let benefit = null; if (p.credit) { const { sha } = await import('./core.ts'); benefit = await c.db.must('CREDIT', "SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", c.entity, await sha(p.credit.trim().toUpperCase()), c.now) } const q = await priceQuote(c.db, { entity: c.entity, market: c.actor.market, currency: c.actor.currency, location: sh.location, channel: 'pos', lines, counterDiscount: +(p.discount ?? 0), benefit, now: c.now, day: await c.day(sh.location) }); const free = await c.db.all('SELECT sku,qty FROM free_stock WHERE entity=? AND location=? AND sku IN (SELECT value FROM json_each(?))', c.entity, sh.location, JSON.stringify(q.lines.map(l => l.sku))); return { total: q.total, tax: q.tax, lines: q.lines.map(({ price, taxRule, parts, ...l }) => ({ ...l, free: free.find(f => f.sku === l.sku)?.qty ?? 0 })) } } },
+  price: { roles: ['cashier', 'manager'], async run(c, p) { const sh = await c.db.must('SHIFT', "SELECT * FROM shift WHERE entity=? AND staff=? AND state='open'", c.entity, c.actor.staff), lines = JSON.parse(p.lines ?? '[]'); let benefit = null; if (p.credit) { const { sha } = await import('./core.ts'); benefit = await c.db.must('CREDIT', "SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", c.entity, await sha(p.credit.trim().toUpperCase()), c.now) } const q = await priceQuote(c.db, { entity: c.entity, market: c.actor.market, currency: c.actor.currency, location: sh.location, channel: 'pos', lines, counterDiscount: +(p.discount ?? 0), benefit, now: c.now, day: await c.day(sh.location) }); const free = await c.db.all(`SELECT w.value sku,${freeUnits('?1', '?2', 'w.value')} qty FROM json_each(?3) w`, c.entity, sh.location, JSON.stringify(q.lines.map(l => l.sku))); return { total: q.total, tax: q.tax, lines: q.lines.map(({ price, taxRule, parts, ...l }) => ({ ...l, free: free.find(f => f.sku === l.sku)?.qty ?? 0 })) } } },
   orders: { roles: all, async run(c, p) {
     const f = scoped(c, all, 'o.location')
-    // A whole order number is one row in an index. Only a part of one reads through the orders.
-    const digits = /^(?:r-?)?(\d{1,12})$/i.exec((p.q ?? '').trim())?.[1], find = (number: string) => c.db.all(`SELECT o.id,o.number,o.channel,o.origin,o.location,l.name store,o.fulfil,o.day,o.currency,o.total,o.state,o.pay,o.ready_at,o.expires,o.at FROM orders o JOIN location l ON l.id=o.location WHERE o.entity=? AND (?='' OR o.state=?) AND (?='' OR o.channel=?) AND ${number.includes('%') ? 'o.number LIKE ?' : 'o.number=?'} AND (${f.sql}) ORDER BY o.at DESC LIMIT 80`, c.entity, p.state ?? '', p.state ?? '', p.channel ?? '', p.channel ?? '', number, f.arg)
+    // A whole order number is one row in an index. A part of one is looked up in the newest orders only, or each search would read every order ever taken.
+    // Without a number the newest orders come off an index in order. The state is only named when it is asked for, so that its own index can serve it.
+    const digits = /^(?:r-?)?(\d{1,12})$/i.exec((p.q ?? '').trim())?.[1], find = (number: string) => c.db.all(`SELECT o.id,o.number,o.channel,o.origin,o.location,l.name store,o.fulfil,o.day,o.currency,o.total,o.state,o.pay,o.ready_at,o.expires,o.at FROM ${number.includes('%') && p.q ? `(SELECT * FROM orders WHERE entity=?1 ORDER BY at DESC LIMIT ${recentOrders})` : 'orders'} o JOIN location l ON l.id=o.location WHERE o.entity=?1 AND ${p.state ? 'o.state=?2' : "?2=''"} AND (?3='' OR o.channel=?3) AND ${number.includes('%') ? 'o.number LIKE ?4' : 'o.number=?4'} AND (${f.sql.replace('?', '?5')}) ORDER BY o.at DESC LIMIT 80`, c.entity, p.state ?? '', p.channel ?? '', number, f.arg)
     const whole = digits ? await find('R-' + digits.padStart(6, '0')) : []; return { items: whole.length ? whole : await find(like(p.q)) }
   } },
   order: {
@@ -102,7 +112,7 @@ export const views: Record<string, View> = {
       return {
         review: await c.db.all(`SELECT t.* FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='review' AND t.note<>'returned' AND (${f.sql}) ORDER BY t.at LIMIT 60`, c.entity, f.arg),
         refunds: await c.db.all(`SELECT r.*,o.number,t.kind FROM refund r JOIN orders o ON o.id=r.order_id JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending' AND (${f.sql})`, c.entity, f.arg),
-        unbanked: await c.db.all(`SELECT t.id,t.kind,t.amount,t.reference,t.day FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND (${f.sql}) AND COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='tender' AND target=t.id),0)<t.amount ORDER BY t.at LIMIT 80`, c.entity, f.arg)
+        unbanked: await c.db.all(`SELECT t.id,t.kind,t.amount,t.reference,t.day FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND t.banked<t.amount AND (${f.sql}) ORDER BY t.at LIMIT 80`, c.entity, f.arg)
       }
     }
   },

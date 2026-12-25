@@ -12,6 +12,8 @@ import { openIssue, variance } from './shared.ts'
 import { settled } from './actions.ts'
 
 export const connection = (c: Ctx, cid: string) => c.db.must('CONNECTION', 'SELECT * FROM connection WHERE id=? AND entity=?', cid, c.entity)
+/** The store a marketplace shop ships from. Everything done to the shop needs a role there. */
+export const shopAt = async (c: Ctx, cid: string) => (await c.db.one('SELECT location FROM connection WHERE id=? AND entity=?', cid, c.entity))?.location as string | undefined
 const ladder = ['disabled', 'fixture', 'read', 'shadow', 'limited', 'monitored']
 const liveModes = ['read', 'shadow', 'limited', 'monitored']
 
@@ -139,7 +141,7 @@ define({
   },
   'connection.authorise': { roles: ['channels', 'owner'], wide: true, step: true, input: { id }, async run(c, i) { const x = await connection(c, i.id), m = routes[x.route].market, v = transport(x.provider, c, m); need(v.signIn, 'NO_SIGN_IN'); const t = secret(24), url = v.signIn(m, t, callback(c, x.provider), c); c.add('INSERT INTO oauth_state(hash,connection,staff,expires,used) VALUES(?,?,?,?,0)', await sha(t), x.id, c.actor.staff, c.now + 600000); return { state: t, url } } },
   'connection.test': {
-    roles: ['channels', 'owner'], input: { id },
+    roles: ['channels', 'owner'], place: (i, c) => shopAt(c, i.id), input: { id },
     async run(c, i) {
       const x = await connection(c, i.id), v = await transport(x.provider, c, routes[x.route].market).verify(x.id, c)
       need(v.market === c.actor.market, 'MARKET_MISMATCH'); need(v.shop === x.shop, 'SHOP_MISMATCH'); need(v.expires > c.now, 'GRANT_EXPIRED')
@@ -149,7 +151,7 @@ define({
   'connection.revoke': { roles: ['channels', 'owner', 'admin'], wide: true, input: { id, reason: s() }, async run(c, i) { const x = await connection(c, i.id); c.add("DELETE FROM channel_grant WHERE entity=?1 AND namespace=?2 AND shop=?3 AND NOT EXISTS(SELECT 1 FROM connection WHERE entity=?1 AND namespace=?2 AND shop=?3 AND id<>?4 AND grant_state='verified')", c.entity, x.namespace, x.shop, x.id); c.add("UPDATE connection SET grant_state='revoked',mode='paused',ops='[]',version=version+1,last_error='revoked' WHERE id=?", i.id) } },
 
   'listing.save': {
-    roles: ['channels'], input: { connection: id, item: s(64), variation: opt(s(64), ''), title: opt(s(200), ''), sku: opt(id), volume_ul: opt(int()), price: opt(int(1)), locked: opt(bool, false), pickup_point: opt(s(64), '') },
+    roles: ['channels'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, item: s(64), variation: opt(s(64), ''), title: opt(s(200), ''), sku: opt(id), volume_ul: opt(int()), price: opt(int(1)), locked: opt(bool, false), pickup_point: opt(s(64), '') },
     async run(c, i) {
       const x = await connection(c, i.connection); let state = 'review'; const why: string[] = []
       if (i.sku) {
@@ -162,7 +164,7 @@ define({
       return { state, why }
     }
   },
-  'alias.order': { roles: ['channels'], input: { connection: id, alias: id, canonical: id, verified: bool, evidence: s(200) }, async run(c, i) { const x = await connection(c, i.connection); need(i.alias !== i.canonical, 'ALIAS', 400); need(!(await c.db.one('SELECT 1 FROM ext_line WHERE entity=? AND namespace=? AND shop=? AND ext_order=?', c.entity, x.namespace, x.shop, i.alias)), 'ALREADY_IMPORTED'); c.object = i.alias; c.add('INSERT INTO order_alias(entity,namespace,shop,alias,canonical,state) VALUES(?,?,?,?,?,?) ON CONFLICT(entity,namespace,shop,alias) DO UPDATE SET canonical=excluded.canonical,state=excluded.state', c.entity, x.namespace, x.shop, i.alias, i.canonical, i.verified ? 'verified' : 'review'); if (!i.verified) await openIssue(c, 'Order alias needs proof', `ordalias:${x.id}:${i.alias}`) } },
+  'alias.order': { roles: ['channels'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, alias: id, canonical: id, verified: bool, evidence: s(200) }, async run(c, i) { const x = await connection(c, i.connection); need(i.alias !== i.canonical, 'ALIAS', 400); need(!(await c.db.one('SELECT 1 FROM ext_line WHERE entity=? AND namespace=? AND shop=? AND ext_order=?', c.entity, x.namespace, x.shop, i.alias)), 'ALREADY_IMPORTED'); c.object = i.alias; c.add('INSERT INTO order_alias(entity,namespace,shop,alias,canonical,state) VALUES(?,?,?,?,?,?) ON CONFLICT(entity,namespace,shop,alias) DO UPDATE SET canonical=excluded.canonical,state=excluded.state', c.entity, x.namespace, x.shop, i.alias, i.canonical, i.verified ? 'verified' : 'review'); if (!i.verified) await openIssue(c, 'Order alias needs proof', `ordalias:${x.id}:${i.alias}`) } },
 
   'allocation.set': {
     roles: ['channels', 'manager'], place: i => i.location, input: { sku: id, location: id, slice: id, target: int(0, 1000000), reason: s() },
@@ -179,14 +181,14 @@ define({
     }
   },
   'outbox.confirm': {
-    roles: ['channels', 'safety'], input: { id, observed: opt(int(0, 1000000)), evidence: s(200) },
+    roles: ['channels', 'safety'], place: async (i, c) => shopAt(c, (await c.db.one('SELECT connection FROM outbox WHERE id=? AND entity=?', i.id, c.entity))?.connection ?? ''), input: { id, observed: opt(int(0, 1000000)), evidence: s(200) },
     async run(c, i) { const b = await c.db.must('OUTBOX', "SELECT * FROM outbox WHERE id=? AND entity=? AND state IN ('manual','unknown')", i.id, c.entity); c.guard('OUTBOX', "EXISTS(SELECT 1 FROM outbox WHERE id=? AND state IN ('manual','unknown'))", b.id); if (b.op === 'publishAllocation') { need(i.observed !== undefined, 'OBSERVED', 400); confirmAllocation(c, JSON.parse(b.payload), i.observed) } else { need(['price', 'title'].includes(b.op), 'USE_ORDER'); settled(c, b.connection, b.op, JSON.parse(b.payload)) } c.add("UPDATE outbox SET state='confirmed',receipt=? WHERE id=?", i.evidence, b.id) }
   },
-  'connection.retry': { roles: ['channels'], input: { id, reason: s() }, async run(c, i) { const x = await connection(c, i.id); need(!(await stopped(c, x.pool)), 'POOL_CONFLICT'); c.add("UPDATE outbox SET next_at=?,state=CASE WHEN receipt='conflict' AND ? THEN 'manual' ELSE 'queued' END WHERE connection=? AND state IN ('unknown','blocked','dead') AND receipt<>'superseded'", c.now, ['limited', 'monitored'].includes(x.mode) ? 0 : 1, i.id); if (['limited', 'monitored'].includes(x.mode)) c.add("UPDATE inbox SET state='new',at=? WHERE connection=? AND kind='order' AND state='review'", c.now, i.id) } },
+  'connection.retry': { roles: ['channels'], place: (i, c) => shopAt(c, i.id), input: { id, reason: s() }, async run(c, i) { const x = await connection(c, i.id); need(!(await stopped(c, x.pool)), 'POOL_CONFLICT'); c.add("UPDATE outbox SET next_at=?,state=CASE WHEN receipt='conflict' AND ? THEN 'manual' ELSE 'queued' END WHERE connection=? AND state IN ('unknown','blocked','dead') AND receipt<>'superseded'", c.now, ['limited', 'monitored'].includes(x.mode) ? 0 : 1, i.id); if (['limited', 'monitored'].includes(x.mode)) c.add("UPDATE inbox SET state='new',at=? WHERE connection=? AND kind='order' AND state='review'", c.now, i.id) } },
   'oversell.resolve': { roles: ['manager', 'channels'], input: { id, reason: s() }, async run(c, i) { const v = await c.db.must('OVERSELL', "SELECT * FROM oversell WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.at(v.location, 'manager', 'channels'); const { pickLots } = await import('../policy.ts'), got = await pickLots(c.db, c.entity, v.sku, v.location, v.qty, c.now); need(!got.short, 'SHORT'); const l = await c.db.must('LINE', 'SELECT id FROM order_line WHERE order_id=? AND sku=?', v.order_id, v.sku), { move } = await import('../books.ts'); for (const p of got.picks) { move(c, p.lot, p.qty, [v.location, 'available'], [v.location, 'reserved'], 'oversell', v.order_id); c.add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('h'), c.entity, v.order_id, l.id, p.lot, v.location, p.qty) } c.guard('OVERSELL', "EXISTS(SELECT 1 FROM oversell WHERE id=? AND state='open')", v.id); c.add("UPDATE oversell SET state='resolved',owner=? WHERE id=?", c.actor.person, v.id) } },
 
   'import.stage': {
-    roles: ['channels'], input: { connection: id, csv: s(120000) },
+    roles: ['channels'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, csv: s(120000) },
     async run(c, i) {
       const conn = await connection(c, i.connection); need(conn.mode !== 'disabled', 'CONNECTION_DISABLED')
       const rows = parseOrders(i.csv), b = newId('im'), print = await sha(i.csv)
@@ -207,7 +209,7 @@ define({
       const totals: Record<string, number> = {}; judged.forEach(r => { totals[r.verdict] = (totals[r.verdict] ?? 0) + 1 }); return { id: b, state: 'staged', totals }
     }
   },
-  'import.reject': { roles: ['channels'], input: { id, reason: s() }, async run(c, i) { await c.db.must('IMPORT', "SELECT 1 FROM import_batch WHERE id=? AND entity=? AND state='staged'", i.id, c.entity); c.add("UPDATE import_batch SET state='rejected' WHERE id=?", i.id) } },
+  'import.reject': { roles: ['channels'], place: async (i, c) => shopAt(c, (await c.db.one('SELECT connection FROM import_batch WHERE id=? AND entity=?', i.id, c.entity))?.connection ?? ''), input: { id, reason: s() }, async run(c, i) { await c.db.must('IMPORT', "SELECT 1 FROM import_batch WHERE id=? AND entity=? AND state='staged'", i.id, c.entity); c.add("UPDATE import_batch SET state='rejected' WHERE id=?", i.id) } },
 
   'statement.import': {
     roles: ['finance', 'channels'], wide: true, input: { connection: id, ext: id, day, declared: int(-10000000000), lines: list(obj({ order: id, line: opt(id, ''), kind: s(40), amount: int(-10000000000) }), 300, 1) },
@@ -259,7 +261,7 @@ export function confirmAllocation(c: Ctx, p: Row, qty: number) {
 /** Apply a staged file one external order at a time. Each order commits alone; failures stay visible on their rows. */
 export async function applyImport(env: Ctx['env'], actor: Actor, batch: string, now: number, limit = 3) {
   const c0 = new Ctx(env, actor, now); need(c0.has('channels'), 'FORBIDDEN', 403)
-  const b = await c0.db.must('IMPORT', "SELECT * FROM import_batch WHERE id=? AND entity=? AND state='staged'", batch, actor.entity), conn = await connection(c0, b.connection)
+  const b = await c0.db.must('IMPORT', "SELECT * FROM import_batch WHERE id=? AND entity=? AND state='staged'", batch, actor.entity), conn = await connection(c0, b.connection); c0.at(conn.location, 'channels')
   const rows = await c0.db.all("SELECT * FROM import_row WHERE batch=? AND outcome='' ORDER BY n", batch), groups = [...new Set(rows.map(r => r.grp))]
   for (const g of groups.slice(0, limit)) {
     const mine = rows.filter(r => r.grp === g), broken = mine.find(r => !['new', 'duplicate', 'cancel'].includes(r.verdict)), c = new Ctx(env, actor, now); let outcome: string

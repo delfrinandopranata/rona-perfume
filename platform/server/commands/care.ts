@@ -4,16 +4,16 @@ import { define } from '../bus.ts'
 import { creditCode, move, post } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
-import { lotOf } from './supply.ts'
+import { homeOf, lotOf } from './supply.ts'
 
 const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.purpose=? AND q.channel=? ORDER BY seq DESC LIMIT 1)='granted' AND NOT EXISTS(SELECT 1 FROM suppression x WHERE x.entity=c.entity AND x.contact_hash=c.contact_hash) AND NOT EXISTS(SELECT 1 FROM customer d JOIN consent w ON w.customer=d.id WHERE d.entity=c.entity AND d.contact_hash=c.contact_hash AND d.id<>c.id AND w.purpose=? AND w.channel=? AND w.state='withdrawn' AND w.seq>(SELECT max(seq) FROM consent y WHERE y.customer=c.id AND y.purpose=w.purpose AND y.channel=w.channel))"
 const zone = { ID: 'Asia/Jakarta', MY: 'Asia/Kuala_Lumpur' }
 /** Reminders are prepared between nine in the morning and eight in the evening, which also suits the hours further east. */
 const awake = (tz: string, now: number) => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(now)); return h >= 9 && h < 20 }
 define({
-  'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
+  'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); const at = c.places('care', 'adviser', 'manager'); need(!at || await c.db.one('SELECT 1 FROM orders WHERE customer=? AND location IN (SELECT value FROM json_each(?)) LIMIT 1', i.id, JSON.stringify(at)), 'LOCATION', 403); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
   'customer.merge': {
-    roles: ['care'], dual: () => ['care', 'manager'], input: { from: id, into: id, evidence: s(300) },
+    roles: ['care'], dual: c => { need(c.wide('care'), 'COMPANY_ONLY', 403); return ['care', 'manager'] }, input: { from: id, into: id, evidence: s(300) },
     async run(c, i) {
       need(i.from !== i.into, 'SAME', 400); const a = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state='active'", i.from, c.entity), b = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state='active'", i.into, c.entity)
       // A shared phone number proves nothing. Both profiles need their own verification first.
@@ -25,7 +25,7 @@ define({
     }
   },
   'customer.erase': {
-    roles: ['care', 'admin'], step: true, input: { id, basis: s(200) },
+    roles: ['care', 'admin'], wide: true, step: true, input: { id, basis: s(200) },
     async run(c, i) {
       await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state<>'erased'", i.id, c.entity)
       // Merged profiles keep their own name and contact, so the request covers every profile of this person.
@@ -79,7 +79,7 @@ define({
   'booking.cancel': { roles: ['adviser', 'manager', 'care'], input: { id, reason: s() }, async run(c, i) { const b = await c.db.must('BOOKING', "SELECT s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager', 'care'); c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='confirmed')", i.id); c.add("UPDATE booking SET state='cancelled' WHERE id=?", i.id) } },
   /** Prints an approved label again. The text cannot change here, so the approval still holds. */
   'label.reprint': {
-    roles: ['adviser', 'manager'], input: { id, rev: int(), wasted: int(0, 10), reason: s() },
+    roles: ['adviser', 'manager'], place: async (i, c) => { const d = await c.db.one("SELECT data FROM doc WHERE id=? AND entity=? AND kind='personal'", i.id, c.entity); return d ? homeOf(c, 'personal', JSON.parse(d.data)) : undefined }, input: { id, rev: int(), wasted: int(0, 10), reason: s() },
     async run(c, i) {
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='personal' AND state='printed'", i.id, c.entity); need(d.rev === i.rev, 'STALE'); const x = JSON.parse(d.data), data = JSON.stringify({ ...x, reprints: x.reprints + 1, waste: x.waste + i.wasted }); need(x.reprints < 50 && x.waste + i.wasted <= 50, 'QUANTITY')
       c.revision = d.rev + 1; c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=?)', d.id, d.rev); c.add('UPDATE doc SET rev=rev+1,live_rev=rev+1,data=?,updated=? WHERE id=?', data, c.now, d.id)
