@@ -23,6 +23,7 @@ export const words: Pack = {
   'lm.auto': ['Anda dapat membatasi penjualan. Mengembalikannya ke otomatis butuh peran untuk seluruh perusahaan.', 'Anda boleh mengehadkan jualan. Mengembalikannya kepada automatik memerlukan peranan untuk seluruh syarikat.', 'You can limit sales. Returning to automatic needs a role for the whole company.'],
   'lm.campaigns': ['Hasil kampanye mencakup semua toko, jadi butuh peran untuk seluruh perusahaan.', 'Hasil kempen merangkumi semua kedai, jadi memerlukan peranan untuk seluruh syarikat.', 'Campaign results cover every store, so they need a role for the whole company.'],
   // Fields and choices of the commands, as the audit trail and the approval list tell them.
+  'f.points': ['Poin yang ikut pindah', 'Mata yang turut dipindahkan', 'Points that move along'], 'f.affected': ['Barang yang terdampak', 'Perkara yang terjejas', 'Items affected'],
   'of.hidden': ['disembunyikan', 'disembunyikan', 'hidden'], 'f.slot': ['Jadwal kunjungan', 'Slot lawatan', 'Visit time'], 'f.undo': ['Batalkan', 'Buat asal', 'Undo'], 'f.job': ['Pekerjaan', 'Kerja', 'Job'],
   'f.accept': ['Disetujui', 'Diluluskan', 'Approved'], 'f.on': ['Aktif', 'Aktif', 'On'], 'f.key': ['Aturan', 'Peraturan', 'Rule'], 'f.keep': ['Dipertahankan', 'Dikekalkan', 'Kept'],
   'f.copy': ['Teks', 'Teks', 'Text'], 'f.volume_ul': ['Isi', 'Isi padu', 'Volume'], 'f.rev': ['Revisi', 'Semakan', 'Revision'], 'f.data': ['Isian', 'Kandungan', 'What was entered'],

@@ -46,18 +46,28 @@ const placed = (c: Ctx, kind: string) => kind === 'personal' ? scoped(c, readers
 
 /** Requests the caller made or may decide. Owners and administrators see all. Amounts in a request can reveal cost, so nobody else gets a row. */
 async function approvalsFor(c: Ctx): Promise<Row[]> {
-  const rows = (await c.db.all("SELECT id,op,object,summary,requester,state,created,expires,approver FROM approval WHERE id IN (SELECT id FROM approval WHERE entity=?1 AND state='pending' AND expires>?2 LIMIT 500) OR id IN (SELECT id FROM approval WHERE entity=?1 ORDER BY created DESC LIMIT 60) ORDER BY created DESC", c.entity, c.now)).flatMap(a => {
+  const rows = (await c.db.all("SELECT id,op,object,summary,requester,(SELECT name FROM staff t WHERE t.id=requester_staff) asker,state,created,expires,approver FROM approval WHERE id IN (SELECT id FROM approval WHERE entity=?1 AND state='pending' AND expires>?2 LIMIT 500) OR id IN (SELECT id FROM approval WHERE entity=?1 ORDER BY created DESC LIMIT 60) ORDER BY created DESC", c.entity, c.now)).flatMap(a => {
     const s = JSON.parse(a.summary), mine = a.requester === c.actor.person, places = c.places(...s.approvers), covers = c.has(...s.approvers) && (places === null || registry[a.op]?.wide !== true && (!s.place || s.place === '*' || places.includes(s.place)))
     return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: s.input, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
   })
+  // Some requests name only a row. Whoever decides needs what stands in it: the amount, the lot, the shop as it is now.
+  const facts: Record<string, [string, string]> = {
+    'tender.return': ['id', "SELECT order_id 'order',amount,kind FROM tender WHERE id=? AND entity=?"], 'gift_value.cancel': ['id', 'SELECT g.value amount,t.kind FROM gift_value g JOIN tender t ON t.id=g.tender WHERE g.id=? AND g.entity=?'],
+    'recall.close': ['id', 'SELECT lot,affected FROM recall WHERE id=? AND entity=?'], 'connection.mode': ['id', "SELECT id 'connection',mode 'from' FROM connection WHERE id=? AND entity=?"], 'customer.merge': ['from', 'SELECT COALESCE(sum(delta),0) points FROM points WHERE customer=? AND entity=?']
+  }
+  await Promise.all(rows.map(async (a: Row) => { const f = facts[a.op]; if (!f) return; const x = await c.db.one(f[1], a.summary[f[0]], c.entity); if (!x) return; const { id, ...rest } = a.summary; a.summary = { ...x, ...rest }; a.said = Object.keys(x) }))
+  // Once a shop has moved on, its mode of today says nothing about what was asked.
+  for (const a of rows as Row[]) if (a.op === 'connection.mode' && a.state !== 'pending') delete a.summary.from
   // The person deciding sees an order number and a product, not the key of a row.
   // Only fields that hold a key count, so a key written as a reason stays text, and an order of another store stays a key.
-  const own = (a: Row) => Object.entries(a.summary ?? {}).flatMap(([k, v]) => typeof v === 'string' && /^[a-z]{2,4}_\w+$/.test(v) && registry[a.op]?.input[k]?.shape?.t === 'id' ? [v] : [])
+  const own = (a: Row): string[] => Object.entries(a.summary ?? {}).flatMap(([k, v]) => typeof v === 'string' && /^[a-z]{2,4}_\w+$/.test(v) && (registry[a.op]?.input[k]?.shape?.t === 'id' || a.said?.includes(k)) ? [v] : [])
   const keys = [...new Set(rows.flatMap(own))], at = c.places(...new Set(c.actor.grants.map(g => g.role))), near = (order: string) => `(?3 IS NULL OR EXISTS(SELECT 1 FROM orders x WHERE x.id=${order} AND x.location IN (SELECT value FROM json_each(?3))))`; if (!keys.length) return rows
   // One lookup per kind of row in one SELECT, because D1 refuses a UNION of more than five.
   const names = Object.fromEntries((await c.db.all(`SELECT k.value id,COALESCE((SELECT number FROM orders o WHERE id=k.value AND entity=?1 AND ${near('o.id')}),(SELECT 'kind:'||kind FROM tender p WHERE id=k.value AND entity=?1 AND ${near('p.order_id')}),
     (SELECT r.qty||' × '||s.name||' · '||r.reason FROM rma r JOIN order_line l ON l.id=r.line JOIN sku u ON u.id=l.sku JOIN scent s ON s.id=u.scent WHERE r.id=k.value AND r.entity=?1 AND ${near('r.order_id')}),(SELECT s.name||' · '||u.code FROM sku u JOIN scent s ON s.id=u.scent WHERE u.id=k.value AND u.entity=?1),
-    (SELECT name FROM location WHERE id=k.value AND entity=?1),(SELECT code FROM lot WHERE id=k.value AND entity=?1)) name FROM json_each(?2) k`, c.entity, JSON.stringify(keys), at && JSON.stringify(at))).filter(x => x.name).map(x => [x.id, x.name]))
+    (SELECT name FROM location WHERE id=k.value AND entity=?1),(SELECT code FROM lot WHERE id=k.value AND entity=?1),
+    (SELECT 'route:'||route||':'||shop FROM connection WHERE id=k.value AND entity=?1),(SELECT name FROM house WHERE id=k.value AND entity=?1),(SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=k.value AND entity=?1 AND kind='supplier'),
+    (SELECT t.name||' · '||x.day FROM shift x JOIN till t ON t.id=x.till WHERE x.id=k.value AND x.entity=?1),(SELECT name FROM customer WHERE id=k.value AND entity=?1 AND ?4 AND name<>'')) name FROM json_each(?2) k`, c.entity, JSON.stringify(keys), at && JSON.stringify(at), c.has('care', 'manager') ? 1 : 0)).filter(x => x.name).map(x => [x.id, x.name]))
   const was = async (a: Row) => a.op === 'price.set' && a.state === 'pending' ? { was: (await c.db.one("SELECT amount FROM price WHERE entity=? AND sku=? AND location IN ('*',?) AND channel IN ('*',?) AND state='approved' AND starts<=? AND (ends IS NULL OR ends>?) ORDER BY (location<>'*')+(channel<>'*') DESC,starts DESC LIMIT 1", c.entity, a.summary.sku, a.summary.location ?? '*', a.summary.channel ?? '*', c.now, c.now))?.amount ?? null } : {}
   return Promise.all(rows.map(async a => ({ ...a, ...await was(a), names: Object.fromEntries(own(a).filter(v => v in names).map(v => [v, names[v]])) })))
 }
