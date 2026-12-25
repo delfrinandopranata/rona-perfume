@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ApiError, Row } from '../lib/api.ts'
-import { fromWall, money, parseMoney, scale, wall, zoneName } from '../lib/format.ts'
+import { fromWall, money, parseMoney, parsePercent, scale, wall, zoneName } from '../lib/format.ts'
 import { has, t, useLang } from '../lib/lang.ts'
 import { Button, Check, Field, Input, Select, Textarea, cn, fieldName, problem, thumb } from './index.tsx'
 
@@ -38,14 +38,22 @@ export function VolumeInput({ value, onChange, ...p }: { value: number | null | 
   const [text, set] = useState(value == null ? '' : String(value / 1000))
   return <Input {...p} inputMode="decimal" value={text} onChange={e => { set(e.target.value); const s = e.target.value.trim().replace(',', '.'); onChange(/^\d{1,5}(\.\d{1,3})?$/.test(s) ? Math.round(Number(s) * 1000) : null) }} />
 }
-function One({ name, shape, value, onChange, picks, currency, error, hint, zone }: { zone?: string; name: string; shape: Shape; value: any; onChange: (v: any) => void; picks: Picks; currency: string; error?: string; hint?: ReactNode }) {
+/** A rate as people say it, "11" or "11,5" percent. Emits hundredths of a percent, or null while the text is unclear. */
+export function PercentInput({ value, onChange, ...p }: { value: number | null | undefined; onChange: (n: number | null) => void; id?: string }) {
+  const [text, set] = useState(value == null ? '' : String(value / 100))
+  return <div className="relative"><Input {...p} inputMode="decimal" className="pr-10" value={text} onChange={e => { set(e.target.value); onChange(parsePercent(e.target.value)) }} /><span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-soft" aria-hidden>%</span></div>
+}
+/** The figure of a rule that is either a rate or an amount, by the type chosen above it. */
+export const figure = (name: string, v: Row) => name === 'value' && (v.type === 'percent' || v.type === 'amount') ? v.type as 'percent' | 'amount' : name.endsWith('_bp') ? 'percent' : cash.has(name) ? 'amount' : undefined
+function One({ name, unit, shape, value, onChange, picks, currency, error, hint, zone }: { zone?: string; name: string; unit?: 'percent' | 'amount'; shape: Shape; value: any; onChange: (v: any) => void; picks: Picks; currency: string; error?: string; hint?: ReactNode }) {
   const f = { label: fieldName(name), optional: shape.optional, error, hint }
   if (picks[name] && shape.t !== 'list') return <Field {...f}><Select value={value ?? ''} onChange={e => onChange(e.target.value)}><option value="">{t('choose')}</option>{picks[name].map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></Field>
   if (shape.t === 'bool') return <div className="grid content-end"><Check label={fieldName(name)} checked={!!value} onChange={e => onChange(e.target.checked)} />{error && <p className="text-sm font-bold text-bad">{error}</p>}</div>
   if (shape.t === 'one') return <Field {...f}><Select value={value === undefined ? '' : String(value)} onChange={e => onChange(shape.of.find((x: unknown) => String(x) === e.target.value))}><option value="">{t('choose')}</option>{shape.of.map((o: unknown) => <option key={String(o)} value={String(o)}>{word(name, o)}</option>)}</Select></Field>
   if (shape.t === 'day') return <Field {...f}><Input type="date" value={value ?? ''} onChange={e => onChange(e.target.value)} /></Field>
   if (shape.t === 'time') return <Field {...f} hint={zone ? <>{t('f.zone', { zone: zoneName(zone) })}{hint && <> {hint}</>}</> : hint}><Input type="datetime-local" value={value ? wall(value, zone ?? device) : ''} onChange={e => onChange(e.target.value ? fromWall(e.target.value, zone ?? device) : undefined)} /></Field>
-  if (shape.t === 'int' && cash.has(name)) return <Field {...f}><MoneyInput value={value} onChange={onChange} currency={currency} /></Field>
+  if (shape.t === 'int' && unit === 'percent') return <Field {...f}><PercentInput value={value} onChange={onChange} /></Field>
+  if (shape.t === 'int' && unit === 'amount') return <Field {...f}><MoneyInput value={value} onChange={onChange} currency={currency} /></Field>
   if (shape.t === 'int' && name.endsWith('_ul')) return <Field {...f}><VolumeInput value={value} onChange={onChange} /></Field>
   if (shape.t === 'int') return <Field {...f}><Input type="number" inputMode="numeric" step={1} min={shape.min} max={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value === '' ? undefined : Number(e.target.value))} /></Field>
   if (shape.t === 'list') {
@@ -59,7 +67,9 @@ function One({ name, shape, value, onChange, picks, currency, error, hint, zone 
 }
 export function Fields({ shapes, value, onChange, picks = {}, currency, error, hints = {}, heads = {}, zone }: { zone?: string; shapes: Shapes; value: Row; onChange: (v: Row) => void; picks?: Picks; currency: string; error?: ApiError | null; hints?: Record<string, ReactNode>; heads?: Record<string, ReactNode> }) {
   const at = error?.code === 'INPUT' ? String(error.detail.field ?? '').replace(/^data\./, '').split('.')[0] : ''
-  return <>{Object.entries(shapes).map(([k, s]) => <Fragment key={k}>{heads[k] && <h3 className="border-t border-line pt-4 font-bold sm:col-span-2">{heads[k]}</h3>}<One name={k} shape={s} value={value[k]} onChange={v => onChange({ ...value, [k]: v })} picks={picks} currency={currency} hint={hints[k]} zone={zone} error={k === at ? problem(error!) : undefined} /></Fragment>)}</>
+  // A figure that is a rate or an amount is asked for once its type is known, and starts empty when the type changes.
+  const either = shapes.type?.t === 'one' && shapes.type.of.includes('percent') && 'value' in shapes
+  return <>{Object.entries(shapes).filter(([k]) => !(either && k === 'value' && !value.type)).map(([k, s]) => <Fragment key={either && k === 'value' ? k + value.type : k}>{heads[k] && <h3 className="border-t border-line pt-4 font-bold sm:col-span-2">{heads[k]}</h3>}<One name={k} unit={figure(k, value)} shape={s} value={value[k]} onChange={v => onChange({ ...value, [k]: v, ...(either && k === 'type' && v !== value.type ? { value: undefined } : {}) })} picks={picks} currency={currency} hint={hints[k]} zone={zone} error={k === at ? problem(error!) : undefined} /></Fragment>)}</>
 }
 /** Rarely used fields behind one line, so the usual ones stand alone. */
 export const Fold = ({ open, label, children }: { open?: boolean; label?: ReactNode; children: ReactNode }) => <details open={open || undefined} className="group border-t border-line pt-1 sm:col-span-2"><summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-wine"><ChevronRight className="size-4 shrink-0 group-open:rotate-90" aria-hidden />{label ?? t('more')}</summary><div className="grid gap-4 pt-2 sm:grid-cols-2">{children}</div></details>

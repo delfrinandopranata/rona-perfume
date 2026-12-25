@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, dateTime, money, num, volume } from '../../lib/format.ts'
+import { date, dateTime, money, num, percent, volume } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
-import { ShapeForm, cash } from '../../ui/form.tsx'
+import { ShapeForm, figure } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
 import { Badge, Button, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
@@ -14,11 +14,11 @@ import { Chips, useChoices } from '../parts/index.tsx'
 
 const kindName = (k: { kind: string; title: string }) => has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title
 /** A stored value as people read it: names for ids, words for codes, money and volume in everyday units. */
-export function show(k: string, v: unknown, picks: Picks, currency: string): string {
+export function show(k: string, v: unknown, picks: Picks, currency: string, all: Row = {}): string {
   if (Array.isArray(v)) return v.map(x => x && typeof x === 'object' ? Object.entries(x).map(([a, b]) => `${fieldName(a)}: ${show(a, b, picks, currency)}`).join(', ') : show(k, x, picks, currency)).join('; ') || '–'
   if (typeof v === 'boolean') return t(v ? 'yes' : 'no')
   if (v === undefined || v === null || v === '') return '–'
-  if (typeof v === 'number') return cash.has(k) ? money(v, currency) : k.endsWith('_ul') ? volume(v) : String(v)
+  if (typeof v === 'number') return figure(k, all) === 'percent' ? percent(v) : figure(k, all) ? money(v, currency) : k.endsWith('_ul') ? volume(v) : String(v)
   if (typeof v === 'object') return Object.entries(v).map(([a, b]) => `${fieldName(a)}: ${show(a, b, picks, currency)}`).join(', ')
   return picks[k]?.find(o => o.value === v)?.label ?? (has(`v.${k}.${v}`) ? t(`v.${k}.${v}`) : /^\d{4}-\d\d-\d\d$/.test(String(v)) ? date(String(v)) : String(v))
 }
@@ -41,9 +41,9 @@ export function Records({ kind, subject = '', picks = {}, subjects, after }: { a
 }
 function One({ id, picks, subjects, writes, move, onEdit }: { id: string; picks: Picks; subjects?: { value: string; label: string }[]; writes: (r: Row) => boolean; move: ReturnType<typeof useDo>; onEdit: (r: Row) => void }) {
   const d = useView('doc', { id }), [reason, setReason] = useState(''), { currency } = useMe()
-  return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Facts items={[...(r.subject ? [[t('f.subject'), subjects?.find(o => o.value === r.subject)?.label ?? r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency)] as [string, string])]} />{writes(r) && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}
+  return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Facts items={[...(r.subject ? [[t('f.subject'), subjects?.find(o => o.value === r.subject)?.label ?? r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.data)] as [string, string])]} />{writes(r) && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}
     {r.next.length > 0 && <Section title={t('rc.to')}><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{move.error && <Outcome of={move} />}<div className="flex flex-wrap gap-2">{(r.next as string[]).map(to => <Button key={to} look={to === 'approved' ? 'primary' : 'plain'} disabled={!reason.trim()} busy={move.busy} onClick={() => move.run('doc.move', { id, rev: r.rev, to, reason })}>{has('to.' + to) ? t('to.' + to) : has('state.' + to) ? t('state.' + to) : to}</Button>)}</div></Section>}
-    <Section title={t('history')}><ol className="grid gap-2 text-sm">{(r.history as Row[]).map((h, i) => <li key={i} className="flex justify-between gap-3"><span><State of={h.state} /> {h.note}</span><span className="shrink-0 text-soft">{dateTime(h.at)}</span></li>)}</ol></Section></>}</Ready>
+    <Section title={t('history')}><ol className="grid gap-2 text-sm">{(r.history as Row[]).map((h, i) => <li key={i} className="flex justify-between gap-3"><span><State of={h.state} /> {has('hn.' + h.note) ? t('hn.' + h.note) : h.note}</span><span className="shrink-0 text-soft">{dateTime(h.at)}</span></li>)}</ol></Section></>}</Ready>
 }
 export default function RecordsPage({ params }: { params: Params }) {
   useLang(); const me = useMe(), pick = useChoices(), k = me.kinds.find(x => x.kind === params.kind)

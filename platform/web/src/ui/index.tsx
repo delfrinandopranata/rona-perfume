@@ -7,7 +7,7 @@ import { AlertTriangle, CheckCircle2, Info, LoaderCircle, OctagonX, X } from 'lu
 import { Slot } from 'radix-ui'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
-import { cloneElement } from 'react'
+import { cloneElement, isValidElement } from 'react'
 import { twMerge } from 'tailwind-merge'
 import type { ApiError, Loaded, Row } from '../lib/api.ts'
 import { dateTime } from '../lib/format.ts'
@@ -98,5 +98,6 @@ export function Table<R>({ rows, cols, id, caption, onOpen }: { rows: R[]; cols:
 /** Page heading with its main action. */
 export const Page = ({ title, lead, action, children }: { title: ReactNode; lead?: ReactNode; action?: ReactNode; children: ReactNode }) => <div className="grid min-w-0 gap-5"><header className="flex flex-wrap items-end justify-between gap-3"><div className="grid gap-1"><h1 className="font-display text-3xl leading-tight lining-nums text-wine sm:text-4xl">{title}</h1>{lead && <p className="max-w-prose text-soft">{lead}</p>}</div>{action}</header>{children}</div>
 export const Section = ({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) => <section className="grid min-w-0 gap-3 border-t border-line pt-4"><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-bold">{title}</h2>{action}</div>{children}</section>
-/** Name and value pairs. */
-export const Facts = ({ items }: { items: [ReactNode, ReactNode][] }) => <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">{items.map(([k, v], i) => <div key={i} className="flex justify-between gap-4 sm:contents"><dt className="text-soft">{k}</dt><dd className="min-w-0 text-right break-words sm:text-left">{v}</dd></div>)}</dl>
+/** Name and value pairs. A longer text stands under its name on a phone, so it reads from the left. */
+const long = (v: ReactNode) => (typeof v === 'string' ? v : isValidElement<{ children?: unknown }>(v) && typeof v.props.children === 'string' ? v.props.children : '').length > 80
+export const Facts = ({ items }: { items: [ReactNode, ReactNode][] }) => <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">{items.map(([k, v], i) => <div key={i} className={long(v) ? 'grid gap-0.5 sm:contents' : 'flex justify-between gap-4 sm:contents'}><dt className="text-soft">{k}</dt><dd className={cn('min-w-0 break-words sm:text-left', !long(v) && 'text-right')}>{v}</dd></div>)}</dl>
