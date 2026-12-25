@@ -3,6 +3,7 @@ import { need } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
+import { monthPath } from './month.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
 import { asTable, pastEntries, plan, status, withPast } from './archive.ts'
 import { packet } from './filing.ts'
@@ -124,6 +125,8 @@ export const office: Record<string, View> = {
       return { ...(sealed ?? live), closed: closed && { ym, digest: closed.digest, at: closed.at }, blockers: closed ? [] : blockers, ledger_stock: live.accounts.find(a => a.account === 'inventory')?.balance ?? 0, entries: listed, ...(past.away ? { away: true } : {}), periods, chart: accounts, adjustments, today: marketDay(c) }
     }
   },
+  /** What is left of one month, step by step. Without a month it answers with the one that needs work. */
+  month: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPath(c, p.ym) },
   ledger: {
     wide: true, roles: ['finance', 'owner'], async run(c, p) {
       need(p.account, 'INPUT', 400, { field: 'account' }); const ym = isMonth(p.ym ?? '') ? p.ym : marketDay(c).slice(0, 7)

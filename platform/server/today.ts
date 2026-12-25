@@ -36,7 +36,7 @@ export const jobs: Job[] = [
   { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts BETWEEN ?2-${DAY} AND ?2+${DAY / 2}`, late: 's.starts<?2-3600000' },
   { id: 'care', href: '/staff/care', who: ['care', 'manager', 'adviser'], place: "json_extract(d.data,'$.location')", from: `doc d WHERE d.entity=?1 AND d.kind='care' AND d.state<>'closed' AND COALESCE(${mine},'') IN ('',?4)`, late: past },
   { id: 'rma', href: '/staff/returns', who: ['cashier', 'manager', 'warehouse'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='requested'", late: 'r.due<?2', since: 'r.at' },
-  { id: 'inspect', href: '/staff/returns', who: ['manager', 'safety'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received'", late: 'r.due<?2', since: 'r.at' },
+  { id: 'inspect', href: '/staff/returns', who: ['manager', 'safety'], place: "COALESCE((SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1),o.location)", from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received'", late: 'r.due<?2', since: 'r.at' },
   { id: 'arrive', href: '/staff/receive', who: ['warehouse', 'manager'], from: scheduled('<=') },
   { id: 'overdue', href: '/staff/partners', who: ['buyer'], from: scheduled('<'), late: '1' },
   { id: 'transfer', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.to_loc', from: "transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent'" },
@@ -58,7 +58,7 @@ export const jobs: Job[] = [
 /** `asked` are the requests waiting for this person's decision. */
 export async function todo(c: Ctx, asked: Row[]): Promise<Task[]> {
   const today = localDay(c.actor.market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
-  const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && k.reviewed.length && k.flow.review).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
+  const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
   const res = await c.db.batch([
     c.db.q("SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (SELECT value FROM json_each(?2)) AND state='review' AND editor<>?3 GROUP BY kind", c.entity, JSON.stringify(reviews), c.actor.person),
     ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])

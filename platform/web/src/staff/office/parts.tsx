@@ -9,7 +9,8 @@ import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
 import { Button, Dialog, Facts, Field, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 import type { Col } from '../../ui/index.tsx'
-import { useMe } from '../me.ts'
+import { holds, useMe } from '../me.ts'
+import type { Role } from '../registry.ts'
 
 export const text = (max = 200): Shape => ({ t: 'text', max }), opt = (s: Shape): Shape => ({ ...s, optional: true }), whole = (min?: number, max?: number): Shape => ({ t: 'int', min, max }), one = (...of: (string | number)[]): Shape => ({ t: 'one', of }), key: Shape = { t: 'id' }, dayShape: Shape = { t: 'day' }, tick: Shape = { t: 'bool' }
 /** The words for one fixed choice, as the forms show it. */
@@ -35,6 +36,8 @@ export function Act({ op, label, title, lead, shapes = {}, initial, picks, hints
   return <><Button look={look} size={size} onClick={() => set(true)}>{label}</Button>
     <Dialog open={open} onClose={close} title={title ?? label}>{act.result ? <><Outcome of={act} done={done?.(act.result)} /><Button className="justify-self-start" onClick={close}>{t('close')}</Button></> : <>{lead && <div className="grid gap-2 text-sm">{lead}</div>}<ShapeForm shapes={shapes} initial={initial} picks={picks} hints={hints} heads={heads} currency={me.currency} busy={act.busy} error={nice(act.error, me.currency)} submit={submit ?? label} onSubmit={send} /></>}</Dialog></>
 }
+/** Why a company-wide action is missing: this person's role covers named stores only. Nothing shows for anyone else. */
+export function Limited({ roles, what }: { roles: Role[]; what: string }) { const me = useMe(); return holds(me, roles) && !holds(me, roles, true) ? <Notice title={t('lm.title')}>{t('lm.' + what)}</Notice> : null }
 /** Steps that only pass work on, so nobody has to explain them. */
 const plain = ['review', 'working', 'waiting']
 /** Says so when older rows are in an archive that can't be reached. */

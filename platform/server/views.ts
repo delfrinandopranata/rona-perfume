@@ -30,7 +30,7 @@ export function shapeDoc(c: Ctx, d: Row) {
   return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => c.has(...(k.reviewed.includes(to) ? k.review : [...k.write, ...k.review])) && !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
 }
 const readers = (kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])] }
-const canRead = (c: Ctx, kind: string) => c.has(...readers(kind))
+const canRead = (c: Ctx, kind: string) => { const who = readers(kind); return kinds[kind].wide ? c.wide(...who) : c.has(...who) }
 /** Records that name a store are read by the people of that store. */
 const placed = (c: Ctx, kind: string) => kind === 'personal' ? scoped(c, readers(kind), "(SELECT location FROM orders WHERE id=json_extract(data,'$.order'))") : 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
 
@@ -43,7 +43,7 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
 }
 export const views: Record<string, View> = {
   ...storeViews,
-  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, can: Object.keys(registry).filter(op => c.has(...registry[op].roles)), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: c.has(...v.write) })) }) },
+  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, can: Object.keys(registry).filter(op => registry[op].wide ? c.wide(...registry[op].roles) : c.has(...registry[op].roles)), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write) })) }) },
   console: {
     roles: all, async run(c) {
       const f = scoped(c, all, 'o.location'), g = scoped(c, all, 'l.id')

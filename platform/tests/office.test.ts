@@ -8,6 +8,7 @@ import { T0, iso, open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { readFileSync, readdirSync } from 'node:fs'
 import { registry } from '../server/bus.ts'
+import { staff } from '../tools/seed.ts'
 
 const markets = ['ID', 'MY'] as const, street = 'Jalan Contoh 1, Kota Contoh'
 let t: Rig
@@ -281,5 +282,38 @@ test('R110 the tax allowance follows the rounded lines of a receipt', async () =
     assert.equal((await show()).packet.lines[0].rounded, 1); assert.ok((await show()).file)
     // One rounded line never excuses two rupiah.
     await r.db.raw.batch([r.db.raw.prepare('DROP TRIGGER journal_line_keep'), r.db.raw.prepare("UPDATE journal_line SET amount=amount-2 WHERE account='tax_payable' AND journal=?").bind(j.id)]); assert.ok((await show()).findings.some((x: Row) => x.code === 'TAX_MISMATCH' && x.n === 1))
+  } finally { await r.close() }
+})
+
+const statesOf = (x: Row) => Object.fromEntries(x.steps.map((s: Row) => [s.id, s.state])), codes = (x: Row, id: string) => x.steps.find((s: Row) => s.id === id).items.map((i: Row) => i.code + (i.n ? ':' + i.n : ''))
+for (const m of markets) test(`R110 ${m}: the month path names the oldest open month and moves on step by step`, async () => {
+  const r = await open(Date.parse('2026-11-20T04:00:00Z')); try {
+    const see = (who = 'finance', ym = '') => r.view(m, who, 'month', ym ? { ym } : {}), e = r.w[m].entity, template = m === 'ID' ? 'coretax_retail' : 'myinvois_month', version = m === 'ID' ? 'ID04' : 'MY06'
+    await r.do(m, 'finance', 'bank.import', { account: 'BCA-1', rows: [{ reference: 'TRF-1', amount: 5000, day: '2026-11-19' }] })
+    await r.do(m, 'finance', 'tender.record', { kind: 'transfer', amount: 5000, reference: 'NOBODY-1', location: r.w[m].store, evidence: 'provider_confirmed' })
+    let x = await see(); assert.equal(x.ym, '2026-11'); assert.equal(x.running, true); assert.equal(statesOf(x).close, 'wait'); assert.deepEqual(codes(x, 'bank'), ['BANK_OPEN:1']); assert.deepEqual(codes(x, 'tills'), ['PAYMENT_UNRESOLVED:1']); assert.equal(x.next, 'tills')
+    r.now = Date.parse('2026-12-03T04:00:00Z'); for (const who of Object.values(r.w[m].who)) (who as Row).stepUp = r.now + 3600000
+    x = await see(); assert.equal(x.ym, '2026-11', 'the month that needs work comes first'); assert.equal(x.running, false); assert.deepEqual(statesOf(x), { tills: 'open', payouts: 'done', bank: 'open', close: 'later', file: 'later' })
+    const tender = (await r.db.one("SELECT id FROM tender WHERE entity=? AND state='review'", e))!.id; const back = await r.do(m, 'finance', 'tender.return', { id: tender, reference: 'BACK-1', reason: 'Sent back' }); await r.do(m, 'owner', 'approval.decide', { id: back.pending, accept: true, reason: 'Checked' })
+    x = await see(); assert.deepEqual(statesOf(x), { tills: 'done', payouts: 'done', bank: 'open', close: 'open', file: 'later' }, 'an open bank line does not stop the close')
+    const asked = await r.do(m, 'finance', 'period.close', { ym: '2026-11', stock_checked: true, tax_checked: true, supplier_checked: true, note: 'Checked' })
+    assert.deepEqual(codes(await see(), 'close'), ['CLOSE_SENT']); assert.deepEqual(codes(await see('owner'), 'close'), ['CLOSE_ASKED'])
+    await r.do(m, 'owner', 'approval.decide', { id: asked.pending, accept: true, reason: 'Checked' })
+    x = await see(); assert.equal(x.ym, '2026-11', 'the tax file still belongs to the closed month'); assert.equal(statesOf(x).close, 'done'); assert.deepEqual(codes(x, 'file'), ['FILE_NONE'])
+    const f = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data: { template, template_version: '1', applicability: 'Monthly', month: '2026-11', tax_code: version } })
+    x = await see(); assert.equal(x.steps[4].items[0].code, 'FILE_DRAFT'); assert.equal(x.steps[4].items[0].id, f.id)
+    for (const [state, step, code] of [['approved', 'open', 'FILE_SEND'], ['pending', 'wait', 'FILE_ANSWER'], ['rejected', 'open', 'FILE_REFUSED']]) { await r.db.q('UPDATE doc SET state=? WHERE id=?', state, f.id).run(); x = await see(); assert.equal(statesOf(x).file, step); assert.deepEqual(codes(x, 'file'), [code]) }
+    await r.db.q("UPDATE doc SET state='acknowledged' WHERE id=?", f.id).run(); assert.equal((await see()).ym, '2026-12', 'a finished month gives way to the current one'); assert.equal((await see('finance', '2026-11')).steps[4].state, 'done')
+    assert.equal((await see('finance', '2027-05')).ym, '2026-12', 'a month that has not begun is not shown')
+  } finally { await r.close() }
+})
+for (const m of markets) test(`R006 ${m}: a role in one store is offered no company-wide action and opens no tax file`, async () => {
+  const r = await open(); try {
+    for (const role of ['owner', 'admin', 'finance'] as const) r.w[m].who['near-' + role] = await staff(r.env, r.w[m].entity, m.toLowerCase() + '.near-' + role, [[role, r.w[m].store]], r.now)
+    for (const role of ['owner', 'admin', 'finance']) { const me = await r.view(m, 'near-' + role, 'me'); assert.deepEqual(me.can.filter((op: string) => registry[op].wide), [], role); assert.ok(me.can.length > 0); assert.ok(!me.kinds.some((k: Row) => ['filing', 'tax_profile'].includes(k.kind))) }
+    assert.ok((await r.view(m, 'finance', 'me')).can.includes('period.close')); assert.ok((await r.view(m, 'finance', 'me')).kinds.some((k: Row) => k.kind === 'filing' && k.canWrite))
+    await refuses(r.view(m, 'near-finance', 'month'), 'COMPANY_ONLY'); for (const kind of ['filing', 'tax_profile']) await assert.rejects(r.view(m, 'near-finance', 'docs', { kind }))
+    const data = { template: 'internal', template_version: '1', applicability: 'Example' }; await refuses(r.do(m, 'near-finance', 'doc.save', { kind: 'filing', data }), 'COMPANY_ONLY')
+    const f = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data }); await assert.rejects(r.view(m, 'near-finance', 'doc', { id: f.id })); await refuses(r.do(m, 'near-owner', 'doc.move', { id: f.id, rev: 1, to: 'approved', reason: 'Checked' }), 'COMPANY_ONLY')
   } finally { await r.close() }
 })

@@ -14,7 +14,7 @@ const awake = (tz: string, now: number) => { const h = Number(new Intl.DateTimeF
 define({
   'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); const at = c.places('care', 'adviser', 'manager'); need(!at || await c.db.one('SELECT 1 FROM orders WHERE customer=? AND location IN (SELECT value FROM json_each(?)) LIMIT 1', i.id, JSON.stringify(at)), 'LOCATION', 403); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
   'customer.merge': {
-    roles: ['care'], dual: c => { need(c.wide('care'), 'COMPANY_ONLY', 403); return ['care', 'manager'] }, input: { from: id, into: id, evidence: s(300) },
+    roles: ['care'], wide: 'asker', dual: () => ['care', 'manager'], input: { from: id, into: id, evidence: s(300) },
     async run(c, i) {
       need(i.from !== i.into, 'SAME', 400); const a = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state='active'", i.from, c.entity), b = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state='active'", i.into, c.entity)
       // A shared phone number proves nothing. Both profiles need their own verification first.
