@@ -78,4 +78,16 @@ for (const m of both) {
     await r.db.batch([r.db.q("UPDATE price SET ends=? WHERE entity=? AND sku<>?", r.now - 1, w.entity, first), r.db.q("UPDATE doc SET state='retired' WHERE entity=? AND kind LIKE 'dossier.%' AND subject=?", w.entity, first)]); assert(skus.length > 1)
     const s = await r.view(m, 'owner', 'setup'); assert.equal(s.ready, 0); const c = await refusal(open()); if (c === 'ACCEPTED') bad.push('no product is ready for sale, and the shop opened'); assert.deepEqual(bad, [])
   })
+  check('R117.1 R008.1', `${m}: a large opening stock that the check accepts can also be used, up to the limit`, async r => {
+    const w = r.w[m], c = await code(r, w.sku.S01), bad: string[] = []
+    for (const [lot, qty, cost] of [['LG-1', 100000, 100000], ['LG-2', 100000, 200000], ['LG-3', 1000000, 10000000]] as [string, number, number][]) {
+      const x = await r.do(m, 'buyer', 'onboard.stage', { kind: 'opening', rows: [{ key: lot, sku: c, lot, qty, unit_cost: cost }] }); if (!x.totals.accepted) { bad.push(`${lot}: set aside`); continue }
+      const v = await r.view(m, 'buyer', 'onboarding', { batch: x.id }), was = await r.account(m, 'inventory'), y = await settle(ask(r, m, x.id, 1, v.left.worth, w.store).then(p => r.do(m, 'finance', 'approval.decide', yes(p.pending)))); if (y.code !== 'done') bad.push(`worth ${qty * cost}: ready ${v.left.ready}, but ${y.code}`); else assert.equal(await r.account(m, 'inventory') - was, qty * cost)
+    }
+    await r.balanced(); assert.deepEqual(bad, [])
+  })
+  check('R117.1', `${m}: an order that is being placed while the owner closes the shop is refused and holds no stock`, async r => {
+    const w = r.w[m], free = await r.free(w.sku.S01), q = await pub.quote(r.env, { market: m, location: w.store, lines: [{ sku: w.sku.S01, qty: 1 }], fulfil: 'pickup' }, '1.1.1.1', r.now), n = async () => (await r.db.one('SELECT count(*) n FROM orders'))!.n, was = await n(); w.who.owner.stepUp = r.now + 300000
+    const x = await meet(r, (env, now) => pub.submit(env, { quote: q.id, secret: 'b'.repeat(48), total: q.total, lang: 2 }, '1.1.1.2', now), act(r, m, 'owner', 'shop.open', { open: false, reason: 'Closing now' }), sql => /INSERT INTO orders/.test(sql)); assert.equal(x.codes[1], 'done'); assert.notEqual(x.codes[0], 'done'); assert.equal(await n(), was); assert.equal(await r.free(w.sku.S01), free)
+  })
 }
