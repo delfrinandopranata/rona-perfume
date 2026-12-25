@@ -45,6 +45,7 @@ define({
       await closable(c, i); const rep = await monthReport(c.db, c.entity, i.ym)
       c.guard('OPEN_VARIANCE', `NOT EXISTS(SELECT 1 FROM variance WHERE entity=? AND state='open' AND ${varianceMonth}<=?)`, c.entity, i.ym); c.guard('SHIFT_OPEN', "NOT EXISTS(SELECT 1 FROM shift WHERE entity=? AND state<>'sealed' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('REFUND_PENDING', "NOT EXISTS(SELECT 1 FROM refund WHERE entity=? AND state='pending' AND substr(day,1,7)<=?)", c.entity, i.ym); c.guard('PAYMENT_UNRESOLVED', "NOT EXISTS(SELECT 1 FROM tender WHERE entity=? AND state='review' AND note<>'returned' AND substr(day,1,7)<=?)", c.entity, i.ym)
       c.guard('BOOKS_MOVED', "COALESCE((SELECT n FROM running WHERE entity=? AND kind='journal' AND key='' AND period=?),0)=?", c.entity, i.ym, rep.journals)
+      c.guard('PERIOD_CLOSED', "NOT EXISTS(SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed')", c.entity, i.ym)
       const text = JSON.stringify(rep); c.object = i.ym; c.add("INSERT INTO period(entity,ym,state,report,digest,at) VALUES(?,?,'closed',?,?,?)", c.entity, i.ym, text, await sha(text), c.now); return { digest: await sha(text) }
     }
   },
