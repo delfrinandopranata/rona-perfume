@@ -16,9 +16,15 @@ export function Product() {
   return scent ? <Page scent={scent} /> : <Head title={s('missing_t')} lead={s('missing_b')}><Button asChild className="justify-self-start"><Link href={to('collection')}>{s('see_collection')}</Link></Button></Head>
 }
 function Page({ scent }: { scent: Scent }) {
-  const { route, store, currency, list, toggle, to } = useShop(), [pick, setPick] = useState(''), [past, setPast] = useState(false), buy = useRef<HTMLDivElement>(null)
+  const { route, store, currency, list, toggle, to, say } = useShop(), [pick, setPick] = useState(''), [past, setPast] = useState(false), buy = useRef<HTMLDivElement>(null)
   const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial', opened = useOpened()
   useField(field)
+  // The phone's own sheet where there is one, otherwise the clipboard. The address names the product and nothing about the visitor.
+  const share = async () => {
+    const url = location.origin + to('scent', scent.slug)
+    if (navigator.share) try { return await navigator.share({ title: `${scent.name}, ${scent.house}`, url }) } catch (e) { if ((e as Error).name === 'AbortError') return }
+    navigator.clipboard?.writeText(url).then(() => say(s('share_done')), () => say(s('share_fail'))) ?? say(s('share_fail'))
+  }
   // On a phone the price and the button follow along, but only once the real button has gone off the top. Before that the bar would cover the choice it belongs to.
   // The margin counts everything below the screen as on it, so a jump from the end of the page back to the top is noticed too.
   useEffect(() => { const o = new IntersectionObserver(([e]) => setPast(!e!.isIntersecting), { rootMargin: '0px 0px 99999px 0px' }); o.observe(buy.current!); return () => o.disconnect() }, [])
@@ -34,6 +40,7 @@ function Page({ scent }: { scent: Scent }) {
         <fieldset className="grid gap-2"><legend className="pb-2 font-bold">{s('formats')}</legend>{scent.items.map(i => <label key={i.id} className="flex min-h-14 cursor-pointer items-center gap-3 tight:flex-wrap rounded-md border border-edge bg-surface px-3 py-2 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine"><input type="radio" name="format" className="size-5 accent-wine" checked={i.id === item.id} onChange={() => setPick(i.id)} /><span className="min-w-0 flex-1 tight:basis-3/4"><span className="block font-bold">{kindName(i)}</span><PerMl item={i} /></span><b className="tabular-nums">{money(i.price, currency)}</b></label>)}</fieldset></div>
         <div className="grid content-start gap-4"><StorePick quiet /><div aria-live="polite" className="grid gap-2"><Stock item={item} /><Elsewhere skus={[item.id]} /></div>
         <div ref={buy} className="grid"><AddButton item={item} className="min-h-13 text-base" /></div>{!isSet(scent) && <Button look="plain" aria-pressed={on} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'shortlist_add')}</Button>}{on && <Link href={to('compare')} className="inline-flex min-h-11 items-center justify-self-center font-bold text-wine underline underline-offset-4">{s('cmp_go', { n: list.length })}</Link>}
+        <Button look="plain" onClick={share}>{s('share')}</Button>
         {isSet(scent) && <Link href={to('sets')} className="text-sm font-bold text-wine underline underline-offset-4">{s('credit_t')}</Link>}</div>
       </form>
     </div></section>

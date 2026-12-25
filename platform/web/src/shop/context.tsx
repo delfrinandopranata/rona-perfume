@@ -5,6 +5,7 @@ import type { Baskets } from './lib/basket.ts'
 import type { Held } from './lib/device.ts'
 import type { Route, Page } from './lib/route.ts'
 import type { Catalogue, Market, Scent } from './lib/types.ts'
+import { missing } from './lib/head.ts'
 import { isKey, s } from './lang.ts'
 
 /** A short message can offer one thing to do about it. */
@@ -30,3 +31,9 @@ export function explain(e: ApiError): string {
   return isKey(k) ? s(k) : problem(e)
 }
 export const asError = (e: unknown): ApiError => (e instanceof ApiError ? e : new ApiError('UNAVAILABLE', 503))
+function meta(name: string, value: string) { let m = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`); if (!m) { m = document.createElement('meta'); m.name = name; document.head.append(m) } m.content = value }
+/** Names the page. Example data, a missing page and a private one must never be indexed; `null` leaves that open while nothing is known yet. */
+export function setHead(head: { title: string; text: string } | null, lang: number, index: boolean | null) {
+  const { title, text } = head ?? missing(lang); document.title = title; meta('description', text)
+  if (!head || index !== null) meta('robots', head && index ? 'index,follow' : 'noindex,nofollow')
+}

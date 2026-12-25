@@ -3,12 +3,13 @@
 //   node platform/tools/gate.ts <config> --deploy   also needs fresh written proof that the account is on the Free plan
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { first } from '../server/head.ts'
 
 const root = join(import.meta.dirname, '..')
 /** Configuration that stays inside Workers Free, Static Assets and D1 Free. Everything unlisted is refused, so a new product needs a decision here first. */
 const allowed: Record<string, (v: any) => boolean> = {
   $schema: () => true, name: v => /^rona-/.test(v), main: v => v === 'server/index.ts', compatibility_date: () => true, workers_dev: v => typeof v === 'boolean', preview_urls: v => v === false, account_id: () => true,
-  assets: v => Object.keys(v).every(k => ['directory', 'not_found_handling', 'run_worker_first'].includes(k)) && v.directory === 'web/dist' && v.run_worker_first?.join() === '/api/*',
+  assets: v => Object.keys(v).every(k => ['directory', 'binding', 'not_found_handling', 'run_worker_first'].includes(k)) && v.directory === 'web/dist' && v.binding === 'ASSETS' && String(v.run_worker_first) === first.join(),
   d1_databases: v => v[0]?.binding === 'DB' && /^rona-/.test(v[0].database_name) && (v.length === 1 || (v.length === 2 && v[1].binding === 'ARCHIVE' && v[1].database_name === v[0].database_name + '-archive' && v[1].database_id !== v[0].database_id)), triggers: v => Object.keys(v).join() === 'crons' && v.crons.length <= 1,
   vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION', 'ORIGIN'].includes(k)) && v.PROFILE === 'synthetic' && (v.ORIGIN === undefined || /^https:\/\/rona-synthetic\.[\w-]+\.workers\.dev$/.test(v.ORIGIN))
 }
@@ -19,8 +20,10 @@ export const hosts = ['partner.shopeemobile.com', 'openplatform.sandbox.test-sta
 const names = "'http://www.w3.org/2001/XMLSchema-instance'"
 export function checkSource(name: string, text: string) {
   if (/^(platform\/)?server\/filing\.ts$/.test(name)) text = text.replace(names, '')
+  // The vocabulary that search engines read product details in. It is a name too.
+  if (/^(platform\/)?server\/head\.ts$/.test(name)) text = text.replace(/'https:\/\/schema\.org(\/)?'/g, '')
   const vendor = /^(platform\/)?server\/vendors\//.test(name), out: string[] = []; for (const m of text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi)) if (!vendor || !hosts.includes(m[1].toLowerCase())) out.push(`${name}: calls or names unapproved host ${m[1]}`)
-  if (!name.endsWith('server/vendors/shared.ts') && /\bfetch\(/.test(text.replace(/async fetch\(|\bnet\.fetch\(/g, ''))) out.push(`${name}: outbound fetch needs an approved host`)
+  if (!name.endsWith('server/vendors/shared.ts') && /\bfetch\(/.test(text.replace(/async fetch\(|\bnet\.fetch\(|\benv\.ASSETS!\.fetch\(/g, ''))) out.push(`${name}: outbound fetch needs an approved host`)
   if (/-----BEGIN|AKIA[0-9A-Z]{16}|gh[pousr]_\w{30}|sk-[\w-]{30}/.test(text)) out.push(`${name}: looks like a credential`)
   if (/INSERT INTO \w+ (?:VALUES|SELECT)/.test(text)) out.push(`${name}: insert without a column list breaks when a column is added`)
   return out

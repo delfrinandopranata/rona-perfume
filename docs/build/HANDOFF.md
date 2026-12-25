@@ -39,6 +39,15 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 - The style policy forbids injected style elements and inline style attributes in HTML. Use classes. Do not use Radix Select or Dialog, which inject styles.
 - Every command, read and record kind with its input is listed in `docs/platform/CONTRACTS.md`. Regenerate it with `node platform/tools/contracts.ts`.
 
+## Link previews and search engines
+
+- `platform/server/head.ts` fills the head of shop pages: title, summary, picture, canonical and language links, and product details as JSON-LD. The body stays the static page. Names and summaries come from `platform/web/src/shop/lib/head.ts`, which the browser uses too.
+- It reads the same list as the shop, so a hidden product answers 404 like one that never existed. `/sitemap.txt` and `/robots.txt` come from the same file.
+- The synthetic site sends `noindex` everywhere, has no site map, and its previews say that everything is an example.
+- `first` in that file names the addresses that reach the Worker before the static files. `wrangler.example.jsonc` has to hold the same list and the release gate compares them. Each page opened directly at one of them costs one request. This is not in the table below. Bag, checkout, orders and staff pages stay static.
+- The preview pictures in `platform/web/public/assets/share` are drawn by `node platform/tools/share.ts`.
+- Not tried yet: a real chat app or a search engine reading the live site.
+
 ## Room on the free plan
 
 Measured on 2026-12-25 with `node platform/tools/load.ts` (30 seconds): 50,008 made-up orders, 200,011 stock movements, 200 partner bottles in three lots each, five stores and a warehouse, one company in one local database. Nothing here was measured on the live site.

@@ -31,6 +31,8 @@ try {
   check('staff pages load by address', (await get('/staff/orders')).ok); check('staff data needs a sign-in', (await get('/api/v1/staff/me')).status === 401)
   for (const [m, lang] of [['ID', 0], ['MY', 1]] as const) {
     const r = await get('/api/v1/shop/catalogue?market=' + m), text = await r.text(), cat = r.ok ? JSON.parse(text) : {}; check(`${m} catalogue lists products`, r.ok && cat.items?.length > 0 && cat.synthetic === true, text)
+    const one = cat.items?.[0], at = `/${m.toLowerCase()}/en/scent/`, link = await get(at + one?.slug), html = await link.text(), gone = await get(at + 'not-there'); await gone.text()
+    check(`${m} product link names its product, and an unknown one answers 404`, link.ok && html.includes('id="root"') && html.includes(`og:title" content="${one?.name}`) && !!link.headers.get('content-security-policy') && gone.status === 404, `${link.status} ${gone.status} ${html.slice(0, 200)}`)
     let sold = false, seen: unknown = ''
     for (const item of cat.items ?? []) for (const s of item.stock) {
       if (sold || s.level === 'none') continue
