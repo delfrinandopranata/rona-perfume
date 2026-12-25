@@ -79,7 +79,7 @@ export const storeViews: Record<string, View> = {
         c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind='kit' AND k.state='active' ORDER BY k.code LIMIT 60", c.entity),
         c.db.all(`SELECT r.kit,r.edition,r.component,r.units,k.code,s.name,${ground('s')} FROM recipe r JOIN sku k ON k.id=r.component JOIN scent s ON s.id=k.scent WHERE r.entity=?1 AND r.edition=(SELECT max(edition) FROM recipe q WHERE q.entity=r.entity AND q.kit=r.kit) ORDER BY k.code`, c.entity),
         c.db.all(`SELECT n.id,n.name FROM location n WHERE n.entity=? AND n.state='active' AND ${f.sql} ORDER BY n.name`, c.entity, f.arg),
-        c.db.all("SELECT f.location,f.sku,f.qty FROM free_stock f JOIN sku k ON k.id=f.sku WHERE f.entity=? AND k.kind IN ('vial','packaging')", c.entity),
+        c.db.all("SELECT s.location,l.sku,sum(s.qty) qty FROM sku k CROSS JOIN lot l ON l.entity=k.entity AND l.sku=k.id AND l.state='released' AND (l.expiry IS NULL OR l.expiry>unixepoch()*1000+2592000000) CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id AND s.bucket='available' WHERE k.entity=? AND k.kind IN ('vial','packaging') GROUP BY 1,2", c.entity),
         c.db.all('SELECT e.day,e.campaign,k.code,s.name,count(*) units,sum(e.cost) cost FROM sample_event e JOIN lot l ON l.id=e.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE e.entity=? AND e.day>=? GROUP BY e.day,e.campaign,k.id ORDER BY e.day DESC LIMIT 100', c.entity, since),
         c.db.all(`SELECT x.id,x.lot,x.location,x.opened,x.check_at,l.code lot_code,s.name,${ground('s')} FROM tester x JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE x.entity=? AND x.state='open' AND ${t.sql} ORDER BY x.check_at LIMIT 100`, c.entity, t.arg)])
       return {
@@ -110,7 +110,7 @@ export const storeViews: Record<string, View> = {
     roles: countRoles, async run(c, p) {
       if (!p.location) return { items: [] }
       c.at(p.location, ...countRoles)
-      const rows = await c.db.all(`SELECT l.id,l.code,l.expiry,k.id sku,k.code sku_code,k.kind,k.volume_ul,n.name,${ground('n')},(SELECT json_group_array(value) FROM alias a WHERE a.entity=l.entity AND a.kind='barcode' AND a.state='active' AND a.target=k.id) codes FROM stock s JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 ORDER BY n.name,k.volume_ul,l.code LIMIT 400`, c.entity, p.location)
+      const rows = await c.db.all(`SELECT l.id,l.code,l.expiry,k.id sku,k.code sku_code,k.kind,k.volume_ul,n.name,${ground('n')},(SELECT json_group_array(value) FROM alias a INDEXED BY alias_target WHERE a.entity=l.entity AND a.kind='barcode' AND a.state='active' AND a.target=k.id) codes FROM stock s INDEXED BY stock_place JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 ORDER BY n.name,k.volume_ul,l.code LIMIT 400`, c.entity, p.location)
       return { items: rows.map(r => ({ ...r, codes: JSON.parse(r.codes) })) }
     }
   },
