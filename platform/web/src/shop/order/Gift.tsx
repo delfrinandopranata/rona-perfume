@@ -4,6 +4,7 @@ import { Button, Field, Input, Notice, Textarea } from '../../ui/index.tsx'
 import { asError, explain } from '../context.tsx'
 import { s } from '../lang.ts'
 import type { GiftView } from '../lib/types.ts'
+import { sub } from '../parts.tsx'
 import { Band } from '../stage.tsx'
 
 export function Gift() {
@@ -22,6 +23,6 @@ function Address({ code, given, onDone }: { code: string; given: boolean; onDone
     if (address.trim().length < 12) { setError(s('e_ADDRESS')); document.getElementById('gift-address')?.focus(); return }
     setBusy(true); setError(''); try { onDone(await shop.post('gift', { code, address: address.trim(), ...(name.trim() ? { name: name.trim() } : {}) }) as GiftView); setDone(true); setAddress(''); setName('') } catch (e) { setError(explain(asError(e))) } finally { setBusy(false) }
   }
-  return <form noValidate className="grid max-w-xl gap-4 pt-12" onSubmit={e => { e.preventDefault(); send() }}><h2 className="font-display text-4xl text-wine">{s(given ? 'gf_change' : 'gf_where')}</h2><p className="text-sm text-soft">{s('gf_private')}</p>{done && <Notice tone="good">{s('gf_saved')}</Notice>}
+  return <form noValidate className="grid max-w-xl gap-4 pt-12" onSubmit={e => { e.preventDefault(); send() }}><h2 className={sub}>{s(given ? 'gf_change' : 'gf_where')}</h2><p className="text-sm text-soft">{s('gf_private')}</p>{done && <Notice tone="good">{s('gf_saved')}</Notice>}
     <Field label={s('name')} optional><Input autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></Field><Field label={s('address')} error={error || undefined}><Textarea id="gift-address" autoComplete="street-address" maxLength={400} value={address} onChange={e => setAddress(e.target.value)} /></Field><Button type="submit" busy={busy} className="justify-self-start">{s('gf_send')}</Button></form>
 }

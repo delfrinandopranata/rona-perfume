@@ -12,7 +12,7 @@ import { strength } from './lib/search.ts'
 import type { Family, Item, Lang, Scent } from './lib/types.ts'
 
 // The liquid darkens from opening to dry-down. Every band also carries its name in text.
-const liquid: Record<Family, [string, string, string]> = {
+export const liquid: Record<Family, [string, string, string]> = {
   fresh: ['#f3e3a1', '#dcc56a', '#b99b51'], floral: ['#f1d3c8', '#d9a096', '#b26a65'], woody: ['#d9a86c', '#a86a3d', '#664133'], amber: ['#f0c27a', '#d08f3c', '#99591f'], mixed: ['#dcc56a', '#d9a096', '#a86a3d'],
 }
 /** The scent as a vial on its side: what you smell first is nearest the cap. */
@@ -63,6 +63,9 @@ export function CompareBar() {
 /** Holds a full screen while a page loads, so nothing under it moves when the answer comes. */
 export const Wait = () => <p role="status" className="min-h-dvh py-24 text-soft">{s('loading')}</p>
 export const title = 'font-display text-5xl leading-[.92] tracking-tight break-words sm:text-7xl'
+/** Headings inside a page. Three sizes carry the whole shop: `title` for the page, this for its parts, bold text for a label. */
+export const sub = 'font-display text-3xl leading-none text-wine sm:text-4xl'
+export const Section = ({ title: name, children }: { title: ReactNode; children: ReactNode }) => <section className="grid min-w-0 gap-4 border-t border-line pt-6"><h2 className={sub}>{name}</h2>{children}</section>
 export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-4 pt-10 pb-8 lg:pt-14 lg:pb-10"><h1 className={cn(title, 'max-w-4xl text-wine')}>{name}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
 export function Copy({ text, label }: { text: string; label: string }) {
   const [done, set] = useState(false)

@@ -3,12 +3,12 @@ import { shop, useLoad } from '../../lib/api.ts'
 import { dateTime } from '../../lib/format.ts'
 import { Link, go } from '../../lib/router.tsx'
 import { langs } from '../../lib/lang.ts'
-import { Badge, Button, Check, Dialog, Field, Input, Notice, Section } from '../../ui/index.tsx'
+import { Badge, Button, Check, Dialog, Field, Input, Notice } from '../../ui/index.tsx'
 import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import * as device from '../lib/device.ts'
 import type { Slot, Visit as Booked } from '../lib/types.ts'
-import { Copy, Wait } from '../parts.tsx'
+import { Copy, Section, Wait, sub } from '../parts.tsx'
 import { Band } from '../stage.tsx'
 
 const mine = () => device.loadKeys(sessionStorage, localStorage, 'visits')
@@ -27,7 +27,7 @@ export function Visit() {
   return <><Band field="house" name={s('vi_t')} lead={s('vi_b')} /><div className="grid gap-12 pt-12">
     {here.length > 0 && <Section title={s('vi_mine')}>{here.map(k => <Card key={k.key} secret={k.key} onChange={got.reload} />)}</Section>}
     {!got.data ? got.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice> : <Wait /> : !items.length ? <div className="grid justify-items-start gap-4"><p className="text-lg">{s('vi_none')}</p><Button asChild><Link href={to('finder')}>{s('nav_finder')}</Link></Button></div>
-      : <form noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); book() }}><fieldset id="visit-times" tabIndex={-1} aria-describedby={need && !slot ? 'visit-need' : undefined} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><legend className="pb-4 font-display text-4xl text-wine">{s('vi_pick')}</legend>{need && !slot && <p id="visit-need" className="col-span-full text-sm font-bold text-bad">{s('vi_need_slot')}</p>}{items.map(x => <label key={x.id} className="flex min-h-24 cursor-pointer items-center gap-4 rounded-md border border-edge bg-surface px-4 py-3 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine"><input type="radio" name="slot" className="size-5 shrink-0 accent-wine" checked={slot === x.id} onChange={() => setSlot(x.id)} /><span><b className="block">{dateTime(x.starts, x.tz)}, {x.store}</b><span className="text-sm text-soft">{s(`vi_${x.service}`)}. {x.langs.split(',').map(n => langs[Number(n)]?.name).filter(Boolean).join(', ')}</span></span></label>)}</fieldset>
+      : <form noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); book() }}><fieldset id="visit-times" tabIndex={-1} aria-describedby={need && !slot ? 'visit-need' : undefined} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"><legend className={`pb-3 ${sub}`}>{s('vi_pick')}</legend>{need && !slot && <p id="visit-need" className="col-span-full text-sm font-bold text-bad">{s('vi_need_slot')}</p>}{items.map(x => <label key={x.id} className="flex min-h-24 cursor-pointer items-center gap-4 rounded-md border border-edge bg-surface px-4 py-3 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine"><input type="radio" name="slot" className="size-5 shrink-0 accent-wine" checked={slot === x.id} onChange={() => setSlot(x.id)} /><span><b className="block">{dateTime(x.starts, x.tz)}, {x.store}</b><span className="text-sm text-soft">{s(`vi_${x.service}`)}. {x.langs.split(',').map(n => langs[Number(n)]?.name).filter(Boolean).join(', ')}</span></span></label>)}</fieldset>
         <Field label={s('name')} className="max-w-md" error={need && !name.trim() ? s('vi_need_name') : undefined}><Input id="visit-name" autoComplete="name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></Field><Check label={<>{s('key_keep')}. <span className="text-soft">{s('key_shared')}</span></>} checked={keep} onChange={e => setKeep(e.target.checked)} /><Button type="submit" busy={busy} className="justify-self-start">{s('vi_book')}</Button>{error && <Notice tone="bad">{error}</Notice>}</form>}
     <details className="border-t border-line pt-5"><summary className="min-h-11 cursor-pointer font-bold text-wine">{s('vi_find')}</summary><form noValidate className="grid max-w-2xl gap-3 pt-3" onSubmit={e => { e.preventDefault(); find() }}><Field label={s('vi_key')} error={lost || undefined}><Input id="visit-key" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={80} value={typed} onChange={e => setTyped(e.target.value)} /></Field><Button type="submit" look="plain" className="justify-self-start">{s('vi_find')}</Button></form></details></div></>
 }

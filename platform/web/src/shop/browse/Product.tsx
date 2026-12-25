@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { money } from '../../lib/format.ts'
 import { Link } from '../../lib/router.tsx'
-import { Button, Facts, Section, cn } from '../../ui/index.tsx'
+import { Button, Facts, cn } from '../../ui/index.tsx'
 import { useField, useShop } from '../context.tsx'
 import { isKey, s } from '../lang.ts'
 import { ReviewList } from './ReviewList.tsx'
 import { isSet, level } from '../lib/catalogue.ts'
 import type { Scent } from '../lib/types.ts'
-import { AddButton, Elsewhere, Head, PerMl, Stock, StorePick, Vial, kindName, strengthName } from '../parts.tsx'
-import { Bottle, Word, fieldOf } from '../stage.tsx'
+import { AddButton, Elsewhere, Head, PerMl, Section, Stock, StorePick, Vial, kindName, strengthName } from '../parts.tsx'
+import { Bottle, Spot, Word, fieldOf, useOpened } from '../stage.tsx'
 
 export function Product() {
   const { scents, route, to } = useShop(), scent = scents.find(x => x.slug === route.slug)
@@ -17,15 +17,16 @@ export function Product() {
 }
 function Page({ scent }: { scent: Scent }) {
   const { route, store, currency, list, toggle, to } = useShop(), [pick, setPick] = useState(''), [seen, setSeen] = useState(false), buy = useRef<HTMLDivElement>(null)
-  const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial'
+  const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial', opened = useOpened()
   useField(field)
   // On a phone the price and the button follow along until the full choice is on screen.
   useEffect(() => { const o = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting)); o.observe(buy.current!); return () => o.disconnect() }, [])
   return <>
     <section data-field={field} className="bleed bg-(--field) text-(--on)"><div className="mx-auto grid max-w-7xl lg:min-h-[max(38rem,calc(100svh-7.5rem))] lg:grid-cols-[minmax(0,1fr)_27rem] lg:gap-8 lg:p-8 lg:pt-2">
-      <div className={cn('@container relative grid overflow-clip', scent.own ? 'h-[min(48svh,100vw)] lg:h-auto' : 'content-center gap-8 px-4 py-10 sm:px-8 lg:py-0')}>
-        <Word as="h1" name={scent.name} share={scent.own ? 94 : 115} high="50svh" className={scent.own ? 'absolute inset-x-0 top-[5%]' : 'text-left'} />
-        {scent.own ? <div className="absolute inset-x-0 bottom-[6%] grid place-items-center"><Bottle key={small ? 'vial' : 'bottle'} scent={scent} kind={item.kind} eager sizes="(min-width: 1024px) 40vw, 60vw" className={cn('animate-[set-down_1s_var(--ease-pour)]', isSet(scent) || small ? 'h-[min(39svh,82vw)] lg:h-[min(68svh,44vw)]' : 'h-[min(35svh,74vw)] lg:h-[min(60svh,38vw)]')} /></div> : <Vial scent={scent} lang={l} large />}
+      <div className={cn('@container relative grid overflow-clip', scent.own ? 'h-[min(48svh,100vw)] lg:h-auto' : 'min-h-[min(46svh,100vw)] content-end gap-6 px-4 pt-10 pb-6 sm:px-8 lg:content-center lg:py-0')}>
+        {!scent.own && <Spot family={scent.family} className="top-[-12%] right-[-16%] w-[min(62%,34rem)]" />}
+        <Word as="h1" name={scent.name} share={scent.own ? 94 : 115} high="50svh" className={scent.own ? 'absolute inset-x-0 top-[5%]' : 'relative text-left'} />
+        {scent.own ? <div className="absolute inset-x-0 bottom-[6%] grid place-items-center"><Bottle key={small ? 'vial' : 'bottle'} scent={scent} kind={item.kind} eager sizes="(min-width: 1024px) 40vw, 60vw" className={cn((!opened || pick) && 'animate-[set-down_1s_var(--ease-pour)]', isSet(scent) || small ? 'h-[min(39svh,82vw)] lg:h-[min(68svh,44vw)]' : 'h-[min(35svh,74vw)] lg:h-[min(60svh,38vw)]')} /></div> : <div className="relative"><Vial scent={scent} lang={l} large /></div>}
       </div>
       <form data-field="paper" className="grid content-start gap-4 bg-(--field) p-4 pt-6 text-(--on) sm:px-8 lg:self-center lg:rounded-lg lg:p-6" onSubmit={e => e.preventDefault()}>
         <div className="grid gap-2"><p className="font-bold">{scent.house}. <span className="font-normal text-soft">{s(scent.own ? 'own' : 'partner')}</span></p><p className="text-lg">{copy.story}</p></div>

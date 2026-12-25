@@ -7,7 +7,7 @@ import { isSet } from '../lib/catalogue.ts'
 import { strength } from '../lib/search.ts'
 import type { Scent } from '../lib/types.ts'
 import { Poster } from '../tile.tsx'
-import { AddButton, Head, PerMl, Stock, kindName } from '../parts.tsx'
+import { AddButton, Head, PerMl, Stock, kindName, sub } from '../parts.tsx'
 
 const Meter = ({ n }: { n: number }) => <span aria-hidden className="mt-1 flex gap-1">{[1, 2, 3, 4, 5].map(i => <span key={i} className={cn('h-2 flex-1 rounded-full', i <= n ? 'bg-wine' : 'bg-line')} />)}</span>
 /** One row for each question, so the same answer sits at the same height for every scent. */
@@ -27,6 +27,6 @@ export function Compare() {
       {facts.map(([name, tell]) => <div key={name} role="row" className={cn(row, 'border-t border-line')}><span role="rowheader" className={head}>{name}</span>{rows.map(x => <div key={x.slug} role="cell" className="min-w-0 pt-1 pb-3 font-bold break-words lg:py-3">{tell(x)}</div>)}</div>)}
       <div role="row" className={cn(row, 'border-t border-line pt-4')}><span role="rowheader" className="sr-only lg:not-sr-only"><span className="sr-only">{s('add')}</span></span>{rows.map(x => <div key={x.slug} role="cell"><AddButton item={x.items[0]!} className="w-full px-2" /></div>)}</div>
     </div></div>}
-    {rest.length > 0 && <section className="grid gap-4 pt-10"><h2 className="font-display text-4xl text-wine">{s('cmp_add')}</h2><div className="flex flex-wrap gap-2">{rest.map(x => <Button key={x.slug} look="plain" onClick={() => toggle(x.slug)}><span aria-hidden>+</span> {x.name}</Button>)}</div></section>}
+    {rest.length > 0 && <section className="grid gap-4 pt-10"><h2 className={sub}>{s('cmp_add')}</h2><div className="flex flex-wrap gap-2">{rest.map(x => <Button key={x.slug} look="plain" onClick={() => toggle(x.slug)}><span aria-hidden>+</span> {x.name}</Button>)}</div></section>}
   </>
 }

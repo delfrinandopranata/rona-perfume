@@ -28,19 +28,25 @@ async function shelves(db: Db, entity: string) {
   const kept = new Map(aside.map(x => [x.sku + x.location, x.n as number]))
   return stock.flatMap(x => { const sum = new Map<string, number>(); for (const [at, n] of JSON.parse(x.rows) as [string, number][]) sum.set(at, (sum.get(at) ?? 0) + n); return [...sum].map(([location, n]): Row => ({ sku: x.sku, location, qty: n - (kept.get(x.sku + location) ?? 0) - (margin?.n ?? 0) })) })
 }
+/** Accepted ways to send a parcel, each with the largest bottle and the most units it takes. */
+const outward = async (db: Db, entity: string, now: number) => (await db.all("SELECT id,data FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' ORDER BY id", entity, now)).map(x => ({ id: x.id, ...JSON.parse(x.data) })).filter(l => l.accepted)
+const laneCard = (l: Row) => ({ id: l.id, carrier: l.carrier, service: l.service, fee: l.fee, days: l.promise_days })
 export async function catalogue(env: Env, m: string, now: number) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market'))
   const ok = (await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id as string), js = JSON.stringify(ok)
-  const [items, prices, stock, stores, copy, media, claims] = await Promise.all([
+  const [items, prices, stock, stores, copy, media, claims, lanes] = await Promise.all([
     db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
     pricesFor(db, e.id, ok),
     shelves(db, e.id),
     db.all("SELECT id,name,tz FROM location WHERE entity=? AND kind='store' AND state='active' ORDER BY name", e.id),
     db.all('SELECT t.* FROM scent_copy t WHERE t.scent IN (SELECT scent FROM sku WHERE id IN (SELECT value FROM json_each(?)))', js),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web'))", e.id, now, e.market),
-    db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='claim' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3)", e.id, now, e.market)])
+    db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='claim' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3)", e.id, now, e.market),
+    outward(db, e.id, now)])
   return {
     market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores,
+    // Checkout shows these before the first price. The quote decides what the bag may really use.
+    lanes: lanes.map(l => ({ ...laneCard(l), max_ml: l.max_ml, max_units: l.max_units })),
     items: items.flatMap(k => {
       const p = choosePrice(prices, k.id, '*', 'web', now); if (!p) return []
       const pic = media.find(x => x.subject === k.scent), text = copy.filter(x => x.scent === k.scent).sort((a, b) => a.lang - b.lang)
@@ -72,7 +78,7 @@ export async function quote(env: Env, raw: any, ip: string, now: number) {
   let benefit: Row | null = null
   if (i.credit) { benefit = await db.one("SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", e.id, await sha(i.credit.toUpperCase()), now); need(benefit && benefit.currency === e.currency, 'CREDIT') }
   const vol = await db.all('SELECT id,volume_ul FROM sku WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(i.lines.map((l: Row) => l.sku))), units = i.lines.reduce((a: number, l: Row) => a + l.qty, 0), biggest = Math.max(...vol.map(v => v.volume_ul / 1000))
-  const lanes = (await db.all("SELECT id,data FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward'", e.id, now)).map(x => ({ id: x.id, ...JSON.parse(x.data) })).filter(l => l.accepted && biggest <= l.max_ml && units <= l.max_units)
+  const lanes = (await outward(db, e.id, now)).filter(l => biggest <= l.max_ml && units <= l.max_units)
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: loc.tz, hour: '2-digit', hour12: false }).format(now)), promise = localDay(loc.tz, now + (hour >= 17 ? 2 : 1) * DAY)
   const lane = i.fulfil === 'delivery' ? lanes.find(l => l.id === i.lane) : null; need(i.fulfil === 'pickup' || lane, 'NO_DELIVERY', 409, { offer: 'pickup' })
   const q = await priceQuote(db, { entity: e.id, market: e.market, currency: e.currency, location: loc.id, channel: 'web', lines: i.lines, benefit, promo: i.promo, fee: lane?.fee ?? 0, now, day: today })
@@ -80,7 +86,7 @@ export async function quote(env: Env, raw: any, ip: string, now: number) {
   if (i.promo) { const mine = (await db.all("SELECT id FROM doc WHERE entity=? AND kind='promotion' AND state='approved' AND upper(json_extract(data,'$.code'))=?", e.id, i.promo.toUpperCase())).map(x => x.id); need(q.lines.some(l => l.parts.some(p => mine.includes(p.id))), 'PROMO') }
   const qid = newId('qt'), expires = now + 10 * 60000, body = { ...q, benefit: benefit?.id ?? null, lane: lane?.id ?? null, sets, promise: lane ? localDay(loc.tz, now + lane.promise_days * DAY) : promise }
   await db.batch([db.q("INSERT INTO quote(id,entity,location,channel,fulfil,body,total,expires,state,at) VALUES(?,?,?,'web',?,?,?,?,'open',?)", qid, e.id, loc.id, i.fulfil, JSON.stringify(body), q.total, expires, now)])
-  return { id: qid, expires, total: q.total, tax: q.tax, fee: q.fee, currency: q.currency, promise: body.promise, options: { pickup: true, lanes: lanes.map(l => ({ id: l.id, carrier: l.carrier, service: l.service, fee: l.fee, days: l.promise_days })) }, lines: q.lines.map(l => ({ sku: l.sku, name: l.name, qty: l.qty, unit: l.unit, discount: l.discount, credit: l.credit, net: l.net })) }
+  return { id: qid, expires, total: q.total, tax: q.tax, fee: q.fee, currency: q.currency, promise: body.promise, options: { pickup: true, lanes: lanes.map(laneCard) }, lines: q.lines.map(l => ({ sku: l.sku, name: l.name, qty: l.qty, unit: l.unit, discount: l.discount, credit: l.credit, net: l.net })) }
 }
 const orderIn = obj({ quote: id, secret: s(100, 40), total: int(), name: opt(s(80), ''), contact: opt(s(120)), contact_kind: opt(oneOf('email', 'sms', 'whatsapp')), lang: oneOf(0, 1, 2), marketing: opt(bool, false), address: opt(s(400, 12)), gift: opt(obj({ wrap: bool, message: opt(s(160), ''), recipient: opt(s(80), ''), ask_address: opt(bool, false) })) })
 export async function checkoutOpen(db: Db, mode: string) { need(!['PRESERVE', 'BLOCK'].includes(mode), 'CHECKOUT_PAUSED', 503); void db }

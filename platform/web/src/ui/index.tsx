@@ -14,8 +14,8 @@ import { dateTime } from '../lib/format.ts'
 import { has, t, useLang } from '../lib/lang.ts'
 
 export const cn = (...c: ClassValue[]) => twMerge(clsx(c))
-const button = cva('inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-55 aria-busy:cursor-progress', {
-  variants: { look: { primary: 'bg-wine text-paper hover:bg-wine-deep', plain: 'border border-edge bg-surface text-ink hover:bg-wash', quiet: 'text-wine underline-offset-4 hover:underline', danger: 'bg-bad text-white hover:bg-bad/90' }, size: { md: '', sm: 'min-h-9 px-3', icon: 'w-11 px-0', wide: 'w-full' } }, defaultVariants: { look: 'primary', size: 'md' }
+const button = cva('inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition-[color,background-color,scale] duration-150 motion-safe:enabled:active:scale-[.97] motion-safe:[a]:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-55 aria-busy:cursor-progress', {
+  variants: { look: { primary: 'bg-wine text-paper hover:bg-wine-deep active:bg-wine-deep', plain: 'border border-edge bg-surface text-ink hover:bg-wash active:bg-line', quiet: 'text-wine underline-offset-4 hover:underline', danger: 'bg-bad text-white hover:bg-bad/90' }, size: { md: '', sm: 'min-h-9 px-3', icon: 'w-11 px-0', wide: 'w-full' } }, defaultVariants: { look: 'primary', size: 'md' }
 })
 export function Button({ look, size, busy, asChild, className, children, disabled, ...p }: ComponentProps<'button'> & VariantProps<typeof button> & { busy?: boolean; asChild?: boolean }) {
   if (asChild) return <Slot.Root className={cn(button({ look, size }), className)} {...p}>{children}</Slot.Root>
