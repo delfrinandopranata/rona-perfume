@@ -107,7 +107,7 @@ export async function stepUp(env: Env, actor: Actor, code: string, now: number) 
 const grantShape = list((v, p) => { const [r, l = '*'] = String(v).split('@'); if (!roles.includes(r as any)) throw new Fail('INPUT', 400, { field: p }); return { role: r, location: l } }, 20, 1)
 define({
   'staff.invite': {
-    roles: ['owner', 'admin'], step: true, input: { person: opt(id), handle: s(40, 3), name: s(80), grants: grantShape },
+    roles: ['owner', 'admin'], wide: true, step: true, input: { person: opt(id), handle: s(40, 3), name: s(80), grants: grantShape },
     async run(c, i) {
       need(c.has('owner') || !i.grants.some((g: Row) => g.role === 'owner' || g.role === 'admin'), 'FORBIDDEN', 403)
       for (const g of i.grants) if (g.location !== '*') await c.location(g.location)
@@ -124,7 +124,7 @@ define({
     }
   },
   'staff.suspend': {
-    roles: ['owner', 'admin'], step: true, input: { id, reason: s() },
+    roles: ['owner', 'admin'], wide: true, step: true, input: { id, reason: s() },
     async run(c, i) {
       const t = await c.db.must('STAFF', 'SELECT * FROM staff WHERE id=? AND entity=?', i.id, c.entity)
       need(t.person !== c.actor.person, 'SELF', 403); need(c.has('owner') || !await c.db.one("SELECT 1 FROM staff_grant WHERE staff=? AND role='owner'", i.id), 'FORBIDDEN', 403)
@@ -133,7 +133,7 @@ define({
     }
   },
   'staff.grants': {
-    roles: ['owner'], step: true, input: { id, grants: grantShape, reason: s() },
+    roles: ['owner'], wide: true, step: true, input: { id, grants: grantShape, reason: s() },
     async run(c, i) {
       await c.db.must('STAFF', 'SELECT 1 FROM staff WHERE id=? AND entity=?', i.id, c.entity)
       for (const g of i.grants) if (g.location !== '*') await c.location(g.location)
@@ -143,11 +143,11 @@ define({
     }
   },
   'entity.state': {
-    roles: ['owner'], step: true, input: { state: oneOf('suspended'), reason: s() },
+    roles: ['owner'], wide: true, step: true, input: { state: oneOf('suspended'), reason: s() },
     async run(c, i) { c.add('UPDATE entity SET state=? WHERE id=?', i.state, c.entity).add('UPDATE session SET revoked=1 WHERE staff IN (SELECT id FROM staff WHERE entity=?)', c.entity); c.object = c.entity }
   },
   'merchant.save': {
-    roles: ['owner', 'finance'], step: true, dual: () => ['owner', 'finance'], input: { kind: oneOf('cash', 'transfer', 'qris', 'duitnow'), label: s(80), reference: s(80), reason: s(), from: opt(int()) },
+    roles: ['owner', 'finance'], wide: true, step: true, dual: () => ['owner', 'finance'], input: { kind: oneOf('cash', 'transfer', 'qris', 'duitnow'), label: s(80), reference: s(80), reason: s(), from: opt(int()) },
     async run(c, i) {
       const t = await c.db.must('STAFF', 'SELECT factor_at FROM staff WHERE id=?', c.actor.staff)
       need(t.factor_at, 'FACTOR', 403)

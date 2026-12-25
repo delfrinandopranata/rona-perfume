@@ -18,6 +18,8 @@ export const sold = `SELECT l.id,l.order_id,o.origin||' / '||w.name store,h.name
 export const feesOf = async (c: Ctx, ids: string) => new Map((await c.db.all("SELECT x.order_id,sum(x.amount) n FROM statement_line x JOIN statement s ON s.id=x.statement WHERE s.entity=? AND s.state='current' AND x.state='matched' AND x.kind IN ('seller_discount','carrier_fee','commission','service_fee','affiliate_fee') AND x.order_id IN (SELECT value FROM json_each(?)) GROUP BY x.order_id", c.entity, ids)).map(x => [x.order_id as string, x.n as number]))
 /** Sales without tax after returns, and the cost of the goods the customer kept. */
 export const earned = (r: Row) => ({ sales: Math.floor(r.net * r.fulfilled / r.qty) - r.back - Math.floor(r.tax * r.fulfilled / r.qty) + Math.floor(r.tax * r.returned / r.qty), cost: r.cost - r.back_cost })
+/** The person's stores as one SQL parameter. Null means every store. */
+const stores = (p: string[] | null) => p && JSON.stringify(p)
 export const channelViews: Record<string, View> = {
   channels: {
     roles: ['channels', 'owner', 'manager', 'finance'], async run(c) {
@@ -48,15 +50,15 @@ export const channelViews: Record<string, View> = {
   held: { roles: ['channels', 'owner', 'manager'], run: async (c, p) => ({ items: await c.db.all("SELECT i.connection,i.event,i.ref,i.state,i.at,n.route FROM inbox i JOIN connection n ON n.id=i.connection WHERE n.entity=? AND i.state IN ('new','review') AND (?2='' OR i.connection=?2) ORDER BY i.at LIMIT 100".replace('entity=?', 'entity=?1'), c.entity, p.connection ?? '') }) },
   shoporders: {
     roles: ['channels', 'owner', 'manager', 'finance'], run: async (c, p) => ({
-      items: await c.db.all("SELECT e.ext_order,e.origin,e.shop,o.id,o.number,o.state,o.day,min(e.deadline) deadline,count(*) lines,sum(e.state='cancelled') cancelled,group_concat(DISTINCT e.attribution) attribution,o.total FROM ext_line e JOIN orders o ON o.id=e.order_id WHERE e.entity=?1 AND (?2='' OR e.connection=?2) GROUP BY o.id ORDER BY o.at DESC LIMIT 100", c.entity, p.connection ?? '')
+      items: await c.db.all("SELECT e.ext_order,e.origin,e.shop,o.id,o.number,o.state,o.day,min(e.deadline) deadline,count(*) lines,sum(e.state='cancelled') cancelled,group_concat(DISTINCT e.attribution) attribution,o.total FROM ext_line e JOIN orders o ON o.id=e.order_id WHERE e.entity=?1 AND (?2='' OR e.connection=?2) AND (?3 IS NULL OR o.location IN (SELECT value FROM json_each(?3))) GROUP BY o.id ORDER BY o.at DESC LIMIT 100", c.entity, p.connection ?? '', stores(c.places('channels', 'owner', 'manager', 'finance')))
     })
   },
   /** Who changed a connection, listing, slice or message, newest first. Words only, no vendor payloads. */
   channeltrail: { roles: ['channels', 'owner', 'manager', 'finance'], run: async (c, p) => ({ items: await c.db.all("SELECT a.at,a.op,a.reason,a.detail,COALESCE((SELECT name FROM staff f WHERE f.person=a.person AND f.entity=a.entity LIMIT 1),a.person) name FROM audit a WHERE a.entity=? AND a.object=? AND substr(a.op,1,instr(a.op,'.')-1) IN ('connection','listing','offer','allocation','outbox','oversell','statement','bank','variance','import') ORDER BY a.seq DESC LIMIT 40", c.entity, p.id ?? '') }) },
-  statement: { roles: ['finance', 'owner', 'channels'], async run(c, p) { const x = await c.db.must('STATEMENT', 'SELECT s.*,n.route,n.shop FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id=? AND s.entity=?', p.id ?? '', c.entity); return { ...x, lines: await c.db.all('SELECT l.*,o.number FROM statement_line l LEFT JOIN orders o ON o.id=l.order_id WHERE l.statement=? ORDER BY l.n', x.id), revisions: await c.db.all('SELECT id,rev,net,declared,day,state FROM statement WHERE entity=? AND connection=? AND ext=? ORDER BY rev DESC', c.entity, x.connection, x.ext), bank: await c.db.all("SELECT b.reference,b.day,m.amount FROM bank_match m JOIN bank_entry b ON b.id=m.bank WHERE m.kind='statement' AND m.target=?", x.id) } } },
+  statement: { wide: true, roles: ['finance', 'owner', 'channels'], async run(c, p) { const x = await c.db.must('STATEMENT', 'SELECT s.*,n.route,n.shop FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id=? AND s.entity=?', p.id ?? '', c.entity); return { ...x, lines: await c.db.all('SELECT l.*,o.number FROM statement_line l LEFT JOIN orders o ON o.id=l.order_id WHERE l.statement=? ORDER BY l.n', x.id), revisions: await c.db.all('SELECT id,rev,net,declared,day,state FROM statement WHERE entity=? AND connection=? AND ext=? ORDER BY rev DESC', c.entity, x.connection, x.ext), bank: await c.db.all("SELECT b.reference,b.day,m.amount FROM bank_match m JOIN bank_entry b ON b.id=m.bank WHERE m.kind='statement' AND m.target=?", x.id) } } },
   /** Reads the vendor's own statements and books nothing. A person imports each one after looking at it. */
   payouts: {
-    roles: ['finance', 'channels', 'owner'], async run(c, p) {
+    wide: true, roles: ['finance', 'channels', 'owner'], async run(c, p) {
       const x = await c.db.must('CONNECTION', 'SELECT * FROM connection WHERE id=? AND entity=?', p.connection ?? '', c.entity), from = day(p.from, 'from'), to = day(p.to, 'to')
       need(from <= to && Date.parse(to) - Date.parse(from) <= 31 * DAY, 'RANGE_TOO_LONG', 400); need(['read', 'shadow', 'limited', 'monitored'].includes(x.mode) && x.grant_state === 'verified' && JSON.parse(x.ops).includes('statement'), 'OPERATION_NOT_GRANTED')
       const t = transport(x.provider, c, routes[x.route].market as Market); need(t.statements, 'OPERATION_NOT_GRANTED')
@@ -66,7 +68,7 @@ export const channelViews: Record<string, View> = {
     }
   },
   margin: {
-    roles: ['finance', 'owner'], async run(c, p) {
+    wide: true, roles: ['finance', 'owner'], async run(c, p) {
       const from = p.from ? day(p.from, 'from') : new Date(c.now - 30 * DAY).toISOString().slice(0, 10), to = p.to ? day(p.to, 'to') : new Date(c.now + DAY).toISOString().slice(0, 10), cap = 1500
       const rows = await c.db.all(sold + ' AND o.day BETWEEN ? AND ? ORDER BY o.at DESC LIMIT ?', c.entity, from, to, cap), fees = await feesOf(c, JSON.stringify([...new Set(rows.map(r => r.order_id))]))
       const left = new Map(fees), whole = new Map<string, number>(), last = new Map<string, string>(); for (const r of rows) { whole.set(r.order_id, (whole.get(r.order_id) ?? 0) + r.net); last.set(r.order_id, r.id) }

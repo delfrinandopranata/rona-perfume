@@ -9,7 +9,7 @@ const shapes: Record<string, Check> = {
 }
 define({
   'onboard.stage': {
-    roles: ['buyer', 'admin', 'finance'], input: { kind: oneOf('product', 'supplier', 'opening', 'order'), rows: list(v => v, 200, 1), exclude: opt(list(int(1, 200), 200), []) },
+    roles: ['buyer', 'admin', 'finance'], wide: true, input: { kind: oneOf('product', 'supplier', 'opening', 'order'), rows: list(v => v, 200, 1), exclude: opt(list(int(1, 200), 200), []) },
     async run(c, i) {
       const keys = i.rows.map((r: any) => String(r?.key ?? '').slice(0, 80)), b = newId('on'), totals: Record<string, number> = {}, here = new Set<string>()
       need(i.exclude.every((n: number) => n <= i.rows.length), 'INPUT', 400, { field: 'exclude' })

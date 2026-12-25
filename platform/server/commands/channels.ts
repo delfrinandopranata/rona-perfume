@@ -113,7 +113,7 @@ export const statementKinds = ['item_gross', 'platform_reimbursement', ...Object
 
 define({
   'connection.create': {
-    roles: ['channels', 'owner'], input: { route: oneOf(...Object.keys(routes)), shop: id, location: id, pool: opt(id), owner: s(80) },
+    roles: ['channels', 'owner'], wide: true, input: { route: oneOf(...Object.keys(routes)), shop: id, location: id, pool: opt(id), owner: s(80) },
     async run(c, i) {
       const r = routes[i.route]; need(r.market === c.actor.market, 'MARKET'); await c.location(i.location)
       if (i.pool) await c.db.must('POOL', 'SELECT 1 FROM connection WHERE entity=? AND pool=? AND namespace=?', c.entity, i.pool, r.namespace)
@@ -121,7 +121,7 @@ define({
     }
   },
   'connection.mode': {
-    roles: ['channels', 'owner'], step: true, input: { id, to: oneOf('disabled', 'fixture', 'read', 'shadow', 'limited', 'monitored', 'paused'), ops: opt(list(oneOf(...operations), 10), []), reason: s() },
+    roles: ['channels', 'owner'], wide: true, step: true, input: { id, to: oneOf('disabled', 'fixture', 'read', 'shadow', 'limited', 'monitored', 'paused'), ops: opt(list(oneOf(...operations), 10), []), reason: s() },
     dual: (_c, i) => ['limited', 'monitored'].includes(i.to) ? ['owner'] : null,
     async run(c, i) {
       const x = await connection(c, i.id); c.revision = x.version + 1
@@ -137,7 +137,7 @@ define({
       c.add('UPDATE connection SET mode=?,ops=?,version=version+1 WHERE id=?', i.to, JSON.stringify(i.ops), x.id)
     }
   },
-  'connection.authorise': { roles: ['channels', 'owner'], step: true, input: { id }, async run(c, i) { const x = await connection(c, i.id), m = routes[x.route].market, v = transport(x.provider, c, m); need(v.signIn, 'NO_SIGN_IN'); const t = secret(24), url = v.signIn(m, t, callback(c, x.provider), c); c.add('INSERT INTO oauth_state(hash,connection,staff,expires,used) VALUES(?,?,?,?,0)', await sha(t), x.id, c.actor.staff, c.now + 600000); return { state: t, url } } },
+  'connection.authorise': { roles: ['channels', 'owner'], wide: true, step: true, input: { id }, async run(c, i) { const x = await connection(c, i.id), m = routes[x.route].market, v = transport(x.provider, c, m); need(v.signIn, 'NO_SIGN_IN'); const t = secret(24), url = v.signIn(m, t, callback(c, x.provider), c); c.add('INSERT INTO oauth_state(hash,connection,staff,expires,used) VALUES(?,?,?,?,0)', await sha(t), x.id, c.actor.staff, c.now + 600000); return { state: t, url } } },
   'connection.test': {
     roles: ['channels', 'owner'], input: { id },
     async run(c, i) {
@@ -146,7 +146,7 @@ define({
       c.add("UPDATE connection SET grant_state='verified',grant_expires=?,tested=?,last_ok=?,last_try=?,last_error='' WHERE id=?", v.expires, c.now, c.now, c.now, x.id); return { operations: v.operations }
     }
   },
-  'connection.revoke': { roles: ['channels', 'owner', 'admin'], input: { id, reason: s() }, async run(c, i) { const x = await connection(c, i.id); c.add("DELETE FROM channel_grant WHERE entity=?1 AND namespace=?2 AND shop=?3 AND NOT EXISTS(SELECT 1 FROM connection WHERE entity=?1 AND namespace=?2 AND shop=?3 AND id<>?4 AND grant_state='verified')", c.entity, x.namespace, x.shop, x.id); c.add("UPDATE connection SET grant_state='revoked',mode='paused',ops='[]',version=version+1,last_error='revoked' WHERE id=?", i.id) } },
+  'connection.revoke': { roles: ['channels', 'owner', 'admin'], wide: true, input: { id, reason: s() }, async run(c, i) { const x = await connection(c, i.id); c.add("DELETE FROM channel_grant WHERE entity=?1 AND namespace=?2 AND shop=?3 AND NOT EXISTS(SELECT 1 FROM connection WHERE entity=?1 AND namespace=?2 AND shop=?3 AND id<>?4 AND grant_state='verified')", c.entity, x.namespace, x.shop, x.id); c.add("UPDATE connection SET grant_state='revoked',mode='paused',ops='[]',version=version+1,last_error='revoked' WHERE id=?", i.id) } },
 
   'listing.save': {
     roles: ['channels'], input: { connection: id, item: s(64), variation: opt(s(64), ''), title: opt(s(200), ''), sku: opt(id), volume_ul: opt(int()), price: opt(int(1)), locked: opt(bool, false), pickup_point: opt(s(64), '') },
@@ -183,7 +183,7 @@ define({
     async run(c, i) { const b = await c.db.must('OUTBOX', "SELECT * FROM outbox WHERE id=? AND entity=? AND state IN ('manual','unknown')", i.id, c.entity); c.guard('OUTBOX', "EXISTS(SELECT 1 FROM outbox WHERE id=? AND state IN ('manual','unknown'))", b.id); if (b.op === 'publishAllocation') { need(i.observed !== undefined, 'OBSERVED', 400); confirmAllocation(c, JSON.parse(b.payload), i.observed) } else { need(['price', 'title'].includes(b.op), 'USE_ORDER'); settled(c, b.connection, b.op, JSON.parse(b.payload)) } c.add("UPDATE outbox SET state='confirmed',receipt=? WHERE id=?", i.evidence, b.id) }
   },
   'connection.retry': { roles: ['channels'], input: { id, reason: s() }, async run(c, i) { const x = await connection(c, i.id); need(!(await stopped(c, x.pool)), 'POOL_CONFLICT'); c.add("UPDATE outbox SET next_at=?,state=CASE WHEN receipt='conflict' AND ? THEN 'manual' ELSE 'queued' END WHERE connection=? AND state IN ('unknown','blocked','dead') AND receipt<>'superseded'", c.now, ['limited', 'monitored'].includes(x.mode) ? 0 : 1, i.id); if (['limited', 'monitored'].includes(x.mode)) c.add("UPDATE inbox SET state='new',at=? WHERE connection=? AND kind='order' AND state='review'", c.now, i.id) } },
-  'oversell.resolve': { roles: ['manager', 'channels'], input: { id, reason: s() }, async run(c, i) { const v = await c.db.must('OVERSELL', "SELECT * FROM oversell WHERE id=? AND entity=? AND state='open'", i.id, c.entity), { pickLots } = await import('../policy.ts'), got = await pickLots(c.db, c.entity, v.sku, v.location, v.qty, c.now); need(!got.short, 'SHORT'); const l = await c.db.must('LINE', 'SELECT id FROM order_line WHERE order_id=? AND sku=?', v.order_id, v.sku), { move } = await import('../books.ts'); for (const p of got.picks) { move(c, p.lot, p.qty, [v.location, 'available'], [v.location, 'reserved'], 'oversell', v.order_id); c.add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('h'), c.entity, v.order_id, l.id, p.lot, v.location, p.qty) } c.guard('OVERSELL', "EXISTS(SELECT 1 FROM oversell WHERE id=? AND state='open')", v.id); c.add("UPDATE oversell SET state='resolved',owner=? WHERE id=?", c.actor.person, v.id) } },
+  'oversell.resolve': { roles: ['manager', 'channels'], input: { id, reason: s() }, async run(c, i) { const v = await c.db.must('OVERSELL', "SELECT * FROM oversell WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.at(v.location, 'manager', 'channels'); const { pickLots } = await import('../policy.ts'), got = await pickLots(c.db, c.entity, v.sku, v.location, v.qty, c.now); need(!got.short, 'SHORT'); const l = await c.db.must('LINE', 'SELECT id FROM order_line WHERE order_id=? AND sku=?', v.order_id, v.sku), { move } = await import('../books.ts'); for (const p of got.picks) { move(c, p.lot, p.qty, [v.location, 'available'], [v.location, 'reserved'], 'oversell', v.order_id); c.add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('h'), c.entity, v.order_id, l.id, p.lot, v.location, p.qty) } c.guard('OVERSELL', "EXISTS(SELECT 1 FROM oversell WHERE id=? AND state='open')", v.id); c.add("UPDATE oversell SET state='resolved',owner=? WHERE id=?", c.actor.person, v.id) } },
 
   'import.stage': {
     roles: ['channels'], input: { connection: id, csv: s(120000) },
@@ -210,7 +210,7 @@ define({
   'import.reject': { roles: ['channels'], input: { id, reason: s() }, async run(c, i) { await c.db.must('IMPORT', "SELECT 1 FROM import_batch WHERE id=? AND entity=? AND state='staged'", i.id, c.entity); c.add("UPDATE import_batch SET state='rejected' WHERE id=?", i.id) } },
 
   'statement.import': {
-    roles: ['finance', 'channels'], input: { connection: id, ext: id, day, declared: int(-10000000000), lines: list(obj({ order: id, line: opt(id, ''), kind: s(40), amount: int(-10000000000) }), 300, 1) },
+    roles: ['finance', 'channels'], wide: true, input: { connection: id, ext: id, day, declared: int(-10000000000), lines: list(obj({ order: id, line: opt(id, ''), kind: s(40), amount: int(-10000000000) }), 300, 1) },
     async run(c, i) {
       const conn = await connection(c, i.connection), digest = await sha(JSON.stringify([i.day, i.declared, i.lines])), all = await c.db.all('SELECT * FROM statement WHERE entity=? AND connection=? AND ext=? ORDER BY rev', c.entity, conn.id, i.ext)
       const again = all.find(x => x.digest === digest); if (again) return { id: again.id, repeat: true }
@@ -234,9 +234,9 @@ define({
       c.object = st; return { id: st, net, difference: i.declared - net, rev: (prev?.rev ?? 0) + 1 }
     }
   },
-  'bank.import': { roles: ['finance'], input: { account: id, rows: list(obj({ reference: s(80), amount: int(-10000000000), day }), 200, 1) }, async run(c, i) { for (const r of i.rows) { need(r.amount, 'AMOUNT', 400); c.add("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,?,?,?,?,?,'open') ON CONFLICT(entity,account,reference) DO NOTHING", newId('be'), c.entity, i.account, r.reference, r.amount, c.actor.currency, r.day) } c.object = i.account } },
+  'bank.import': { roles: ['finance'], wide: true, input: { account: id, rows: list(obj({ reference: s(80), amount: int(-10000000000), day }), 200, 1) }, async run(c, i) { for (const r of i.rows) { need(r.amount, 'AMOUNT', 400); c.add("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,?,?,?,?,?,'open') ON CONFLICT(entity,account,reference) DO NOTHING", newId('be'), c.entity, i.account, r.reference, r.amount, c.actor.currency, r.day) } c.object = i.account } },
   'bank.match': {
-    roles: ['finance'], input: { bank: id, targets: list(obj({ kind: oneOf('statement', 'tender'), id, amount: int(1) }), 60, 1), fee: opt(int(), 0), note: opt(s(200), '') },
+    roles: ['finance'], wide: true, input: { bank: id, targets: list(obj({ kind: oneOf('statement', 'tender'), id, amount: int(1) }), 60, 1), fee: opt(int(), 0), note: opt(s(200), '') },
     async run(c, i) {
       const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), acc: Record<string, number> = {}; let sum = 0
       need(!i.fee || i.note, 'NOTE', 400)
@@ -250,7 +250,7 @@ define({
       c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, b.day, 'bank:' + b.id, 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)]); c.object = b.id
     }
   },
-  'variance.explain': { roles: ['finance', 'manager'], input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open')", v.id); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); post(c, new Date(c.now).toISOString().slice(0, 10), 'explain:' + v.id, 'Reviewed payout line', [['suspense', v.amount], [i.account, -v.amount]]) } } }
+  'variance.explain': { roles: ['finance', 'manager'], wide: true, input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open')", v.id); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); post(c, new Date(c.now).toISOString().slice(0, 10), 'explain:' + v.id, 'Reviewed payout line', [['suspense', v.amount], [i.account, -v.amount]]) } } }
 })
 export function confirmAllocation(c: Ctx, p: Row, qty: number) {
   // Sales since the intent already lowered target, so the confirmed figure never rises above what was asked for.

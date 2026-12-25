@@ -39,7 +39,7 @@ Measured on 2026-12-25 with `node platform/tools/load.ts` (30 seconds): 50,008 m
 | Daily limit of the free plan | Limit | Used before the first sale | Each sale | Room for sales a day in 5 stores |
 | --- | --- | --- | --- | --- |
 | Rows written ([D1](https://developers.cloudflare.com/d1/platform/pricing/)) | 100,000 | 1,169 | 77 | 1,283 |
-| Rows read ([D1](https://developers.cloudflare.com/d1/platform/pricing/)) | 5,000,000 | 4,057,069 | 649 | 1,453 |
+| Rows read ([D1](https://developers.cloudflare.com/d1/platform/pricing/)) | 5,000,000 | 4,051,595 | 650 | 1,459 |
 | Requests ([Workers](https://developers.cloudflare.com/workers/platform/limits/)) | 100,000 | 7,444 | 28 | 3,317 |
 
 - The limits come from Cloudflare's own pages, read on 2026-12-24. They hold for the whole account and start again at 00:00 UTC.

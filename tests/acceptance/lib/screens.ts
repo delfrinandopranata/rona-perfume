@@ -21,6 +21,8 @@ export async function site(port: number): Promise<Site> {
 }
 /** No WCAG A or AA failure, nothing wider than the screen, no control outside it or too small. */
 export async function sound(page: Page, where: string) {
+  // A header that is still fading to its new colour has no contrast to judge yet.
+  await page.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().filter(a => a.effect?.getComputedTiming().endTime !== Infinity).map(a => a.finished)), new Promise(r => setTimeout(r, 2000))]).then(() => {}))
   const found = [...(await audit(page)), ...((await overflow(page)) > 0 ? ['wider than the screen'] : []), ...(await unreachable(page)).map((x: string) => 'out of reach: ' + x)]
   return found.map(x => `${where}: ${x}`)
 }

@@ -91,14 +91,14 @@ define({
       post(c, await c.day(sh.location), 'till:' + sh.id, 'Till variance', [['cash', diff], ['cash_variance', -diff]], { original: sh.day.slice(0, 7) })
     }
   },
-  'shift.adjust': { roles: ['finance'], input: { shift: id, amount: int(-10000000000), reason: s() }, async run(c, i) { const sh = await c.db.must('SHIFT', "SELECT * FROM shift WHERE id=? AND entity=? AND state='sealed'", i.shift, c.entity); need(i.amount, 'AMOUNT', 400); const m = newId('cm'); c.add("INSERT INTO cash_move(id,entity,shift,kind,amount,reason,person,at) VALUES(?,?,?,'late_adjust',?,?,?,?)", m, c.entity, sh.id, i.amount, i.reason, c.actor.person, c.now); post(c, await c.day(sh.location), 'late:' + m, 'Late till adjustment', [['cash', i.amount], ['cash_variance', -i.amount]], { original: sh.day.slice(0, 7) }) } },
+  'shift.adjust': { roles: ['finance'], input: { shift: id, amount: int(-10000000000), reason: s() }, async run(c, i) { const sh = await c.db.must('SHIFT', "SELECT * FROM shift WHERE id=? AND entity=? AND state='sealed'", i.shift, c.entity); c.at(sh.location, 'finance'); need(i.amount, 'AMOUNT', 400); const m = newId('cm'); c.add("INSERT INTO cash_move(id,entity,shift,kind,amount,reason,person,at) VALUES(?,?,?,'late_adjust',?,?,?,?)", m, c.entity, sh.id, i.amount, i.reason, c.actor.person, c.now); post(c, await c.day(sh.location), 'late:' + m, 'Late till adjustment', [['cash', i.amount], ['cash_variance', -i.amount]], { original: sh.day.slice(0, 7) }) } },
   'basket.suspend': { roles: ['cashier', 'manager'], input: { shift: id, lines: basketLines }, async run(c, i) { const sh = await openShift(c, i.shift), b = newId('bk'); shiftGuard(c, i.shift); c.add('INSERT INTO basket(id,entity,shift,location,body,expires) VALUES(?,?,?,?,?,?)', b, c.entity, sh.id, sh.location, JSON.stringify(i.lines), c.now + 30 * 60000); return { id: b, expires: c.now + 30 * 60000 } } },
   'basket.drop': { roles: ['cashier', 'manager'], input: { id }, async run(c, i) { await c.db.must('BASKET', "SELECT 1 FROM basket b JOIN shift s ON s.id=b.shift WHERE b.id=? AND b.entity=? AND s.staff=? AND s.state='open'", i.id, c.entity, c.actor.staff); c.add('DELETE FROM basket WHERE id=? AND entity=?', i.id, c.entity) } },
   'pos.sale': {
     roles: ['cashier', 'manager'],
     input: { shift: id, lines: basketLines, expect: int(), discount: opt(int(), 0), reason: opt(s(), ''), tenders: list(obj({ kind: oneOf('cash', 'transfer', 'qris', 'duitnow', 'gift_value'), amount: int(1), reference: opt(s(80, 4)), code: opt(s(40, 8)) }), 5), credit: opt(s(40)), customer: opt(id), exchange: opt(id) },
     // An input that waits for approval is stored as typed, and a gift code is worth money, so the two never mix.
-    dual: (c, i) => { const ask = i.discount && !c.has('manager', 'owner'); need(!ask || !i.tenders.some((t: Row) => t.code), 'GIFT_DISCOUNT'); return ask ? ['manager', 'owner'] : null },
+    dual: async (c, i) => { const ask = i.discount && !c.near((await c.db.one('SELECT location FROM shift WHERE id=? AND entity=?', i.shift, c.entity))?.location, 'manager', 'owner'); need(!ask || !i.tenders.some((t: Row) => t.code), 'GIFT_DISCOUNT'); return ask ? ['manager', 'owner'] : null },
     async run(c, i) {
       const sh = await openShift(c, i.shift); shiftGuard(c, i.shift)
       need(!i.discount || i.reason, 'REASON', 400); need(i.tenders.every((t: Row) => (t.kind === 'gift_value') === !!t.code), 'GIFT_CODE', 400); if (i.tenders.some((t: Row) => t.code)) await needApproval(c)
@@ -148,10 +148,10 @@ define({
       post(c, await c.day(o.location), 'match:' + t.id, 'Payment matched', [[t.note === 'unverified' ? account(t.kind) : 'unallocated', t.amount], ['deposits', -t.amount]])
     }
   },
-  'tender.dismiss': { roles: ['finance'], input: { id, reason: s() }, async run(c, i) { const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note='unverified'", i.id, c.entity); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note='unverified')", t.id); c.add('DELETE FROM tender WHERE id=?', t.id) } },
+  'tender.dismiss': { roles: ['finance'], wide: true, input: { id, reason: s() }, async run(c, i) { const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note='unverified'", i.id, c.entity); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note='unverified')", t.id); c.add('DELETE FROM tender WHERE id=?', t.id) } },
   // Money that arrived late, twice or without an order goes back where it came from.
   'tender.return': {
-    roles: ['finance'], dual: () => ['finance', 'owner'], input: { id, reference: s(80, 4), reason: s() },
+    roles: ['finance'], wide: true, dual: () => ['finance', 'owner'], input: { id, reference: s(80, 4), reason: s() },
     async run(c, i) {
       const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note NOT IN ('unverified','returned')", i.id, c.entity)
       c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note=?)", t.id, t.note)
@@ -251,8 +251,8 @@ define({
     async run(c, i) {
       let p: Row
       if (i.code) p = await c.db.must('PICKUP_CODE', 'SELECT * FROM pickup WHERE hash=? AND entity=?', await sha(i.code.toUpperCase()), c.entity)
-      else { need(i.order && i.exception, 'PICKUP_CODE', 400); need(c.has('manager'), 'FORBIDDEN', 403); p = await c.db.must('PICKUP_CODE', 'SELECT * FROM pickup WHERE order_id=? AND entity=?', i.order, c.entity) }
-      need(!p.used, 'PICKUP_USED'); const o = await order(c, p.order_id); c.at(o.location, 'cashier', 'manager', 'adviser'); need(o.state === 'open', 'ORDER_HELD'); cleared(c, o.id)
+      else { need(i.order && i.exception, 'PICKUP_CODE', 400); p = await c.db.must('PICKUP_CODE', 'SELECT * FROM pickup WHERE order_id=? AND entity=?', i.order, c.entity) }
+      need(!p.used, 'PICKUP_USED'); const o = await order(c, p.order_id); if (i.code) c.at(o.location, 'cashier', 'manager', 'adviser'); else need(c.near(o.location, 'manager'), 'FORBIDDEN', 403); need(o.state === 'open', 'ORDER_HELD'); cleared(c, o.id)
       c.guard('PICKUP_USED', 'EXISTS(SELECT 1 FROM pickup WHERE order_id=? AND used=0)', o.id)
       c.add('UPDATE pickup SET used=1,method=?,note=? WHERE order_id=?', i.code ? 'token' : 'manual', i.exception ?? '', o.id)
       const holds = await c.db.all("SELECT * FROM hold WHERE order_id=? AND state IN ('held','picked')", o.id); need(holds.every(h => h.state === 'picked'), 'NOT_READY')
@@ -345,7 +345,7 @@ define({
   },
   'rma.refuse': { roles: ['manager'], input: { id, reason: s() }, async run(c, i) { const r = await c.db.must('RETURN', "SELECT o.location FROM rma x JOIN orders o ON o.id=x.order_id WHERE x.id=? AND x.entity=? AND x.state='requested'", i.id, c.entity); c.at(r.location, 'manager'); c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested')", i.id); c.add("UPDATE rma SET state='refused' WHERE id=?", i.id) } },
   'consign.settle': {
-    roles: ['finance'], dual: () => ['finance', 'owner'], input: { supplier: id, day, expect: int(-10000000000) },
+    roles: ['finance'], wide: true, dual: () => ['finance', 'owner'], input: { supplier: id, day, expect: int(-10000000000) },
     async run(c, i) { const { n, gross, commission } = (await c.db.one('SELECT COALESCE(sum(amount),0) n,COALESCE(sum(gross),0) gross,COALESCE(sum(commission),0) commission FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL', c.entity, i.supplier))!; need(n === i.expect && n !== 0, 'AMOUNT_CHANGED', 409, { amount: n }); const st = newId('cs'); c.add("INSERT INTO consign_statement(id,entity,supplier,amount,gross,commission,state,day,at) VALUES(?,?,?,?,?,?,'paid',?,?)", st, c.entity, i.supplier, n, gross, commission, i.day, c.now); c.guard('AMOUNT_CHANGED', '(SELECT sum(amount) FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL)=?', c.entity, i.supplier, n); c.add('UPDATE consign_item SET statement=? WHERE entity=? AND supplier=? AND statement IS NULL', st, c.entity, i.supplier); post(c, i.day, 'consign:' + st, 'Consignment settlement', [['payable:consignment', n], ['bank', -n]]); return { id: st, amount: n, gross, commission } }
   },
 

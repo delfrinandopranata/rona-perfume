@@ -59,7 +59,7 @@ define({
     // The buyer signs one artwork edition of one revision. Anything else needs a new approval.
     async run(c, i) {
       const { q, j } = await quoteOf(c, i.quote, 'approved'); need(q.rev === i.rev, 'STALE'); need(q.expires > c.now, 'QUOTE_EXPIRED')
-      need(i.artwork === j.artwork, 'ARTWORK_APPROVAL', 409, { edition: j.artwork }); await accountOf(c, j.account)
+      need(i.artwork === j.artwork, 'ARTWORK_APPROVAL', 409, { edition: j.artwork }); await accountOf(c, j.account); c.at(j.location, 'buyer', 'manager')
       const data = JSON.stringify({ ...j, artwork_ok: i.artwork }); c.object = q.id; c.revision = q.rev
       c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='approved')", q.id, q.rev)
       c.add("UPDATE doc SET state='accepted',data=?,updated=? WHERE id=?", data, c.now, q.id)
@@ -71,7 +71,8 @@ define({
     roles: ['finance'], input: { quote: id, kind: oneOf('transfer', 'qris', 'duitnow'), amount: int(1), reference: s(80, 4) },
     // Money for goods already sent clears the invoice. The rest is a deposit and stays a liability until dispatch.
     async run(c, i) {
-      const { q, j } = await quoteOf(c, i.quote, 'accepted'), m = await c.db.must('PAYMENT_ROUTE', "SELECT id FROM merchant WHERE entity=? AND kind=? AND state='active'", c.entity, i.kind)
+      const { q, j } = await quoteOf(c, i.quote, 'accepted'); c.at(j.location, 'finance')
+      const m = await c.db.must('PAYMENT_ROUTE', "SELECT id FROM merchant WHERE entity=? AND kind=? AND state='active'", c.entity, i.kind)
       const receivable = 'receivable:trade:' + j.account, owed = await balance(c, receivable), clears = Math.max(0, Math.min(owed, i.amount)), t = newId('tn'), d = await c.day(j.location)
       c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, receivable, owed)
       c.add("INSERT INTO tender(id,entity,order_id,merchant,kind,amount,currency,reference,state,note,shift,day,person,at) VALUES(?,?,NULL,?,?,?,?,?,'confirmed',?,NULL,?,?,?)", t, c.entity, m.id, i.kind, i.amount, c.actor.currency, i.reference, 'trade:' + q.id, d, c.actor.person, c.now)

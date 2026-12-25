@@ -32,13 +32,13 @@ async function adjustable(c: Ctx, i: Row) {
 }
 define({
   'journal.adjust': {
-    roles: ['finance'], step: true, input: { day, original_ym: opt(s(7)), lines: list(obj({ account: s(80), amount: int(-10000000000) }), 20, 2), evidence: s(300), reason: s() },
+    roles: ['finance'], wide: true, step: true, input: { day, original_ym: opt(s(7)), lines: list(obj({ account: s(80), amount: int(-10000000000) }), 20, 2), evidence: s(300), reason: s() },
     // Refuse a request that could never post before anyone is asked to approve it.
     dual: async (c, i) => { await adjustable(c, i); return ['finance', 'owner'] },
     async run(c, i) { await adjustable(c, i); const x = newId('ad'); post(c, i.day, 'adjust:' + x, i.reason + ' · ' + i.evidence, i.lines.map((l: Row) => [l.account, l.amount]), { original: i.original_ym }); c.object = x; return { id: x } }
   },
   'period.close': {
-    roles: ['finance'], step: true, input: { ym: s(7, 7), stock_checked: bool, tax_checked: bool, supplier_checked: bool, note: s(300) },
+    roles: ['finance'], wide: true, step: true, input: { ym: s(7, 7), stock_checked: bool, tax_checked: bool, supplier_checked: bool, note: s(300) },
     dual: async (c, i) => { await closable(c, i); return ['owner', 'finance'] },
     async run(c, i) {
       await closable(c, i); const rep = await monthReport(c.db, c.entity, i.ym)
@@ -48,7 +48,7 @@ define({
     }
   },
   'filing.result': {
-    roles: ['finance'], input: { id, rev: int(1), outcome: oneOf('acknowledged', 'rejected'), reference: s(120), reason: opt(s(300), '') },
+    roles: ['finance'], wide: true, input: { id, rev: int(1), outcome: oneOf('acknowledged', 'rejected'), reference: s(120), reason: opt(s(300), '') },
     // The submitted content stays as it was sent. Only the answer is added.
     async run(c, i) {
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='filing'", i.id, c.entity); need(d.rev === i.rev, 'STALE'); need(d.state === 'pending', 'TRANSITION'); need(i.outcome === 'acknowledged' || i.reason, 'REASON', 400)

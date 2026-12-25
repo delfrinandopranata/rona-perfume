@@ -20,7 +20,7 @@ const fits = (text: string, q: string) => { const words = text.toLowerCase().spl
 export function Finder({ open, onClose }: { open: boolean; onClose: () => void }) { useLang(); return <Dialog open={open} onClose={onClose} title={t('fi.title')}><Box onClose={onClose} /></Dialog> }
 function Box({ onClose }: { onClose: () => void }) {
   const me = useMe(), id = useId(), [q, setQ] = useState(''), [on, setOn] = useState(0), [found, setFound] = useState<Found>(nothing), [busy, setBusy] = useState(false), seen = useRef(new Map<string, Found>()), list = useRef<HTMLDivElement>(null)
-  const may = (path: string) => { const r = routes.find(x => x.path === path); return !!r && holds(me, r.roles) }, text = q.trim()
+  const may = (path: string) => { const r = routes.find(x => x.path === path); return !!r && holds(me, r.roles, r.wide) }, text = q.trim()
   // Order numbers carry digits, so a plain word never searches the orders.
   const orders = text.length >= 3 && /\d/.test(text) && may('/staff/orders'), products = text.length >= 2 && may('/staff/variants/:id')
   useEffect(() => {
@@ -36,7 +36,7 @@ function Box({ onClose }: { onClose: () => void }) {
     }, PAUSE)
     return () => { live = false; clearTimeout(h) }
   }, [text, orders, products])
-  const pages: Hit[] = [...groups.flatMap(g => routes.filter(r => r.nav?.group === g && holds(me, r.roles)).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)).map(r => ({ href: r.path, label: t(r.nav!.label), note: t('group.' + g) }))),
+  const pages: Hit[] = [...groups.flatMap(g => routes.filter(r => r.nav?.group === g && holds(me, r.roles, r.wide)).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)).map(r => ({ href: r.path, label: t(r.nav!.label), note: t('group.' + g) }))),
     ...(text ? me.kinds.map(k => ({ href: '/staff/records/' + k.kind, label: has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title, note: t('nav.records') })) : [])].filter(p => fits(p.label + ' ' + p.note, text))
   // Pages stand first, so an answer from the server never moves the line that Enter would open.
   const parts: [string, Hit[]][] = ([['fi.pages', text ? pages.slice(0, 8) : pages], ['fi.orders', found.orders], ['fi.products', found.products]] as [string, Hit[]][]).filter(([, h]) => h.length), hits = parts.flatMap(([, h]) => h), at = Math.min(on, hits.length - 1)
