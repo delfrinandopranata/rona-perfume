@@ -41,7 +41,7 @@ const to = async (p: Page, path: string) => { await p.goto(x.base + path); await
 /** Opens an invitation, adds the authenticator, keeps the key and signs in. */
 async function join(link: string): Promise<Page> {
   const p = await x.page(); await p.goto(x.base + '/staff'); await setLang(p, 2); await p.goto('about:blank'); await p.goto(link); await p.getByRole('button', { name: 'Continue', exact: true }).click()
-  const facts = async () => p.locator('code').allInnerTexts(); await p.locator('code').first().waitFor(); const [secret] = await facts(), code = async (n: number) => totp(secret, Math.floor(Date.now() / 30000) + n)
+  const facts = async () => (await p.locator('code').allInnerTexts()).map(x => x.replace(/\s/g, '')); await p.locator('code').first().waitFor(); await p.getByRole('img', { name: 'QR code for the authenticator app' }).waitFor(); if (shots) await p.screenshot({ path: shots + '/walk-qr.png' }); const [secret] = await facts(), code = async (n: number) => totp(secret, Math.floor(Date.now() / 30000) + n)
   await p.getByLabel('Authenticator code').fill(await code(-1)); await p.locator('button[type=submit]').click(); await p.getByText('Save both now').first().waitFor(); const [key] = await facts(); await p.locator('main button').last().click()
   await p.locator('input[type=password]').fill(key); await p.getByLabel('Authenticator code').fill(await code(0)); await p.locator('button[type=submit]').click(); await p.locator('main h1').first().waitFor(); await p.getByRole('heading', { name: 'Today' }).waitFor(); codes.set(p, () => code(1)); return p
 }
@@ -65,7 +65,8 @@ test('[R117] a new company reaches its first sale by hand', { timeout: 240000 },
   const approve = async (p: Page) => { await p.locator('main table').first().locator('button, a').first().click(); const d = p.getByRole('dialog'); await d.getByLabel('Reason').fill('Checked'); await press(p, d.getByRole('button', { name: /approve/i }), d) }
 
   await step('Add a store'); await to(owner, '/staff/organisation'); await act(owner, 'Add location', { Name: 'First store' })
-  await step('Enter a payment account'); await to(owner, '/staff/organisation?tab=pay'); await act(owner, 'Change account'); await agree(check)
+  await step('Enter a payment account'); await to(owner, '/staff/organisation?tab=pay'); await act(owner, 'Change account'); await step('Enter a payment account'); await owner.getByText('Waiting for a check by: Fictional check').first().waitFor(); if (shots) await owner.screenshot({ path: shots + '/walk-wait.png' })
+  await to(check, '/staff/setup'); await check.getByText('Waiting for you to check it.').waitFor(); await check.getByRole('link', { name: /^Check.*Enter a payment account/ }).click(); await check.waitForURL(/\/staff\/approvals/); await agree(check)
   await step('Approve the tax rule'); await to(check, '/staff/records/tax'); await act(check, 'New record', { 'Tax class': 'cosmetic', Rate: '1100', Starts: today }, 'Save'); await send(check); await to(owner, '/staff/records/tax'); await approve(owner)
   await step('Enter the products'); await sheet(stock, 'product', 'key,house,name,kind,ml,price,family,concentration,intensity\nA30,Rona,Pagi,bottle,30,389000,fresh,Eau de Parfum,2'); await act(stock, /^Create products/); await agree(check)
   await step('Publish the fragrance texts'); await to(stock, '/staff/fragrances'); await stock.getByRole('link', exact('Pagi')).click(); await stock.getByRole('button', exact('Edit')).click(); const d = stock.getByRole('dialog'); for (const shut = d.locator('details:not([open]) > summary'); await shut.count();) await shut.first().click()
@@ -86,4 +87,17 @@ test('[R117] a new company reaches its first sale by hand', { timeout: 240000 },
   await step('Web shop'); await act(owner, 'Open the web shop'); await agree(check); await buyer.goto(x.base + '/id/en/collection'); await buyer.getByText('Pagi').first().waitFor()
   await to(owner, '/staff/setup'); await owner.getByText('11 of 11').first().waitFor(); await act(owner, 'Close the web shop'); await buyer.goto(x.base + '/id/en/order'); assert.equal(await buyer.getByRole('heading', { name: 'Our web shop is not open' }).count(), 0, 'an order can still be opened')
   await buyer.locator('main input').first().waitFor()
+})
+
+for (const [lang, handle, name] of [[0, 'id.owner', 'Indonesian'], [1, 'my.owner', 'Malay']] as [number, string, string][]) test(`[R117] an owner signs in for the first time on a phone in ${name}`, { timeout: 60000 }, async () => {
+  const fresh = await site(5394 + lang, ['--empty']); try {
+    const link = new RegExp(handle.replace('.', '\\.') + ': (\\S+)').exec(fresh.said)![1].replace(/^http:\/\/[^/]+/, fresh.base), p = await fresh.page({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true }), look = async (n: string) => { assert.deepEqual(await sound(p, `${n}, ${name}`), []); if (shots) await p.screenshot({ path: `${shots}/first-${lang}-${n}.png`, fullPage: true }) }
+    const words = [['Lanjut', 'Kode QR untuk aplikasi autentikator'], ['Teruskan', 'Kod QR untuk aplikasi pengesah']][lang], go = p.locator('button[type=submit]')
+    await p.goto(fresh.base + '/staff'); await setLang(p, lang); await p.goto('about:blank'); await p.goto(link); await look('invitation'); await go.click(); await p.locator('code').waitFor(); await look('authenticator')
+    // The phone cannot scan its own screen, so it gets the button for its own app. A computer gets the code to scan.
+    assert.match((await p.locator('a[href^=otpauth]').getAttribute('href'))!, new RegExp('^otpauth://totp/RONA:' + handle)); assert.equal(await p.getByRole('img', { name: words[1] }).isVisible(), false)
+    const secret = (await p.locator('code').innerText()).replace(/\s/g, ''), code = (n: number) => totp(secret, Math.floor(Date.now() / 30000) + n); await p.locator('input[inputmode=numeric]').fill(await code(-1)); await go.click(); await p.locator('code').nth(1).waitFor(); await look('keys')
+    const key = (await p.locator('code').first().innerText()).replace(/\s/g, ''); await p.locator('main button').last().click(); await look('sign-in'); await p.locator('input[type=password]').fill(key); await p.locator('input[inputmode=numeric]').fill(await code(0)); await go.click()
+    await p.locator('input[type=password]').waitFor({ state: 'detached' }); await p.goto(fresh.base + '/staff/setup'); await p.locator('li[aria-current=step]').waitFor(); await look('first-steps')
+  } finally { await fresh.close() }
 })
