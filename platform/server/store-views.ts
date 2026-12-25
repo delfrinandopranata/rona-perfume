@@ -1,6 +1,6 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
 import { throttle } from './auth.ts'
-import { DAY, Fail, ground } from './core.ts'
+import { DAY, RANGE, Fail, ground } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
@@ -31,9 +31,10 @@ export const storeViews: Record<string, View> = {
   prices: {
     roles: ['finance', 'owner', 'manager', 'marketing', 'buyer', 'channels'], async run(c) {
       const [skus, rows] = await Promise.all([
-        c.db.all(`SELECT k.id,k.code,k.kind,k.volume_ul,s.name,h.name house FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=? AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT 200`, c.entity),
-        c.db.all("SELECT id,sku,location,channel,amount,currency,starts,ends FROM price WHERE entity=? AND state='approved' AND (ends IS NULL OR ends>?) ORDER BY starts DESC LIMIT 1000", c.entity, c.now)])
-      return { now: c.now, items: skus.map((k): Row => { const mine = rows.filter(r => r.sku === k.id); return { ...k, prices: mine, live: mine.some(r => r.starts <= c.now) } }) }
+        c.db.all(`SELECT k.id,k.code,k.kind,k.volume_ul,s.name,h.name house FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=? AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT ${RANGE}`, c.entity),
+        c.db.all("SELECT id,sku,location,channel,amount,currency,starts,ends FROM price WHERE entity=? AND state='approved' AND (ends IS NULL OR ends>?) ORDER BY starts DESC", c.entity, c.now)])
+      const of = new Map<string, Row[]>(); for (const r of rows) of.set(r.sku, [...of.get(r.sku) ?? [], r])
+      return { now: c.now, items: skus.map((k): Row => { const mine = of.get(k.id) ?? []; return { ...k, prices: mine, live: mine.some(r => r.starts <= c.now) } }) }
     }
   },
   /** Market evidence per sellable variant, with what runs out soon. */
@@ -43,8 +44,8 @@ export const storeViews: Record<string, View> = {
         FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house
         LEFT JOIN doc d ON d.id=(SELECT id FROM doc WHERE entity=k.entity AND kind=?2 AND subject=k.id ORDER BY (state='approved') DESC,updated DESC LIMIT 1)
         LEFT JOIN doc p ON h.kind='partner' AND p.id=(SELECT id FROM doc WHERE entity=k.entity AND kind='supplier' AND subject=h.id ORDER BY (state='approved') DESC,updated DESC LIMIT 1)
-        WHERE k.entity=?1 AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT 200`, c.entity, 'dossier.' + c.actor.market)
-      return { soon: c.now + 60 * DAY, now: c.now, items, renewals: await c.db.all("SELECT id,kind,subject,state,expires FROM doc WHERE entity=? AND kind IN ('dossier.ID','dossier.MY','claim','media','supplier','lane','refill') AND state='approved' AND expires<? ORDER BY expires LIMIT 60", c.entity, c.now + 60 * DAY), holds: await c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 100', c.entity) }
+        WHERE k.entity=?1 AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT ${RANGE}`, c.entity, 'dossier.' + c.actor.market)
+      return { soon: c.now + 60 * DAY, now: c.now, items, renewals: await c.db.all("SELECT id,kind,subject,state,expires FROM doc WHERE entity=? AND kind IN ('dossier.ID','dossier.MY','claim','media','supplier','lane','refill') AND state='approved' AND expires<? ORDER BY expires LIMIT 300", c.entity, c.now + 60 * DAY), holds: await c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 100', c.entity) }
     }
   },
   purchasing: {
@@ -54,7 +55,7 @@ export const storeViews: Record<string, View> = {
       const [orders, lines, suppliers, invoices, owed, versions, statements, bills] = await Promise.all([
         c.db.all(`SELECT id,number,supplier,state,rev,currency,terms FROM po WHERE id IN (${chosen}) ORDER BY number DESC`, c.entity),
         c.db.all(`SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,l.min_units,l.schedule,k.code,k.volume_ul,s.name,(SELECT t.ownership FROM lot t WHERE t.entity=p.entity AND t.sku=l.sku AND (t.supplier=p.supplier OR t.supplier=(SELECT d.subject FROM doc d WHERE d.id=p.supplier AND d.entity=p.entity)) ORDER BY t.received_at DESC LIMIT 1) last_ownership FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.id IN (${chosen}) ORDER BY p.number DESC`, c.entity),
-        c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 100", c.entity),
+        c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 500", c.entity),
         money ? c.db.all('SELECT i.po,i.number,i.amount,i.supplier,i.paid IS NOT NULL paid FROM supplier_invoice i WHERE i.entity=? AND i.amount>0 ORDER BY i.at DESC LIMIT 200', c.entity) : [],
         money ? c.db.all('SELECT i.supplier,sum(i.amount) amount,sum(i.gross) gross,sum(i.commission) commission,sum(i.adjusts IS NOT NULL) adjustments FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) : [],
         c.db.all(`SELECT v.po,v.rev,v.state,v.body,v.reason,v.at FROM po_rev v JOIN po p ON p.id=v.po WHERE p.id IN (${chosen}) AND p.rev>1 ORDER BY p.number DESC,v.rev DESC LIMIT 400`, c.entity),

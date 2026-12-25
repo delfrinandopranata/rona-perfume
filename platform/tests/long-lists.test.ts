@@ -35,3 +35,18 @@ test('old work and old stock stay on the lists, and longer lists grow on request
     const some = await t.view('ID', 'manager', 'orders'); assert.equal(some.items.length, 80); assert.equal(some.more, true); assert((await t.view('ID', 'manager', 'orders', { n: '180' })).items.length >= 120)
   } finally { await t.close() }
 })
+test('a range of 700 products is listed, priced and checked in full, and an old bank line still waits', async () => {
+  const t = await open()
+  try {
+    const w = t.w.MY, e = w.entity, db = t.db, n = 700, one = (await db.one('SELECT * FROM sku WHERE id=?', w.sku.P01))!, old = (await t.view('MY', 'owner', 'prices')).items.length, ids = Array.from({ length: n }, (_, i) => 'sk_many' + i)
+    // Four prices each, so the price rows run into the thousands as well.
+    await db.batch(ids.map((id, i) => db.q("INSERT INTO sku(id,entity,scent,code,kind,volume_ul,state) VALUES(?,?,?,?,'partner',50000,'active')", id, e, one.scent, 'M-' + i)))
+    await db.batch([db.q("INSERT INTO price(id,entity,sku,amount,currency,starts,state) SELECT 'pr_'||k.id||'_'||j.value,k.entity,k.id,10000+j.value,'MYR',?+j.value,'approved' FROM sku k JOIN json_each('[1,2,3,4]') j WHERE k.id LIKE 'sk_many%'", t.now - 1000)])
+    await db.batch([db.q("INSERT INTO lot(id,entity,sku,code,ownership,unit_cost,received_at,state) SELECT 'lt_'||id,entity,id,'L'||code,'purchased',1,?,'released' FROM sku WHERE id LIKE 'sk_many%'", t.now)])
+    const has = (items: Row[], key: string, what: string) => { const found = new Set(items.map(x => x[key])); assert.deepEqual(ids.filter(i => !found.has(i)), [], what) }
+    has((await t.view('MY', 'cashier', 'catalogue')).items, 'id', 'catalogue'); const priced = (await t.view('MY', 'owner', 'prices')).items as Row[]; has(priced, 'id', 'prices'); assert.equal(priced.length, old + n); assert(priced.filter(x => ids.includes(x.id)).every(x => x.live), 'a priced product looks unpriced')
+    has((await t.view('MY', 'owner', 'compliance')).items, 'id', 'compliance'); has((await t.view('MY', 'buyer', 'trade')).skus, 'id', 'trade')
+    await db.batch(Array.from({ length: 90 }, (_, i) => db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,'A',?,100,'MYR',?,?)", 'bk_many' + i, e, 'LL-' + i, i ? '2026-02-01' : '2026-01-01', i ? 'matched' : 'open')))
+    assert.equal((await t.view('MY', 'finance', 'settlements')).bank.filter((b: Row) => b.id === 'bk_many0').length, 1, 'an old bank line without a match fell off the list')
+  } finally { await t.close() }
+})

@@ -94,6 +94,12 @@ test('a count shows no system figure and another person approves the difference'
   const w = await as('warehouse', '/staff/transfers'); await button(w, 'Record a count').click(); const d = dialog(w); await fill(d, { Location: 'Senopati', Lot: 'S02-A2 · Sela', Counted: '17' }); await button(d, 'Record a count').click(); await w.waitForTimeout(400)
   const m = await as('manager', '/staff/transfers?part=counts'); await see(m, 'S02-A2'); await button(m, 'Approve').click(); await see(dialog(m), 'by -1 units'); await fill(dialog(m), { Reason: 'Counted twice' }); await button(dialog(m), 'Approve').click(); await see(m, 'No differences to check.')
 })
+test('a range of 260 products is drawn in steps, and a count offers every lot', async () => {
+  const o = await as('owner', '/staff'); await o.route(/api\/v1\/staff\/prices(\?|$)/, async r => { const res = await r.fetch(), j = await res.json(), one = j.items[0]; j.items = Array.from({ length: 260 }, (_, i) => ({ ...one, id: 'x' + i, code: 'X-' + i })); await r.fulfill({ response: res, json: j }) })
+  await o.goto(base + '/staff/prices'); await see(o, '200 of 260 rows are shown.'); assert.equal(await o.locator('main tbody tr').count(), 200)
+  await button(o, 'Show more').click(); await o.waitForTimeout(100); assert.equal(await o.locator('main tbody tr').count(), 260); assert.equal(await button(o, 'Show more').count(), 0)
+  const w = await as('warehouse', '/staff/transfers'), asked = w.waitForRequest(/staff\/lots\?.*n=1000/); await button(w, 'Record a count').click(); await asked
+})
 test('one sample per visitor, and a new code for the next', async () => {
   const p = await as('adviser', '/staff/discovery?part=give'); if (await p.getByLabel('Location').count()) await fill(p, { Location: 'Senopati' }); const vial = n => p.getByRole('checkbox', { name: n }); await vial(/Pagi/).check(); await vial(/Sela/).check(); await button(p, 'Give 2 samples').click(); await see(p, 'Sample recorded.')
   assert.ok(await vial(/Pagi/).isDisabled()); assert.ok(await button(p, 'Give a sample').isDisabled()); assert.equal((await api(p, 'discovery')).given.reduce((n, g) => n + g.units, 0), 2)
