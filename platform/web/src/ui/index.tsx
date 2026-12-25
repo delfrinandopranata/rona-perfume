@@ -74,15 +74,21 @@ export function Ready<X>({ of, empty, children }: { of: Loaded<X>; empty?: (d: X
 }
 /** Modal dialog. `side` docks it as a sheet. */
 /** With a single field to fill in, typing can start at once. */
-export function Dialog({ open, onClose, title, side, children }: { open: boolean; onClose: () => void; title: ReactNode; side?: boolean; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null), id = useId()
+const grab = (e: HTMLElement | null) => e?.focus()
+/** Whether closing now would throw away work: two fields filled in, or one longer text. One short word is quickly typed again. */
+const filled = (touched: Set<Element>) => { const l = [...touched].filter((e): e is HTMLInputElement => e.isConnected && !!e.closest('form') && ('value' in e) && ((e as HTMLInputElement).type === 'checkbox' || !!(e as HTMLInputElement).value)); return l.length > 1 || l.some(e => e.type !== 'file' && e.value.trim().length > 15) }
+/** A window with a half-filled form asks before it closes. `keeps` is for a form that still has its entries when it is opened again. */
+export function Dialog({ open, onClose, title, side, keeps, children }: { keeps?: boolean; open: boolean; onClose: () => void; title: ReactNode; side?: boolean; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null), id = useId(), touched = useRef(new Set<Element>()), [asks, ask] = useState(false), leave = () => { if (!keeps && filled(touched.current)) ask(true); else ref.current?.close() }
+  useEffect(() => { touched.current.clear(); ask(false) }, [open])
   useEffect(() => { const d = ref.current!; if (open && !d.open) { d.showModal(); if (side) return
       // A small form with one field is ready to type in. The menu holds a field too, far below what it was opened for.
       const f = d.querySelectorAll<HTMLElement>('input:not([type=checkbox],[type=radio]),select,textarea'); if (f.length === 1 && !d.querySelector('[data-quick]')) f[0].focus() }
     if (!open && d.open) d.close() }, [open])
   // The browser reports a close a moment later. A dialog opened again in that moment must stay open.
-  return <dialog ref={ref} aria-labelledby={id} onClose={() => { if (!ref.current?.open) onClose() }} onClick={e => { if (e.target === ref.current) ref.current?.close() }} className={cn('bg-paper p-0 text-left text-ink shadow-xl', side ? 'm-0 ml-auto h-dvh max-h-none w-full max-w-md' : 'm-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg rounded-lg')}>
-    {open && <div className="grid gap-4 p-5"><div className="flex items-start justify-between gap-4"><h2 id={id} className="text-lg font-bold">{title}</h2><Button look="quiet" size="icon" className="-mt-2 -mr-2 text-ink" aria-label={t('close')} onClick={() => ref.current?.close()}><X className="size-5" aria-hidden /></Button></div>{children}</div>}
+  return <dialog ref={ref} aria-labelledby={id} onClose={() => { if (!ref.current?.open) onClose() }} onInput={e => { touched.current.add(e.target as Element); ask(false) }} onCancel={e => { if (e.target === ref.current && !keeps && filled(touched.current)) { e.preventDefault(); ask(true) } }} onClick={e => { if (e.target === ref.current) leave() }} className={cn('bg-paper p-0 text-left text-ink shadow-xl', side ? 'm-0 ml-auto h-dvh max-h-none w-full max-w-md' : 'm-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg rounded-lg')}>
+    {open && <div className="grid gap-4 p-5"><div className="flex items-start justify-between gap-4"><h2 id={id} className="text-lg font-bold">{title}</h2><Button look="quiet" size="icon" className="-mt-2 -mr-2 text-ink" aria-label={t('close')} onClick={leave}><X className="size-5" aria-hidden /></Button></div>{children}
+      {asks && <div role="alertdialog" aria-labelledby={id + 'q'} className="sticky bottom-0 -mx-5 -mb-5 grid gap-3 border-t border-line bg-warn-wash p-5"><p id={id + 'q'} className="font-bold">{t('leave.ask')}</p><div className="flex flex-wrap gap-3"><Button ref={grab} onClick={() => ask(false)}>{t('leave.stay')}</Button><Button look="plain" onClick={() => ref.current?.close()}>{t('leave.go')}</Button></div></div>}</div>}
   </dialog>
 }
 export interface Col<R> { head: ReactNode; cell: (r: R) => ReactNode; num?: boolean; key?: string; at?: Spot }
