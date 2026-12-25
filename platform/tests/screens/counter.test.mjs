@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
 
-const port = 5900 + process.pid % 300, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
+// Ports above 20000, because Chrome refuses to open some lower ones, such as 6000.
+const port = 24000 + process.pid % 900, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
 let browser, server, s = {}
 before(async () => {
   if (!process.env.BASE_URL) {

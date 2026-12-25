@@ -7,7 +7,7 @@ import { after, before, test } from 'node:test'
 import { words as refusals } from '../../web/src/staff/parts/lang.ts'
 import { gtinCheckDigit } from '../../web/src/staff/store/scan.ts'
 
-const port = 5190 + process.pid % 400, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), people = {}, trouble = []
+const port = 22000 + process.pid % 900, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), people = {}, trouble = []
 let browser, server
 before(async () => {
   if (!process.env.BASE_URL) {

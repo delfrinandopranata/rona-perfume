@@ -9,7 +9,7 @@ import { after, before, test } from 'node:test'
 import { bars, readPicture } from '../../web/src/staff/store/barcode.ts'
 import { gtinCheckDigit } from '../../web/src/staff/store/scan.ts'
 
-const port = 5600 + process.pid % 400, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), dir = mkdtempSync(join(tmpdir(), 'rona-cam-')), trouble = []
+const port = 23000 + process.pid % 900, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), dir = mkdtempSync(join(tmpdir(), 'rona-cam-')), trouble = []
 let chromium, plain, camera, server, codes = {}, my = {}, sale = ''
 const L = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'], R = L.map(x => x.replace(/./g, c => String(1 - c))), G = R.map(x => [...x].reverse().join('')), P = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL']
 const ean = c => '101' + [...c.slice(1, 7)].map((d, i) => (P[c[0]][i] === 'L' ? L : G)[d]).join('') + '01010' + [...c.slice(7)].map(d => R[d]).join('') + '101'
