@@ -1,21 +1,19 @@
 // The jobs around the counter, on a phone and a tablet: the drawer, goods and money going back, replacements, visits and samples.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
+import { serve } from '../server.ts'
 
-// Each screen file has its own range of ports. None holds 6000 or 6566, which Chromium refuses to open.
-const port = 6001 + process.pid % 299, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
-let browser, server, s = {}
+const require = createRequire(import.meta.url), trouble = []
+let base = process.env.BASE_URL, browser, server, s = {}
 before(async () => {
   if (!process.env.BASE_URL) {
-    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
-    await new Promise((ok, no) => { let out = ''; const see = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', see); server.stderr.on('data', see); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+    server = await serve(); base = server.base
   }
   let chromium; try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
   browser = await chromium.launch(); s = await prepare()
 })
-after(async () => { await browser?.close(); server?.kill() })
+after(async () => { await browser?.close(); server?.stop() })
 
 async function person(role, path = '/staff', width = 390) {
   const c = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 768 }, hasTouch: true }); await c.addInitScript(() => { localStorage.setItem('rona.lang', '2'); window.print = () => {} })

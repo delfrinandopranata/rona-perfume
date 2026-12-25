@@ -1,20 +1,19 @@
 // The daily office jobs, on a phone and at a desk: bank lines, purchase orders, lot releases, prices, records and slots in another time zone.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
+import { serve } from '../server.ts'
 
-const port = 6300 + process.pid % 260, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = [], day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
-let browser, server, sku, at
+const require = createRequire(import.meta.url), trouble = [], day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+let base = process.env.BASE_URL, browser, server, sku, at
 before(async () => {
   if (!process.env.BASE_URL) {
-    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
-    await new Promise((ok, no) => { let out = ''; const see = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', see); server.stderr.on('data', see); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+    server = await serve(); base = server.base
   }
   let chromium; try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
   browser = await chromium.launch(); const m = await person('manager'), items = (await api(m, 'catalogue')).items; sku = Object.fromEntries(items.map(k => [k.code, k.id])); at = (await api(m, 'organisation')).locations.find(l => l.kind === 'store').id; await m.context().close()
 })
-after(async () => { await browser?.close(); server?.kill() })
+after(async () => { await browser?.close(); server?.stop() })
 async function person(role, path = '/staff', width = 390, market = 'MY') {
   const c = await browser.newContext({ viewport: { width, height: 844 }, timezoneId: 'Asia/Jakarta' }); await c.addInitScript(() => localStorage.setItem('rona.lang', '2'))
   const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(`${role}: ${e.message}`)); p.on('console', m => m.type() === 'error' && /Content Security|React|Warning/.test(m.text()) && trouble.push(`${role}: ${m.text()}`))
@@ -108,4 +107,36 @@ test('on a phone the office lists take short rows, and a market lists its own pr
   await o.goto(base + '/staff/audit'); const first = o.locator('main tbody tr').first(); await first.waitFor(); assert.ok((await first.boundingBox()).height < 100, 'an entry takes a short row'); await first.getByRole('button').click(); await dialog(o).getByText('Object', { exact: true }).first().waitFor(); await wide(o)
   await o.goto(base + '/staff/organisation'); await o.locator('main tbody tr').first().waitFor(); assert.ok((await o.locator('main tbody tr').first().boundingBox()).height < 110); await wide(o); await o.context().close()
   for (const [market, own, other] of [['MY', 'NPRA', 'BPOM'], ['ID', 'BPOM', 'NPRA']]) { const p = await person('safety', '/staff/records', 390, market); await p.locator('main').getByRole('link', { name: new RegExp(own) }).first().waitFor(); assert.equal(await p.locator('main').getByRole('link', { name: new RegExp(other) }).count(), 0, market); await p.context().close() }
+})
+test('a percentage is typed the way people say it, for a tax rule and for a promotion', async () => {
+  const f = await person('finance', '/staff/records/tax', 390); await button(f, 'New record').click(); const d = dialog(f), rate = d.getByLabel('Rate', { exact: true }); await d.getByLabel('Tax class').fill('luxury'); await d.getByLabel('Label').fill('Luxury rate'); await d.getByLabel('Text on the invoice').fill('Made-up'); await d.getByLabel('Starts').fill(day(3))
+  await rate.fill('1100'); await button(d, 'Save').click(); await d.locator('[aria-invalid=true]').first().waitFor(); await rate.fill('11,5'); await button(d, 'Save').click(); await gone(f); assert.equal((await api(f, 'docs?kind=tax')).items.find(x => x.data.tax_class === 'luxury').data.rate_bp, 1150)
+  await f.locator('main tbody button').filter({ hasText: 'luxury' }).first().click(); await d.getByText('11.5%').waitFor(); await f.addInitScript(() => localStorage.setItem('rona.lang', '1')); await f.goto(base + '/staff/records/tax'); await f.locator('main tbody button').filter({ hasText: 'luxury' }).first().click(); await d.locator('li').filter({ hasText: 'dibuat' }).waitFor(); await f.context().close()
+  const m = await person('marketing', '/staff/prices?part=promotion', 390); await button(m, 'New record').click(); const e = dialog(m), value = e.getByLabel('Value', { exact: true }); await e.getByLabel('Type').waitFor(); assert.equal(await value.count(), 0, 'the figure waits for its type'); await e.getByLabel('Type').selectOption('percent'); await value.fill('10'); await e.getByLabel('Type').selectOption('amount'); assert.equal(await value.inputValue(), '', 'ten percent never turns into an amount')
+  await e.getByLabel('Type').selectOption('percent'); await value.fill('10'); await e.getByLabel('Minimum basket').fill('0'); await e.getByLabel('Priority').fill('1'); await e.getByLabel('Code').fill('TEN'); await e.getByLabel('Funded by').selectOption('seller'); await e.getByLabel('Starts').fill(day(0)); await e.getByLabel(/^(Expires|Valid until|Ends)/).fill(day(9)); await e.getByRole('checkbox', { name: /Rona website|Web/ }).first().check(); await button(e, 'Save').click(); await gone(m)
+  assert.equal((await api(m, 'docs?kind=promotion')).items.find(x => x.data.code === 'TEN').data.value, 1000); await wide(m); await m.context().close()
+})
+test('the parts of a product are filled in field by field, with the cost of one unit beneath', async () => {
+  for (const width of [390, 1280]) {
+    const s = await person('studio', '/staff/development?part=bom', width), d = dialog(s), name = 'Bottle ' + width; await button(s, 'New record').click(); await d.getByLabel('Name').fill(name); await d.getByLabel('Unit cost').fill('9.00'); await d.getByLabel('Share that is usable').fill('90'); await d.getByText('RM 10.00').waitFor(); await button(d, 'Add').click()
+    await d.getByLabel('Name').nth(1).fill('Pump'); await d.getByLabel('Units').nth(1).fill('2'); const subject = d.locator('select').first(); await subject.selectOption({ index: 1 }); await d.getByLabel('Carton', { exact: true }).fill('v4'); await d.getByLabel('Carton that was reviewed').fill('v4'); await d.getByLabel('Freight').fill('1.20')
+    const saved = async () => (await api(s, 'docs?kind=bom')).items.find(x => x.data.components[0].startsWith(name)); await button(d, 'Save').click(); await d.locator('fieldset p.text-bad').waitFor(); assert.equal(await saved(), undefined, 'a part without a cost is refused, never counted as free')
+    await d.getByLabel('Unit cost').nth(1).fill('2.50'); await d.getByText('RM 15.00').waitFor(); await wide(s); await button(d, 'Save').click(); await gone(s); assert.deepEqual((await saved()).data.components, [name + '|1|900|9000', 'Pump|2|250|10000'])
+    await s.locator('main tbody button').first().click(); await d.getByText(/Pump 2 × RM\s2\.50.*RM\s15\.00/).first().waitFor(); await wide(s); await s.context().close()
+  }
+})
+test('a record page leads to the full form, and what stays there is picked by name', async () => {
+  const roads = { finance: { promotion: 'Promotion', tax_profile: 'Seller' }, buyer: { supplier: 'Supplier', trade_account: 'Accounts', consignment: 'Consignment terms' }, marketing: { creator: 'Creators', campaign: 'Campaigns', season: '' }, studio: { bom: 'Components and cost' }, adviser: { personal: '', care: '' } }
+  for (const [role, kinds] of Object.entries(roads)) {
+    const p = await person(role, '/staff', 390)
+    for (const [kind, part] of Object.entries(kinds)) {
+      await p.goto(base + '/staff/records/' + kind); const road = p.locator('main').getByRole('link', { name: /^Fill in and change under / }); await road.waitFor(); assert.equal(await button(p, 'New record').count(), 0, kind); await wide(p)
+      const href = await road.getAttribute('href'); await road.click(); await p.waitForURL(base + href); await p.locator('main h1').waitFor()
+      if (part) await p.locator('main').locator('[role=tab][aria-selected=true],[aria-current]').filter({ hasText: part }).first().waitFor({ timeout: 10000 }).catch(() => assert.fail(`${kind} opens its own part`))
+    }
+    await p.context().close()
+  }
+  const f = await person('finance', '/staff/records/tax', 390); await button(f, 'New record').click(); await dialog(f).getByLabel('Tax class').waitFor(); assert.equal(await dialog(f).getByLabel('About').count(), 0, 'nothing asks for a subject that nobody reads'); await f.context().close()
+  const b = await person('buyer', '/staff/partners?part=suppliers', 390); await button(b, 'New record').click(); await dialog(b).getByRole('checkbox', { name: 'Shopee' }).waitFor(); await wide(b); await b.context().close()
+  const m = await person('marketing', '/staff/fragrances', 390), scent = (await api(m, 'catalogue')).scents[0].id; await m.goto(base + '/staff/fragrances/' + scent + '?part=media'); await button(m, 'New record').click(); await dialog(m).getByRole('checkbox', { name: 'Shopee' }).waitFor(); await wide(m); await m.context().close()
 })

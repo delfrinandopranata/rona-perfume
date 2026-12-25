@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, dateTime, money, num } from '../../lib/format.ts'
+import { date, dateTime, money, num, percent } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
@@ -56,7 +56,7 @@ export function Edit({ kind, label, record, subject = '', skip = [], picks, hint
   const own = Object.fromEntries(Object.entries(k.fields).filter(([f]) => !skip.includes(f))), shapes = change?.(own) ?? own, start = record?.data ?? initial ?? {}, kept = Object.fromEntries(skip.filter(f => start[f] !== undefined && start[f] !== '').map(f => [f, start[f]]))
   return <Act op="doc.save" label={label} look={look} size={size} submit={t('save')} shapes={shapes} initial={start} picks={picks} hints={hints} heads={heads} lead={record && <Notice tone="warn">{t('rc.again')}</Notice>} map={data => ({ ...(record ? { id: record.id, rev: record.rev } : {}), kind, subject: record?.subject ?? subject, data: { ...kept, ...data } })} after={after} />
 }
-const shown = (f: string, s: Shape | undefined, v: unknown, picks: Picks): ReactNode => { const name = (x: unknown): string => picks[f]?.find(o => o.value === x)?.label ?? (s?.t === 'one' || s?.of?.t === 'one' ? word(f, x) : typeof x === 'object' ? JSON.stringify(x) : String(x)); if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return '–'; if (Array.isArray(v)) return v.map(name).join(', '); if (typeof v === 'boolean') return t(v ? 'yes' : 'no'); return s?.t === 'day' ? date(String(v)) : typeof v === 'number' && s?.t === 'int' ? num(v) : <span className="whitespace-pre-line">{name(v)}</span> }
+const shown = (f: string, s: Shape | undefined, v: unknown, picks: Picks): ReactNode => { const name = (x: unknown): string => picks[f]?.find(o => o.value === x)?.label ?? (s?.t === 'one' || s?.of?.t === 'one' ? word(f, x) : typeof x === 'object' ? JSON.stringify(x) : String(x)); if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return '–'; if (Array.isArray(v)) return v.map(name).join(', '); if (typeof v === 'boolean') return t(v ? 'yes' : 'no'); return s?.t === 'day' ? date(String(v)) : typeof v === 'number' && s?.t === 'int' ? f.endsWith('_bp') ? percent(v) : num(v) : <span className="whitespace-pre-line">{name(v)}</span> }
 export interface FilesProps { kind: string; title: (r: Row) => string; cols?: Col<Row>[]; label: ReactNode; picks?: Picks; hints?: Record<string, ReactNode>; initial?: Row; cash?: string[]; keep?: (r: Row) => boolean; extra?: (r: Row, reload: () => void) => ReactNode; lead?: ReactNode; tools?: ReactNode; change?: (s: Shapes) => Shapes; focus?: (rows: Row[]) => ReactNode; sort?: (a: Row, b: Row) => number }
 /** One kind of record as a list. Opening a row shows every field, the next steps and the history. */
 export function Files({ kind, title, cols = [], label, picks = {}, hints, initial, cash = [], keep = () => true, extra, lead, tools, change, focus, sort }: FilesProps) {

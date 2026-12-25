@@ -1,21 +1,19 @@
 // Real Chrome against the built app under production headers: enrolment, sign-in, phone width, keyboard, outage, sign-out.
 // Run `npm run platform:build`, then `npm run test:browser`. Set CHROME when Chrome is somewhere else.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright-core'
 import { totp } from '../server/auth.ts'
+import { serve } from './server.ts'
 
-const port = process.env.PORT ?? '5190', at = `http://localhost:${port}`, chrome = process.env.CHROME ?? ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync)
-let server, browser
+const chrome = process.env.CHROME ?? ['/usr/bin/google-chrome', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(existsSync)
+let server, browser, at
 before(async () => {
-  server = spawn(process.execPath, [join(import.meta.dirname, '../tools/dev.ts'), '--dist'], { env: { ...process.env, PORT: port }, stdio: 'ignore' })
-  for (let i = 0; i < 120 && !(await fetch(at + '/api/v1/health').then(r => r.ok, () => false)); i++) await new Promise(f => setTimeout(f, 500))
+  server = await serve(); at = server.base
   browser = await chromium.launch({ executablePath: chrome, args: ['--no-sandbox'] })
 })
-after(async () => { await browser?.close(); server?.kill() })
+after(async () => { await browser?.close(); server?.stop() })
 const phone = async (width = 320) => { const c = await browser.newContext({ viewport: { width, height: 640 }, locale: 'en-GB' }), p = await c.newPage(); p.setDefaultTimeout(10000); return { c, p } }
 const wide = p => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const english = p => p.getByRole('combobox', { name: /Bahasa|Language/ }).first().selectOption({ label: 'English' })

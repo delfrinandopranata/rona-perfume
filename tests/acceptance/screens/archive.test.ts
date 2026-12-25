@@ -5,7 +5,7 @@ import { setLang, site, small, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5353) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 const names = [/Catatan lama/, /Rekod lama/, /Old records/], tries = ['Uji coba', 'Percubaan', 'Dry run']
 
 test('[R014.1] an owner tries the move on a small phone in every language and nothing changes', async () => {

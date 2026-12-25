@@ -5,7 +5,7 @@ import { site, sound, tabTo } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5311) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 const pages = ['', 'collection', 'scent/pagi', 'scent/trio', 'finder', 'compare', 'sets', 'bag', 'checkout', 'order', 'member', 'journal', 'gift']
 const ready = (p: any) => p.locator('main h1').first().waitFor(), go = async (p: any, path: string) => { await p.goto(`${x.base}/${path}`); await ready(p) }
 const slugs = (p: any): Promise<string[]> => p.evaluate(() => [...new Set([...document.querySelectorAll('main a[href*="/scent/"]')].map(a => a.getAttribute('href')!.split('/').pop()!))])

@@ -5,7 +5,7 @@ import { setLang, site, small, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5347) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 async function open(who: string, to = '/staff', o?: Record<string, unknown>, lang = 2) { const p = await x.staff(who, 'ID', to, o); await setLang(p, lang); await p.reload(); await p.locator('main h1').first().waitFor(); return p }
 const box = (p: any) => p.getByRole('combobox', { name: /Find a page/ })
 

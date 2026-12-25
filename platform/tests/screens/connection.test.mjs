@@ -1,21 +1,20 @@
 // The five jobs at the counter and in the stockroom on a bad connection: a slow answer, a lost answer and a connection that drops half-way.
 // Each time the person sees what is saved, keeps what was typed or scanned, and can't record it twice.
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
+import { serve } from '../server.ts'
 
-const port = 5800 + process.pid % 200, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
-let browser, server, s = {}
+const require = createRequire(import.meta.url), trouble = []
+let base = process.env.BASE_URL, browser, server, s = {}
 before(async () => {
   if (!process.env.BASE_URL) {
-    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
-    await new Promise((ok, no) => { let out = ''; const see = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', see); server.stderr.on('data', see); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+    server = await serve(); base = server.base
   }
   let chromium; try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
   browser = await chromium.launch(); s = await prepare()
 })
-after(async () => { await browser?.close(); server?.kill() })
+after(async () => { await browser?.close(); server?.stop() })
 
 async function person(role, path = '/staff') {
   const c = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true }); await c.addInitScript(() => { localStorage.setItem('rona.lang', '2'); window.print = () => {} })

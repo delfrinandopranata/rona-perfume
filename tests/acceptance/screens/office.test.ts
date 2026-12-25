@@ -5,7 +5,7 @@ import { setLang, site, small, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5348) }); after(() => x?.close())
+before(async () => { x = await site() }); after(() => x?.close())
 const dialog = (p: any) => p.locator('dialog[open]').first(), day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)
 
 for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: an overdue care request is taken on with one press and started without a reason`, async () => {
