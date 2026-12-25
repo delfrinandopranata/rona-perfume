@@ -199,3 +199,20 @@ test('two people who change one record both keep what they entered', async () =>
   await button(d, 'Save').click(); await d.getByText('Someone else has just changed this').waitFor(); await d.getByText('Label: Gift → Theirs (yours is used)').waitFor(); assert.ok(await d.getByText('Someone else has just changed this').evaluate(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })); await d.getByText(/^Rate: 5\s?% → 7\s?%$/).waitFor(); await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/theirs.png' })
   assert.equal(await d.getByLabel('Label').inputValue(), 'Mine'); assert.equal(await d.getByLabel('Rate', { exact: true }).inputValue(), '7'); await button(d, 'Save').click(); await gone(f); const now = await rule(); assert.deepEqual([now.data.label, now.data.rate_bp], ['Mine', 700]); await f.context().close()
 })
+test('a quote changed by two people keeps both changes', async () => {
+  const b = await person('buyer', '/staff/trade', 390), me = await api(b, 'me'), units = (await api(b, 'catalogue')).items, [one, two] = ['S01', 'S02'].map(c => units.find(k => k.code === c)), account = (await act(b, 'doc.save', { kind: 'trade_account', subject: '', data: { legal_name: 'Hotel Dua', territories: [me.market], rights: 'Resale to guests', credit_limit: 900000000, contact: 'Made-up', addresses: ['Jalan Contoh 1'], expires: day(200) } })).id
+  const location = (await api(b, 'trade')).locations?.[0]?.id ?? at, data = { account, location, lines: [`${one.id}|6|100000`], tiers: [], min_units: 1, deposit: 0, lead_days: 3, sample_allowance: 0, artwork: 'None', partial: false, expires: day(30) }, id = (await act(b, 'doc.save', { kind: 'trade_quote', subject: account, data })).id
+  const doc = () => api(b, 'doc?id=' + id), theirs = async change => { const r = await doc(); await act(b, 'doc.save', { id, rev: r.rev, kind: 'trade_quote', subject: r.subject, data: { ...r.data, ...change } }) }, d = dialog(b)
+  // They change the lines, this person the days: both stand.
+  await b.goto(`${base}/staff/trade/quotes/${id}`); await button(b, 'Edit').click(); await d.getByLabel('Lead time (days)').fill('9'); await theirs({ lines: [`${one.id}|8|100000`, `${two.id}|2|50000`] })
+  await button(d, 'Save').click(); await d.getByText('Someone else has just changed this').waitFor(); assert.equal(await d.getByLabel('Units', { exact: true }).count(), 2); assert.equal(await d.getByLabel('Units', { exact: true }).first().inputValue(), '8'); await wide(b); if (process.env.SHOTS) await b.screenshot({ path: process.env.SHOTS + '/quote.png' })
+  await button(d, 'Save').click(); await gone(b); let r = await doc(); assert.equal(r.data.lead_days, 9); assert.equal(r.data.lines.length, 2)
+  // Both change the lines: these stay, and theirs are shown.
+  await b.reload(); await button(b, 'Edit').click(); await d.getByLabel('Units', { exact: true }).first().fill('5'); await theirs({ lines: [`${one.id}|7|100000`] }); await button(d, 'Save').click(); await d.getByText(/→ .* 7 × .*\(yours is used\)/).waitFor()
+  await button(d, 'Save').click(); await gone(b); r = await doc(); assert.deepEqual(r.data.lines.map(l => l.split('|')[1]), ['5', '2']); await b.context().close()
+})
+test('closing a window puts the keyboard back where it was, also when one window opened the next', async () => {
+  const f = await person('finance', '/staff/records/tax', 390), d = dialog(f), row = f.locator('main tbody button').first(), on = async l => { for (let i = 0; i < 30; i++) { if (await l.evaluate(e => e === document.activeElement)) return true; await f.waitForTimeout(50) } return false }
+  await row.press('Enter'); await button(d, 'Edit').press('Enter'); await d.getByLabel('Tax class').waitFor(); await f.keyboard.press('Escape'); await gone(f); assert.ok(await on(row), 'the row that was opened'); await f.context().close()
+  const m = await person('manager', '/staff/returns?do=take', 390); await dialog(m).waitFor(); await m.keyboard.press('Escape'); await gone(m); await m.waitForTimeout(200); assert.equal(await m.evaluate(() => document.activeElement.id), 'main'); await m.context().close()
+})
