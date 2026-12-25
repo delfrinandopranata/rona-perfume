@@ -33,6 +33,8 @@ const EXPECTED = `(SELECT s.float_amount FROM shift s WHERE s.id=?1)
   +COALESCE((SELECT sum(amount) FROM tender WHERE shift=?1 AND kind='cash' AND state='confirmed'),0)
   -COALESCE((SELECT sum(r.amount) FROM refund r JOIN tender t ON t.id=r.tender WHERE r.shift=?1 AND t.kind='cash' AND r.state='confirmed'),0)
   +COALESCE((SELECT sum(CASE kind WHEN 'paid_in' THEN amount ELSE -amount END) FROM cash_move WHERE shift=?1 AND kind<>'late_adjust'),0)`
+/** What the drawers of open shifts hold beyond their float, which is the part of it that the cash account knows. A drawer below its float counts as nothing. */
+export const IN_TILLS = `(SELECT COALESCE(sum(max(0,${EXPECTED.replaceAll('?1', 'o.id')}-o.float_amount)),0) FROM shift o WHERE o.entity=?1 AND o.state='open')`
 const expectedCash = async (c: Ctx, sh: Row) => (await c.db.one(`SELECT ${EXPECTED} n`, sh.id))!.n as number
 /** Cash can leave a drawer only while it is in there. */
 export const inDrawer = (c: Ctx, shift: string, amount: number) => c.guard('CASH_SHORT', `${EXPECTED}>=?2`, shift, amount)

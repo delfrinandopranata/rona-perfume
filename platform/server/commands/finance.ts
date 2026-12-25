@@ -5,6 +5,7 @@ import type { Db, Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { post } from '../books.ts'
+import { IN_TILLS } from './sales.ts'
 
 const chart = ['cash', 'safe', 'bank', 'inventory', 'cogs', 'revenue', 'revenue:trade', 'tax_payable', 'tax_withheld', 'shipping_income', 'discounts', 'deposits', 'unallocated', 'suspense', 'sales_returns', 'sampling', 'write_off', 'cash_variance', 'expense:petty', 'expense:rent', 'expense:salary', 'expense:utilities', 'expense:marketing', 'expense:other', 'income:other', 'owner_funds',
   'payable:supplier', 'payable:consignment', 'receivable:dispute', 'marketplace_reserve', 'fees:merchant', 'fees:carrier', 'fees:commission', 'fees:service', 'fees:affiliate', 'clearing:transfer', 'clearing:qris', 'clearing:duitnow', 'clearing:marketplace', 'benefit_liability', 'gift_liability', 'opening_balance']
@@ -34,12 +35,12 @@ async function adjustable(c: Ctx, i: Row) {
 /** Where a bank line belongs that is no buyer's payment and no payout. `cash` is money carried between the safe and the bank. */
 const bankIn: Record<string, string> = { supplier: 'payable:supplier', owner: 'owner_funds', other: 'income:other' }
 const bankOut: Record<string, string> = { supplier: 'payable:supplier', tax: 'tax_payable', rent: 'expense:rent', salary: 'expense:salary', utilities: 'expense:utilities', marketing: 'expense:marketing', delivery: 'fees:carrier', owner: 'owner_funds', other: 'expense:other' }
-/** A bank statement often arrives after its month has closed. Its lines are then booked today and name the month they belong to. */
-export async function bankDay(c: Ctx, day: string): Promise<[string, { original?: string }]> { return await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, day.slice(0, 7)) ? [marketDay(c), { original: day.slice(0, 7) }] : [day, {}] }
-/** Money already booked as paid out that no bank line has shown yet. */
-export const outgoing = (db: Db, entity: string) => db.all(`SELECT * FROM (SELECT r.id,'refund' kind,o.number label,r.amount,r.day,'' supplier FROM refund r JOIN tender t ON t.id=r.tender JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||r.id)
-  UNION ALL SELECT s.id,'consignment',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=s.supplier),''),s.amount,s.day,s.supplier FROM consign_statement s WHERE s.entity=?1 AND s.amount>0 AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='settled:'||s.id)
-  UNION ALL SELECT b.id,'supplier',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=b.supplier),'')||' · '||b.number,b.amount,COALESCE(b.due,strftime('%Y-%m-%d',b.at/1000,'unixepoch')),b.supplier FROM supplier_invoice b WHERE b.entity=?1 AND b.paid IS NULL AND b.amount>0) ORDER BY day DESC LIMIT 60`, entity)
+/** A bank statement often arrives after its month has closed. Its lines are then booked today and name the month they belong to. A day that has not come yet is a mistake or a promise, not money. */
+export async function bankDay(c: Ctx, day: string): Promise<[string, { original?: string }]> { need(day <= marketDay(c), 'FUTURE_DAY'); return await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, day.slice(0, 7)) ? [marketDay(c), { original: day.slice(0, 7) }] : [day, {}] }
+/** Supplier bills still to pay, and money already booked as paid out, or as paid in by a supplier with a minus, that no bank line has shown yet. Those that an open bank line would fit come first. `one` looks up a single record. */
+export const outgoing = (db: Db, entity: string, one: string | null = null) => db.all(`SELECT x.* FROM (SELECT r.id,'refund' kind,o.number label,r.amount,r.day,'' supplier FROM refund r JOIN tender t ON t.id=r.tender JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND (?2 IS NULL OR r.id=?2) AND r.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||r.id)
+  UNION ALL SELECT s.id,'consignment',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=s.supplier),''),s.amount,s.day,s.supplier FROM consign_statement s WHERE s.entity=?1 AND (?2 IS NULL OR s.id=?2) AND s.amount<>0 AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='settled:'||s.id)
+  UNION ALL SELECT b.id,'supplier',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=b.supplier),'')||' · '||b.number,b.amount,COALESCE(b.due,strftime('%Y-%m-%d',b.at/1000,'unixepoch')),b.supplier FROM supplier_invoice b WHERE b.entity=?1 AND (?2 IS NULL OR b.id=?2) AND b.paid IS NULL AND b.amount>0) x ORDER BY EXISTS(SELECT 1 FROM bank_entry b WHERE b.entity=?1 AND b.state='open' AND b.amount=-x.amount) DESC,x.day DESC LIMIT 60`, entity, one)
 define({
   'bank.book': {
     roles: ['finance'], wide: true, input: { bank: id, as: oneOf('cash', 'supplier', 'owner', 'other', 'refund', 'consignment', 'tax', 'rent', 'salary', 'utilities', 'marketing', 'delivery'), target: opt(id), bills: opt(list(id, 50), []), note: opt(s(200), '') },
@@ -47,7 +48,7 @@ define({
       const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), n = b.amount as number, [day, link] = await bankDay(c, b.day), book = (ref: string, lines: [string, number][]) => post(c, day, ref, i.note || 'Bank line', lines, link)
       c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); c.object = b.id
       if (i.as === 'refund' || i.as === 'consignment') {
-        const x = (await outgoing(c.db, c.entity)).find(o => o.id === i.target && o.kind === i.as) ?? null; need(x, 'TARGET'); need(n === -x.amount, 'BANK_DIFFERENCE', 409, { difference: x.amount + n })
+        const x = i.target ? (await outgoing(c.db, c.entity, i.target)).find(o => o.kind === i.as) : null; need(x, 'TARGET'); need(n === -x.amount, 'BANK_DIFFERENCE', 409, { difference: x.amount + n })
         // The settlement already took its money out of the bank account, so the line only confirms it. The reference lets each be seen once.
         if (i.as === 'consignment') return book('settled:' + x.id, [['bank', n], ['bank', -n]])
         const kind = (await c.db.one('SELECT t.kind FROM refund r JOIN tender t ON t.id=r.tender WHERE r.id=?', x.id))!.kind; return book('repaid:' + x.id, [['bank', n], ['clearing:' + kind, -n]])
@@ -61,9 +62,9 @@ define({
       }
       if (i.as === 'cash') {
         if (n < 0) return book('bank:' + b.id, [['bank', n], ['safe', -n]])
-        // Cash brought to the bank comes out of the safe first, then out of the closed tills. It can never be more than the books hold.
-        const held = Object.fromEntries((await c.db.all("SELECT key,sum(amount) n FROM running WHERE entity=? AND kind='ledger' AND key IN ('safe','cash') GROUP BY key", c.entity)).map(x => [x.key, x.n])) as Record<string, number>, safe = Math.max(0, held.safe ?? 0), room = safe + Math.max(0, held.cash ?? 0), first = Math.min(n, safe)
-        need(n <= room, 'DEPOSIT_SHORT', 409, { room }); for (const [k, v] of Object.entries(held)) c.guard('STALE', "(SELECT sum(amount) FROM running WHERE entity=? AND kind='ledger' AND key=?)=?", c.entity, k, v)
+        // Cash brought to the bank comes out of the safe first, then out of the closed tills. It can never be more than the books hold, and a drawer in use is not at the bank.
+        const SUM = "COALESCE((SELECT sum(amount) FROM running WHERE entity=?1 AND kind='ledger' AND key=?2),0)", held = (await c.db.one(`SELECT ${SUM.replace('?2', "'safe'")} safe,${SUM.replace('?2', "'cash'")} cash,${IN_TILLS} used`, c.entity)) as Record<string, number>, safe = Math.max(0, held.safe), room = safe + Math.max(0, held.cash - held.used), first = Math.min(n, safe)
+        need(n <= room, 'DEPOSIT_SHORT', 409, { room }); for (const k of ['safe', 'cash']) c.guard('STALE', SUM + '=?3', c.entity, k, held[k]); c.guard('STALE', IN_TILLS + '=?2', c.entity, held.used)
         return book('bank:' + b.id, [['bank', n], ['safe', -first], ['cash', first - n]])
       }
       const to = (n > 0 ? bankIn : bankOut)[i.as]; need(to, 'BANK_SIDE'); need(i.note, 'NOTE', 400); book('bank:' + b.id, [['bank', n], [to, -n]])

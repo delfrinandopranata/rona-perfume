@@ -66,7 +66,7 @@ export const words: Pack = {
   'bu.refund': ['Pengembalian dana pembeli', 'Bayaran balik pembeli', 'Refund to a buyer'],
   'bu.refund.out': ['Pengembalian yang sudah dicatat dan sekarang terlihat di bank.', 'Bayaran balik yang sudah direkod dan kini kelihatan di bank.', 'A refund already recorded that the bank now shows.'],
   'bu.consignment': ['Penyelesaian konsinyasi', 'Penyelesaian konsainan', 'Consignment settlement'],
-  'bu.consignment.out': ['Pembayaran konsinyasi yang sudah dicatat dan sekarang terlihat di bank.', 'Bayaran konsainan yang sudah direkod dan kini kelihatan di bank.', 'A consignment payment already recorded that the bank now shows.'],
+  'bu.consignment.in': ['Pemasok membayar selisih konsinyasi yang sudah dicatat.', 'Pembekal membayar baki konsainan yang sudah direkod.', 'The supplier paid a consignment settlement that is already recorded.'], 'bu.consignment.out': ['Pembayaran konsinyasi yang sudah dicatat dan sekarang terlihat di bank.', 'Bayaran konsainan yang sudah direkod dan kini kelihatan di bank.', 'A consignment payment already recorded that the bank now shows.'],
   'bu.fee': ['Biaya bank', 'Caj bank', 'Bank charge'],
   'bu.fee.out': ['Hanya uang yang dipotong bank sendiri.', 'Hanya wang yang dipotong oleh bank sendiri.', 'Only money the bank took for itself.'],
   'err.DEPOSIT_SHORT': ['Buku hanya mencatat uang tunai {room}. Periksa apakah semua sif sudah ditutup.', 'Akaun hanya mencatat wang tunai {room}. Semak sama ada semua syif sudah ditutup.', 'The books hold only {room} in cash. Check that every shift is closed.'],

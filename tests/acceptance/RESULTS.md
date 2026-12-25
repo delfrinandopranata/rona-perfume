@@ -2,9 +2,9 @@
 
 Revision af5e8cb, 2026-12-25. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 286 pass · ❌ 3 fail · ⏳ 0 pending, out of 289 checks
+✅ 283 pass · ❌ 6 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, three new files were run on f8a41c5, which changes only the deployment tool: `server/names`, `previews` and `bankcharge`. 14 of their 22 tests passed. The 8 failures are defects 39 to 42 in DEFECTS.md, each in both countries.
+The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, only new and changed files were run, on eb86154. `server/names`, `previews` and `bankcharge` passed 22 of 22, so defects 39 to 42 are fixed. The new files `server/bankbook` and `additions` passed 20 of 32. The 12 failures are defects 43 to 48 in DEFECTS.md, each in both countries.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -57,7 +57,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, three 
 | ✅ | R017.2 | A scent note is never presented as an ingredient |  |
 | ✅ | R018.1 | Scanning a 2 ml tester cannot sell a 50 ml bottle |  |
 | ✅ | R018.2 | A duplicate active barcode blocks both mappings until review |  |
-| ✅ | R019.1 | A consigned sale creates a payable to its owner |  |
+| ❌ | R019.1 | A consigned sale creates a payable to its owner | the expected result itself still passes; a settlement that the supplier pays cannot be tied to its bank line (45) |
 | ✅ | R019.2 | A reseller role cannot read confidential Rona specifications |  |
 | ✅ | R020.1 | Expired imagery leaves search, catalogue and feeds |  |
 | ✅ | R020.2 | A safe fallback image is returned while republishing is pending |  |
@@ -121,7 +121,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, three 
 | ✅ | R046.2 | Removing a saved scent cancels its reminders |  |
 | ✅ | R047.1 | A withdrawn scent cannot be bought through an old link |  |
 | ✅ | R047.2 | Reviews are separate from claims |  |
-| ❌ | R048.1 | Facets, search and sitemap never reveal hidden or restricted variants | the expected result itself still passes; pages of a closed country are offered to search engines (41) |
+| ✅ | R048.1 | Facets, search and sitemap never reveal hidden or restricted variants |  |
 | ✅ | R048.2 | An empty search offers removable filters |  |
 | ✅ | R048.3 | A misspelling still finds the scent |  |
 | ✅ | R049.1 | Changing market keeps the earlier basket apart |  |
@@ -139,16 +139,16 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, three 
 | ✅ | R054.2 | An offline draft has no completed receipt |  |
 | ✅ | R055.1 | A reprint changes no tender or stock |  |
 | ✅ | R055.2 | One unit cannot be refunded twice |  |
-| ✅ | R056.1 | An unresolved cash variance needs a supervisor |  |
+| ❌ | R056.1 | An unresolved cash variance needs a supervisor | the expected result itself still passes; cash of an open till can be booked as brought to the bank (44) |
 | ✅ | R056.2 | A late reconciliation posts a dated adjustment to the sealed shift |  |
 | ✅ | R057.1 | A screenshot alone cannot mark an order paid |  |
 | ✅ | R057.2 | A cashier records provider confirmation with its reference |  |
 | ✅ | R058.1 | Two equal transfers on one day are not matched by amount alone |  |
 | ✅ | R058.2 | An unknown payment result blocks another charge |  |
-| ✅ | R059.1 | Simultaneous partial refunds never exceed the captured amount |  |
+| ❌ | R059.1 | Simultaneous partial refunds never exceed the captured amount | the expected result itself still passes; only the 60 newest open refunds can be tied to their bank line (46) |
 | ✅ | R059.2 | A provider timeout stays pending |  |
 | ✅ | R060.1 | A match with a missing fee stays open |  |
-| ❌ | R060.2 | Posting the same settlement again changes nothing | the expected result itself still passes; a different bank line with the same reference is dropped without a word (42) |
+| ❌ | R060.2 | Posting the same settlement again changes nothing | the expected result itself still passes; a bank line can be used twice when two people handle it at once (43) |
 | ✅ | R061.1 | An unverified air lane offers no shipping |  |
 | ✅ | R061.2 | Pickup still checks product release |  |
 | ✅ | R062.1 | A held lot or wrong size blocks the label |  |
@@ -170,7 +170,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, three 
 | ✅ | R068.1 | A vendor timeout shows unknown and starts a read-back |  |
 | ✅ | R068.2 | A stale event cannot reopen a cancelled line |  |
 | ✅ | R069.1 | With no verified access the file rehearsal still works |  |
-| ✅ | R069.2 | Expired access stops only that shop |  |
+| ❌ | R069.2 | Expired access stops only that shop | the expected result itself still passes; First steps shows the shop as on for up to 15 minutes more (48) |
 | ✅ | R070.1 | A similar name with another size is not mapped automatically |  |
 | ✅ | R070.2 | A locked campaign price enters review |  |
 | ✅ | R071.1 | An order both polled and notified reserves once |  |
@@ -212,7 +212,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, three 
 | ✅ | R091.1 | Recalling a component blocks a built kit, an open pick and a pending transfer |  |
 | ✅ | R091.2 | Unreachable recipients are counted |  |
 | ✅ | R092.1 | A recall cannot close with unlocated units or undecided actions |  |
-| ❌ | R093.1 | Two people sharing a phone number do not see each other's history | the expected result itself still passes; the new name search misses customers (39, 40) |
+| ✅ | R093.1 | Two people sharing a phone number do not see each other's history |  |
 | ✅ | R093.2 | Guest checkout needs no account |  |
 | ✅ | R094.1 | SMS consent does not allow email |  |
 | ✅ | R094.2 | A withdrawn customer is out of the next export and pending sends stop |  |
@@ -254,7 +254,7 @@ The full run on af5e8cb gave 289 of 289, with 456 of 456 tests. After it, three 
 | ✅ | R111.1 | Charts open only lines the viewer may see |  |
 | ✅ | R111.2 | A zero denominator shows unavailable |  |
 | ✅ | R111.3 | Mixed currencies are never summed |  |
-| ✅ | R112.1 | A backdated return makes a controlled adjustment |  |
+| ❌ | R112.1 | A backdated return makes a controlled adjustment | the expected result itself still passes; a bank line with a future day is accepted (47) |
 | ✅ | R112.2 | Changing a cost cannot restate a sealed report |  |
 | ✅ | R112.3 | A month with an unexplained difference, a pending refund or an open till cannot close |  |
 | ✅ | R113.1 | Draft and embargoed items are absent from search and public output |  |

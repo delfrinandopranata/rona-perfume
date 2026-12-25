@@ -8,7 +8,7 @@ import { Button, Check, Field, Input, Notice, Outcome, Select, thumb } from '../
 import { useMe } from '../me.ts'
 import { nice } from '../office/parts.tsx'
 
-const into = ['cash', 'supplier', 'owner', 'other'], out = ['supplier', 'rent', 'salary', 'utilities', 'marketing', 'delivery', 'tax', 'refund', 'consignment', 'cash', 'fee', 'owner', 'other']
+const into = ['cash', 'supplier', 'consignment', 'owner', 'other'], out = ['supplier', 'rent', 'salary', 'utilities', 'marketing', 'delivery', 'tax', 'refund', 'consignment', 'cash', 'fee', 'owner', 'other']
 /** Payments already in the books need no note, because the record says what they were. */
 const told = ['cash', 'refund', 'consignment']
 export function BankUse({ line, outgoing, done }: { line: Row; outgoing: Row[]; done: () => void }) {
@@ -19,7 +19,7 @@ export function BankUse({ line, outgoing, done }: { line: Row; outgoing: Row[]; 
   const send = () => as === 'fee' ? act.run('bank.match', { bank: line.id, targets: [], fee: -line.amount, note: note.trim() }) : act.run('bank.book', { bank: line.id, as, ...(booked ? { target } : {}), ...(chosen.length ? { bills: chosen.map(b => b.id) } : {}), ...(note.trim() ? { note: note.trim() } : {}) })
   return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); send() }}><p className="flex flex-wrap items-baseline justify-between gap-x-4"><span className="min-w-0 break-words">{line.reference} · {date(line.day)}</span><b className="text-lg">{money(line.amount, me.currency)}</b></p>
     <Field label={t(line.amount < 0 ? 'bu.out' : 'bu.in')} hint={as ? t(`bu.${as}.${line.amount < 0 ? 'out' : 'in'}`) : undefined}><Select value={as} onChange={e => pick(e.target.value)}><option value="">{t('choose')}</option>{(line.amount < 0 ? out : into).map(k => <option key={k} value={k}>{t('bu.' + k)}</option>)}</Select></Field>
-    {booked && (fits.length ? <Field label={t('bu.which')}><Select value={target} onChange={e => setTarget(e.target.value)}><option value="">{t('choose')}</option>{fits.map(o => <option key={o.id} value={o.id}>{o.label} · {date(o.day)} · {money(o.amount, me.currency)}</option>)}</Select></Field> : <Notice tone="warn">{t('bu.none')}</Notice>)}
+    {booked && (fits.length ? <Field label={t('bu.which')}><Select value={target} onChange={e => setTarget(e.target.value)}><option value="">{t('choose')}</option>{fits.map(o => <option key={o.id} value={o.id}>{o.label} · {date(o.day)} · {money(Math.abs(o.amount), me.currency)}</option>)}</Select></Field> : <Notice tone="warn">{t('bu.none')}</Notice>)}
     {bills.length > 0 && <fieldset><legend className="text-sm font-bold">{t('bu.bills')}</legend><div className="max-h-[40dvh] overflow-y-auto">{shown.map(b => <Check key={b.id} className="border-b border-line [&>span]:flex [&>span]:flex-1 [&>span]:flex-wrap [&>span]:justify-between [&>span]:gap-x-3" label={<><span className="min-w-0 break-words">{b.label}</span><b>{money(b.amount, me.currency)}</b></>} checked={paid.includes(b.id)} onChange={e => setPaid(e.target.checked ? [...paid, b.id] : paid.filter(i => i !== b.id))} />)}</div></fieldset>}
     {chosen.length > 0 && sum !== -line.amount && <Notice tone="warn">{t('bu.bills.gap', { sum: money(sum, me.currency), amount: money(-line.amount, me.currency) })}</Notice>}
     {as && !booked && <Field label={t('f.note')} hint={bills.length && !chosen.length ? t('bu.bills.no') : undefined} optional={told.includes(as) || chosen.length > 0}><Input maxLength={200} value={note} onChange={e => setNote(e.target.value)} /></Field>}
