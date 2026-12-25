@@ -52,9 +52,10 @@ rows(`INSERT INTO release(version,worker,schema,replaced,at) SELECT ${quote(vers
 const invites = join(proof, 'owner-invitations.txt')
 if (!existsSync(invites)) { const lines: string[] = []; for (const h of ['id.owner', 'my.owner']) { const token = secret(24); rows(`INSERT INTO invite(hash,staff,expires) SELECT '${await sha(token)}',id,${Date.now() + 172800000} FROM staff WHERE handle='${h}' AND state='invited'`); lines.push(`${h}: ${url}/staff#invite=${token}`) } writeFileSync(invites, lines.join('\n') + '\n', { mode: 0o600 }) }
 
-// 7. Look at it from outside.
-const bad: string[] = [], look = async (path: string, ok: (r: Response, t: string) => boolean) => { let last = ''; for (let i = 0; i < 6; i++) { const r = await fetch(url + path).catch(() => null), t = r ? await r.text() : ''; if (r && ok(r, t)) return; last = `${r?.status} ${t.slice(0, 80)}`; await new Promise(f => setTimeout(f, 3000)) } bad.push(path + ' → ' + last) }
-await look('/', (r, t) => r.ok && t.includes('id="root"') && !!r.headers.get('content-security-policy')); await look('/staff', r => r.ok); await look('/api/v1/staff/me', r => r.status === 401); await look('/api/v1/health', (r, t) => r.ok && JSON.parse(t).version === version && JSON.parse(t).recorded === version)
+// 7. Look at it from outside. Cloudflare can answer with the version before for a while, so the new one gets two minutes to show, and only then is the rest judged.
+const bad: string[] = [], look = async (path: string, ok: (r: Response, t: string) => boolean, tries = 6) => { let last = ''; for (let i = 0; i < tries; i++) { const r = await fetch(url + path).catch(() => null), t = r ? await r.text() : ''; if (r && ok(r, t)) return; last = `${r?.status} ${t.slice(0, 80)}`; await new Promise(f => setTimeout(f, 3000)) } bad.push(path + ' → ' + last) }
+await look('/api/v1/health', (r, t) => r.ok && JSON.parse(t).version === version && JSON.parse(t).recorded === version, 40)
+await look('/', (r, t) => r.ok && t.includes('id="root"') && !!r.headers.get('content-security-policy')); await look('/staff', r => r.ok); await look('/api/v1/staff/me', r => r.status === 401)
 await look('/id/en/collection', (r, t) => r.ok && t.includes('og:image') && !!r.headers.get('content-security-policy') && /noindex/.test(r.headers.get('x-robots-tag') ?? ''))
 for (const m of ['ID', 'MY']) await look('/api/v1/shop/catalogue?market=' + m, (r, t) => r.ok && JSON.parse(t).items.length > 0 && JSON.parse(t).synthetic === true)
 say(bad.length ? '✗ Smoke test failed. Roll back with: npx wrangler rollback -c platform/wrangler.jsonc\n' + bad.join('\n') : `✓ ${url} answers in both markets (version ${version})\n  Owner invitations, valid for 2 days: ${invites}`); process.exit(bad.length ? 1 : 0)
