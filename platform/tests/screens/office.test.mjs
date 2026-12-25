@@ -236,3 +236,9 @@ test('payout orders can be narrowed to the ones not settled, and the total owed 
   assert(open.items.every(o => !o.closed) && open.items.length <= all.items.length); if (open.items.length) assert.equal(await f.locator('main tbody tr').count(), open.items.length); else await f.getByText('Every order of the last 90 days is settled.').first().waitFor()
   await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/payout-orders.png' })
 })
+test('a no reaches the person who asked, with the name and the reason', async () => {
+  const f = await person('finance', '/staff', 390), sku = (await api(f, 'catalogue')).items.find(k => k.code === 'S02').id, { pending } = await act(f, 'price.set', { sku, amount: 1000, reason: 'Clearance sale' }); assert.ok(pending)
+  const o = await person('owner', '/staff'), no = await act(o, 'approval.decide', { id: pending, accept: false, reason: 'Far below cost' }); assert.equal(no.state, 'rejected', JSON.stringify(no)); await o.context().close()
+  await f.reload(); await f.getByText('Your requests that were not approved').first().waitFor(); await f.goto(base + '/staff/approvals'); await f.locator('main tbody tr').filter({ hasText: 'rejected' }).first().getByRole('button').click(); await dialog(f).getByText('Far below cost').waitFor(); await dialog(f).getByText('Answered by').waitFor(); assert.equal(await dialog(f).getByText('Open until').count(), 0); await wide(f)
+  await f.context().close()
+})
