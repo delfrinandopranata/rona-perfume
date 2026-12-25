@@ -63,6 +63,13 @@ test('R089 a buyer asks for a return with the order key, and only a person can a
   await t.do('ID', 'care', 'doc.save', { id: d.id, rev: 1, kind: 'care', subject: '', data: { ...j, owner: t.w.ID.who.care.staff } }); const rev = (await t.db.one('SELECT rev,state FROM doc WHERE id=?', d.id))!
   for (const to of ['working', 'closed']) await t.do('ID', 'care', 'doc.move', { id: d.id, rev: rev.rev, to, reason: 'Checked' }); assert.equal((await see(w.secret)).asks[0].state, 'closed'); await ask()
 })
+test('R096 erasing a profile clears what care requests and labels say about the person', async () => {
+  const w = await t.web('MY', [{ sku: t.w.MY.sku.S01!, qty: 1 }], {}, who); await collect('MY', w); await pub.askReturn(t.env, { secret: w.secret, line: 0, qty: 1, reason: 'reaction', seal: 'opened', note: 'Rash on my left arm' }, '1.1.1.1', t.now)
+  const customer = (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer, care = await t.do('MY', 'care', 'doc.save', { kind: 'care', data: { topic: 'Call Zubaidah', customer, location: t.w.MY.store, note: 'Zubaidah prefers mornings', due: '2026-12-20' } })
+  await t.do('MY', 'adviser', 'doc.save', { kind: 'personal', subject: 'erase', data: { order: w.o.id, label: 'For Zubaidah', covers_warning: false, customer_ok: true, reprints: 0, waste: 0 } })
+  await t.do('MY', 'care', 'customer.erase', { id: customer, basis: 'Request' }); const all = JSON.stringify([await t.db.all('SELECT data FROM doc'), await t.db.all('SELECT data FROM doc_rev')]); assert(!/left arm|Zubaidah/.test(all))
+  const d = (await t.db.one('SELECT * FROM doc WHERE id=?', care.id))!; assert.equal(d.state, 'open'); await t.do('MY', 'care', 'doc.move', { id: d.id, rev: d.rev, to: 'closed', reason: 'Done' })
+})
 test('R096 erasing a profile takes its reviews down', async () => {
   const w = await t.web('MY', [{ sku: t.w.MY.sku.S01!, qty: 1 }], {}, who); await collect('MY', w); await pub.review(t.env, { secret: w.secret, slug: 'pagi', rating: 5, text: 'Bright pomelo, then quiet tea.' }, '1.1.1.1', t.now); const d = (await t.db.one("SELECT * FROM doc WHERE kind='review'"))!; await t.do('MY', 'marketing', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Read' })
   await t.do('MY', 'care', 'customer.erase', { id: (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer, basis: 'Request' }); assert.equal((await pub.reviews(t.env, 'MY', 'pagi')).count, 0); assert(!JSON.stringify([await t.db.all('SELECT data FROM doc'), await t.db.all('SELECT data FROM doc_rev')]).includes('quiet tea'))

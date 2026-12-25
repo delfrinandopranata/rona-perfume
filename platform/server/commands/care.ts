@@ -40,6 +40,10 @@ define({
       c.add(`UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer IN ${group}`, ids)
       const mine = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind='review' AND json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group})`
       c.add(`UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id IN (${mine})`, c.entity, ids).add(`UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id IN (${mine})`, c.now, c.entity, ids)
+      // What was written in a care request or on a personal label can name the person, so the words go and the record stays.
+      const about = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind IN ('care','personal') AND (json_extract(d.data,'$.customer') IN ${group} OR json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group}))`
+      const blank = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' THEN json_set(data,'$.note','-') ELSE json_set(data,'$.note','-','$.topic','-') END"
+      c.add(`UPDATE doc_rev SET ${blank} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${blank},updated=? WHERE id IN (${about})`, c.now, c.entity, ids, ids)
       return { kept: 'Receipts and tax records stay under financial retention' }
     }
   },
