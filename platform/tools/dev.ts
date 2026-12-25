@@ -1,5 +1,6 @@
 // Local server with fictional data for both markets: `npm run platform:dev`.
 // Open /__dev/login?as=cashier&market=ID to sign in as anyone in the seed. That route exists only here, never in the Worker.
+// Add &at=store, &at=second or &at=warehouse to hold that role in one place only.
 // Add --dist to serve the built files under the production security headers.
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -7,7 +8,9 @@ import { extname } from 'node:path'
 import { createServer as vite } from 'vite'
 import { Db, secret, sha } from '../server/core.ts'
 import worker from '../server/index.ts'
+import type { Role } from '../server/bus.ts'
 import { open } from '../tests/rig.ts'
+import { staff } from './seed.ts'
 
 const port = Number(process.env.PORT ?? 5173), origin = `http://localhost:${port}`, web = import.meta.dirname + '/../web', built = process.argv.includes('--dist')
 const today = Math.floor(Date.now() / 86400000) * 86400000, rig = await open(today), db = new Db(rig.env.DB)
@@ -17,7 +20,9 @@ if (built) { let r: Record<string, string> | null = null; for (const l of String
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', origin)
   if (url.pathname === '/__dev/login') {
-    const who = rig.w[url.searchParams.get('market') === 'MY' ? 'MY' : 'ID'].who[url.searchParams.get('as') ?? 'owner']; if (!who) { res.writeHead(404).end('Unknown person'); return }
+    const w = rig.w[url.searchParams.get('market') === 'MY' ? 'MY' : 'ID'], as = url.searchParams.get('as') ?? 'owner', at = url.searchParams.get('at'), place = at === 'store' ? w.store : at === 'second' ? w.second : at === 'warehouse' ? w.warehouse : undefined
+    if (!w.who[as] || (at && !place)) { res.writeHead(404).end('Unknown person'); return }
+    const who = at ? w.who[`${as}@${at}`] ??= await staff(rig.env, w.entity, `${as}-${at}`, [[w.who[as].grants[0].role as Role, place]], Date.now()) : w.who[as]
     const token = secret(32), now = Date.now(); await db.batch([db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(token), who.staff, now, now + 36000000, now, now + 36000000)])
     res.writeHead(302, { 'set-cookie': `__Host-rona=${token}; Path=/; Secure; HttpOnly; SameSite=Strict`, location: url.searchParams.get('to') ?? '/staff' }).end(); return
   }

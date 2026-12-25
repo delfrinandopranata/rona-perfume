@@ -127,7 +127,9 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 3
   await button(s('again')).click(); await page.waitForURL('**/bag'); await page.getByRole('link', { name: s('checkout'), exact: true }).waitFor()
   // Pages that wait for an answer stand still when it comes.
   await page.addInitScript("window.moved = 0; new PerformanceObserver(l => l.getEntries().forEach(e => { if (!e.hadRecentInput) moved += e.value })).observe({ type: 'layout-shift', buffered: true })")
-  for (const p of ['order', 'member', 'journal', 'gift', 'visit', 'checkout', 'compare']) { await go(p); await page.waitForTimeout(400); const by = await page.evaluate<number>('moved'); assert(by < .05, `${p} moved by ${by}`) }
+  // A slow price has to land in the room that was kept for it.
+  await page.route('**/shop/quote', async r => { await new Promise(f => setTimeout(f, 300)); await r.continue() })
+  for (const p of ['order', 'member', 'journal', 'gift', 'visit', 'checkout', 'compare']) { await go(p); await page.waitForTimeout(p === 'checkout' ? 900 : 400); const by = await page.evaluate<number>('moved'); assert(by < (p === 'checkout' ? .005 : .05), `${p} moved by ${by}`) }
   assert.deepEqual(wrong, []); await ctx.close()
 })
 test('bags stay with their country and the language never changes the price', { skip }, async () => {

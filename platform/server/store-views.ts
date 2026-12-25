@@ -1,5 +1,6 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
-import { DAY, ground } from './core.ts'
+import { throttle } from './auth.ts'
+import { DAY, Fail, ground } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 
@@ -49,7 +50,7 @@ export const storeViews: Record<string, View> = {
       const money = c.has(...costRoles)
       const [orders, lines, suppliers, invoices, owed, versions, statements] = await Promise.all([
         c.db.all('SELECT id,number,supplier,state,rev,currency,terms FROM po WHERE entity=? ORDER BY number DESC LIMIT 60', c.entity),
-        c.db.all('SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,l.min_units,l.schedule,k.code,k.volume_ul,s.name FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.entity=? ORDER BY p.number DESC LIMIT 400', c.entity),
+        c.db.all('SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,l.min_units,l.schedule,k.code,k.volume_ul,s.name,(SELECT t.ownership FROM lot t WHERE t.entity=p.entity AND t.sku=l.sku AND (t.supplier=p.supplier OR t.supplier=(SELECT d.subject FROM doc d WHERE d.id=p.supplier AND d.entity=p.entity)) ORDER BY t.received_at DESC LIMIT 1) last_ownership FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.entity=? ORDER BY p.number DESC LIMIT 400', c.entity),
         c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 100", c.entity),
         money ? c.db.all('SELECT i.po,i.number,i.amount,i.supplier FROM supplier_invoice i WHERE i.entity=? LIMIT 200', c.entity) : [],
         money ? c.db.all('SELECT i.supplier,sum(i.amount) amount,sum(i.gross) gross,sum(i.commission) commission,sum(i.adjusts IS NOT NULL) adjustments FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) : [],
@@ -93,8 +94,8 @@ export const storeViews: Record<string, View> = {
     roles: dispatchRoles, async run(c) {
       const f = within(c, dispatchRoles, 'o.location')
       const [orders, parcels, lanes] = await Promise.all([
-        c.db.all(`SELECT o.id,o.number,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY o.at LIMIT 100`, c.entity, f.arg),
-        c.db.all(`SELECT p.id,p.order_id,p.state,p.tracking,p.at,o.number,o.origin,json_extract(d.data,'$.carrier') carrier FROM parcel p JOIN orders o ON o.id=p.order_id LEFT JOIN doc d ON d.id=p.lane WHERE p.entity=? AND p.state NOT IN ('cancelled','delivered') AND ${f.sql} ORDER BY p.at LIMIT 100`, c.entity, f.arg),
+        c.db.all(`SELECT o.id,o.number,o.location,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY o.at LIMIT 100`, c.entity, f.arg),
+        c.db.all(`SELECT p.id,p.order_id,p.state,p.tracking,p.at,o.number,o.location,o.origin,json_extract(d.data,'$.carrier') carrier FROM parcel p JOIN orders o ON o.id=p.order_id LEFT JOIN doc d ON d.id=p.lane WHERE p.entity=? AND p.state NOT IN ('cancelled','delivered') AND ${f.sql} ORDER BY p.at LIMIT 100`, c.entity, f.arg),
         c.db.all("SELECT id,expires,json_extract(data,'$.carrier') carrier,json_extract(data,'$.service') service,json_extract(data,'$.mode') mode,json_extract(data,'$.from') origin,json_extract(data,'$.to') destination FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' LIMIT 60", c.entity, c.now)])
       return { now: c.now, orders, parcels, lanes }
     }
@@ -104,6 +105,23 @@ export const storeViews: Record<string, View> = {
       // Goods may come back to any store. The one that sold them and the one that holds them both see the return.
       const f = within(c, returnRoles, 'o.location'), g = within(c, returnRoles, "(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1)")
       return { now: c.now, items: await c.db.all(`SELECT r.id,r.qty,r.reason,r.seal,r.state,r.disposition,r.value,r.due,r.at,r.lot,r.line,o.id order_id,o.number,o.origin,o.currency,o.location,k.code,k.volume_ul,s.name,l.code lot_code,(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1) place,(SELECT json_group_array(json_object('lot',t.id,'code',t.code)) FROM (SELECT DISTINCT t.id,t.code FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=r.line AND h.state='done') t) sold FROM rma r JOIN orders o ON o.id=r.order_id JOIN order_line x ON x.id=r.line JOIN sku k ON k.id=x.sku JOIN scent s ON s.id=k.scent LEFT JOIN lot l ON l.id=r.lot WHERE r.entity=? AND ((${f.sql}) OR (${g.sql})) ORDER BY CASE r.state WHEN 'requested' THEN 0 WHEN 'received' THEN 1 ELSE 2 END,r.due LIMIT 100`, c.entity, f.arg, g.arg).then(rows => rows.map(r => ({ ...r, sold: JSON.parse(r.sold) }))) }
+    }
+  },
+  /**
+   * What can still come back from one sale, for a store that did not make it. It takes a complete receipt number, gives the same answer for an
+   * unknown number as for a sale with nothing left to return, and names no customer, contact, price or payment.
+   */
+  bringback: {
+    roles: ['cashier', 'manager'], async run(c, p) {
+      await throttle(c.db, 'bringback:' + c.actor.staff, 30, 15 * 60000, c.now)
+      const o = await c.db.one('SELECT o.id,o.number,o.day,o.location,n.name store FROM orders o JOIN location n ON n.id=o.location WHERE o.entity=? AND o.number=?', c.entity, (p.number ?? '').trim().toUpperCase())
+      const [rows, lots, asked] = o ? await Promise.all([
+        c.db.all(`SELECT l.id,l.fulfilled-l.returned "left",k.volume_ul,k.kind,s.name,${ground('s')} FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.order_id=? AND l.fulfilled>l.returned ORDER BY s.name`, o.id),
+        c.db.all("SELECT h.line,t.id lot,t.code,sum(h.qty)-COALESCE((SELECT sum(r.qty) FROM rma r WHERE r.line=h.line AND r.lot=h.lot AND r.state IN ('received','closed')),0) qty FROM hold h JOIN lot t ON t.id=h.lot WHERE h.order_id=? AND h.state='done' GROUP BY h.line,h.lot", o.id),
+        c.db.all("SELECT id,line,qty FROM rma WHERE order_id=? AND state='requested' ORDER BY at", o.id)]) : [[], [], []]
+      const lines = rows.map((l): Row => { const waiting = asked.filter(r => r.line === l.id).map(({ id, qty }) => ({ id, qty })); return { ...l, left: l.left - waiting.reduce((a, r) => a + r.qty, 0), waiting, lots: lots.filter(x => x.line === l.id && x.qty > 0).map(({ lot, code, qty }) => ({ lot, code, qty })) } }).filter(l => l.lots.length && (l.left > 0 || l.waiting.length))
+      if (!o || !lines.length) throw new Fail('NO_RETURN', 404)
+      return { order: o.id, number: o.number, day: o.day, location: o.location, store: o.store, lines }
     }
   },
   /** What to count at one place. It names the lots and leaves the quantities out, so the count stays blind. */

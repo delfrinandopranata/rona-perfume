@@ -26,7 +26,7 @@ const like = (q?: string) => '%' + (q ?? '').replace(/[%_]/g, '') + '%'
 export function shapeDoc(c: Ctx, d: Row) {
   const k = kinds[d.kind], j = JSON.parse(d.data)
   if (k.hide && !c.has(...k.hide.unless)) for (const f of k.hide.fields) delete j[f]
-  return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => c.has(...(k.reviewed.includes(to) ? k.review : [...k.write, ...k.review])) && !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
+  return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => { const who = k.reviewed.includes(to) ? k.review : [...k.write, ...k.review]; return 'location' in k.fields ? c.near(j.location, ...who) : c.has(...who) }).filter(to => !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
 }
 const readers = (kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])] }
 const canRead = (c: Ctx, kind: string) => { const who = readers(kind); return kinds[kind].wide ? c.wide(...who) : c.has(...who) }
@@ -40,9 +40,14 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
     return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: s.input, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
   })
 }
+/** What this person's commands reach, so a screen never offers a step that is then refused. `at` names the stores of a command that is limited to some, `company` the ones that need the role for the whole company. */
+const reach = (c: Ctx) => {
+  const held = Object.keys(registry).filter(op => c.has(...registry[op].roles)), kept = held.filter(op => registry[op].wide && !c.wide(...registry[op].roles)), can = held.filter(op => !kept.includes(op))
+  return { can, company: kept, at: Object.fromEntries(can.flatMap(op => { const p = c.places(...registry[op].roles); return p === null ? [] : [[op, [...new Set(p)]]] })) }
+}
 export const views: Record<string, View> = {
   ...storeViews,
-  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, can: Object.keys(registry).filter(op => registry[op].wide ? c.wide(...registry[op].roles) : c.has(...registry[op].roles)), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write) })) }) },
+  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, ...reach(c), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write), ...('location' in v.fields && c.has(...v.write) && !c.wide(...v.write) ? { at: c.places(...v.write)! } : {}) })) }) },
   console: {
     roles: all, async run(c) {
       const f = scoped(c, all, 'o.location'), g = scoped(c, all, 'l.id')
@@ -111,7 +116,7 @@ export const views: Record<string, View> = {
       const f = scoped(c, ['finance', 'owner', 'manager'], 'o.location')
       return {
         review: await c.db.all(`SELECT t.* FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='review' AND t.note<>'returned' AND (${f.sql}) ORDER BY t.at LIMIT 60`, c.entity, f.arg),
-        refunds: await c.db.all(`SELECT r.*,o.number,t.kind FROM refund r JOIN orders o ON o.id=r.order_id JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending' AND (${f.sql})`, c.entity, f.arg),
+        refunds: await c.db.all(`SELECT r.*,o.number,o.location,t.kind FROM refund r JOIN orders o ON o.id=r.order_id JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending' AND (${f.sql})`, c.entity, f.arg),
         unbanked: await c.db.all(`SELECT t.id,t.kind,t.amount,t.reference,t.day FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND t.banked<t.amount AND (${f.sql}) ORDER BY t.at LIMIT 80`, c.entity, f.arg)
       }
     }

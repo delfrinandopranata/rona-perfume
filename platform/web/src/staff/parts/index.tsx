@@ -9,7 +9,7 @@ import { Link } from '../../lib/router.tsx'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
 import { Button, Dialog, Notice, Outcome, cn } from '../../ui/index.tsx'
-import { useMe } from '../me.ts'
+import { may, useMe } from '../me.ts'
 
 export const text = (max = 200, optional = false): Shape => ({ t: 'text', min: 1, max, optional })
 export const whole = (min = 0, optional = false, max = 10000000000): Shape => ({ t: 'int', min, max, optional })
@@ -20,6 +20,8 @@ export const group = (of: Shapes): Shape => ({ t: 'obj', of })
 export const dayOf = (optional = false): Shape => ({ t: 'day', optional })
 export const timeOf = (optional = false): Shape => ({ t: 'time', optional })
 export const yes: Shape = { t: 'bool' }
+/** A pickup code is ten characters long. Typing the last one hands the order over. */
+export const wholeCode = (v: Row) => /^\S{10}$/.test(String(v.code ?? '').trim())
 export const why: Shapes = { reason: text() }
 
 /** 30000 µl reads as "30 ml". */
@@ -32,15 +34,22 @@ export const To = ({ href, children }: { href: string; children: ReactNode }) =>
 export const Parts = ({ base, on, items, label }: { base: string; on: string; items: { id: string; label: ReactNode; n?: number }[]; label: string }) => <nav aria-label={label} className="no-print flex flex-wrap gap-x-1 border-b border-line">{items.map(i => <Link key={i.id} href={i.id ? `${base}?part=${i.id}` : base} aria-current={on === i.id ? 'page' : undefined} className={cn('flex min-h-11 shrink-0 items-center gap-2 border-b-3 px-3 text-sm font-bold', on === i.id ? 'border-wine text-wine' : 'border-transparent text-soft hover:text-ink')}>{i.label}{!!i.n && <span className="rounded-sm bg-warn-wash px-1.5 text-xs text-warn">{num(i.n)}</span>}</Link>)}</nav>
 export const partOf = (url: string) => new URLSearchParams(url.split('?')[1] ?? '').get('part') ?? ''
 
-export interface ActProps { op: string; label: ReactNode; title?: string; shapes?: Shapes; fixed?: Row; initial?: Row; picks?: Picks; hints?: Record<string, ReactNode>; about?: ReactNode; warn?: ReactNode; look?: 'primary' | 'plain' | 'quiet' | 'danger'; size?: 'sm' | 'md'; submit?: string; /** Open straight away, for a link that asks for this job. */ start?: boolean; done?: (r: Row) => void; shape?: (v: Row) => Row; disabled?: boolean }
+export interface ActProps { op: string; label: ReactNode; title?: string; shapes?: Shapes; fixed?: Row; initial?: Row; picks?: Picks; hints?: Record<string, ReactNode>; about?: ReactNode; warn?: ReactNode; look?: 'primary' | 'plain' | 'quiet' | 'danger'; size?: 'sm' | 'md'; submit?: string; /** Open straight away, for a link that asks for this job. */ start?: boolean; /** The usual answer as one button above the form. */ quick?: { label: string; values: Row }; /** Sends the form once this holds. */ full?: (v: Row) => boolean; /** The store it acts in, when the server finds that out from the record. Taken from `fixed` otherwise. */ where?: string; done?: (r: Row) => void; shape?: (v: Row) => Row; disabled?: boolean }
 /** One command behind one button: what it changes, its fields, and a refusal that stays on screen. Hidden when the role cannot run it. */
-export function Act({ op, label, title, shapes = {}, fixed = {}, initial, picks, hints, about, warn, look = 'plain', size, submit, start = false, done, shape, disabled }: ActProps) {
+export function Act({ op, label, title, shapes = {}, fixed = {}, initial, picks, hints, about, warn, look = 'plain', size, submit, start = false, quick, full, where, done, shape, disabled }: ActProps) {
   useLang(); const me = useMe(), [open, set] = useState(start), [ended, setEnded] = useState<Row | null>(null), act = useDo(r => { if (r.pending) setEnded(r); else { set(false); done?.(r) } })
-  if (!me.can.includes(op)) return null
+  if (!may(me, op, where ?? fixed.location ?? fixed.from)) return null
+  // A form offers only the stores this person's role reaches, and fills in the store when there is one.
+  const mine = picks?.location?.filter(l => may(me, op, l.value)), given = mine?.length === 1 && shapes.location && !shapes.location.optional ? { location: mine[0].value } : undefined
   return <><Button look={look} size={size} disabled={disabled} onClick={() => { act.clear(); setEnded(null); set(true) }}>{label}</Button>
     <Dialog open={open} onClose={() => { set(false); if (ended) done?.(ended) }} title={title ?? label}>
-      {ended ? <><Outcome of={{ error: null, result: ended }} /><Button className="justify-self-start" onClick={() => set(false)}>{t('close')}</Button></> : <>{about && <div className="text-sm">{about}</div>}{warn && <Notice tone="warn">{warn}</Notice>}<ShapeForm shapes={shapes} initial={initial} picks={picks} hints={hints} currency={me.currency} busy={act.busy} error={act.error} submit={submit ?? (typeof label === 'string' ? label : t('save'))} onSubmit={v => act.run(op, { ...fixed, ...(shape ? shape(v) : v) })} /></>}
+      {ended ? <><Outcome of={{ error: null, result: ended }} /><Button className="justify-self-start" onClick={() => set(false)}>{t('close')}</Button></> : <>{about && <div className="text-sm">{about}</div>}{warn && <Notice tone="warn">{warn}</Notice>}{quick && <Button data-quick size="wide" busy={act.busy} onClick={() => act.run(op, { ...fixed, ...quick.values })}>{quick.label}</Button>}<ShapeForm full={full} look={quick ? 'plain' : 'primary'} shapes={shapes} initial={initial} given={given} picks={mine ? { ...picks, location: mine } : picks} hints={hints} currency={me.currency} busy={act.busy} error={act.error} submit={submit ?? (typeof label === 'string' ? label : t('save'))} onSubmit={v => act.run(op, { ...fixed, ...(shape ? shape(v) : v) })} /></>}
     </Dialog></>
+}
+/** Names the steps on this page that belong to someone who works for the whole company, for a person whose role covers them in some stores only. */
+export function Company({ ops }: { ops: Record<string, string> }) {
+  useLang(); const me = useMe(), kept = [...new Set(Object.entries(ops).filter(([op]) => me.company.includes(op)).map(([, label]) => t(label)))]
+  return kept.length ? <Notice>{t('co.what', { steps: kept.join(', ') })}</Notice> : null
 }
 /** Choices for forms: variants, outlets, houses and scents of this seller. */
 export function useChoices() {
@@ -48,6 +57,8 @@ export function useChoices() {
   const sku = (...kinds: string[]) => items.filter(k => k.state === 'active' && (!kinds.length || kinds.includes(k.kind))).map(k => ({ value: k.id as string, label: `${skuName(k)} · ${k.code}` }))
   return {
     ready: !!c.data && !!o.data, items, places, tills: (o.data?.tills ?? []) as Row[], houses: (c.data?.houses ?? []) as Row[], scents: (c.data?.scents ?? []) as Row[], sku,
+    /** Where stock at one place may go: a store only takes from the places it lists as its source. */
+    targets: (from: string) => places.filter(l => l.id !== from && l.state === 'active' && (l.kind !== 'store' || String(l.sources ?? '').split(',').includes(from))).map(l => ({ value: l.id as string, label: l.name as string })),
     location: places.map(l => ({ value: l.id as string, label: l.name as string })), house: ((c.data?.houses ?? []) as Row[]).map(h => ({ value: h.id as string, label: h.name as string })), scent: ((c.data?.scents ?? []) as Row[]).map(s => ({ value: s.id as string, label: s.name as string })),
     field: (id: string) => items.find(x => x.id === id)?.field as string | undefined,
     skuLabel: (id: string) => { const k = items.find(x => x.id === id); return k ? skuName(k) : id }, place: (id: string) => id === '*' ? t('everywhere') : places.find(l => l.id === id)?.name ?? id, zone: (id: string) => places.find(l => l.id === id)?.tz as string | undefined,

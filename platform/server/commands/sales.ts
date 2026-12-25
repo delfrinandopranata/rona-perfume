@@ -117,7 +117,7 @@ define({
   'receipt.reprint': { roles: ['cashier', 'manager'], input: { id }, async run(c, i) { const o = await order(c, i.id); c.at(o.location, 'cashier', 'manager') } },
 
   'tender.record': {
-    roles: ['cashier', 'manager', 'finance'], input: { order: opt(id), kind: kindsOfTender, amount: int(1), reference: opt(s(80, 4)), evidence: oneOf('provider_confirmed', 'cash_counted', 'screenshot'), shift: opt(id), location: opt(id) },
+    roles: ['cashier', 'manager', 'finance'], place: i => i.order ? undefined : i.location, input: { order: opt(id), kind: kindsOfTender, amount: int(1), reference: opt(s(80, 4)), evidence: oneOf('provider_confirmed', 'cash_counted', 'screenshot'), shift: opt(id), location: opt(id) },
     async run(c, i) {
       const o: Row = i.order ? await order(c, i.order) : {}; if (o.id) c.at(o.location, 'cashier', 'manager', 'finance')
       if (i.kind === 'cash') { need(i.evidence === 'cash_counted' && i.shift, 'SHIFT', 400); await openShift(c, i.shift); shiftGuard(c, i.shift) } else need(i.evidence !== 'cash_counted', 'EVIDENCE', 400)

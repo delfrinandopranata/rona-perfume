@@ -67,9 +67,10 @@ export function Ready<X>({ of, empty, children }: { of: Loaded<X>; empty?: (d: X
   return <>{of.error && <Notice tone="warn" title={t('stale', { at: dateTime(of.at) })} action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice>}{none ? <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{none}</p> : children(of.data)}</>
 }
 /** Modal dialog. `side` docks it as a sheet. */
+/** With a single field to fill in, typing can start at once. */
 export function Dialog({ open, onClose, title, side, children }: { open: boolean; onClose: () => void; title: ReactNode; side?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId()
-  useEffect(() => { const d = ref.current!; if (open && !d.open) d.showModal(); if (!open && d.open) d.close() }, [open])
+  useEffect(() => { const d = ref.current!; if (open && !d.open) { d.showModal(); const f = d.querySelectorAll<HTMLElement>('input:not([type=checkbox],[type=radio]),select,textarea'); if (f.length === 1 && !d.querySelector('[data-quick]')) f[0].focus() } if (!open && d.open) d.close() }, [open])
   return <dialog ref={ref} aria-labelledby={id} onClose={onClose} onClick={e => { if (e.target === ref.current) ref.current?.close() }} className={cn('bg-paper p-0 text-left text-ink shadow-xl', side ? 'm-0 ml-auto h-dvh max-h-none w-full max-w-md' : 'm-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg rounded-lg')}>
     {open && <div className="grid gap-4 p-5"><div className="flex items-start justify-between gap-4"><h2 id={id} className="text-lg font-bold">{title}</h2><Button look="quiet" size="icon" className="-mt-2 -mr-2 text-ink" aria-label={t('close')} onClick={() => ref.current?.close()}><X className="size-5" aria-hidden /></Button></div>{children}</div>}
   </dialog>

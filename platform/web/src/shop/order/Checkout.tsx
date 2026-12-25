@@ -16,6 +16,8 @@ import { Head, StorePick, kindName } from '../parts.tsx'
 import { Thumb } from '../stage.tsx'
 
 const unsure = (e: ApiError) => e.code === 'OFFLINE' || e.status >= 500
+/** Heights in pixels of one product and of the totals in the summary, kept free while the price is on its way. */
+const ROW = 78, SUMS = 95
 export function Checkout() {
   const { bags, market, scents, store, storeName, currency, route, to, hold, clearBag, cat, sets, draft } = useShop(), lines = bags[market], tz = cat.stores.find(x => x.id === store)?.tz ?? zone[market]
   const [quote, setQuote] = useState<Quote | null>(null), [read, setRead] = useState<Quote | null>(null), [error, setError] = useState<ApiError | null>(null), [busy, setBusy] = useState(false), [late, setLate] = useState(false)
@@ -78,7 +80,7 @@ export function Checkout() {
       <div className="grid min-w-0 gap-8">
         {tried && found.length > 0 && <div ref={summary} tabIndex={-1} role="alert" className="grid gap-1 rounded-md bg-bad-wash p-4 text-bad"><b>{s('fix')}</b><ul className="list-disc pl-5">{found.map(([k, v]) => <li key={k}><a className="underline" href={`#co-${k}`} onClick={e => { e.preventDefault(); document.getElementById('co-' + k)?.focus() }}>{v}</a></li>)}</ul></div>}
         <fieldset disabled={locked} className={box}><legend className={h}>{s('co_how')}</legend><StorePick />
-          <label className={option}><input type="radio" name="way" className={radio} checked={way.fulfil === 'pickup'} onChange={() => setWay({ fulfil: 'pickup' })} /><span><b className="block">{s('pickup')}, {storeName}</b>{quote && way.fulfil === 'pickup' && <span className="text-sm">{s('pickup_b', { x: date(quote.promise) })}</span>}</span></label>
+          <label className={option}><input type="radio" name="way" className={radio} checked={way.fulfil === 'pickup'} onChange={() => setWay({ fulfil: 'pickup' })} /><span><b className="block">{s('pickup')}, {storeName}</b>{way.fulfil === 'pickup' && <span className="block text-sm">{quote ? s('pickup_b', { x: date(quote.promise) }) : '\u00a0'}</span>}</span></label>
           {quote?.options.lanes.length ? quote.options.lanes.map(l => <label key={l.id} className={option}><input type="radio" name="way" className={radio} checked={way.lane === l.id} onChange={() => setWay({ fulfil: 'delivery', lane: l.id })} /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('delivery_b', { x: `${l.carrier} ${l.service}`, n: l.days, y: money(l.fee, currency) })}</span></span></label>)
             : way.fulfil === 'pickup' && <label className={option}><input type="radio" name="way" className={radio} disabled /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('no_delivery')}</span></span></label>}
           {theirs && <p className="text-sm">{s('ask_on')}</p>}{way.fulfil === 'delivery' && !theirs && <Field label={s('address')} error={bad.address || undefined}><Textarea id="co-address" onBlur={left('address', address)} autoComplete="street-address" maxLength={400} value={address} onChange={e => { setAddress(e.target.value); mend('address', wrong(who, e.target.value)) }} /></Field>}
@@ -100,7 +102,7 @@ export function Checkout() {
         <div aria-busy={busy} className="grid gap-4">
           {quote ? <><ul className="grid gap-2">{quote.lines.map(l => { const i = findItem(scents, l.sku); const x = i && scents.find(y => y.slug === i.slug); return <li key={l.sku} className="flex items-center gap-3">{x && <Thumb scent={x} kind={i.kind} className="w-14 shrink-0" />}<span className="min-w-0 flex-1">{l.qty} × {l.name}{i && `, ${kindName(i)}`}</span><span className="tabular-nums">{money(l.unit * l.qty, currency)}</span></li> })}</ul>
             <dl className="grid gap-1 border-t border-line pt-3">{([[s('discount'), -less], [s('credit'), -credit], [s('shipping'), quote.fee]] as [string, number][]).filter(x => x[1]).map(([k, v]) => <div key={k} className="flex justify-between"><dt>{k}</dt><dd className="tabular-nums">{money(v, currency)}</dd></div>)}<div className="flex justify-between text-xl font-bold"><dt>{s('total')}</dt><dd className="tabular-nums">{money(quote.total, currency)}</dd></div>{quote.tax > 0 && <div className="flex justify-between text-sm text-soft"><dt>{s('tax_in')}</dt><dd className="tabular-nums">{money(quote.tax, currency)}</dd></div>}</dl>
-            {sets.map((x, n) => <p key={n} className="text-sm">{s('own_set', { x: x.map(k => findItem(scents, k)?.name ?? '').join(', ') })}</p>)}{!late && <p className="text-sm text-soft">{s('valid', { x: dateTime(quote.expires, tz) })}</p>}</> : busy && <p role="status">{s('loading')}</p>}
+            {sets.map((x, n) => <p key={n} className="text-sm">{s('own_set', { x: x.map(k => findItem(scents, k)?.name ?? '').join(', ') })}</p>)}{!late && <p className="text-sm text-soft">{s('valid', { x: dateTime(quote.expires, tz) })}</p>}</> : !error && <p role="status" style={{ minHeight: lines.length * ROW + SUMS }}>{busy && s('loading')}</p>}
         </div>
         {error && <Notice tone={open ? 'warn' : 'bad'}>{open ? s('unknown') : explain(error)}</Notice>}
         {late && !open && <Notice tone="warn">{s('e_QUOTE_EXPIRED')}</Notice>}

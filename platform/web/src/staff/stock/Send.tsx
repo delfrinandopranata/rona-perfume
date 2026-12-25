@@ -1,0 +1,29 @@
+import { useState } from 'react'
+import { useDo, useView } from '../../lib/api.ts'
+import type { Row } from '../../lib/api.ts'
+import { num } from '../../lib/format.ts'
+import { t, useLang } from '../../lib/lang.ts'
+import { Button, Dialog, Field, Input, Notice, Select, problem } from '../../ui/index.tsx'
+import { may, useMe } from '../me.ts'
+import { skuName, useChoices, usePlace } from '../parts/index.tsx'
+import { ScanBox } from '../store/ScanBox.tsx'
+import { count } from './Lots.tsx'
+
+/** Send stock from the place someone works in, without looking up the lot page first. */
+export function Send({ start, done }: { start?: boolean; done: () => void }) {
+  useLang(); const me = useMe(), [open, set] = useState(!!start)
+  if (!may(me, 'transfer.send')) return null
+  return <><Button onClick={() => set(true)}>{t('tr.go')}</Button><Dialog open={open} onClose={() => set(false)} title={t('tr.go')}><Form done={() => { set(false); done() }} /></Dialog></>
+}
+function Form({ done }: { done: () => void }) {
+  const me = useMe(), pick = useChoices(), d = useView('lots'), places = pick.location.filter(l => may(me, 'transfer.send', l.value)), [from, setFrom] = usePlace(places), [lot, setLot] = useState(''), [goal, setGoal] = useState(''), [qty, setQty] = useState(''), [miss, setMiss] = useState(''), act = useDo(done)
+  const lots = ((d.data?.items ?? []) as Row[]).filter(l => l.state === 'released' && count(l, from, 'available') > 0), chosen = lots.find(l => l.id === lot), free = chosen ? count(chosen, from, 'available') : 0, targets = pick.targets(from), to = targets.find(x => x.value === goal)?.value ?? (targets.length === 1 ? targets[0].value : ''), n = /^\d+$/.test(qty) ? +qty : 0
+  return <form noValidate className="grid gap-4" onSubmit={e => { e.preventDefault(); if (chosen && to && n > 0 && n <= free) act.run('transfer.send', { lot, from, to, qty: n }) }}>
+    {places.length > 1 && <Field label={t('lot.from')}><Select value={from} onChange={e => { setFrom(e.target.value); setLot(''); setGoal('') }}><option value="">{t('choose')}</option>{places.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field>}
+    {from && pick.ready && !targets.length ? <Notice>{t('tr.nowhere')}</Notice> : from && d.data && !lots.length ? <Notice>{t('tr.nolots')}</Notice> : from && <>
+      <ScanBox raw label={t('pk.lot')} onCode={c => { const hit = lots.find(l => l.code.toLowerCase() === c.toLowerCase()); setMiss(hit ? '' : t('tr.nolot')); if (hit) setLot(hit.id) }} onProblem={setMiss} />{miss && <Notice tone="bad">{miss}</Notice>}
+      <Field label={t('f.lot')}><Select value={lot} onChange={e => { setMiss(''); setLot(e.target.value) }}><option value="">{t('choose')}</option>{lots.map(l => <option key={l.id} value={l.id}>{skuName(l)} · {l.code}</option>)}</Select></Field>
+      <Field label={t('lot.to')}><Select value={to} onChange={e => setGoal(e.target.value)}><option value="">{t('choose')}</option>{targets.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field>
+      <Field label={t('f.units')} hint={chosen ? t('tr.from.free', { n: num(free) }) : undefined} error={n > free && chosen ? t('tr.from.free', { n: num(free) }) : undefined}><Input inputMode="numeric" autoComplete="off" value={qty} onChange={e => setQty(e.target.value.replace(/\D/g, '').slice(0, 6))} /></Field></>}
+    {act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" busy={act.busy} disabled={!chosen || !to || n < 1 || n > free} className="justify-self-start">{t('tr.go')}</Button></form>
+}
