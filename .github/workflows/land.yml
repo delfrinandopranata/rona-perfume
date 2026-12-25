@@ -1,0 +1,40 @@
+# Merges a pull request whose merged result has passed all checks. checks.yml calls it.
+# When the target moved in the meantime it merges nothing, and names the commit it moved to, so that everything is checked again on top of that.
+name: Land
+on:
+  workflow_call:
+    inputs:
+      base: { type: string, default: '' }
+      last: { type: boolean, default: false }
+    outputs:
+      next: { value: "${{ jobs.merge.outputs.next }}" }
+jobs:
+  merge:
+    name: Merge when green
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      next: ${{ steps.merge.outputs.next }}
+    steps:
+      # This job holds write access, so it runs no code from the pull request.
+      - id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE: ${{ github.base_ref }}
+          TESTED: ${{ inputs.base }}
+          FIRST: ${{ github.sha }}
+          LAST: ${{ inputs.last }}
+        run: |
+          pr=$(gh api "repos/$REPO/pulls/$NUMBER" --jq '[.state, .draft, .head.sha, .base.ref] | join(" ")')
+          if [ "$pr" != "open false $HEAD $BASE" ]; then echo "::notice::The pull request changed after these checks, so it is not merged from here."; exit 0; fi
+          before=${TESTED:-$(gh api "repos/$REPO/commits/$FIRST" --jq '.parents[0].sha')}
+          now=$(gh api "repos/$REPO/git/ref/heads/$BASE" --jq '.object.sha')
+          if [ "$before" = "$now" ]; then gh api -X PUT "repos/$REPO/pulls/$NUMBER/merge" -f merge_method=merge -f sha="$HEAD" --jq .message; exit 0; fi
+          if [ "$LAST" = true ]; then echo "::error::$BASE kept moving while this was checked. Merge $BASE into this branch and push."; exit 1; fi
+          echo "next=$now" >> "$GITHUB_OUTPUT"; echo "::notice::$BASE moved, so everything is checked again on top of it."
