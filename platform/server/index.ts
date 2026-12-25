@@ -44,6 +44,7 @@ async function shopPage(env: Env, m: string, now: number) {
 /** Commands that change what the shop lists. After one of them the next visitor gets a new copy. */
 const relists = /^(price|doc|sku|scent|house|recipe|switch|recall|lot|location|setting|allocation|approval|entity)\./
 export async function handle(req: Request, env: Env, now = Date.now()): Promise<Response> {
+  const began = Date.now()
   const url = new URL(req.url), path = url.pathname, ip = req.headers.get('cf-connecting-ip') ?? 'local', get = req.method === 'GET'
   need(get || req.method === 'POST', 'METHOD', 405)
   const event = /^\/api\/v1\/events\/([\w]+)$/.exec(path)
@@ -91,7 +92,8 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
   if (act === 'import-apply') { need(!['PAUSE_BULK', 'PRESERVE', 'BLOCK'].includes(await currentMode(env, now, actor.entity)), 'BULK_PAUSED', 503); return reply(await applyImport(env, actor, String(b.id), now)) }
   if (act.startsWith('do/')) {
     const op = act.slice(3), out = await run(env, actor, op, b, req.headers.get('idempotency-key') ?? '', now)
-    if (relists.test(op) && !out.replay) { const db = new Db(env.DB); await db.batch([db.q("UPDATE shop_page SET at=?,body='' WHERE market=? AND body<>''", now, actor.market)]) }
+    if (relists.test(op) && !out.replay) { // Marked also when there is no copy, and with the time after the change, so a visitor who read the old list meanwhile can't store it.
+      const db = new Db(env.DB); await db.batch([db.q("INSERT INTO shop_page(market,entity,at,body) VALUES(?,?,?,'') ON CONFLICT(market) DO UPDATE SET at=max(at,excluded.at),body=''", actor.market, actor.entity, now + Date.now() - began)]) }
     if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
     // Each look at an address is its own request with its own audit entry, so a used key opens nothing.
     if (['trade.address', 'order.address', 'shipment.label'].includes(op) && out.replay) throw new Fail('ASK_AGAIN', 409)
