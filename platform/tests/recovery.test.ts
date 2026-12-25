@@ -33,6 +33,7 @@ test('R015 restore, carry a later refund and erasure, and reconcile before reope
     assert.deepEqual(await reconcile(target.env.DB, await totals(t.env.DB)), [])
     const get = async (sql: string, ...a: any[]) => (await target.env.DB.prepare(sql).bind(...a).first()) as any
     assert.equal((await get('SELECT state FROM customer WHERE id=?', person)).state, 'erased'); assert.equal((await get('SELECT count(*) n FROM suppression')).n, 1); assert.equal((await get('SELECT state FROM refund WHERE id=?', refund)).state, 'confirmed')
+    assert.equal((await get("SELECT count(*) n FROM name_word WHERE customer=? AND word<>''", person)).n, 0, 'an erased name can be searched in the restored copy')
     assert.equal((await get("SELECT count(*) n FROM connection WHERE mode<>'disabled'")).n, 0); assert.equal((await get("SELECT value FROM setting WHERE entity='*' AND key='mode'")).value, 'BLOCK')
     await assert.rejects(target.env.DB.prepare("UPDATE audit SET person='x'").run(), /APPEND_ONLY/); void secret; void pub
   } finally { await t.close(); await target.close() }

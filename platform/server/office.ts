@@ -23,6 +23,8 @@ function span(c: Ctx, p: Record<string, string>) {
   const to = isDay(p.to) ? p.to : marketDay(c), from = isDay(p.from) ? p.from : new Date(Date.parse(to) - 29 * 86400000).toISOString().slice(0, 10)
   need(from <= to, 'INPUT', 400, { field: 'from' }); return { from, to }
 }
+/** The most profiles one word of a name may open. Beyond it the page asks for more of the name. */
+const NAMES = 1000
 /** A profile is visible to an outlet that served it. */
 const served = (c: Ctx) => { const w = within(c, carers, 'v.location'); return { sql: `(? IS NULL OR EXISTS(SELECT 1 FROM orders v WHERE v.customer=c.id AND v.location IN (SELECT value FROM json_each(?))))`, args: w.args } }
 
@@ -147,7 +149,13 @@ export const office: Record<string, View> = {
     }
   },
   customers: {
-    roles: carers, run: async (c, p) => { const f = served(c); return { items: await c.db.all(`SELECT c.id,c.name,c.contact_kind,c.verified,c.state,c.merged_into,c.at,(SELECT count(*) FROM orders o WHERE o.customer=c.id) orders,COALESCE((SELECT sum(delta) FROM points p WHERE p.entity=c.entity AND p.customer=c.id),0) points FROM customer c WHERE c.entity=? AND c.state<>'erased' AND (c.name LIKE ? OR c.id=?) AND ${f.sql} ORDER BY c.at DESC LIMIT 80`, c.entity, '%' + (p.q ?? '').replace(/[%_]/g, '') + '%', p.q ?? '', ...f.args) } }
+    roles: carers, async run(c, p) {
+      // Every typed word has to start a word of the name. The longest one is looked up, and only the profiles it finds are read. SQLite lowers plain letters only, so this does too.
+      const f = served(c), q = (p.q ?? '').trim().slice(0, 80), words = q.replace(/[A-Z]/g, x => x.toLowerCase()).split(/\s+/).filter(Boolean), long = words.reduce((a, b) => b.length > a.length ? b : a, '')
+      const hits = long ? (await c.db.all('SELECT customer id FROM name_word WHERE entity=? AND word>=? AND word<? LIMIT ?', c.entity, long, long + '\u{10ffff}', NAMES + 1)).map(x => x.id as string) : []
+      const items = await c.db.all(`SELECT c.id,c.name,c.contact_kind,c.verified,c.state,c.merged_into,c.at,(SELECT count(*) FROM orders o WHERE o.customer=c.id) orders,COALESCE((SELECT sum(delta) FROM points p WHERE p.entity=c.entity AND p.customer=c.id),0) points FROM ${q ? '(SELECT DISTINCT value id FROM json_each(?)) h CROSS JOIN customer c ON c.id=h.id' : 'customer c'} WHERE ${q ? '+' : ''}c.entity=? AND c.state<>'erased' ${q ? "AND (c.id=? OR NOT EXISTS(SELECT 1 FROM json_each(?) w WHERE instr(' '||lower(c.name),' '||w.value)=0))" : ''} AND ${f.sql} ORDER BY c.at DESC LIMIT 80`, ...(q ? [JSON.stringify([...hits.slice(0, NAMES), q]), c.entity, q, JSON.stringify(words)] : [c.entity]), ...f.args)
+      return { items, ...(hits.length > NAMES ? { more: true } : {}) }
+    }
   },
   /** One profile. The contact itself is never shown, only its kind. */
   customer: {
