@@ -282,10 +282,10 @@ define({
   'lot.reject': { roles: ['safety', 'buyer'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='rejected',rev=rev+1 WHERE id=?", l.id) } },
   'stock.move': {
     roles: ['warehouse', 'manager'], place: i => i.location, input: { lot: id, location: id, from: oneOf('available', 'quarantine', 'damaged', 'exception', 'recall'), to: oneOf('available', 'quarantine', 'damaged', 'disposed', 'supplier_return'), qty: int(1), reason: s() },
-    // Recalled units leave only with a second signature from safety, and never back towards the shelf. Missing units that turn up go on sale again once a second person has seen them, as after a count.
-    dual: (c, i) => i.from === 'recall' ? ['safety'] : i.from === 'exception' && i.to === 'available' ? ['manager', 'finance'] : null,
+    // Recalled units leave only with a second signature from safety, and never back towards the shelf. Missing units that turn up, and units set aside that turn out fine, go on sale again once a second person has seen them.
+    dual: (c, i) => i.from === 'recall' ? ['safety'] : i.to !== 'available' ? null : i.from === 'exception' ? ['manager', 'finance'] : i.from === 'quarantine' ? ['safety', 'manager'] : null,
     async run(c, i) {
-      need(i.from !== i.to, 'SAME_BUCKET', 400); need(i.to !== 'available' || i.from === 'exception', 'INPUT', 400, { field: 'to' }); need(i.from !== 'recall' || ['disposed', 'supplier_return'].includes(i.to), 'RECALLED')
+      need(i.from !== i.to, 'SAME_BUCKET', 400); need(i.to !== 'available' || ['exception', 'quarantine'].includes(i.from), 'INPUT', 400, { field: 'to' }); need(i.from !== 'recall' || ['disposed', 'supplier_return'].includes(i.to), 'RECALLED')
       const l = await lotOf(c, i.lot); if (i.to === 'available') c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); need(i.to !== 'supplier_return' || l.ownership !== 'own', 'OWNERSHIP'); if (i.to === 'supplier_return') returnable(c, l); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
       if (['disposed', 'supplier_return'].includes(i.to) && l.ownership !== 'consignment') post(c, await c.day(i.location), 'dispose:' + newId('x'), 'Stock ' + i.to, [[i.to === 'disposed' ? 'write_off' : 'payable:supplier', l.unit_cost * i.qty], ['inventory', -l.unit_cost * i.qty]])
     }
@@ -297,6 +297,16 @@ define({
       if (to.kind === 'store') await c.db.must('SOURCE_NOT_APPROVED', 'SELECT 1 FROM store_source WHERE entity=? AND store=? AND warehouse=?', c.entity, i.to, i.from)
       const t = newId('tr'); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id)
       move(c, l.id, i.qty, [i.from, 'available'], [i.to, 'transit'], 'transfer', t); keepPromised(c, l.sku, i.from); c.add("INSERT INTO transfer(id,entity,lot,from_loc,to_loc,sent,received,state) VALUES(?,?,?,?,?,?,NULL,'sent')", t, c.entity, l.id, i.from, i.to, i.qty); return { id: t }
+    }
+  },
+  'transfer.cancel': {
+    roles: ['warehouse', 'manager'], input: { id, reason: s() }, place: async (i, c) => (await c.db.one('SELECT from_loc FROM transfer WHERE id=? AND entity=?', i.id, c.entity))?.from_loc,
+    // For a transfer that never left or went to the wrong store. The units go back where they came from, as far as the lot allows by now.
+    async run(c, i) {
+      const t = await c.db.must('TRANSFER', "SELECT * FROM transfer WHERE id=? AND entity=? AND state='sent'", i.id, c.entity), l = await lotOf(c, t.lot)
+      c.guard('TRANSFER', "EXISTS(SELECT 1 FROM transfer WHERE id=? AND state='sent')", t.id).guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev)
+      move(c, t.lot, t.sent, [t.to_loc, 'transit'], [t.from_loc, l.state === 'released' ? 'available' : l.state === 'recalled' ? 'recall' : 'quarantine'], 'transfer cancelled', t.id)
+      c.add("UPDATE transfer SET received=0,state='received' WHERE id=?", t.id); return { back: t.sent }
     }
   },
   'transfer.receive': {

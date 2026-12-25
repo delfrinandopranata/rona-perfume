@@ -61,6 +61,20 @@ test('R036 missing units that turn up go on sale again with a second person, and
   await count(7); await t.do('ID', 'safety', 'lot.hold', { id, reason: 'Look again' }); await refuses(t.dual('ID', 'warehouse', 'manager', 'stock.move', found), 'LOT_HELD')
 })
 
+test('R034 a transfer sent by mistake goes back to its sender, and only while it is on the road', async () => {
+  const w = t.w.ID, id = await lot('S02', 5), inventory = await t.account('ID', 'inventory'), send = (qty: number) => t.do('ID', 'warehouse', 'transfer.send', { lot: id, from: w.store, to: w.warehouse, qty }), stock = async (at: string, bucket: string) => (await t.db.one('SELECT qty FROM stock WHERE lot=? AND location=? AND bucket=?', id, at, bucket))?.qty ?? 0, stop = (x: string, who = 'warehouse') => t.do('ID', who, 'transfer.cancel', { id: x, reason: 'Wrong store' })
+  const a = await send(3); assert.equal(await stock(w.store, 'available'), 2); assert.equal((await stop(a.id)).back, 3); assert.deepEqual([await stock(w.store, 'available'), await stock(w.warehouse, 'transit')], [5, 0]); assert(!(await t.view('ID', 'warehouse', 'lots')).transfers.some((x: any) => x.id === a.id))
+  await refuses(stop(a.id), 'TRANSFER'); await refuses(t.do('ID', 'warehouse', 'transfer.receive', { id: a.id, received: 3 }), 'TRANSFER')
+  const b = await send(2); await t.do('ID', 'safety', 'lot.hold', { id, reason: 'Look again' }); await stop(b.id); assert.deepEqual([await stock(w.store, 'available'), await stock(w.store, 'quarantine')], [0, 5], 'a held lot does not go back on sale')
+  await t.do('ID', 'safety', 'lot.release', { id, reason: 'Fine' }); const c = await send(2); await t.do('ID', 'warehouse', 'transfer.receive', { id: c.id, received: 1 }); await refuses(stop(c.id), 'TRANSFER')
+  const listed = async () => (await t.view('ID', 'warehouse', 'lots')).transfers.some((x: any) => x.id === c.id); assert(await listed()); await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.warehouse, from: 'exception', to: 'disposed', qty: 1, reason: 'Not found' }); assert(!await listed(), 'a settled shortage leaves the list'); assert.equal(await t.account('ID', 'inventory'), inventory - 1000)
+})
+
+test('units set aside go back on sale with a second person, but never those of an open return', async () => {
+  const w = t.w.ID, id = await lot('S02', 5), at = { lot: id, location: w.store, reason: 'Box dented' }; await t.do('ID', 'warehouse', 'stock.move', { ...at, from: 'available', to: 'quarantine', qty: 2 })
+  await t.dual('ID', 'warehouse', 'safety', 'stock.move', { ...at, from: 'quarantine', to: 'available', qty: 1, reason: 'Only the box' }); assert.deepEqual([await t.qty(id, 'available'), await t.qty(id, 'quarantine')], [4, 1])
+})
+
 test('a case about missing units names the lot, the product and the store', async () => {
   const w = t.w.ID, id = await lot('S02', 4), code = (await t.db.one('SELECT code FROM lot WHERE id=?', id))!.code, tr = await t.do('ID', 'warehouse', 'transfer.send', { lot: id, from: w.store, to: w.warehouse, qty: 4 }); await t.do('ID', 'warehouse', 'transfer.receive', { id: tr.id, received: 3 })
   const k = (await t.view('ID', 'manager', 'docs', { kind: 'issue' })).items.find((d: any) => d.subject === 'transfer:' + tr.id), places = Object.fromEntries((await t.db.all('SELECT id,name FROM location')).map(l => [l.id, l.name]))

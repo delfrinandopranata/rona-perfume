@@ -264,3 +264,8 @@ test('a short count opens a case in plain words that leads to the lot, where fou
   await m.goto(base + '/staff/lots/' + l.id); await m.locator('main tbody tr').filter({ hasText: 'Unexplained' }).first().getByRole('button', { name: 'Move' }).click(); await dialog(m).getByText(/If the units turn up/).waitFor(); assert.ok(await dialog(m).locator('option', { hasText: 'Ready to sell' }).count()); await wide(m)
   await w.context().close(); await m.context().close()
 })
+test('whoever sent a transfer by mistake cancels it from the list', async () => {
+  const w = await person('warehouse', '/staff'), l = (await api(w, 'lots?state=released&at=' + at)).items.find(x => x.stock.some(k => k.location === at && k.bucket === 'available' && k.qty > 2)), to = (await api(w, 'organisation')).locations.find(x => x.kind === 'warehouse').id, sent = await act(w, 'transfer.send', { lot: l.id, from: at, to, qty: 2 }); assert.ok(sent.id, JSON.stringify(sent))
+  await w.goto(base + '/staff/transfers'); const row = w.locator('main tbody tr').filter({ hasText: l.code }).first(); await row.waitFor(); await wide(w); await row.getByRole('button', { name: 'Cancel transfer', exact: true }).click(); await dialog(w).getByText(/2 units go back to/).waitFor(); await dialog(w).getByLabel('Reason').fill('Wrong store'); await dialog(w).getByRole('button', { name: 'Cancel transfer', exact: true }).last().click()
+  await gone(w).catch(() => {}); assert.ok(!(await api(w, 'lots')).transfers.some(x => x.id === sent.id)); await w.context().close()
+})
