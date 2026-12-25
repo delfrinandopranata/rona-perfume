@@ -1,5 +1,5 @@
 // Customers, benefits, services and the audit seal.
-import { DAY, bool, id, int, localDay, need, newId, oneOf, s, time, sha } from '../core.ts'
+import { DAY, bool, id, int, localDay, need, newId, oneOf, opt, s, seal, time, sha } from '../core.ts'
 import { nextSeal } from '../archive.ts'
 import { define } from '../bus.ts'
 import { creditCode, move, post } from '../books.ts'
@@ -79,7 +79,24 @@ define({
   },
 
   'slot.save': { roles: ['manager', 'adviser'], place: i => i.location, input: { location: id, service: oneOf('consultation', 'refill'), starts: time, langs: s(20), operator: id, capacity: int(1, 50) }, async run(c, i) { await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await c.db.must('OPERATOR', "SELECT 1 FROM staff WHERE id=? AND entity=? AND state='active'", i.operator, c.entity); if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, i.starts, i.location, c.actor.market), 'REFILL_NOT_APPROVED'); const x = newId('sl'); c.add('INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,?,?,?,?,?)', x, c.entity, i.location, i.service, i.starts, i.langs, i.operator, i.capacity); return { id: x } } },
-  'booking.attend': { roles: ['adviser', 'manager'], input: { id }, async run(c, i) { const b = await c.db.must('BOOKING', "SELECT s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager'); c.add("UPDATE booking SET state='attended' WHERE id=?", i.id) } },
+  /** For a visitor who calls or walks in. A slot that has just begun can still be filled. */
+  'booking.make': {
+    roles: ['adviser', 'manager', 'care'], input: { slot: id, name: s(80) },
+    async run(c, i) {
+      const x = await c.db.must('SLOT', 'SELECT location FROM slot WHERE id=? AND entity=? AND starts>?', i.slot, c.entity, c.now - 3600000), b = newId('bo'); c.at(x.location, 'adviser', 'manager', 'care')
+      c.guard('SLOT_FULL', 'EXISTS(SELECT 1 FROM slot WHERE id=? AND booked<capacity)', i.slot)
+      // Nobody holds a link to this booking, so its secret is drawn and forgotten. The store changes it.
+      c.add("INSERT INTO booking(id,entity,slot,token_hash,name,state,at) VALUES(?,?,?,?,?,'confirmed',?)", b, c.entity, i.slot, await sha(newId('bk') + newId('bk')), await seal(c.env, 'contact', i.name.trim()), c.now); c.object = b; return { id: b }
+    }
+  },
+  /** `undo` takes back an arrival recorded by mistake. */
+  'booking.attend': {
+    roles: ['adviser', 'manager'], input: { id, undo: opt(bool, false) },
+    async run(c, i) {
+      const from = i.undo ? 'attended' : 'confirmed', b = await c.db.must('BOOKING', 'SELECT s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state=?', i.id, c.entity, from); c.at(b.location, 'adviser', 'manager')
+      c.guard('BOOKING', 'EXISTS(SELECT 1 FROM booking WHERE id=? AND state=?)', i.id, from); c.add('UPDATE booking SET state=? WHERE id=?', i.undo ? 'confirmed' : 'attended', i.id)
+    }
+  },
   /** For a guest who calls or writes to the store. The place is free again at once. */
   'booking.cancel': { roles: ['adviser', 'manager', 'care'], input: { id, reason: s() }, async run(c, i) { const b = await c.db.must('BOOKING', "SELECT s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager', 'care'); c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='confirmed')", i.id); c.add("UPDATE booking SET state='cancelled' WHERE id=?", i.id) } },
   /** Prints an approved label again. The text cannot change here, so the approval still holds. */

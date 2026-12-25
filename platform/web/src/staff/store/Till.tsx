@@ -5,30 +5,31 @@ import type { Loaded, Row } from '../../lib/api.ts'
 import { watchDraft } from '../../lib/unsure.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { go, useUrl } from '../../lib/router.tsx'
+import { Link, go, useUrl } from '../../lib/router.tsx'
 import { MoneyInput } from '../../ui/form.tsx'
 import { Button, Dialog, Field, Input, Notice, Page, Ready, Select, cn, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
-import { Act, Dyed, one, Row2, skuName, text, To, useChoices, whole } from '../parts/index.tsx'
+import { Act, Dyed, one, Row2, skuName, text, To, useChoices, useDraft, whole } from '../parts/index.tsx'
 import { GiftValue } from './GiftValue.tsx'
 import { ScanBox } from './ScanBox.tsx'
 import { countCash, denominations, handed } from './cash.ts'
 import type { Currency } from './cash.ts'
 
+const countKey = 'rona.draft.cash.'
 export default function Till() {
   useLang(); const d = useView('till')
   return <Ready of={d}>{x => x.shift ? <Sell key={x.shift.id} x={x} reload={d.reload} /> : <Open x={x} reload={d.reload} />}</Ready>
 }
 function Open({ x, reload }: { x: Row; reload: () => void }) {
-  const me = useMe(), tills = x.tills as Row[], [till, setTill] = useState(tills.length === 1 ? tills[0].id : ''), [float, setFloat] = useState<number | null>(null), act = useDo(reload)
-  return <Page title={t('till.open')} lead={t('till.open.lead')}>{tills.length ? <form className="grid max-w-md gap-4" onSubmit={e => { e.preventDefault(); act.run('shift.open', { till, float }) }}><Field label={t('nav.till')}><Select value={till} onChange={e => setTill(e.target.value)}><option value="">{t('choose')}</option>{tills.map(k => <option key={k.id} value={k.id}>{k.store} · {k.name}</option>)}</Select></Field><CashCount currency={me.currency} onChange={setFloat} label={t('till.float')} />{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" size="wide" busy={act.busy} disabled={!till || float === null}>{t('till.open')}</Button></form> : <Notice tone="warn">{t('till.notill')}</Notice>}
+  const me = useMe(), tills = x.tills as Row[], [till, setTill] = useState(tills.length === 1 ? tills[0].id : ''), [float, setFloat] = useState<number | null>(null), act = useDo(() => { sessionStorage.removeItem(countKey + 'open'); reload() }, { store: countKey + 'open' })
+  return <Page title={t('till.open')} lead={t('till.open.lead')}>{tills.length ? <form className="grid max-w-md gap-4" onSubmit={e => { e.preventDefault(); act.run('shift.open', { till, float }) }}><Field label={t('nav.till')}><Select value={till} onChange={e => setTill(e.target.value)}><option value="">{t('choose')}</option>{tills.map(k => <option key={k.id} value={k.id}>{k.store} · {k.name}</option>)}</Select></Field><CashCount store={countKey + 'open'} currency={me.currency} onChange={setFloat} label={t('till.float')} />{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" size="wide" busy={act.busy} disabled={!till || float === null}>{t('till.open')}</Button></form> : <Notice tone="warn">{t('till.notill')}</Notice>}
     {x.variance.length > 0 && <Notice tone="warn"><To href="/staff/shifts">{t('till.review', { n: x.variance.length })}</To></Notice>}</Page>
 }
-/** Count by note and coin, or type a total already counted. Starts empty, so an untouched form never reads as zero. */
-function CashCount({ currency, onChange, label }: { currency: Currency; onChange: (n: number | null) => void; label: string }) {
-  const [by, setBy] = useState(false), [pieces, set] = useState<Record<string, string>>({}), put = (id: string, v: string) => { const next = { ...pieces, [id]: v.replace(/\D/g, '').slice(0, 5) }; set(next); onChange(Object.values(next).some(Boolean) ? countCash(currency, Object.fromEntries(Object.entries(next).map(([k, n]) => [k, Number(n || 0)]))) : null) }
-  const total = Object.values(pieces).some(Boolean) ? countCash(currency, Object.fromEntries(Object.entries(pieces).map(([k, n]) => [k, Number(n || 0)]))) : null
-  return <div className="grid gap-3">{by ? <fieldset className="grid gap-2"><legend className="pb-2 text-sm font-bold">{label}</legend><div className="grid grid-cols-2 gap-3">{denominations[currency].map(d => <Field key={d.id} label={<>{money(d.minor, currency)} <span className="font-normal text-soft">{t('cash.' + d.form)}</span></>}><Input inputMode="numeric" value={pieces[d.id] ?? ''} onChange={e => put(d.id, e.target.value)} /></Field>)}</div><p className="text-lg font-bold" aria-live="polite">{money(total, currency)}</p></fieldset> : <Field label={label}><MoneyInput currency={currency} value={null} onChange={onChange} /></Field>}<Button look="quiet" className="justify-self-start px-0" onClick={() => { setBy(!by); set({}); onChange(null) }}>{t(by ? 'cash.total' : 'cash.pieces')}</Button></div>
+/** Count by note and coin, or type a total already counted. Starts empty, so an untouched form never reads as zero. A half-finished count survives a reload. */
+function CashCount({ currency, onChange, label, store }: { currency: Currency; onChange: (n: number | null) => void; label: string; store: string }) {
+  const { v, set, note, turn } = useDraft(store, { by: false, pieces: {} as Record<string, string>, total: null as number | null }, x => x.total !== null || Object.values(x.pieces).some(Boolean)), sum = Object.values(v.pieces).some(Boolean) ? countCash(currency, Object.fromEntries(Object.entries(v.pieces).map(([k, n]) => [k, Number(n || 0)]))) : null, now = v.by ? sum : v.total
+  useEffect(() => onChange(now), [now])
+  return <div className="grid gap-3">{note}{v.by ? <fieldset className="grid gap-2"><legend className="pb-2 text-sm font-bold">{label}</legend><div className="grid grid-cols-2 gap-3">{denominations[currency].map(d => <Field key={d.id} label={<>{money(d.minor, currency)} <span className="font-normal text-soft">{t('cash.' + d.form)}</span></>}><Input inputMode="numeric" value={v.pieces[d.id] ?? ''} onChange={e => set({ ...v, pieces: { ...v.pieces, [d.id]: e.target.value.replace(/\D/g, '').slice(0, 5) } })} /></Field>)}</div><p className="sticky bottom-0 bg-paper py-2 text-lg font-bold" aria-live="polite">{money(sum, currency)}</p></fieldset> : <Field label={label}><MoneyInput key={turn} currency={currency} value={v.total} onChange={total => set(x => ({ ...x, total }))} /></Field>}<Button look="quiet" className="justify-self-start px-0" onClick={() => set({ ...v, by: !v.by, total: v.by ? sum ?? v.total : v.total })}>{t(v.by ? 'cash.total' : 'cash.pieces')}</Button></div>
 }
 interface Item { sku: string; qty: number; name: string }
 /** The basket survives a look at another screen. It stays in this tab and belongs to one shift. */
@@ -46,6 +47,7 @@ function Sell({ x, reload }: { x: Row; reload: () => void }) {
   const add = (k: { id: string; name: string; volume_ul?: number; kind?: string }) => { const name = skuName(k); setMiss(null); setWait(false); set(l => l.some(i => i.sku === k.id) ? l.map(i => i.sku === k.id ? { ...i, qty: Math.min(99, i.qty + 1) } : i) : [...l, { sku: k.id, qty: 1, name }]); say(t('till.added', { name })) }
   const qty = (sku: string, n: number) => set(l => n < 1 ? l.filter(i => i.sku !== sku) : l.map(i => i.sku === sku ? { ...i, qty: Math.min(99, n) } : i)), lines = items.map(({ sku, qty }) => ({ sku, qty }))
   return <Page title={shift.till} lead={<>{shift.store} · {t('till.since', { at: dateTime(shift.opened, pick.zone(shift.location)) })}</>} action={<Row2><Act op="shift.cash" label={t('till.cash')} shapes={{ kind: one(['drop', 'paid_out', 'paid_in']), amount: whole(1), reason: text() }} fixed={{ shift: shift.id }} />{x.gift && <Button look="plain" onClick={() => setGift(true)}>{t('gv.title')}</Button>}<Button look="plain" onClick={() => setClosing(true)} disabled={items.length > 0}>{t('till.close')}</Button></Row2>}>
+    {!items.length && (x.refunds as Row[]).map(r => <Notice key={r.id} tone="warn" title={t('rf.owed.cash', { amount: money(r.amount, me.currency) })} action={<Button asChild look="plain" size="sm"><Link href={'/staff/orders/' + r.order_id}>{r.number}</Link></Button>}>{r.reason}</Notice>)}{items.length > 0 && <p className="text-sm text-soft">{t('till.basketfirst')}</p>}
     {exchange && <Notice title={t('till.exchange')} action={<Button look="plain" size="sm" onClick={() => go('/staff/till', true)}>{t('cancel')}</Button>}>{t('till.exchange.what')}</Notice>}{wait && <Notice tone="warn" title={t('till.pending')}>{t('till.pending.what')}</Notice>}
     <div className={'grid items-start gap-6 ' + (items.length ? 'lg:grid-cols-[minmax(0,1fr)_20rem]' : '')}><div className="grid gap-4">{kept && <Notice>{t('till.kept')}</Notice>}<ScanBox many first={first} note={miss ? <Notice tone="bad">{miss.text}</Notice> : said ? <Notice tone="good">{said}</Notice> : null} onFound={k => add(k as { id: string; name: string })} onProblem={(text, code) => setMiss({ text, code })} /><Button look="quiet" className={cn('justify-self-start px-0 lg:hidden', !items.length && 'md:hidden')} onClick={() => setFind(true)}>{t('till.find')}</Button><p className="sr-only" aria-live="polite">{said}</p>
       {miss && <Notice tone={miss.code === 'SCAN_TESTER' ? 'warn' : 'bad'} action={miss.code === 'SCAN_TESTER' ? <Button look="plain" size="sm" onClick={() => go('/staff/discovery?part=give')}>{t('ds.give')}</Button> : undefined}>{miss.text}</Notice>}
@@ -56,7 +58,7 @@ function Sell({ x, reload }: { x: Row; reload: () => void }) {
       {items.length > 0 && <Total key={shift.id} lines={lines} onPrice={(x, bad) => { if (x) setQ(x); setNoPrice(bad) }} discount={discount} setDiscount={setDiscount} credit={credit} setCredit={setCredit} paying={paying} setPaying={setPaying} kinds={[...[...(x.kinds as Row[])].sort((a, b) => +(b.kind === 'cash') - +(a.kind === 'cash')), ...(x.gift?.amounts.length ? [{ kind: 'gift_value' }] : [])]} shift={shift.id} exchange={exchange} onDone={r => { sessionStorage.removeItem(draftKey(shift.id)); set([]); setDiscount(null); setCredit(''); setPaying(false); if (r.pending) setWait(true); else go(`/staff/orders/${r.id}/receipt?sale=1${r.change ? '&change=' + r.change : ''}`) }} />}</div>
     <Dialog open={find} onClose={() => setFind(false)} title={t('till.find')}><Find onPick={k => { add(k); setFind(false) }} /></Dialog>
     <Dialog open={gift} onClose={() => setGift(false)} title={t('gv.title')}><GiftValue amounts={x.gift?.amounts ?? []} kinds={x.kinds} shift={shift.id} /></Dialog>
-    <Dialog open={closing} onClose={() => setClosing(false)} title={t('till.close')}><Close shift={shift.id} onDone={reload} /></Dialog>
+    <Dialog open={closing} onClose={() => { setClosing(false); reload() }} title={t('till.close')}><Close shift={shift.id} onDone={reload} /></Dialog>
     <p className="text-sm text-soft">{t('till.offline', { currency: me.currency })}<span className="hidden lg:inline"> {t('till.keys')}.</span></p></Page>
 }
 function Find({ onPick, tiles, wide }: { tiles?: boolean; /** Nothing beside it, so more products fit in a row. */ wide?: boolean; onPick: (k: { id: string; name: string; volume_ul: number; kind: string }) => void }) {
@@ -90,7 +92,7 @@ function Pay({ total, exact, kinds, sale, onDone, onStale }: { total: number; ex
     <Button type="submit" size="wide" busy={act.busy} disabled={!ok}>{t('pay.go')}</Button></form>
 }
 function Close({ shift, onDone }: { shift: string; onDone: () => void }) {
-  const me = useMe(), [counted, set] = useState<number | null>(null), [end, setEnd] = useState<Row | null>(null), act = useDo(setEnd)
-  if (end) return <><Notice tone={end.state === 'sealed' ? 'good' : 'warn'}>{t(end.state === 'sealed' ? 'till.sealed' : 'till.variance')}</Notice><Button onClick={onDone}>{t('close')}</Button></>
-  return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); act.run('shift.close', { shift, counted }) }}><p className="text-sm">{t('till.blind')}</p><CashCount currency={me.currency} onChange={set} label={t('till.count')} />{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" busy={act.busy} disabled={counted === null}>{t('till.close')}</Button></form>
+  const me = useMe(), [counted, set] = useState<number | null>(null), [end, setEnd] = useState<Row | null>(null), act = useDo(r => { sessionStorage.removeItem(countKey + shift); setEnd(r) }, { store: countKey + shift })
+  if (end) return <><Notice tone={end.state === 'sealed' ? 'good' : 'warn'}>{t(end.state === 'sealed' ? 'till.sealed' : 'till.variance')} {counted !== null && t('till.counted', { amount: money(counted, me.currency) })}</Notice><Button size="wide" onClick={onDone}>{t('close')}</Button></>
+  return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); act.run('shift.close', { shift, counted }) }}><p className="text-sm">{t('till.blind')}</p><CashCount store={countKey + shift} currency={me.currency} onChange={set} label={t('till.count')} />{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" size="wide" busy={act.busy} disabled={counted === null}>{t('till.close')}</Button></form>
 }

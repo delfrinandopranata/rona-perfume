@@ -1,12 +1,14 @@
-import { useRef, useState } from 'react'
-import { ApiError, newKey, staff, useView } from '../../lib/api.ts'
+import { useEffect, useRef, useState } from 'react'
+import { ApiError, newKey, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { go, useUrl } from '../../lib/router.tsx'
+import { commit, drop, hold, release, watchDraft } from '../../lib/unsure.ts'
+import type { Slot } from '../../lib/unsure.ts'
 import { Badge, Button, Field, Input, Notice, Outcome, Page, Ready, Section, Select, Table } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
-import { Act, Dyed, Parts, To, group, list, partOf, ref, text, usePlace, volume, whole } from '../parts/index.tsx'
+import { Act, Dyed, Parts, To, group, list, partOf, ref, text, useDraft, usePlace, volume, whole } from '../parts/index.tsx'
 import { count } from './Lots.tsx'
 
 export default function Discovery() {
@@ -26,19 +28,32 @@ function Opener({ places, done }: { places: Row[]; done: () => void }) {
   const d = useView('lots'), [here, set] = usePlace(places.map(p => ({ value: p.id }))), lots = ((d.data?.items ?? []) as Row[]).filter(l => l.state === 'released' && ['bottle', 'partner'].includes(l.sku_kind) && count(l, here, 'available') > 0)
   return <div className="flex flex-wrap items-end gap-3">{places.length > 1 && <Field label={t('f.location')} className="w-full max-w-xs"><Select value={here} onChange={e => set(e.target.value)}><option value="">{t('choose')}</option>{places.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>}<Act op="tester.open" look="primary" label={t('ts.open')} disabled={!here || !lots.length} shapes={{ lot: ref(), check_days: whole(7, false, 365) }} initial={{ check_days: 90 }} picks={{ lot: lots.map(l => ({ value: l.id, label: `${l.name} ${volume(l.volume_ul)} · ${l.code}` })) }} fixed={{ location: here }} about={t('ts.open.what')} done={() => { d.reload(); done() }} /></div>
 }
-/** The consultation reference is made once per visitor, so sending the form twice takes one vial. Several scents go in one step. */
+/** The consultation reference is made once per visitor and kept through a reload, so sending the form twice takes one vial. Several scents go in one step. */
+const chosen = 'rona.draft.vials', picked = (): Record<string, string> => { try { return JSON.parse(sessionStorage.getItem(chosen) ?? '{}') } catch { return {} } }
+const visitor = () => 'visit-' + newKey().slice(0, 8)
 function Give({ x, done }: { x: Row; done: () => void }) {
   const places = (x.places as Row[]).map(p => ({ value: p.id as string, label: p.name as string })), vials = (x.vials as Row[]).filter(k => k.kind === 'vial'), [here, setPlace] = usePlace(places)
-  const [ref, setRef] = useState(() => 'visit-' + newKey().slice(0, 8)), [on, setOn] = useState<string[]>([]), [given, setGiven] = useState<string[]>([]), [campaign, setCampaign] = useState(''), [order, setOrder] = useState(''), [busy, setBusy] = useState(false), [of, setOf] = useState<{ error: ApiError | null; result: Row | null }>({ error: null, result: null }), keys = useRef(new Map<string, string>()), subject = order.trim() || ref
+  const { v: { ref, given, campaign, order }, set, clear } = useDraft('rona.draft.visit', { ref: '', given: [] as string[], campaign: '', order: '' }, v => !!v.ref), [ticks, tick] = useState(picked), on = vials.map(k => k.id as string).filter(k => ticks[k]), [busy, setBusy] = useState(false), [of, setOf] = useState<{ error: ApiError | null; result: Row | null }>({ error: null, result: null }), slots = useRef(new Map<string, Slot>())
+  const choose = (n: Record<string, string>) => { sessionStorage.setItem(chosen, JSON.stringify(n)); tick(n) }, gave = (sku: string) => { const { [sku]: _, ...rest } = picked(); choose(rest); set(v => ({ ...v, given: v.given.includes(sku) ? v.given : [...v.given, sku] })) }, latest = useRef(gave); latest.current = gave
+  // A vial whose answer got lost is ticked off here once it turns out to be recorded.
+  useEffect(() => watchDraft(chosen, () => { const left = picked(); tick(was => { for (const k of Object.keys(was)) if (!left[k]) queueMicrotask(() => latest.current(k)); return left }) }), [])
+  useEffect(() => { const all = slots.current; return () => { for (const s of all.values()) release(s.key) } }, [])
   const send = async () => {
-    setBusy(true); let error: ApiError | null = null, result: Row | null = null; const sent: string[] = []
-    for (const sku of on) { const body = { location: here, sku, ref: subject, subject, ...(campaign.trim() ? { campaign: campaign.trim() } : {}) }, sig = JSON.stringify(body), key = keys.current.get(sig) ?? newKey(); keys.current.set(sig, key); try { result = await staff.do('sample.give', body, key); sent.push(sku); if (result.pending) break } catch (e) { error = e instanceof ApiError ? e : new ApiError('UNAVAILABLE'); break } }
-    setGiven(g => [...g, ...sent]); setOn(l => l.filter(s => !sent.includes(s))); setOf({ error, result }); setBusy(false); if (sent.length) done()
+    setBusy(true); setOf({ error: null, result: null }); let error: ApiError | null = null, result: Row | null = null; const now = ref || visitor(), subject = order.trim() || now; if (!ref) set(v => ({ ...v, ref: now }))
+    for (const sku of on) {
+      const body = { location: here, sku, ref: subject, subject, ...(campaign.trim() ? { campaign: campaign.trim() } : {}) }, sig = JSON.stringify(body), slot = slots.current.get(sig) ?? { key: newKey() }; slots.current.set(sig, slot)
+      try { result = await commit('sample.give', body, slot, { about: `${subject}:${sku}`, draft: { store: chosen, field: sku }, same: true }); slots.current.delete(sig); gave(sku); if (result.pending) break } catch (e) {
+        error = e instanceof ApiError ? e : new ApiError('UNAVAILABLE')
+        if (error.code === 'UNSURE') { const key = slot.key; hold(key, s => { release(key); slots.current.delete(sig); if (s.state === 'saved') { drop(key); done(); setOf({ error: null, result: {} }) } else setOf({ error: new ApiError('NOT_SAVED'), result: null }) }) }
+        break
+      }
+    }
+    setOf({ error, result }); setBusy(false); if (result) done()
   }
   return <form className="grid max-w-lg gap-4" onSubmit={e => { e.preventDefault(); if (here && on.length && !busy) send() }}>
     {places.length > 1 && <Field label={t('f.location')}><Select value={here} onChange={e => setPlace(e.target.value)}><option value="">{t('choose')}</option>{places.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>}
-    <fieldset><legend className="text-sm font-bold">{t('ds.vial')}</legend><p className="text-sm text-soft">{t('ds.give.what')}</p><ul className="mt-2 grid gap-2">{vials.map(k => <li key={k.id}><label className="flex min-h-14 items-center gap-3 rounded-md border border-line bg-surface px-3 has-checked:border-wine has-checked:bg-wash has-disabled:bg-paper"><input type="checkbox" className="size-5 shrink-0 accent-wine" disabled={busy || given.includes(k.id)} checked={on.includes(k.id) || given.includes(k.id)} onChange={e => { setOf({ error: null, result: null }); setOn(e.target.checked ? [...on, k.id] : on.filter(s => s !== k.id)) }} /><Dyed field={k.field} className="flex-1 font-bold">{k.name} · {k.code}</Dyed>{given.includes(k.id) && <Badge tone="good">{t('ds.sofar')}</Badge>}</label></li>)}</ul></fieldset>
+    <fieldset><legend className="text-sm font-bold">{t('ds.vial')}</legend><p className="text-sm text-soft">{t('ds.give.what')}</p><ul className="mt-2 grid gap-2">{vials.map(k => <li key={k.id}><label className="flex min-h-14 items-center gap-3 rounded-md border border-line bg-surface px-3 has-checked:border-wine has-checked:bg-wash has-disabled:bg-paper"><input type="checkbox" className="size-5 shrink-0 accent-wine" disabled={busy || given.includes(k.id)} checked={on.includes(k.id) || given.includes(k.id)} onChange={e => { setOf({ error: null, result: null }); choose(e.target.checked ? { ...ticks, [k.id]: 'x' } : Object.fromEntries(Object.entries(ticks).filter(([s]) => s !== k.id))) }} /><Dyed field={k.field} className="flex-1 font-bold">{k.name} · {k.code}</Dyed>{given.includes(k.id) && <Badge tone="good">{t('ds.sofar')}</Badge>}</label></li>)}</ul></fieldset>
     <Outcome of={of} done={t('ds.gave')} />
-    <div className="flex flex-wrap gap-3"><Button type="submit" busy={busy} disabled={!here || !on.length}>{on.length > 1 ? t('ds.givemany', { n: num(on.length) }) : t('ds.give')}</Button>{given.length > 0 && <Button look="plain" onClick={() => { setOf({ error: null, result: null }); setRef('visit-' + newKey().slice(0, 8)); setGiven([]); setOn([]); setOrder('') }}>{t('ds.nextvisitor')}</Button>}</div>
-    <details className="border-t border-line pt-2"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-wine">{t('ds.link')}</summary><div className="grid gap-4 pt-2"><Field label={t('ds.order')} optional hint={t('ds.order.what')}><Input maxLength={60} disabled={given.length > 0} value={order} onChange={e => setOrder(e.target.value)} /></Field><Field label={t('f.campaign')} optional><Input maxLength={80} value={campaign} onChange={e => setCampaign(e.target.value)} /></Field></div></details></form>
+    <div className="flex flex-wrap gap-3"><Button type="submit" busy={busy} disabled={!here || !on.length}>{on.length > 1 ? t('ds.givemany', { n: num(on.length) }) : t('ds.give')}</Button>{given.length > 0 && <Button look="plain" onClick={() => { setOf({ error: null, result: null }); choose({}); clear(); if (campaign) set(v => ({ ...v, campaign })) }}>{t('ds.nextvisitor')}</Button>}</div>
+    <details className="border-t border-line pt-2"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-wine">{t('ds.link')}</summary><div className="grid gap-4 pt-2"><Field label={t('ds.order')} optional hint={t('ds.order.what')}><Input maxLength={60} disabled={given.length > 0} value={order} onChange={e => set(v => ({ ...v, ref: v.ref || visitor(), order: e.target.value }))} /></Field><Field label={t('f.campaign')} optional><Input maxLength={80} value={campaign} onChange={e => set(v => ({ ...v, ref: v.ref || visitor(), campaign: e.target.value }))} /></Field></div></details></form>
 }
