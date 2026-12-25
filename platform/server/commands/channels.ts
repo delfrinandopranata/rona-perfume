@@ -227,12 +227,12 @@ define({
         if (l.kind === 'item_gross') acct = rec
         if (l.kind === 'platform_reimbursement') { const gross = i.lines.filter((x: Row) => x.order === l.order && x.kind === 'item_gross').reduce((a: number, x: Row) => a + x.amount, 0); if (o && gross + l.amount <= o.total) acct = rec; else { acct = 'suspense'; state = 'open'; note = 'Subsidy already inside the gross amount' } }
         if (!acct) { acct = 'suspense'; state = 'open'; note = 'Unknown line type' } if (!o) { state = 'open'; note ||= 'Order not found' }
-        put(acct, -l.amount); c.add('INSERT INTO statement_line(statement,n,ext_order,ext_line,kind,amount,order_id,state,note) VALUES(?,?,?,?,?,?,?,?,?)', st, n + 1, l.order, l.line, l.kind, l.amount, o?.order_id ?? null, state, note); if (state === 'open') variance(c, 'statement_line', `${conn.id}:${i.ext}:${n + 1}`, l.amount, note)
+        put(acct, -l.amount); c.add('INSERT INTO statement_line(statement,n,ext_order,ext_line,kind,amount,order_id,state,note) VALUES(?,?,?,?,?,?,?,?,?)', st, n + 1, l.order, l.line, l.kind, l.amount, o?.order_id ?? null, state, note); if (state === 'open') variance(c, 'statement_line', `${conn.id}:${i.ext}:${n + 1}`, l.amount, note, i.day)
       })
       put('clearing:marketplace', net)
       if (prev) for (const x of await c.db.all('SELECT jl.account,sum(jl.amount) n FROM journal j JOIN journal_line jl ON jl.journal=j.id WHERE j.entity=? AND j.ref IN (SELECT \'statement:\'||id FROM statement WHERE entity=? AND connection=? AND ext=?) GROUP BY jl.account', c.entity, c.entity, conn.id, i.ext)) put(x.account, -x.n)
       post(c, i.day, 'statement:' + st, prev ? 'Restated payout difference' : 'Marketplace payout', Object.entries(total))
-      if (net !== i.declared) variance(c, 'statement_net', `${conn.id}:${i.ext}`, i.declared - net, 'Declared net differs from its lines'); else c.add("UPDATE variance SET state='explained',note='Restated' WHERE entity=? AND kind='statement_net' AND ref=?", c.entity, `${conn.id}:${i.ext}`)
+      if (net !== i.declared) variance(c, 'statement_net', `${conn.id}:${i.ext}`, i.declared - net, 'Declared net differs from its lines', i.day); else c.add("UPDATE variance SET state='explained',note='Restated' WHERE entity=? AND kind='statement_net' AND ref=?", c.entity, `${conn.id}:${i.ext}`)
       c.object = st; return { id: st, net, difference: i.declared - net, rev: (prev?.rev ?? 0) + 1 }
     }
   },

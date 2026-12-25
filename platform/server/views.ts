@@ -11,7 +11,8 @@ import { resolveScan } from './commands/sales.ts'
 import { giftValueCode, tillGift } from './gift-value.ts'
 import { priceQuote } from './policy.ts'
 import { office } from './office.ts'
-import { asTable, withPast } from './archive.ts'
+import { asTable, pastLines, withPast } from './archive.ts'
+import { isMonth, marketDay } from './commands/finance.ts'
 import { channelViews } from './channel-views.ts'
 import { todo } from './today.ts'
 
@@ -135,8 +136,25 @@ export const views: Record<string, View> = {
   recall: { roles: ['safety', 'owner', 'manager'], async run(c, p) { const r = await c.db.must('RECALL', 'SELECT r.*,l.code lot_code FROM recall r JOIN lot l ON l.id=r.lot WHERE r.id=? AND r.entity=?', p.id, c.entity); return { ...r, items: await c.db.all("SELECT i.*,o.number,l.code lot_code,n.origin,n.shop FROM recall_item i LEFT JOIN connection n ON i.kind='listing' AND n.id=substr(i.target,1,instr(i.target,'/')-1) LEFT JOIN orders o ON o.id=i.target AND i.kind IN ('order','contact') LEFT JOIN lot l ON i.kind='lot' AND l.id=substr(i.target,1,instr(i.target,'@')-1) WHERE i.recall=? ORDER BY i.kind,i.target", r.id) } } },
   visits: { roles: ['adviser', 'manager', 'care'], async run(c) { const f = scoped(c, ['adviser', 'manager', 'care'], 's.location'); return { slots: await c.db.all(`SELECT s.*,l.name store,l.tz FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND (${f.sql}) ORDER BY s.starts LIMIT 60`, c.entity, c.now - 86400000, f.arg), bookings: await Promise.all((await c.db.all(`SELECT b.id,b.slot,b.name,b.state FROM booking b JOIN slot s ON s.id=b.slot WHERE b.entity=? AND s.starts>? AND (${f.sql}) LIMIT 60`, c.entity, c.now - 86400000, f.arg)).map(async b => ({ ...b, name: await unseal(c.env, 'contact', b.name) }))) } } },
   // Refused for a suspended entity or a role without export rights. Customer contacts are never part of it.
-  export: { roles: ['owner', 'finance'], async run(c, p) { need(c.actor.stepUp > c.now, 'STEP_UP', 403); const f = scoped(c, ['owner', 'finance'], 'o.location'), t: Record<string, string> = { orders: `SELECT o.number,o.origin,o.day,o.currency,o.total,o.tax,o.state,o.pay FROM orders o WHERE o.entity=? AND (${f.sql}) ORDER BY o.number LIMIT 5000`, journal: `SELECT j.day,j.ref,j.memo,l.account,l.amount,l.currency FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=? AND (1=1 OR ?='') ORDER BY j.at,l.n LIMIT 10000` }; need(Object.hasOwn(t, p.table ?? ''), 'TABLE', 400); need(p.table !== 'journal' || c.wide('owner', 'finance'), 'COMPANY_ONLY', 403)
-    const rows = await c.db.all(t[p.table], c.entity, f.arg); await c.db.batch([c.db.q('INSERT INTO audit(id,at,entity,person,op,correlation,object,detail) VALUES(?,?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, c.actor.person, 'data.export', c.correlation, p.table, JSON.stringify({ rows: rows.length }))]); return { rows, ...(p.table === 'journal' ? { archived: (await c.db.one("SELECT substr(upto,1,10) day FROM archive_mark WHERE entity=? AND kind='journal' AND n>0", c.entity))?.day ?? null } : {}) } } }
+  /** One month of orders or journal lines, a page at a time. Ask again with `next` until it is null. */
+  export: {
+    roles: ['owner', 'finance'], async run(c, p) {
+      need(c.actor.stepUp > c.now, 'STEP_UP', 403); need(['orders', 'journal'].includes(p.table ?? ''), 'TABLE', 400); need(p.table !== 'journal' || c.wide('owner', 'finance'), 'COMPANY_ONLY', 403)
+      const ym = p.month || marketDay(c).slice(0, 7); need(isMonth(ym), 'INPUT', 400, { field: 'month' }); const from = /^(past|here):(.*)$/.exec(p.after ?? '') ?? ['', p.table === 'journal' ? 'past' : 'here', ''], [day, last] = from[2].includes('|') ? from[2].split('|') : [ym, '']; need(day.startsWith(ym), 'INPUT', 400, { field: 'after' })
+      let rows: Row[], next: string | null = null, away = false
+      if (from[1] === 'past') { const x = await pastLines(c, ym, +from[2] || 0); rows = x.rows; away = !!x.away; next = x.next ? 'past:' + x.next : 'here:' }
+      else if (p.table === 'orders') {
+        const f = scoped(c, ['owner', 'finance'], 'o.location'), got = await c.db.all(`SELECT o.id,o.number,o.origin,o.day,o.currency,o.total,o.tax,o.state,o.pay FROM orders o INDEXED BY orders_day WHERE o.entity=?1 AND o.day>=?2 AND o.day<=?3 AND (o.day>?2 OR o.id>?4) AND (${f.sql.replace('?', '?5')}) ORDER BY o.day,o.id LIMIT 1000`, c.entity, day, ym + '-99', last, f.arg)
+        if (got.length === 1000) next = `here:${got.at(-1)!.day}|${got.at(-1)!.id}`; rows = got.map(({ id: _, ...r }) => r)
+      } else {
+        const got = await c.db.all('SELECT id,day,ref,memo FROM journal INDEXED BY journal_day WHERE entity=?1 AND day>=?2 AND day<=?3 AND (day>?2 OR id>?4) ORDER BY day,id LIMIT 500', c.entity, day, ym + '-99', last), of = new Map(got.map(r => [r.id, r]))
+        if (got.length === 500) next = `here:${got.at(-1)!.day}|${got.at(-1)!.id}`
+        rows = got.length ? (await c.db.all('SELECT l.journal,l.account,l.amount,l.currency FROM json_each(?) v CROSS JOIN journal_line l ON l.journal=v.value ORDER BY v.key,l.n', JSON.stringify(got.map(r => r.id)))).map(l => { const r = of.get(l.journal)!; return { day: r.day, ref: r.ref, memo: r.memo, account: l.account, amount: l.amount, currency: l.currency } }) : []
+      }
+      await c.db.batch([c.db.q('INSERT INTO audit(id,at,entity,person,op,correlation,object,detail) VALUES(?,?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, c.actor.person, 'data.export', c.correlation, p.table, JSON.stringify({ month: ym, rows: rows.length }))])
+      return { rows, next, ...(away ? { away: true } : {}) }
+    }
+  }
 }
 async function margin(c: Ctx, sku: string) {
   const lot = await c.db.one("SELECT unit_cost FROM lot WHERE entity=? AND sku=? AND state<>'rejected' ORDER BY received_at DESC LIMIT 1", c.entity, sku), out: Row[] = []

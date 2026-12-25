@@ -6,7 +6,7 @@ import { Ctx } from '../server/bus.ts'
 import { DAY, meter, sha } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
 import { packet } from '../server/filing.ts'
-import { answers, busyLots, closeMonths, proven, settle } from '../tools/archive.ts'
+import { answers, busyLots, closeMonths, downloads, proven, settle } from '../tools/archive.ts'
 import { prepare } from '../tools/load.ts'
 import { reconcile, restore, schemaFiles, take, later, carry } from '../tools/recovery.ts'
 import { blank, open, refuses, statements } from './rig.ts'
@@ -40,13 +40,13 @@ test('R014 every answer is the same before and after the move', async () => {
   const { t, sold } = await aged()
   try {
     const far = await t.shelf(), dry = await plan(new Ctx(t.env, t.w.ID.who.owner, t.now), 12), was = await sizes(t); for (let x; (x = await nextSeal(t.db));) await t.db.batch([t.db.q('INSERT INTO audit_seal(upto,digest,at) VALUES(?,?,?)', x.upto, x.digest, t.now)])
-    const lots = await busyLots(t), before = await answers(t, [sold.id], lots), costs: number[] = []
+    const lots = await busyLots(t), files = await downloads(t), before: Record<string, unknown> = { ...await answers(t, [sold.id], lots), ...files }, costs: number[] = []
     for (let r; (r = meter.read, await step(t.env, t.w.ID.entity, 12, t.now));) costs.push(meter.read - r); const now = await sizes(t)
     // Ninety-six packs a day have to fit beside the day's work, however large the tables are.
     assert(Math.max(...costs) < 6000, 'one pack read ' + Math.max(...costs))
     for (const k of kinds) assert(now[k] < was[k] * (k === 'movement' ? 0.7 : 0.5), `${k} ${was[k]} → ${now[k]}`)
     for (const r of dry.rows) { const n = (await t.db.one("SELECT sum(n) n FROM archive_pack WHERE state='done' AND kind=?", r.kind))!.n; assert.equal(n, r.n, 'the dry run counted ' + r.kind) }
-    const after = await answers(t, [sold.id], lots); assert.deepEqual(Object.keys(after), Object.keys(before)); for (const k of Object.keys(before)) assert.deepEqual(after[k], before[k], k)
+    const after: Record<string, unknown> = { ...await answers(t, [sold.id], lots), ...await downloads(t) }; assert.deepEqual(Object.keys(after), Object.keys(before)); for (const k of Object.keys(before)) assert.deepEqual(after[k], before[k], k)
     assert.deepEqual(await proven(t.db, far), []); await t.balanced(); assert.deepEqual(await reconcile(t.env.DB, (await take(t.env.DB, t.now)).totals).then(x => x.filter(y => !/marketplace/.test(y))), [])
     // A lot seen without its archive says so instead of looking complete.
     delete (t.env as any).ARCHIVE; const lot = await t.view('ID', 'owner', 'trace', { lot: t.w.ID.lot.S01 }); assert.equal(lot.away, true)
@@ -106,5 +106,16 @@ test('R014 a recovery copy from before the move is whole again, and an old pack 
     const far = await t.shelf(), copy = await take(t.env.DB, t.now); await settle(t, 'ID', 12); const after = await take(t.env.DB, t.now), more = await later(t.env.DB, copy); assert(!more.append.some(([n]) => /^archive_|carried|gone/.test(n)))
     for (const source of [copy, after]) { const b = await blank(); try { await restore(b.env.DB, source, schemaFiles().flatMap(statements)); assert.deepEqual(await reconcile(b.env.DB, source.totals), []); if (source === copy) { await carry(b.env.DB, more); const x = { ...b.env, ARCHIVE: t.env.ARCHIVE }, { view } = await import('../server/views.ts'), seen = await view(new Ctx(x, t.w.ID.who.owner, t.now), 'trace', { lot }), n = seen.movements.map((m: Row) => m.seq); assert.equal(new Set(n).size, n.length) } } finally { await b.close() } }
     assert((await far.one('SELECT count(*) n FROM pack'))!.n > 0); assert.equal((await sha('a')).length, 64)
+  } finally { await t.close() }
+})
+test('R014 a month stays until its tax file is accepted, and the dry run names it', async () => {
+  const { t } = await aged(60)
+  try {
+    await t.shelf(); const months = (await t.db.all("SELECT period FROM running WHERE entity=? AND kind='journal' ORDER BY period", t.w.ID.entity)).map(x => x.period as string), first = months[0], at = async () => (await t.view('ID', 'owner', 'archive', { months: '3' })).plan, file = (state: string) => t.db.batch([t.db.q("UPDATE doc SET state=? WHERE id=?", state, 'dc_filed_ID_' + first)])
+    assert.equal((await at()).open_month, null)
+    for (const state of ['draft', 'pending', 'rejected']) { await file(state); const p = await at(); assert.deepEqual([p.open_month, p.why, p.before], [first, 'file', first], state); assert.equal(p.rows.find((r: Row) => r.kind === 'journal').n, 0); assert.equal((await settle(t, 'ID', 3)).n, 0) }
+    // A correction that was accepted takes the place of the file that was refused.
+    await t.db.batch([t.db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES('dc_fix',?,'filing','','acknowledged',1,1,?,NULL,'made up',NULL,1)", t.w.ID.entity, JSON.stringify({ template: 'coretax_retail', month: first, corrects: 'dc_filed_ID_' + first }))]); assert.equal((await at()).open_month, null)
+    await t.db.batch([t.db.q("UPDATE period SET state='open' WHERE entity=? AND ym=?", t.w.ID.entity, first)]).catch(() => t.db.batch([t.db.q('DELETE FROM period WHERE entity=? AND ym=?', t.w.ID.entity, first)])); assert.deepEqual([(await at()).open_month, (await at()).why], [first, 'close'])
   } finally { await t.close() }
 })

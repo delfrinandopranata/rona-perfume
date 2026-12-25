@@ -64,3 +64,8 @@ test('R055 goods come back to a store that did not sell them, from the full rece
   const { o } = await t.web('ID', [{ sku: sku.S01, qty: 1 }]); await refuses(find((await t.db.one('SELECT number FROM orders WHERE id=?', o.id))!.number), 'NO_RETURN')
   await hire('back-guesser', ['cashier', second!]); for (let i = 0; i < 30; i++) await refuses(find('R-9' + i, 'back-guesser'), 'NO_RETURN'); await refuses(find(number, 'back-guesser'), 'SLOW_DOWN')
 })
+test('R050 a request for a second approval that arrives twice at once is asked once and answered twice', async () => {
+  const { sku, who } = t.w.ID, key = 'twice-at-once-0001', input = { day: '2026-12-10', lines: [{ account: 'cash', amount: 100 }, { account: 'write_off', amount: -100 }], evidence: 'Example', reason: 'Example' }; assert(sku.S01); who.finance.stepUp = t.now + 300000
+  const { run } = await import('../server/bus.ts'), both = await Promise.all([1, 2].map(() => run(t.env, who.finance, 'journal.adjust', input, key, t.now)))
+  assert(both[0].pending); assert.equal(both[0].pending, both[1].pending); assert.equal((await t.db.one("SELECT count(*) n FROM approval WHERE op='journal.adjust'"))!.n, 1)
+})
