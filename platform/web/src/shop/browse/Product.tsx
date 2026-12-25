@@ -24,7 +24,7 @@ function Page({ scent }: { scent: Scent }) {
   return <>
     <section data-field={field} className="bleed bg-(--field) text-(--on)"><div className="mx-auto grid max-w-7xl lg:min-h-[max(38rem,calc(100svh-7.5rem))] lg:grid-cols-[minmax(0,1fr)_27rem] lg:gap-8 lg:p-8 lg:pt-2">
       <div className={cn('@container relative grid overflow-clip', scent.own ? 'h-[min(48svh,100vw)] lg:h-auto' : 'min-h-[min(46svh,100vw)] content-end gap-6 px-4 pt-10 pb-6 sm:px-8 lg:content-center lg:py-0')}>
-        {!scent.own && <Spot family={scent.family} className="top-[-12%] right-[-16%] w-[min(62%,34rem)]" />}
+        {!scent.own && <Spot family={scent.family} className="top-[-12%] right-[-16%] w-[min(62%,34rem)] lg:top-[3%] lg:right-0 lg:w-[min(40%,22rem)]" />}
         <Word as="h1" name={scent.name} share={scent.own ? 94 : 115} high="50svh" className={scent.own ? 'absolute inset-x-0 top-[5%]' : 'relative text-left'} />
         {scent.own ? <div className="absolute inset-x-0 bottom-[6%] grid place-items-center"><Bottle key={small ? 'vial' : 'bottle'} scent={scent} kind={item.kind} eager sizes="(min-width: 1024px) 40vw, 60vw" className={cn((!opened || pick) && 'animate-[set-down_1s_var(--ease-pour)]', isSet(scent) || small ? 'h-[min(39svh,82vw)] lg:h-[min(68svh,44vw)]' : 'h-[min(35svh,74vw)] lg:h-[min(60svh,38vw)]')} /></div> : <div className="relative"><Vial scent={scent} lang={l} large /></div>}
       </div>

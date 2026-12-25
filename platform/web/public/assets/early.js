@@ -14,14 +14,14 @@
   }
   const first = slug === undefined ? undefined : known[slug], box = (tag, name, ...inside) => { const e = document.createElement(tag); e.className = name; e.append(...inside); return e }
   // The opening of Home and Product, class for class. A narrow phone wraps its menu and a wide product page has two columns, so there the page draws its own.
-  // `m-0` and `block` are spelled out because the first paint can come before the page's base styles count.
   const stage = () => {
-    const img = box('img', 'relative block size-full object-contain'), word = box('p', 'absolute inset-x-0 m-0 text-center font-display leading-[.78] tracking-[-.02em] whitespace-nowrap text-(--word) uppercase top-[5%] ' + (home ? 'lg:top-[4%]' : ''), slug)
+    const img = box('img', 'relative size-full object-contain'), word = box('p', 'absolute inset-x-0 text-center font-display leading-[.78] tracking-[-.02em] whitespace-nowrap text-(--word) uppercase top-[5%] ' + (home ? 'lg:top-[4%]' : ''), slug)
     img.width = 998; img.height = 1174; img.alt = ''; img.fetchPriority = 'high'; img.sizes = sizes; img.srcset = set(first); img.src = file(first) + '-480.webp'; word.style.fontSize = `min(${((home ? 92 : 94) / slug.length / .72).toFixed(2)}cqi, ${home ? 62 : 50}svh)`
     const all = box('div', '@container pointer-events-none absolute inset-x-0 top-43 z-[1] overflow-clip bg-(--field) sm:top-40 ' + (home ? 'h-[min(46svh,96vw)] lg:top-28 lg:h-[max(36rem,calc(100svh-7.5rem))]' : 'h-[min(48svh,100vw)]'), word,
       box('div', 'absolute inset-x-0 grid place-items-center ' + (home ? 'bottom-[5%] lg:bottom-[7%]' : 'bottom-[6%]'), box('div', 'relative aspect-[998/1174] animate-[set-down_1s_var(--ease-pour)] h-[min(35svh,74vw)] ' + (home ? 'lg:h-[min(62svh,33vw)] xl:h-[min(62svh,40vw)]' : ''), box('span', 'absolute inset-x-[-6%] bottom-[-4%] h-[12%] bg-[radial-gradient(closest-side,rgb(30_6_8/.42),transparent)]'), img)))
     all.id = 'early'; all.ariaHidden = 'true'; all.dataset.field = first
-    const put = () => { if (document.body) document.body.append(all); else requestAnimationFrame(put) }; put()
+    // Not before the style sheet counts: laid out without it, the drawing would jump into place. And not after the page itself stands, as in a tab opened in the background.
+    const put = () => { if (!document.documentElement.dataset.field) return; if (document.body && getComputedStyle(document.documentElement).getPropertyValue('--field')) document.body.append(all); else requestAnimationFrame(put) }; put()
   }
   // The shell takes this off again once the page itself stands.
   if (first) { document.documentElement.dataset.field = first; bottle(first); if (innerWidth >= 375 && (home || innerWidth < 1024)) stage() }

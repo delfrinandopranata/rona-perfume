@@ -195,6 +195,8 @@ test('an early picture leaves when the page shows something else or is touched',
   const { ctx, page } = await visit(390); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); await page.locator('#early').waitFor({ state: 'detached' })
   await page.route('**/shop/catalogue**', async r => { const a = await r.fetch(), b = await a.json(); await r.fulfill({ response: a, json: { ...b, items: b.items.filter((i: any) => i.slug !== 'pagi') } }) })
   await page.goto(`${x.base}/id/en`); await ready(page); assert.equal(await page.locator('#early').count(), 0); assert.equal(await page.locator('main section[data-field]').first().getAttribute('data-field'), 'floral'); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); assert.equal(await page.locator('#early').count(), 0); await ctx.close()
+  // A tab opened in the background gets no frames until it is looked at. The drawing must not arrive on top of a finished page.
+  const later = await visit(390); await later.page.addInitScript("window.held = []; const raf = requestAnimationFrame.bind(window); window.requestAnimationFrame = f => held ? held.push(f) : raf(f); window.show = () => { const all = held; held = null; all.forEach(f => raf(f)) }"); await later.page.goto(`${x.base}/id/en`); await ready(later.page); await later.page.evaluate('show()'); await later.page.waitForTimeout(300); assert.equal(await later.page.locator('#early').count(), 0); await later.ctx.close()
 })
 test('the first picture is asked for early and loaded once', { skip }, async () => {
   for (const [path, file] of [['id/en', 'bottle-fresh'], ['my/ms/scent/sela', 'bottle-floral']] as const) {
