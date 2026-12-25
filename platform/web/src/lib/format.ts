@@ -13,6 +13,10 @@ export function parseMoney(text: string, currency: string): number | null {
 export const date = (at: number | string | null | undefined, tz?: string) => at == null || at === '' ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeZone: typeof at === 'string' ? 'UTC' : tz }).format(new Date(at))
 export const dateTime = (at: number | null | undefined, tz?: string) => at == null ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: tz }).format(at)
 export const num = (n: number | null | undefined) => n == null ? '–' : new Intl.NumberFormat(locale()).format(n)
+/** Rates are kept in hundredths of a percent: 1100 is 11%. */
+export const percent = (bp: number) => num(bp / 100) + '%'
+/** Reads "11", "11,5" or "11.25 %" as a rate, or null while the text is unclear. */
+export const parsePercent = (text: string): number | null => { const m = /^(\d{1,3})(?:[.,](\d{1,2}))?%?$/.exec(text.replace(/\s/g, '')); return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null }
 export const volume = (ul: number) => num(ul / 1000) + ' ml'
 
 /** What the clock on the wall shows somewhere, as "2026-12-28T09:00", which is what a time field holds. */
