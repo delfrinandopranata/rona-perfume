@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { staff, useLoad, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
@@ -33,9 +33,11 @@ export default function Today() {
   }
   useLang(); const me = useMe(), d = useLoad<Row>(read, [], 60)
   useEffect(() => { if (d.data) setWork(d.data.work) }, [d.data])
+  // On a phone a long list of jobs would push the waiting work off the screen, so the first five show and the rest open on a tap.
+  const [all, show] = useState(false), nav = useRef<HTMLElement>(null)
   // The jobs are there before the figures are, and stay when those can't be read.
   const quick = starts.filter(([op]) => me.can.includes(op)), sells = me.can.includes('pos.sale'), till = useView(sells ? 'till' : 'me'), shut = sells && till.data && !till.data.shift
-  return <Page title={t('nav.today')} lead={t('td.lead')}>{quick.length > 0 && <nav aria-label={t('td.start')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{quick.map(([op, href, label], i) => <Button key={op} asChild look={i ? 'plain' : 'primary'} className={i ? '' : 'col-span-2'}><Link href={href}>{t(op === 'pos.sale' && shut ? 'till.open' : label)}</Link></Button>)}</nav>}<Ready of={d}>{c => {
+  return <Page title={t('nav.today')} lead={t('td.lead')}>{quick.length > 0 && <nav ref={nav} aria-label={t('td.start')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{quick.map(([op, href, label], i) => <Button key={op} asChild look={i ? 'plain' : 'primary'} className={i ? all || i < 5 || quick.length < 7 ? '' : 'max-sm:hidden' : 'col-span-2'}><Link href={href}>{t(op === 'pos.sale' && shut ? 'till.open' : label)}</Link></Button>)}{quick.length > 6 && !all && <Button look="quiet" size="sm" className="col-span-2 justify-self-start px-0 sm:hidden" onClick={() => { show(true); requestAnimationFrame(() => nav.current?.querySelectorAll('a')[5]?.focus()) }}>{t('td.more', { n: num(quick.length - 5) })}</Button>}</nav>}<Ready of={d}>{c => {
     const work = c.work as Row[], late = work.filter(x => x.late > 0), next = work.filter(x => !x.late), facts: [string, string][] = [['td.available', num(c.stock.available ?? 0)], ['td.blocked', num(c.stock.blocked ?? 0)]]
     if (c.deposits !== null) facts.push(['td.deposits', money(c.deposits, me.currency)])
     return <>{late.length > 0 && <Work title={t('td.first')} items={late} />}{next.length > 0 && <Work title={t('td.next')} items={next} />}{!work.length && <Notice tone="good" title={t('td.clear')}>{t('td.clear.at', { at: dateTime(d.at) })}</Notice>}

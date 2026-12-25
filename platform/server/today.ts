@@ -5,7 +5,7 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 
-export interface Task { id: string; n: number; /** How many of them are past their time. */ late: number; /** When the oldest one began. */ since: number | null; href: string; kind?: string }
+export interface Task { id: string; n: number; /** How many of them are past their time. */ late: number; /** When the oldest one began. */ since: number | null; /** When the newest order to pack came in, so a store can be told. */ newest?: number; href: string; kind?: string }
 interface Job {
   id: string; href: string
   /** Who can finish it. Never wider than the command or the screen behind the link. */
@@ -64,9 +64,9 @@ export async function todo(c: Ctx, asked: Row[]): Promise<Task[]> {
   const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
   const res = await c.db.batch([
     c.db.q("SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (SELECT value FROM json_each(?2)) AND state='review' AND editor<>?3 GROUP BY kind", c.entity, JSON.stringify(reviews), c.actor.person),
-    ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])
+    ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since${j.id === 'pick' ? `,max(${j.since}) newest` : ''} FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])
   const [papers, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
   if (asked.length) found.set('approval', { n: asked.length, late: 0, since: Math.min(...asked.map(a => a.created)) })
-  const list: Task[] = [...jobs.flatMap(j => { const r = found.get(j.id); return r?.n ? [{ id: j.id, n: r.n, late: r.late, since: r.since, href: j.href }] : [] }), ...papers.map(r => ({ id: 'review', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind }))]
+  const list: Task[] = [...jobs.flatMap(j => { const r = found.get(j.id); return r?.n ? [{ id: j.id, n: r.n, late: r.late, since: r.since, ...(r.newest ? { newest: r.newest } : {}), href: j.href }] : [] }), ...papers.map(r => ({ id: 'review', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind }))]
   return [...list.filter(x => x.late), ...list.filter(x => !x.late)]
 }

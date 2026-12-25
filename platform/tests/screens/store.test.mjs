@@ -225,3 +225,11 @@ test('rupiah gets its points while it is typed, the caret stays put, and an uncl
   await box.fill(''); await box.pressSequentially('12.500'); await dialog(p).getByLabel('Reason').focus(); assert.equal((await now())[0], '12.500'); await p.context().close()
   const m = await as('finance', '/staff/prices', 'MY', 390); await button(m, /^Change price/).first().click(); const rm = dialog(m).getByLabel('Amount'); await rm.fill(''); await rm.pressSequentially('1250.5'); assert.equal(await rm.inputValue(), '1250.5'); await dialog(m).getByLabel('Reason').focus(); assert.equal(await rm.inputValue(), '1,250.50'); await m.context().close()
 })
+test('on a phone the start page of a manager keeps the waiting work in sight, and the other jobs open on a tap', async () => {
+  const p = await as('manager', '/staff', 'ID', 390), links = p.getByRole('navigation', { name: 'Start' }), more = links.getByRole('button', { name: /more jobs$/ }); await more.waitFor(); const all = await links.locator('a').count(), seen = () => links.locator('a:visible').count(); assert.ok(all > 6); assert.equal(await seen(), 5)
+  await more.click(); assert.equal(await seen(), all); assert.equal(await more.count(), 0); await p.waitForTimeout(100); assert.equal(await p.evaluate(() => document.activeElement === document.querySelectorAll('nav[aria-label=Start] a')[5]), true, 'the keyboard goes on at the first new job')
+  await p.setViewportSize({ width: 1280, height: 800 }); await p.reload(); await links.locator('a').first().waitFor(); assert.equal(await seen(), all); assert.equal(await more.isVisible(), false);
+  // The person who approves a count sees who counted.
+  const k = await as('warehouse', '/staff'), lot = (await api(k, 'lots')).items.find(l => l.stock.some(s => s.bucket === 'available')), place = lot.stock.find(s => s.bucket === 'available').location; await k.evaluate(async input => { const r = await fetch('/api/v1/staff/do/count.submit', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) }); if (!r.ok) throw Error(await r.text()) }, { location: place, lot: lot.id, counted: 0 });
+  const m = await as('manager', '/staff/transfers?part=counts', 'ID', 390); await m.locator('main').getByText(/warehouse · /).first().waitFor();
+})
