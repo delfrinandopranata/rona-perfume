@@ -8,6 +8,7 @@ import { Badge, Button, Check, Dialog, Field, Input, Notice, Outcome, Page, Read
 import { Fold } from '../../ui/form.tsx'
 import { MonthStep } from '../finance/Path.tsx'
 import { holds, useMe } from '../me.ts'
+import { say } from '../office/parts.tsx'
 import { Act, Company, Figures, Parts, Row2, To, one, partOf, ref, text, useChoices, whole, why } from '../parts/index.tsx'
 import { refundShapes, useShift } from './Order.tsx'
 import { pair, readBank } from './bank.ts'
@@ -58,6 +59,6 @@ function Match({ line, all, first, done }: { line: Row; all: ReturnType<typeof c
     {twins && <Notice tone="warn">{t('py.equal')}</Notice>}{chosen.length > 0 && <Notice tone={gap > 0 ? 'warn' : gap < 0 ? 'bad' : 'good'} title={t('bk.chosen', { amount: money(sum, me.currency) })}>{t(gap > 0 ? 'bk.fee' : gap < 0 ? 'bk.under' : 'bk.even2', { amount: money(Math.abs(gap), me.currency) })}</Notice>}{gap > 0 && <Field label={t('bk.feenote')}><Input maxLength={200} value={note} onChange={e => setNote(e.target.value)} /></Field>}<Outcome of={act} /><Button type="submit" className={thumb} busy={act.busy} disabled={!chosen.length || gap < 0 || (gap > 0 && !note.trim())}>{t('py.match')}</Button></form>
 }
 function Import({ done }: { done: () => void }) {
-  const me = useMe(), [v, set] = useState(''), [account, setAccount] = useState(''), act = useDo(done), r = readBank(v, me.currency), sum = r.rows.reduce((a, x) => a + x.amount, 0)
+  const me = useMe(), [v, set] = useState(''), [account, setAccount] = useState(''), act = useDo(x => { say(t(x.kept ? 'bk.loaded.some' : 'bk.loaded', { n: num(x.added ?? 0), kept: num(x.kept ?? 0) })); done() }), r = readBank(v, me.currency), sum = r.rows.reduce((a, x) => a + x.amount, 0)
   return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); act.run('bank.import', { account: account.trim(), rows: r.rows }) }}><p className="text-sm">{t('bk.import.what')}</p><Field label={t('f.account')} hint={t('bk.account')}><Input maxLength={80} autoComplete="off" value={account} onChange={e => setAccount(e.target.value)} /></Field><Field label={t('bk.paste')} hint={t('bk.format', { example: me.currency === 'IDR' ? '2026-12-24; TRF-1001; 389.000' : '2026-12-24; TRF-1001; 119.00' })} error={r.bad.length ? t('bk.bad', { lines: r.bad.join(', ') }) : undefined}><Textarea rows={7} value={v} onChange={e => set(e.target.value)} /></Field>{r.rows.length > 0 && <p className="font-bold">{t('bk.sum', { n: r.rows.length, amount: money(sum, me.currency) })}</p>}{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" busy={act.busy} disabled={!r.rows.length || r.bad.length > 0 || !/^[A-Za-z0-9][\w.:-]*$/.test(account.trim())}>{t('bk.import')}</Button></form>
 }
