@@ -106,7 +106,9 @@ export const views: Record<string, View> = {
     const rows = [...await c.db.all(`SELECT ${counted} FROM doc WHERE entity=?2 AND kind IN (SELECT value FROM json_each(?3)) GROUP BY kind`, c.now, c.entity, JSON.stringify(wide)), ...(await Promise.all(near.map(k => { const f = placed(c, k); return c.db.all(`SELECT ${counted.replace('?1', '?')} FROM doc WHERE entity=? AND kind=? AND (${f.sql}) GROUP BY kind`, c.now, c.entity, k, f.arg) }))).flat()]
     return { items: rows }
   } },
-  doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', `SELECT *,${aboutDoc} about FROM doc WHERE id=? AND entity=?`, p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); return { ...x, history: await c.db.all('SELECT rev,state,person,note,at FROM doc_rev WHERE id=? ORDER BY at DESC LIMIT 50', d.id) } } },
+  doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', `SELECT *,${aboutDoc} about FROM doc WHERE id=? AND entity=?`, p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); const history = await c.db.all('SELECT h.rev,h.state,h.person,(SELECT name FROM staff t WHERE t.person=h.person AND t.entity=?2 LIMIT 1) name,h.note,h.at FROM doc_rev h WHERE h.id=?1 ORDER BY h.at DESC LIMIT 50', d.id, c.entity), last = history.find(h => h.rev === d.rev && h.state === d.state)
+    // Someone else sent it back, turned it down or stopped it. Whoever wrote it reads that first.
+    return { ...x, history, ...(last && ['draft', 'rejected', 'suspended'].includes(d.state) && last.person !== d.editor ? { back: { name: last.name, note: last.note, at: last.at } } : {}) } } },
   /** The list of the start page alone, for the counts in the menu. */
   work: { roles: all, run: async c => ({ work: await todo(c, await approvalsFor(c)) }) },
   approvals: { roles: all, run: async c => ({ items: await approvalsFor(c) }) },

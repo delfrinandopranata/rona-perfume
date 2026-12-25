@@ -62,14 +62,17 @@ export const jobs: Job[] = [
 /** `requests` are those this person may decide or made. A no, or no answer in time, is news for a day. */
 export async function todo(c: Ctx, requests: Row[]): Promise<Task[]> {
   const today = localDay(c.actor.market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
-  const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
+  const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), writes = Object.entries(kinds).filter(([, k]) => k.flow.review?.includes('draft') && c.has(...k.write)).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
   const res = await c.db.batch([
     c.db.q("SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (SELECT value FROM json_each(?2)) AND state='review' AND editor<>?3 GROUP BY kind", c.entity, JSON.stringify(reviews), c.actor.person),
+    // A draft that came back waits until it is sent again. A no or a stop is news for a week.
+    c.db.q("SELECT d.kind,count(*) n,min(h.at) since FROM doc d JOIN doc_rev h ON h.id=d.id AND h.rev=d.rev AND h.state=d.state WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?2)) AND d.state IN ('draft','rejected','suspended') AND d.editor=?3 AND h.person<>?3 AND h.at=d.updated AND (d.state='draft' OR h.at>?4) GROUP BY d.kind", c.entity, JSON.stringify(writes), c.actor.person, c.now - 7 * DAY),
     ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since${j.id === 'pick' ? `,max(${j.since}) newest` : ''} FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])
-  const [papers, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
+  const [papers, returned, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
   const asked = requests.filter(a => a.can), refused = requests.filter(a => a.mine && ['rejected', 'expired'].includes(a.state)).map(a => a.answer?.at ?? a.expires).filter(at => at > c.now - DAY)
   if (refused.length) found.set('refused', { n: refused.length, late: 0, since: Math.min(...refused) })
   if (asked.length) found.set('approval', { n: asked.length, late: 0, since: Math.min(...asked.map(a => a.created)) })
   const list: Task[] = [...jobs.flatMap(j => { const r = found.get(j.id); return r?.n ? [{ id: j.id, n: r.n, late: r.late, since: r.since, ...(r.newest ? { newest: r.newest } : {}), href: j.href }] : [] }), ...papers.map(r => ({ id: 'review', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind }))]
+  list.unshift(...returned.map(r => ({ id: 'returned', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind })))
   return [...list.filter(x => x.late), ...list.filter(x => !x.late)]
 }

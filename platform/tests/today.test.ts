@@ -73,3 +73,14 @@ test('whoever asked learns who said no and why, or that nobody answered, for a d
     t.now = (await mine(late)).expires + 1; assert.equal((await mine(late)).state, 'expired'); assert.equal((await news('finance')).n, 1, 'the no of three days ago is no longer news'); t.now += 86400000; assert.equal(await news('finance'), undefined)
   } finally { await t.close() }
 })
+test('whoever wrote a record learns who sent it back and why, until it is sent again', async () => {
+  const t = await open()
+  try {
+    const save = (o: any = {}) => t.do('MY', 'studio', 'doc.save', { kind: 'lotfile', subject: t.w.MY.lot.S01, data: { batch: 'B', quality: 'pass', retention_sample: 'S', packaging_copy: 'P', documents: ['x'] }, ...o }), news = async (who: string) => find((await t.view('MY', who, 'work')).work, 'returned', 'lotfile'), d = await save(), doc = () => t.view('MY', 'studio', 'doc', { id: d.id }), move = (who: any, rev: number, to: string, reason: string) => t.do('MY', who, 'doc.move', { id: d.id, rev, to, reason })
+    assert.equal(await news('studio'), undefined); assert.equal((await doc()).back, undefined); t.now += 1000; await move('studio', 1, 'review', 'Ready'); t.now += 1000; await move('safety', 1, 'draft', 'The batch number is missing a digit')
+    const safety = (await t.db.one('SELECT name FROM staff WHERE id=?', t.w.MY.who.safety.staff))!.name, seen = await doc(); assert.deepEqual(seen.back, { name: safety, note: 'The batch number is missing a digit', at: t.now }); assert.equal(seen.history[0].name, safety)
+    assert.equal((await news('studio')).n, 1); assert.equal((await news('studio')).href, '/staff/records/lotfile'); assert.equal(await news('safety'), undefined); t.now += 30 * 86400000; assert.equal((await news('studio')).n, 1, 'it waits as long as it takes'); t.now -= 30 * 86400000
+    await save({ id: d.id, rev: 1 }); assert.equal(await news('studio'), undefined); assert.equal((await doc()).back, undefined)
+    t.now += 1000; await move('studio', 2, 'review', 'Again'); t.now += 1000; await move('safety', 2, 'rejected', 'Wrong lot'); assert.equal((await news('studio')).n, 1); t.now += 8 * 86400000; assert.equal(await news('studio'), undefined)
+  } finally { await t.close() }
+})
