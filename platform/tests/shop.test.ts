@@ -10,6 +10,7 @@ import * as device from '../web/src/shop/lib/device.ts'
 import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
 import { alternates, href, indexable, parse } from '../web/src/shop/lib/route.ts'
+import { near, steps } from '../web/src/shop/lib/near.ts'
 import { facets, fromQuery, noFilters, search, slips, toQuery } from '../web/src/shop/lib/search.ts'
 import type { Filters } from '../web/src/shop/lib/search.ts'
 import { copy } from '../web/src/shop/copy.ts'
@@ -42,6 +43,13 @@ test('R048 filters survive the address bar and junk is ignored', () => {
   assert.deepEqual(fromQuery(toQuery(f)), f); assert.deepEqual(fromQuery('family=hack&max=-1&intensity=9'), noFilters)
 })
 test('R045 skipping every question ranks nothing', () => { const r = recommend(all.ID, { dislikes: [] }); assert(!answered({ dislikes: [] })); assert(r.length >= 4); assert(r.every(x => x.score === 0 && !x.reasons.length)) })
+test('a product page leads on to the nearest scents and says truly how they differ', () => {
+  for (const m of ['ID', 'MY'] as const) for (const of of all[m]) {
+    const got = near(all[m], of); assert(got.length > 0 && got.length <= 3); assert(!got.includes(of)); assert(got.every(x => !isSet(x))); if (isSet(of)) assert(got.every(x => x.own))
+    for (const to of got) for (const k of steps(of, to)) assert({ softer: to.intensity < of.intensity, stronger: to.intensity > of.intensity, brighter: to.brightness > of.brightness, deeper: to.brightness < of.brightness, warmer: to.warmth > of.warmth, cooler: to.warmth < of.warmth }[k], `${of.slug} to ${to.slug}: ${k}`)
+  }
+  const pagi = all.ID.find(x => x.slug === 'pagi')!; assert.deepEqual(steps(pagi, pagi), [])
+})
 test('R045 one disliked note outweighs a full match', () => {
   const like = { brightness: 'bright', warmth: 'cool', family: 'fresh', occasion: 'day' } as const
   assert.equal(recommend(all.ID, { ...like, dislikes: [] })[0]!.scent.slug, 'pagi'); assert.equal(recommend(all.ID, { ...like, dislikes: ['green tea'] }).at(-1)!.scent.slug, 'pagi')
