@@ -72,20 +72,19 @@ export async function run(env: Env, actor: Actor, op: string, raw: any, key: str
   const before = await prior()
   if (before) return before
   need(!cmd.step || approval || actor.stepUp > now, 'STEP_UP', 403)
-  if (cmd.dual && !approval) {
+  // The same request can arrive twice at once. Whatever stops the second one, the answer of the first is the right answer.
+  const again = async (e: unknown) => { const won = e instanceof Fail ? await prior() : null; if (won) return won; throw e }
+  if (cmd.dual && !approval) try {
     const approvers = await cmd.dual(c, input)
-    if (approvers) return ask(c, op, input, digest, key, approvers, scope)
-  }
-  const result: Row = (await cmd.run(c, input)) ?? {}
+    if (approvers) return await ask(c, op, input, digest, key, approvers, scope)
+  } catch (e) { return again(e) }
+  let result: Row
+  try { result = (await cmd.run(c, input)) ?? {} } catch (e) { return again(e) }
   if (!approval) c.stmts.unshift(c.db.guard('SESSION', "EXISTS(SELECT 1 FROM session s JOIN staff t ON t.id=s.staff JOIN entity e ON e.id=t.entity WHERE s.hash=? AND s.revoked=0 AND s.expires>? AND t.state='active' AND e.state='active')", actor.session, now))
   c.add('INSERT INTO idem(scope,op,k,digest,result,at) VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), now)
   c.add('INSERT INTO audit(id,at,entity,person,op,correlation,object,reason,revision,detail) VALUES(?,?,?,?,?,?,?,?,?,?)', newId('a'), now, actor.entity, actor.person, op, c.correlation, c.object || String(input.id ?? result.id ?? ''),
     scrub(String(input.reason ?? input.note ?? '')).slice(0, 300), c.revision ?? null, JSON.stringify({ input: redact(input), ...redact(c.detail), ...(approval ? { approval: approval.id, approver: approval.by } : {}) }))
-  try { await c.db.batch(c.stmts) } catch (e) {
-    const won = e instanceof Fail && e.code === 'DUPLICATE' ? await prior() : null
-    if (won) return won
-    throw translate(e)
-  }
+  try { await c.db.batch(c.stmts) } catch (e) { return again(translate(e)) }
   return result
 }
 

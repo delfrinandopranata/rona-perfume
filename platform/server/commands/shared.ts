@@ -7,8 +7,10 @@ export async function openIssue(c: Ctx, topic: string, ref: string) {
   const id = newId('dc')
   c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT ?1,?2,'issue',?3,'open',1,NULL,?4,NULL,?5,NULL,?6 WHERE NOT EXISTS(SELECT 1 FROM doc WHERE entity=?2 AND kind='issue' AND subject=?3 AND state<>'closed')", id, c.entity, ref, JSON.stringify({ topic, ref, owner: '', outcome: '', due: new Date(c.now + 2 * DAY).toISOString().slice(0, 10) }), c.actor.person, c.now)
 }
-export function variance(c: Ctx, kind: string, ref: string, amount: number, note: string, days = 7) {
-  c.add("INSERT INTO variance(id,entity,kind,ref,amount,currency,state,note,due,at) VALUES(?,?,?,?,?,?,'open',?,?,?) ON CONFLICT(entity,kind,ref) DO UPDATE SET amount=excluded.amount,state='open',note=excluded.note", newId('va'), c.entity, kind, ref, amount, c.actor.currency, note, c.now + days * DAY, c.now)
+/** The month a difference belongs to. A row written by an earlier version has no day and goes by the moment it was noticed. */
+export const varianceMonth = "substr(COALESCE(NULLIF(day,''),strftime('%Y-%m-%d',at/1000,'unixepoch')),1,7)"
+export function variance(c: Ctx, kind: string, ref: string, amount: number, note: string, day: string, days = 7) {
+  c.add("INSERT INTO variance(id,entity,kind,ref,amount,currency,state,note,due,at,day) VALUES(?,?,?,?,?,?,'open',?,?,?,?) ON CONFLICT(entity,kind,ref) DO UPDATE SET amount=excluded.amount,state='open',note=excluded.note,day=excluded.day", newId('va'), c.entity, kind, ref, amount, c.actor.currency, note, c.now + days * DAY, c.now, day)
 }
 /** A filing names the right tax office for its market, a real order, and a rejected original when it corrects one. */
 export async function filingOk(c: Ctx, d: Row, self?: string) {

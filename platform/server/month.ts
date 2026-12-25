@@ -1,5 +1,6 @@
 // The way from the tills to the tax file for one month: what is still open at each step, and what comes next.
 import { closeBlockers, isMonth, marketDay } from './commands/finance.ts'
+import { varianceMonth } from './commands/shared.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 
@@ -7,22 +8,27 @@ export interface Item { code: string; n?: number; id?: string }
 /** open: someone here can act. wait: the calendar, a second person or the tax office is next. later: an earlier step comes first. */
 export interface Step { id: 'tills' | 'payouts' | 'bank' | 'close' | 'file'; state: 'open' | 'wait' | 'later' | 'done'; items: Item[] }
 
-/** The month's tax file that counts now: a corrected one gives way to its correction. */
-const fileOf = (c: Ctx, ym: string) => c.db.one(`SELECT f.id,f.state FROM doc f WHERE f.entity=?1 AND f.kind='filing' AND json_extract(f.data,'$.template') IN ('coretax_retail','myinvois_month') AND json_extract(f.data,'$.month')=?2
-  AND NOT EXISTS(SELECT 1 FROM doc g WHERE g.entity=?1 AND g.kind='filing' AND json_extract(g.data,'$.corrects')=f.id) ORDER BY f.state='draft',f.updated DESC LIMIT 1`, c.entity, ym)
+/** Each month's tax file that counts now: a corrected one gives way to its correction. */
+async function filesOf(c: Ctx) {
+  const rows = await c.db.all(`SELECT f.id,f.state,json_extract(f.data,'$.month') ym FROM doc f WHERE f.entity=?1 AND f.kind='filing' AND json_extract(f.data,'$.template') IN ('coretax_retail','myinvois_month')
+    AND NOT EXISTS(SELECT 1 FROM doc g WHERE g.entity=?1 AND g.kind='filing' AND json_extract(g.data,'$.corrects')=f.id) ORDER BY f.state='draft',f.updated DESC`, c.entity), of = new Map<string, Row>()
+  for (const f of rows) if (!of.has(f.ym)) of.set(f.ym, f)
+  return of
+}
 
 export async function monthPath(c: Ctx, asked = '') {
   const now = marketDay(c).slice(0, 7)
-  // One index step per month, so a long journal costs no more than a short one.
-  const months = (await c.db.all(`WITH RECURSIVE m(d) AS (SELECT min(day) FROM journal WHERE entity=?1 UNION ALL SELECT (SELECT min(day) FROM journal WHERE entity=?1 AND day>substr(d,1,7)||'-99') FROM m WHERE d IS NOT NULL)
-    SELECT substr(d,1,7) ym,EXISTS(SELECT 1 FROM period p WHERE p.entity=?1 AND p.ym=substr(d,1,7) AND p.state='closed') closed FROM m WHERE d IS NOT NULL ORDER BY 1`, c.entity)).filter(m => m.ym <= now)
+  // The running totals keep a month also after its entries moved to the archive.
+  const [months, files] = await Promise.all([c.db.all("SELECT r.period ym,EXISTS(SELECT 1 FROM period p WHERE p.entity=r.entity AND p.ym=r.period AND p.state='closed') closed FROM running r WHERE r.entity=? AND r.kind='journal' AND r.period<=? ORDER BY r.period", c.entity, now), filesOf(c)])
   if (months.at(-1)?.ym !== now) months.push({ ym: now, closed: 0 })
-  const last = months.filter(m => m.closed).at(-1)?.ym, due = months.find(m => !m.closed && m.ym < now)?.ym ?? (last && (await fileOf(c, last))?.state !== 'acknowledged' ? last : now)
+  // The oldest month with work comes first. A file the tax office still has to answer gives way to a month where someone can act.
+  const past = months.filter(m => m.ym < now), stateOf = (m: Row) => files.get(m.ym)?.state as string | undefined
+  const due = (past.find(m => !m.closed || !['acknowledged', 'pending'].includes(stateOf(m) ?? '')) ?? past.find(m => stateOf(m) !== 'acknowledged'))?.ym ?? now
   const ym = isMonth(asked) && asked <= now ? asked : due, end = ym + '-99', closed = !!(months.find(m => m.ym === ym)?.closed ?? (await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, ym)))
-  const [stops, more, ask, file] = await Promise.all([closeBlockers(c, ym),
-    c.db.one(`SELECT (SELECT count(*) FROM variance WHERE entity=?1 AND state='open' AND kind='till' AND strftime('%Y-%m',at/1000,'unixepoch')<=?2) till,(SELECT count(*) FROM bank_entry WHERE entity=?1 AND state='open' AND day<=?3) bank,
+  const file = files.get(ym), [stops, more, ask] = await Promise.all([closeBlockers(c, ym),
+    c.db.one(`SELECT (SELECT count(*) FROM variance WHERE entity=?1 AND state='open' AND kind='till' AND ${varianceMonth}<=?2) till,(SELECT count(*) FROM bank_entry WHERE entity=?1 AND state='open' AND day<=?3) bank,
       (SELECT count(*) FROM statement s WHERE s.entity=?1 AND s.state='current' AND s.day<=?3 AND s.net>COALESCE((SELECT sum(b.amount) FROM bank_match b WHERE b.kind='statement' AND b.target=s.id),0)) unbanked`, c.entity, ym, end) as Promise<Row>,
-    c.db.one("SELECT id,requester FROM approval WHERE entity=? AND state='pending' AND op='period.close' AND expires>? AND json_extract(input,'$.ym')=? LIMIT 1", c.entity, c.now, ym), fileOf(c, ym)])
+    c.db.one("SELECT id,requester FROM approval WHERE entity=? AND state='pending' AND op='period.close' AND expires>? AND json_extract(input,'$.ym')=? LIMIT 1", c.entity, c.now, ym)])
   const n = (code: string) => stops.find(s => s.code === code)?.n ?? 0, some = (...x: [string, number][]): Item[] => x.filter(([, k]) => k > 0).map(([code, k]) => ({ code, n: k })), work = (id: Step['id'], items: Item[]): Step => ({ id, state: items.length ? 'open' : 'done', items })
   // A till that still waits for its count also has a difference. It is one piece of work, so it is named once.
   const tills = work('tills', some(['SHIFT_OPEN', n('SHIFT_OPEN')], ['TILL_GAP', n('SHIFT_OPEN') ? 0 : more.till], ['PAYMENT_UNRESOLVED', n('PAYMENT_UNRESOLVED')], ['REFUND_PENDING', n('REFUND_PENDING')]))
