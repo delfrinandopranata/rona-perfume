@@ -85,6 +85,10 @@ test('[R117] a new company reaches its first sale by hand', { timeout: 240000 },
   // The web shop says that it is not open yet, and sells once two people have opened it.
   const buyer = await x.page(); await buyer.goto(x.base + '/id/en'); await buyer.getByRole('heading', { name: 'Our web shop is not open in this country' }).waitFor(); assert.deepEqual(await sound(buyer, 'closed shop'), []); if (shots) await buyer.screenshot({ path: shots + '/walk-closed.png' })
   await step('Web shop'); await act(owner, 'Open the web shop'); await agree(check); await buyer.goto(x.base + '/id/en/collection'); await buyer.getByText('Pagi').first().waitFor()
+  // Later additions start from the same page. Delivery is on only once another person has approved the carrier's lane.
+  const extra = (p: Page, name: string) => p.locator('li').filter({ has: p.getByRole('heading', { name: new RegExp('^' + name) }) })
+  await to(shop, '/staff/setup'); await extra(shop, 'Delivery').getByText('Not on').waitFor(); await extra(shop, 'Delivery').getByRole('link').click(); await act(shop, 'New record', { Direction: 'Outward', Fee: '20000', 'Carrier accepts': 'yes' }, 'Save'); await send(shop)
+  await to(check, '/staff/setup'); await extra(check, 'Delivery').getByText('Waiting for you to check it.').waitFor(); await extra(check, 'Delivery').getByRole('link').click(); await approve(check); await to(shop, '/staff/setup'); await extra(shop, 'Delivery').getByText('On', { exact: true }).waitFor(); assert.deepEqual(await sound(shop, 'additions'), []); if (shots) await shop.screenshot({ path: shots + '/walk-more.png', fullPage: true })
   await to(owner, '/staff/setup'); await owner.getByText('11 of 11').first().waitFor(); await act(owner, 'Close the web shop'); await buyer.goto(x.base + '/id/en/order'); assert.equal(await buyer.getByRole('heading', { name: 'Our web shop is not open' }).count(), 0, 'an order can still be opened')
   await buyer.locator('main input').first().waitFor()
 })
