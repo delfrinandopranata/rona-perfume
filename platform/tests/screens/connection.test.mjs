@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
 
-const port = 5600 + process.pid % 300, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
+const port = 5800 + process.pid % 200, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
 let browser, server, s = {}
 before(async () => {
   if (!process.env.BASE_URL) {
