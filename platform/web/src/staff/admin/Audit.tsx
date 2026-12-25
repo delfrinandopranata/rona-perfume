@@ -5,6 +5,7 @@ import { ApiError, hooks, staff, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, num } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
+import { useKept } from '../../lib/router.tsx'
 import { inside } from '../../ui/form.tsx'
 import { Button, Dialog, Facts, Field, Input, Notice, Page, Ready, Section, Select, Table, fieldName, problem } from '../../ui/index.tsx'
 import { monthName } from '../finance/accounts.ts'
@@ -22,7 +23,7 @@ const who = (r: Row) => r.name ?? (['system', 'customer'].includes(r.person) ? t
 const called = (id: string, names: Names) => { const n = names[id]; return n ? [n.kind && (has('kind.' + n.kind) ? t('kind.' + n.kind) : n.kind.replaceAll('_', ' ')), n.name && (id.startsWith('cn_') ? channel(n.name) : n.name)].filter(Boolean).join(' · ') : id.startsWith('cu_') ? t('f.customer') : null }
 const subject = (r: Row, names: Names) => called(r.object ?? '', names) ?? (!r.object || inside.test(r.object) ? '–' : plain(r.object, names))
 export default function Audit() {
-  useLang(); const me = useMe(), [typed, type] = useState(''), [q, set] = useState<{ object: string; before: number }>({ object: '', before: 0 }), d = useView('audit', { object: q.object, before: q.before || undefined }), [on, open] = useState<Row | null>(null), names = (d.data?.names ?? {}) as Names
+  useLang(); const me = useMe(), [q, set] = useKept('find', { object: '', before: 0 }), [typed, type] = useState(q.object), d = useView('audit', { object: q.object, before: q.before || undefined }), [on, open] = useState<Row | null>(null), names = (d.data?.names ?? {}) as Names
   return <Page title={t('nav.audit')} lead={t('au.lead')} action={<Act op="audit.seal" size="md" label={t('au.seal')} lead={<p>{t('au.seal.lead')}</p>} done={r => <span className="break-all">{t('au.seal.done', { code: r.digest })}</span>} after={d.reload} />}>
     <form className="flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); set({ object: typed.trim(), before: 0 }) }}><Field label={t('au.object.hint')} className="w-72 max-w-full"><Input value={typed} onChange={e => type(e.target.value)} /></Field><Button type="submit" look="plain">{t('search')}</Button></form>
     <Ready of={d} empty={x => !x.items.length && t('none')}>{x => <><Away of={x} />{x.own && <Notice>{t('au.own')}</Notice>}<p className="text-sm text-soft">{(n => x.seal ? t('au.sealed', { at: dateTime(x.seal.at), n }) : t('au.unsealed', { n }))(x.unsealed > 1000 ? num(1000) + '+' : num(x.unsealed))}</p><Table caption={t('nav.audit')} rows={x.items as Row[]} id={r => String(r.seq)} onOpen={open} cols={[{ at: 'lead', head: t('au.action'), cell: r => did(r.op) }, { at: 'note', head: t('of.when'), cell: r => dateTime(r.at) }, { at: 'note', head: t('au.who'), cell: who }, { at: 'off', head: t('au.object'), cell: r => <span className="break-words">{subject(r, x.names)}</span> }, { at: 'fact', head: t('reason'), cell: r => r.reason || '–' }]} />

@@ -3,7 +3,7 @@ import { useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { useUrl } from '../../lib/router.tsx'
+import { useKept, useUrl } from '../../lib/router.tsx'
 import { useMe } from '../me.ts'
 import { Badge, Field, Input, More, Page, Ready, Select, State, Table } from '../../ui/index.tsx'
 import { Chips, Dyed, Figures, To, useChoices, volume } from '../parts/index.tsx'
@@ -12,7 +12,7 @@ const shown = ['available', 'reserved', 'picked', 'transit', 'quarantine', 'dama
 export const count = (l: Row, place = '', ...buckets: string[]) => (l.stock as Row[]).filter(s => (!place || s.location === place) && (!buckets.length || buckets.includes(s.bucket))).reduce((a, s) => a + s.qty, 0)
 export const bucketsOf = (l: Row, place = '') => shown.map(b => [b, count(l, place, b)] as const).filter(([, n]) => n)
 export default function Lots() {
-  useLang(); const me = useMe(), url = useUrl(), [q, setQ] = useState(''), [ask, setAsk] = useState(''), [place, setPlace] = useState(''), [state, setState] = useState(() => new URLSearchParams(url.split('?')[1] ?? '').get('state') ?? ''), d = useLong('lots', { q: ask, at: place, state }, 120), sums = useView('lotsums', { at: place }), pick = useChoices(), [seen, setSeen] = useState<Row | null>(null)
+  useLang(); const me = useMe(), url = useUrl(), [q, setQ] = useKept('q', ''), [ask, setAsk] = useState(q.trim()), [place, setPlace] = useKept('place', ''), [state, setState] = useKept('state', () => new URLSearchParams(url.split('?')[1] ?? '').get('state') ?? ''), d = useLong('lots', { q: ask, at: place, state }, 120), sums = useView('lotsums', { at: place }), pick = useChoices(), [seen, setSeen] = useState<Row | null>(null)
   // The server searches every lot, by lot, name, SKU or product barcode, and chooses by store and state. The old list stays until the answer is here.
   useEffect(() => { const h = setTimeout(() => setAsk(q.trim()), 250); return () => clearTimeout(h) }, [q]); useEffect(() => { if (d.data) setSeen(d.data) }, [d.data])
   const decides = ['lot.release', 'lot.reject'].some(op => me.can.includes(op)), soon = Date.now() + 90 * 86400000, sum = (...of: string[]) => ((sums.data?.stock ?? []) as Row[]).filter(r => of.includes(r.bucket)).reduce((a, r) => a + r.qty, 0), said = (n: number) => sums.data ? num(n) : '–', lots = new Map(((sums.data?.states ?? []) as Row[]).map(r => [r.state as string, r.n as number])), ready = ((sums.data?.stock ?? []) as Row[]).find(r => r.released && r.bucket === 'available')?.qty ?? 0

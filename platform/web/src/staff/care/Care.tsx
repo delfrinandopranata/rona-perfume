@@ -1,16 +1,16 @@
 // The care inbox. A request belongs to an outlet, so losing access to the outlet closes it to that person.
-import { useState } from 'react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
+import { useKept } from '../../lib/router.tsx'
 import { Badge, Check, Page, Ready } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { Late, soonest } from '../admin/Operations.tsx'
 import { Files, Quick } from '../office/parts.tsx'
 
 export default function Care() {
-  useLang(); const me = useMe(), org = useView('organisation'), people = useView('choices'), customers = useView('customers'), orders = useView('orders'), [mine, setMine] = useState(false), [shut, setShut] = useState(false), today = new Date().toISOString().slice(0, 10), held = me.grants.filter(g => ['care', 'adviser', 'manager'].includes(g.role)).map(g => g.location)
+  useLang(); const me = useMe(), org = useView('organisation'), people = useView('choices'), customers = useView('customers'), orders = useView('orders'), [mine, setMine] = useKept('mine', false), [shut, setShut] = useKept('shut', false), today = new Date().toISOString().slice(0, 10), held = me.grants.filter(g => ['care', 'adviser', 'manager'].includes(g.role)).map(g => g.location)
   const names = ((people.data?.people ?? []) as Row[]).map(p => ({ value: p.id as string, label: p.name as string })), places = ((org.data?.locations ?? []) as Row[]).filter(l => held.includes('*') || held.includes(l.id)).map(l => ({ value: l.id as string, label: l.name as string }))
   return <Page title={t('nav.care')} lead={t('ca.lead')}><Ready of={org}>{() => <Files tools={<div className="flex flex-wrap gap-x-6"><Check label={t('ca.mine')} checked={mine} onChange={e => setMine(e.target.checked)} /><Check label={t('ca.closed')} checked={shut} onChange={e => setShut(e.target.checked)} /></div>}
       kind="care" sort={soonest} focus={rows => <Late rows={rows} />} extra={(r, reload) => r.data.owner !== me.staff && r.state !== 'closed' && <Quick op="doc.save" label={t('op.take')} fixed={{ id: r.id, rev: r.rev, kind: 'care', subject: r.subject, data: { ...r.data, owner: me.staff } }} after={reload} />} label={t('ca.new')} title={r => r.data.topic} keep={r => (!mine || r.data.owner === me.staff) && (shut || r.state !== 'closed')} initial={{ location: places[0]?.value, owner: me.staff, due: new Date(Date.now() + 86400000).toISOString().slice(0, 10) }} hints={{ note: t('ca.note.hint') }} picks={{ location: places, owner: names, customer: ((customers.data?.items ?? []) as Row[]).map(c => ({ value: c.id, label: (c.name || t('cu.noname')) + ' · ' + c.id.slice(-5) })), order: ((orders.data?.items ?? []) as Row[]).map(o => ({ value: o.id, label: o.number })) }}

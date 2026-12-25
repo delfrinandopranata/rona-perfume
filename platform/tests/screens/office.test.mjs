@@ -248,3 +248,11 @@ test('a record that was sent back opens with who did it, why and what comes next
   await s.reload(); await s.getByRole('link', { name: /Batch release file: sent back to you/ }).first().click(); await s.locator('main tbody tr').filter({ hasText: 'draft' }).filter({ hasText: 'B-1' }).first().getByRole('button').first().click()
   await dialog(s).getByText(/sent this back: A digit is missing/).waitFor(); await dialog(s).getByText('Correct it, save it and send it for review again.').waitFor(); await wide(s); await s.context().close()
 })
+test('Back shows a list with its search and filters as they were left, and a link shows it fresh', async () => {
+  const s = await person('manager', '/staff/lots', 1100), main = s.locator('main'), find = main.getByRole('searchbox'), code = (await api(s, 'lots?at=' + at)).items[0].code, store = main.getByRole('combobox').first()
+  const left = async () => { await main.getByRole('link', { name: code, exact: true }).waitFor(); assert.equal(await find.inputValue(), code); await store.locator(`option[value="${at}"]`).waitFor({ state: 'attached' }); assert.equal(await store.inputValue(), at) }
+  await find.fill(code); await store.selectOption(at); await main.getByRole('link', { name: code, exact: true }).click(); await s.waitForURL('**/staff/lots/*'); await s.goBack(); await left(); await s.reload(); await left()
+  await s.getByRole('link', { name: 'Orders', exact: true }).first().click(); await s.waitForURL('**/staff/orders'); assert.equal(await main.getByRole('searchbox').inputValue(), ''); const state = main.getByLabel('Status'); await state.selectOption('done'); await s.goBack(); await left(); await s.goForward(); await main.getByRole('searchbox').waitFor(); assert.equal(await state.inputValue(), 'done')
+  await s.goBack(); await left(); await s.getByRole('link', { name: 'Orders', exact: true }).first().click(); await main.getByLabel('Channel').waitFor(); await s.getByRole('link', { name: 'Stock and lots', exact: true }).first().click(); await s.waitForURL('**/staff/lots'); await find.waitFor(); assert.equal(await find.inputValue(), '', 'a link opens the page fresh')
+  await s.context().close()
+})

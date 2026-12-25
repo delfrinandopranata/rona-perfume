@@ -5,7 +5,7 @@ import { contact, get, heard, held, hooks, post, staff } from '../lib/api.ts'
 import { dateTime, num } from '../lib/format.ts'
 import { has, langs, setLang, t, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
-import { Link, go, match, useUrl } from '../lib/router.tsx'
+import { Link, go, keepFor, match, useUrl } from '../lib/router.tsx'
 import { begin, drop, loose, sent, tend } from '../lib/unsure.ts'
 import type { Sent } from '../lib/unsure.ts'
 import { install, useApp } from '../lib/app.ts'
@@ -104,6 +104,7 @@ export default function Shell() {
   const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!
   const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm lg:min-h-9 pointer-coarse:min-h-11', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}><span className="flex-1">{t(r.nav!.label)}</span><Count of={counts.get(r.path)} on={on} /></Link></li> })}</ul></div> })}</nav>
   const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" />{packs && <><Sound /><Asleep me={me} /></>}<Button look="plain" onClick={async () => { await quitPush(); await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button>{app.install === 'ask' && <Button look="plain" onClick={install}>{t('app.install')}</Button>}{app.install === 'manual' && <p className="text-soft">{t('app.install.ios')}</p>}</div>
+  keepFor(me.person)
   return <MeContext.Provider value={me}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:p-3">{t('nav.skip')}</a>
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">

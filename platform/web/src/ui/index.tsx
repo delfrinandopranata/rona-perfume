@@ -12,6 +12,7 @@ import { twMerge } from 'tailwind-merge'
 import type { ApiError, Loaded, Long, Row } from '../lib/api.ts'
 import { dateTime, num } from '../lib/format.ts'
 import { has, t, useLang } from '../lib/lang.ts'
+import { useKept } from '../lib/router.tsx'
 
 export const cn = (...c: ClassValue[]) => twMerge(clsx(c))
 const button = cva('inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition-[color,background-color,scale] duration-150 motion-safe:enabled:active:scale-[.97] motion-safe:[a]:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:opacity-55 aria-busy:cursor-progress', {
@@ -104,7 +105,7 @@ const spots: Record<Spot, string> = { lead: 'order-1 flex-1 basis-1/2 text-base 
 const DRAWN = 200
 /** A table from 640 px up and cards below, so nothing scrolls sideways on a phone. The first cell heads its card. Columns that name their spot make a compact row instead of a card. */
 export function Table<R>({ rows: all, whole, cols, id, caption, onOpen }: { rows: R[]; /** Draws every row, for a list that already grows on request. */ whole?: boolean; cols: Col<R>[]; id: (r: R) => string; caption: string; onOpen?: (r: R) => void }) {
-  const tight = cols.some(c => c.at), [most, set] = useState(DRAWN), rows = whole ? all : all.slice(0, most)
+  const tight = cols.some(c => c.at), [most, set] = useKept('rows.' + caption, DRAWN), rows = whole ? all : all.slice(0, most)
   if (!rows.length) return <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{t('none')}</p>
   return <><table className="block w-full text-sm sm:table"><caption className="sr-only">{caption}</caption>
     <thead className="sr-only sm:not-sr-only sm:table-header-group"><tr className="border-b border-edge text-left">{cols.map((c, i) => c.head ? <th key={i} scope="col" className={cn('px-3 py-2 text-xs text-soft', c.num && 'text-right')}>{c.head}</th> : <td key={i} />)}</tr></thead>
