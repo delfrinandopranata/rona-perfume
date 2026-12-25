@@ -36,7 +36,7 @@ export function placeOf(step: string, ym: string, i?: Item) {
 }
 export const itemText = (i: Item, market: string) => { const k = 'mo.' + i.code; return t(has(k + '.' + market) ? k + '.' + market : k, { n: num(i.n ?? 0) }) }
 /** The step's mark: a tick when done, a clock when somebody else is next, otherwise its number. */
-export const Mark = ({ n, state }: { n: number; state: Step['state'] }) => <span aria-hidden className={cn('grid size-7 shrink-0 place-items-center rounded-full text-sm font-bold', state === 'open' ? 'bg-wine text-paper' : state === 'done' ? 'bg-good-wash text-good' : state === 'wait' ? 'bg-warn-wash text-warn' : 'border border-edge text-soft')}>{state === 'done' ? <Check className="size-4" /> : state === 'wait' ? <Clock className="size-4" /> : n}</span>
+export const Mark = ({ n, state }: { n: number; state: Step['state'] }) => <span aria-hidden className={cn('grid size-7 shrink-0 place-items-center rounded-full text-sm leading-none font-bold', state === 'open' ? 'bg-wine text-paper' : state === 'done' ? 'bg-good-wash text-good' : state === 'wait' ? 'bg-warn-wash text-warn' : 'border border-edge text-soft')}>{state === 'done' ? <Check className="size-4" /> : state === 'wait' ? <Clock className="size-4" /> : n}</span>
 
 /** Wraps a screen that is one step of the month. People who do not work on the company's books see the screen alone. */
 export function MonthStep({ at, ym, children }: { at: string; ym?: string; children: ReactNode }) {

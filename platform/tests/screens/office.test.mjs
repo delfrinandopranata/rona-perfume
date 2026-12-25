@@ -172,3 +172,7 @@ test('a half-filled window asks before it closes, and an empty one just closes',
   await out(); await d.getByRole('button', { name: 'Discard' }).click(); await gone(f); await button(f, 'New record').click(); assert.equal(await d.getByLabel('Label').inputValue(), '')
   await d.getByLabel('Tax class').fill('gift2'); await d.getByLabel('Label').fill('Gift'); await d.getByLabel('Rate', { exact: true }).fill('5'); await d.getByLabel('Text on the invoice').fill('Made-up'); await d.getByLabel('Starts').fill(day(3)); await button(d, 'Save').click(); await gone(f); await f.context().close()
 })
+test('figures and lists stay on the screen with text at twice the size', async () => {
+  const big = await browser.browserType().launch({ args: ['--blink-settings=defaultFontSize=32'] }), was = browser; browser = big
+  try { for (const [role, path] of [['finance', '/staff/books'], ['buyer', '/staff/transfers?part=reorder'], ['manager', '/staff/performance'], ['finance', '/staff/payments']]) { const p = await person(role, path, 390); await p.locator('main h1').waitFor(); await p.locator('main dl, main tbody tr, main form').first().waitFor(); await p.waitForTimeout(300); await wide(p); await p.context().close() } } finally { browser = was; await big.close() }
+})
