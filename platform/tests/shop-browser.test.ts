@@ -121,6 +121,11 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1
   await page.goto(`${x.base}/${code}/scent/${slug}`); await ready(page); assert.equal(await page.getByText(words).count(), 0); const d = (await rig.db.one("SELECT id,rev FROM doc WHERE kind='review' AND data LIKE ?", `%${words}%`))!; await rig.do(m, 'marketing', 'doc.move', { id: d.id, rev: d.rev, to: 'approved', reason: 'Read' }); await page.reload(); await page.getByText(words).waitFor(); await sound(page, at('product-review'))
   assert.deepEqual(wrong, []); await ctx.close()
 })
+test('visit times can be narrowed to one store', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2); await page.route('**/slots?*', r => r.fulfill({ json: { items: ['A', 'B', 'B'].map((store, i) => ({ id: 's' + i, service: 'consultation', starts: Date.now() + 86400000 * (i + 1), langs: 'en', store: 'Store ' + store, tz: 'Asia/Kuala_Lumpur', free: 1 })) } }))
+  await page.goto(`${x.base}/my/en/visit`); await ready(page); const times = page.locator('main input[type=radio]'); await times.first().waitFor(); assert.equal(await times.count(), 3); await times.first().check()
+  await page.getByLabel(s('store'), { exact: true }).selectOption('Store B'); assert.equal(await times.count(), 2); assert.equal(await page.locator('main input[type=radio]:checked').count(), 0); await sound(page, 'visit-stores@390'); assert.deepEqual(wrong, []); await ctx.close()
+})
 test('book, find and cancel a store visit in each language', { skip }, async () => {
   for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1440], ['MY', 'my/en', 2, 390]] as const) {
     const { ctx, page, wrong } = await visit(width), s = say(l), button = (name: string) => page.getByRole('button', { name, exact: true }); await page.goto(`${x.base}/${code}/visit`); await ready(page); await button(s('vi_book')).click(); await page.getByText(s('vi_need_slot')).waitFor(); await page.getByText(s('vi_need_name')).waitFor(); await sound(page, `${code}-visit-error@${width}`)

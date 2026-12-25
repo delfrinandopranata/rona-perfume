@@ -143,7 +143,7 @@ export const storeViews: Record<string, View> = {
     roles: countRoles, async run(c, p) {
       if (!p.location) return { items: [] }
       c.at(p.location, ...countRoles)
-      const rows = await c.db.all(`SELECT l.id,l.code,l.expiry,k.id sku,k.code sku_code,k.kind,k.volume_ul,n.name,${ground('n')},(SELECT json_group_array(value) FROM alias a INDEXED BY alias_target WHERE a.entity=l.entity AND a.kind='barcode' AND a.state='active' AND a.target=k.id) codes FROM stock s INDEXED BY stock_place JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 ORDER BY n.name,k.volume_ul,l.code LIMIT 400`, c.entity, p.location)
+      const rows = await c.db.all(`SELECT l.id,l.code,l.expiry,k.id sku,k.code sku_code,k.kind,k.volume_ul,n.name,${ground('n')},(SELECT json_group_array(value) FROM alias a INDEXED BY alias_target WHERE a.entity=l.entity AND a.kind='barcode' AND a.state='active' AND a.target=k.id) codes FROM stock s INDEXED BY stock_place JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 ORDER BY n.name,k.volume_ul,l.code LIMIT ${RANGE}`, c.entity, p.location)
       return { items: rows.map(r => ({ ...r, codes: JSON.parse(r.codes) })) }
     }
   },

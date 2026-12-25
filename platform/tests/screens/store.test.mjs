@@ -100,6 +100,13 @@ test('a range of 260 products is drawn in steps, and a count offers every lot', 
   await button(o, 'Show more').click(); await o.waitForTimeout(100); assert.equal(await o.locator('main tbody tr').count(), 260); assert.equal(await button(o, 'Show more').count(), 0)
   const w = await as('warehouse', '/staff/transfers'), asked = w.waitForRequest(/staff\/lots\?.*n=1000/); await button(w, 'Record a count').click(); await asked
 })
+test('a store with 260 lots is counted in steps, by search or by scan, and nothing typed is lost', async () => {
+  const w = await as('warehouse', '/staff', 'MY', 390); await w.route(/api\/v1\/staff\/sheet/, async r => { const res = await r.fetch(), j = await res.json(), one = j.items[0]; j.items = Array.from({ length: 260 }, (_, i) => ({ ...one, id: 'x' + i, code: 'LOT-' + String(i).padStart(3, '0') })); await r.fulfill({ response: res, json: j }) })
+  await w.goto(base + '/staff/transfers?part=sheet'); await place(w, 'Bangsar'); const f = w.locator('main ul input'); await f.first().waitFor(); await see(w, '100 of 260 rows are shown.'); assert.equal(await f.count(), 100)
+  await f.nth(0).fill('3'); const find = w.getByLabel('Lot, name or SKU'); await find.fill('lot-259'); await w.waitForTimeout(100); assert.equal(await f.count(), 1); await f.first().fill('7'); await see(w, 'Send counts (2)')
+  await find.press('Enter'); await find.fill(''); await w.waitForTimeout(100); assert.equal(await f.nth(0).inputValue(), '3'); await button(w, 'Show more').click(); await see(w, '200 of 260 rows are shown.'); await see(w, 'Send counts (2)'); await f.nth(0).fill('')
+  assert.ok(await w.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the page scrolls sideways')
+})
 test('one sample per visitor, and a new code for the next', async () => {
   const p = await as('adviser', '/staff/discovery?part=give'); if (await p.getByLabel('Location').count()) await fill(p, { Location: 'Senopati' }); const vial = n => p.getByRole('checkbox', { name: n }); await vial(/Pagi/).check(); await vial(/Sela/).check(); await button(p, 'Give 2 samples').click(); await see(p, 'Sample recorded.')
   assert.ok(await vial(/Pagi/).isDisabled()); assert.ok(await button(p, 'Give a sample').isDisabled()); assert.equal((await api(p, 'discovery')).given.reduce((n, g) => n + g.units, 0), 2)
