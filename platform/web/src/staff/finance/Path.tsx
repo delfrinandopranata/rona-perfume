@@ -29,6 +29,7 @@ export function placeOf(step: string, ym: string, i?: Item) {
   if (c === 'SHIFT_OPEN' || c === 'TILL_GAP') return '/staff/shifts'
   if (c === 'REFUND_PENDING') return '/staff/payments?part=refunds'
   if (c === 'PAYOUT_GAP') return '/staff/settlement?tab=gaps'
+  if (c === 'NO_SELLER') return '/staff/records/tax_profile'
   if (c === 'CLOSE_ASKED') return '/staff/approvals'
   if (step === 'file') return i?.id ? '/staff/filings/' + encodeURIComponent(i.id) : '/staff/filings?ym=' + ym
   return step === 'close' ? '/staff/books?ym=' + ym : home[step]

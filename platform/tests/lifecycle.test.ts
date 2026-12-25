@@ -25,6 +25,10 @@ test('R052 one line ships, the other is cancelled, and the money adds up to noth
   const refund = (amount: number) => t.dual('ID', 'finance', 'controller', 'refund.request', { order: o.id, tender, amount, reason: 'Cancelled unit' })
   await refuses(refund(b.net + 1), 'REFUND_CEILING')
   await t.do('ID', 'finance', 'refund.confirm', { id: (await refund(b.net)).id, outcome: 'confirmed', reference: 'OUT-0009' })
+  // The bank shows the refund later. It clears the transfer once, and only for the same amount.
+  const seen = async (reference: string, amount: number) => { await t.do('ID', 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference, amount, day: '2026-12-10' }] }); return (await t.db.one('SELECT id FROM bank_entry WHERE reference=?', reference))!.id }, open = (await t.view('ID', 'finance', 'settlements')).outgoing.find((x: any) => x.kind === 'refund' && x.amount === b.net), clearing = await t.account('ID', 'clearing:transfer')
+  await refuses(t.do('ID', 'finance', 'bank.book', { bank: await seen('OUT-A', -b.net - 1), as: 'refund', target: open.id }), 'BANK_DIFFERENCE'); await t.do('ID', 'finance', 'bank.book', { bank: await seen('OUT-B', -b.net), as: 'refund', target: open.id }); assert.equal(await t.account('ID', 'clearing:transfer') - clearing, b.net)
+  await refuses(t.do('ID', 'finance', 'bank.book', { bank: await seen('OUT-C', -b.net), as: 'refund', target: open.id }), 'TARGET')
   assert.equal(await t.account('ID', 'deposits'), deposits)
   const earned = (await t.db.one("SELECT delta FROM points WHERE kind='earned' AND ref=?", o.id))!.delta
   assert.equal(earned, Math.floor((a.net + 15001) / 10000))
