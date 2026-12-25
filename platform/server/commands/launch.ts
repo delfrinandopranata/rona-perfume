@@ -10,6 +10,8 @@ const shapes: Record<string, Check> = {
   product: obj({ key: id, house: s(80), name: s(80), kind: oneOf('bottle', 'partner', 'vial', 'kit'), ml: int(1, 5000), price: int(1), barcode: opt(s(64)), family: opt(oneOf('fresh', 'floral', 'woody', 'amber', 'mixed')), concentration: opt(s(40)), intensity: opt(int(1, 5)) }), supplier: obj({ key: id, legal_name: s(), rights: s(200) }),
   opening: obj({ key: id, sku: id, lot: s(64), qty: int(1, 1000000), unit_cost: int(), expiry: opt(day) }), order: obj({ key: id, total: int(1), paid: int(), promised: day })
 }
+/** The most one row of stock may be worth. A whole sheet of such rows still adds up exactly. */
+const MOST = 1e13
 interface Kept extends Row { n: number; made: string; why: string }
 /** The accepted rows of a sheet that nothing was made from yet, and what they are worth together. */
 export async function waiting(c: Ctx, batch: string) {
@@ -56,6 +58,8 @@ async function stock(c: Ctx, batch: string, rows: Kept[], location: string) {
     lots.add(name); Object.assign(r, { made: newId('lt'), item: k!.id, own: k!.hk === 'own' ? 'own' : 'purchased', until: r.expiry ? isoToMs(r.expiry) : null })
   }
   const kept = rows.filter(r => r.made), made = JSON.stringify(kept), of = (k: string) => `json_extract(value,'$.${k}')`, worth = kept.reduce((a, r) => a + r.qty * r.unit_cost, 0)
+  // Another sheet approved at the same moment may name the same lot. Only one of them makes it.
+  c.guard('LOT_EXISTS', "NOT EXISTS(SELECT 1 FROM json_each(?2) v CROSS JOIN lot l INDEXED BY lot_code ON l.entity=?1 AND l.code=json_extract(v.value,'$.lot') WHERE l.sku=json_extract(v.value,'$.item'))", c.entity, made)
   c.add(`INSERT INTO lot(id,entity,sku,code,ownership,unit_cost,expiry,received_at,state) SELECT ${of('made')},?1,${of('item')},${of('lot')},${of('own')},${of('unit_cost')},${of('until')},?2,'quarantine' FROM json_each(?3)`, c.entity, c.now, made)
   c.add(`INSERT INTO movement(entity,lot,qty,to_loc,to_bucket,reason,ref,person,at) SELECT ?1,${of('made')},${of('qty')},?2,'quarantine','receive',${of('made')},?3,?4 FROM json_each(?5)`, c.entity, location, c.actor.person, c.now, made)
   post(c, at, 'opening:' + batch, 'Opening stock', [['inventory', worth], ['opening_balance', -worth]])
@@ -74,7 +78,7 @@ define({
   'onboard.apply': {
     roles: ['buyer', 'finance', 'owner'], wide: true, async dual(c, i) { await agreed(c, i); need((await rehearse(c, i.id)).ready, 'NOTHING_MADE'); return ['owner', 'finance'] },
     // The number of rows and their worth are part of the request, so the second person approves what the first one saw.
-    input: { id, location: opt(id), rows: int(1, 200), worth: int() },
+    input: { id, location: opt(id), rows: int(1, 200), worth: int(0, 200 * MOST) },
     async run(c, i) {
       const w = await agreed(c, i); await make(c, i.id, w, i.location)
       const made = w.rows.filter(r => r.made).length; need(made, 'NOTHING_MADE')
@@ -86,7 +90,7 @@ define({
   'shop.open': {
     roles: ['owner'], wide: true, step: true, input: { open: bool, reason: s() }, dual: (_, i) => i.open ? ['owner', 'finance', 'safety'] : null,
     async run(c, i) {
-      if (i.open) { const missing = (await setup(c)).steps.filter(x => x.needed && x.n === 0).map(x => x.id); need(!missing.length, 'NOT_READY', 409, { missing }) }
+      if (i.open) { const x = await setup(c), missing = x.steps.filter(y => y.needed && y.n === 0).map(y => y.id); need(!missing.length, 'NOT_READY', 409, { missing }); need(x.ready, 'NO_PRODUCT_READY') }
       c.object = 'storefront'; c.add("INSERT INTO setting(entity,key,value) VALUES(?,'storefront',?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", c.entity, i.open ? '1' : '0')
     }
   },
@@ -104,6 +108,7 @@ define({
         else try {
           const r = shapes[i.kind](raw, 'row')
           if (i.kind === 'opening' && !codes.has(r.sku)) { verdict = 'quarantined'; reason = 'Unknown SKU' }
+          if (i.kind === 'opening' && r.qty * r.unit_cost > MOST) { verdict = 'quarantined'; reason = 'TOO_MUCH' }
           if (i.kind === 'order' && r.paid > r.total) { verdict = 'quarantined'; reason = 'Paid above total' }
         } catch (e: any) { verdict = 'quarantined'; reason = 'Invalid ' + String(e.detail?.field ?? 'row').replace(/^row\./, '') }
         // A row is a repeat when something was made from it, or when it says the same again. A corrected row takes the place of the earlier one.

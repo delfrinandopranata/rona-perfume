@@ -96,10 +96,12 @@ export async function submit(env: Env, raw: any, ip: string, now: number): Promi
   const prior = async () => { const r = await db.one("SELECT digest,result FROM idem WHERE scope=? AND op='order' AND k=?", scope, lookup); if (r) need(r.digest === digest, 'REPLAY_CHANGED'); return r ? JSON.parse(r.result) : null }
   const before = await prior(); if (before) return { ...before, replay: true }
   const q = await db.must('QUOTE', "SELECT q.*,e.market,e.currency FROM quote q JOIN entity e ON e.id=q.entity WHERE q.id=? AND e.state='active'", i.quote)
+  // A price from before the shop closed is no longer good for an order.
+  const open = "EXISTS(SELECT 1 FROM setting WHERE entity=? AND key='storefront' AND value='1')"; need((await db.one(`SELECT ${open} ok`, q.entity))!.ok, 'CHECKOUT_PAUSED', 503)
   await selling(env, now, q.entity); need(q.state === 'open' && q.expires > now, 'QUOTE_EXPIRED'); need(q.total === i.total, 'PRICE_CHANGED'); need(q.fulfil !== 'delivery' || i.address || i.gift?.ask_address, 'ADDRESS', 400)
   for (let attempt = 0; ; attempt++) {
     const c = systemCtx(env, { id: q.entity, market: q.market, currency: q.currency }, now), b = JSON.parse(q.body)
-    c.guard('QUOTE_EXPIRED', "EXISTS(SELECT 1 FROM quote WHERE id=? AND state='open')", q.id); c.add("UPDATE quote SET state='used' WHERE id=?", q.id)
+    c.guard('CHECKOUT_PAUSED', open, q.entity); c.guard('QUOTE_EXPIRED', "EXISTS(SELECT 1 FROM quote WHERE id=? AND state='open')", q.id); c.add("UPDATE quote SET state='used' WHERE id=?", q.id)
     let customer: string | null = null
     if (i.contact) {
       need(i.contact_kind, 'CONTACT', 400); const norm = i.contact_kind === 'email' ? i.contact.toLowerCase() : i.contact.replace(/[^\d+]/g, ''); need(i.contact_kind === 'email' ? /^\S+@\S+\.\S+$/.test(norm) : norm.length >= 8, 'CONTACT', 400)
