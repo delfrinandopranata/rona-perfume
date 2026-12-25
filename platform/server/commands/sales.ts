@@ -318,7 +318,8 @@ define({
       for (const b of units) if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', r.order_id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order)
       const o = await order(c, r.order_id)
       const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
-      if (o.customer) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?,-(delta*?/?),'reversed',?,? FROM points WHERE kind='earned' AND ref=? AND delta*?/?>0", await memberOf(c, o.customer), r.value, base, r.id, c.now, o.id, r.value, base)
+      // D1 binds every number as a decimal, so the share is cut to whole points here.
+      if (o.customer) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?,-CAST(delta*?/? AS INTEGER),'reversed',?,? FROM points WHERE kind='earned' AND ref=? AND CAST(delta*?/? AS INTEGER)>0", await memberOf(c, o.customer), r.value, base, r.id, c.now, o.id, r.value, base)
     }
   },
   'rma.close': {
