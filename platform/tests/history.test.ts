@@ -1,0 +1,52 @@
+// The free plan counts every row a query looks at. Everyday work must cost the same after years of sales.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import * as pub from '../server/public.ts'
+import { sweep } from '../server/jobs.ts'
+import { handle } from '../server/index.ts'
+import { DAY } from '../server/core.ts'
+import { measure, prepare } from '../tools/load.ts'
+import { open } from './rig.ts'
+
+test('R014 no everyday read or command costs more after five times the history', async () => {
+  const t = await open()
+  try {
+    const h = await prepare(t); await h.grow(800); await h.move(200); const young = await measure(t, h); await h.grow(4000, 800); await h.move(1000, 200); const old = await measure(t, h)
+    // These cover a chosen period or the newest rows up to a stated limit, so they grow with trade, not with age.
+    const period = /^(report|reorder|books|ledger|orders|customers|audit|trace|lot |shop list, new|console|membership)/, worse = old.filter(x => { const y = young.find(z => z.name === x.name)!; return x.read > (period.test(x.name) ? 60000 : y.read + 200) })
+    assert.deepEqual(worse, []); assert(old.every(x => Number.isFinite(x.read)), 'a read did not come back')
+    for (const [name, most] of Object.entries({ 'work (manager)': 60, 'pos.sale': 250, 'shop quote': 100, 'shop order': 150, 'shop list': 10, 'orders, part of a number (manager)': 2100 })) assert(old.find(x => x.name === name)!.read <= most, name)
+    // The running totals say what the records say.
+    const said = await t.db.all('SELECT entity,kind,key,period,n,amount FROM running WHERE n>0 ORDER BY 1,2,3,4')
+    const real = await t.db.all("SELECT * FROM (SELECT j.entity,'ledger' kind,l.account key,substr(j.day,1,7) period,count(*) n,sum(l.amount) amount FROM journal_line l JOIN journal j ON j.id=l.journal GROUP BY 1,3,4 UNION ALL SELECT entity,'journal','',substr(day,1,7),count(*),0 FROM journal GROUP BY 1,4 UNION ALL SELECT entity,'points',kind,'',count(*),sum(delta) FROM points GROUP BY 1,3 UNION ALL SELECT entity,'benefit',kind||':'||state,'',count(*),sum(value) FROM benefit GROUP BY 1,3) ORDER BY 1,2,3,4")
+    assert.deepEqual(said, real); assert(said.some(x => x.kind === 'benefit'), 'no credits in the history')
+  } finally { await t.close() }
+})
+test('R014 one copy of the product list serves every visitor, and a price change replaces it', async () => {
+  const t = await open()
+  try {
+    const list = async (m = 'ID') => JSON.parse(await (await handle(new Request('https://rona.example/api/v1/shop/catalogue?market=' + m), t.env, t.now)).text()), price = (l: any) => l.items.find((x: any) => x.code === 'S01').price, was = price(await list()), copies = async () => (await t.db.all("SELECT market FROM shop_page WHERE body<>''")).map(x => x.market)
+    assert.deepEqual({ ...(await pub.catalogue(t.env, 'ID', t.now)) }, await list()); assert.deepEqual(await copies(), ['ID'])
+    await t.db.batch([t.db.q("UPDATE price SET amount=amount+1000 WHERE entity=? AND sku=?", t.w.ID.entity, t.w.ID.sku.S01)]); assert.equal(price(await list()), was, 'the copy is used'); await list('MY')
+    // A change made through the server withdraws the copy of that market only, even when an older reading arrives late.
+    const cookie = 'ab'.repeat(32), { sha } = await import('../server/core.ts'); await t.db.batch([t.db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(cookie), t.w.ID.who.finance.staff, t.now, t.now + DAY, t.now, t.now)])
+    t.now += 1000; const set = await handle(new Request('https://rona.example/api/v1/staff/do/price.set', { method: 'POST', headers: { cookie: '__Host-rona=' + cookie, origin: 'https://rona.example', 'x-rona': '1', 'content-type': 'application/json', 'idempotency-key': 'history-price-01' }, body: JSON.stringify({ sku: t.w.ID.sku.S01, amount: was + 5000, reason: 'New price' }) }), t.env, t.now); assert.equal(set.status, 200)
+    assert.deepEqual(await copies(), ['MY']); t.now -= 500; await list(); assert.deepEqual(await copies(), ['MY'], 'a reading from before the change was kept')
+    t.now += 600; await list(); assert.deepEqual(await copies(), ['ID', 'MY']); t.now += 600001; await t.db.batch([t.db.q("UPDATE price SET amount=777000 WHERE entity=? AND sku=?", t.w.ID.entity, t.w.ID.sku.S01)]); assert.equal(price(await list()), 777000, 'ten minutes later')
+  } finally { await t.close() }
+})
+test('R014 replay keys go after two months and everything newer stays', async () => {
+  const t = await open()
+  try {
+    const n = async () => (await t.db.one('SELECT count(*) n FROM idem'))!.n, all = await n(), at = (days: number) => { const d = t.now + days * DAY; return d - d % DAY + 76 * 900000 }; assert(all > 0)
+    await sweep(t.env, at(58)); assert.equal(await n(), all); await sweep(t.env, at(62)); assert.equal(await n(), 0)
+  } finally { await t.close() }
+})
+test('R014 money that a bank entry covers leaves the list of unbanked payments', async () => {
+  const t = await open()
+  try {
+    const { o, q } = await t.web('ID', [{ sku: t.w.ID.sku.S01, qty: 1 }]); await t.pay('ID', o.id, q.total); const waiting = async () => (await t.view('ID', 'finance', 'tenders')).unbanked as any[], [x] = await waiting(); assert.equal(x.amount, q.total)
+    await t.db.batch([t.db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES('be_1',?,'A','R1',?,'IDR','2026-12-10','matched')", t.w.ID.entity, q.total), t.db.q("INSERT INTO bank_match(bank,kind,target,amount) VALUES('be_1','tender',?,?)", x.id, q.total - 1)])
+    assert.equal((await waiting()).length, 1); await t.db.batch([t.db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES('be_2',?,'A','R2',1,'IDR','2026-12-10','matched')", t.w.ID.entity), t.db.q("INSERT INTO bank_match(bank,kind,target,amount) VALUES('be_2','tender',?,1)", x.id)]); assert.deepEqual(await waiting(), [])
+  } finally { await t.close() }
+})

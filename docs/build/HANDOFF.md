@@ -32,6 +32,31 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 - The style policy forbids injected style elements and inline style attributes in HTML. Use classes. Do not use Radix Select or Dialog, which inject styles.
 - Every command, read and record kind with its input is listed in `docs/platform/CONTRACTS.md`. Regenerate it with `node platform/tools/contracts.ts`.
 
+## Room on the free plan
+
+Measured on 2026-12-25 with `node platform/tools/load.ts` (30 seconds): 50,008 made-up orders, 200,011 stock movements, 200 partner bottles in three lots each, five stores and a warehouse, one company in one local database. Nothing here was measured on the live site.
+
+| Daily limit of the free plan | Limit | Used before the first sale | Each sale | Room for sales a day in 5 stores |
+| --- | --- | --- | --- | --- |
+| Rows written ([D1](https://developers.cloudflare.com/d1/platform/pricing/)) | 100,000 | 1,169 | 77 | 1,283 |
+| Rows read ([D1](https://developers.cloudflare.com/d1/platform/pricing/)) | 5,000,000 | 4,051,595 | 650 | 1,459 |
+| Requests ([Workers](https://developers.cloudflare.com/workers/platform/limits/)) | 100,000 | 7,444 | 28 | 3,317 |
+
+- The limits come from Cloudflare's own pages, read on 2026-12-24. They hold for the whole account and start again at 00:00 UTC.
+- The day behind these numbers is an assumption: `day` in `platform/tools/load.ts`. It has 40 percent website sales, 50 product list views for each of them, three signed-in devices a store for twelve hours, ten owner reports and a new shop list every ten minutes. Change it there and run the tool again.
+- **Storage fills first.** One database may hold [500 MB](https://developers.cloudflare.com/d1/platform/limits/). An order takes about 6.9 KB with its stock movements, payment, bookkeeping and log, of which about 0.6 KB goes after 60 days. That is about 78,000 orders: 18 months at 140 a day, 5 months at 500 a day. Nothing moves old years elsewhere yet.
+- A request makes at most 17 trips to the database. The free plan allows 1,000.
+- Processor time (10 ms a request on the free plan) can't be measured on a local machine. It is still open.
+
+What keeps old history out of everyday reads, all in migration 0025:
+
+- `running` holds the totals of the ledger, points and credits by month. Triggers write it. Never write to it or to `tender.banked` from a command.
+- `shop_page` holds one finished product list for each market, for ten minutes at most. Commands named in `relists` (`platform/server/index.ts`) withdraw it at once. Quotes and orders never use it.
+- Part of an order number is looked up in the newest 2,000 orders. A whole number is found among all.
+- `INDEXED BY` is deliberate. Without statistics SQLite picks the primary key of `stock` and reads the whole company.
+- Searching customers by name still reads every customer of the company, 20,001 rows for 20,000 customers when nobody matches.
+- `platform/tests/history.test.ts` fails when an everyday request costs more after five times the history.
+
 ## Outside this repository
 
 - Live marketplace calls: no partner app credentials or seller grants exist. Packing, handover, labels, prices, names (Shopee and TikTok Shop) and reading returns are built and switched off, tested with made-up answers only. What is left out and why is in `docs/commerce/VENDOR_APIS.md`. `docs/commerce/SELLER_ACCESS.md` lists what the owner supplies. The build environment cannot reach the vendor sites, so their pages were read in a normal browser. `docs/commerce/VENDOR_APIS.md` has the facts, and Shopee's signature is unproven until a sandbox or live call succeeds.
