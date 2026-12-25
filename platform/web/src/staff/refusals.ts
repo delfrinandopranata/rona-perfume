@@ -3,6 +3,9 @@
 import type { Pack } from '../lib/lang.ts'
 export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
+  PLACE_FIXED: ['Jenis dan zona waktu lokasi tidak dapat diubah.', 'Jenis dan zon masa lokasi tidak boleh diubah.', 'The kind and time zone of a location cannot be changed.'],
+  HOUSE_FIXED: ['Merek sendiri tidak dapat dijadikan merek mitra, atau sebaliknya.', 'Jenama sendiri tidak boleh dijadikan jenama rakan, atau sebaliknya.', 'An own brand cannot become a partner brand, or the other way round.'],
+  SKU_USED: ['Produk ini sudah punya stok, pesanan, berkas yang disetujui, resep atau tautan marketplace, jadi tidak dapat diubah lagi. Buat varian baru.', 'Produk ini sudah ada stok, pesanan, fail yang diluluskan, resipi atau pautan marketplace, jadi tidak boleh diubah lagi. Buat varian baharu.', 'This product already has stock, an order, an approved file, a recipe or a marketplace link, so it can no longer be changed. Make a new variant.'],
   SAME_FACTS: ['Isinya masih sama dengan yang tersimpan.', 'Kandungannya masih sama dengan yang disimpan.', 'This is what is saved already.'],
   COST_FIXED: ['Biaya lot ini tidak bisa diubah di sini. Biayanya berasal dari pesanan pembelian, set, konsinyasi atau stok awal, atau sebagian unit sudah keluar.', 'Kos lot ini tidak boleh diubah di sini. Kosnya datang daripada pesanan belian, set, konsainan atau stok awal, atau sebahagian unit sudah keluar.', 'The cost of this lot cannot be changed here. It comes from a purchase order, a set, consignment or opening stock, or some units have already left.'],
   PERIOD: ['Waktu selesai harus sesudah waktu mulai.', 'Masa tamat mesti selepas masa mula.', 'The end has to come after the start.'],

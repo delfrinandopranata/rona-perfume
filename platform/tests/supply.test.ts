@@ -113,4 +113,28 @@ test('R034 units promised to a channel cannot be given away, opened or moved out
   assert.equal(await t.free(w.sku.S03), free)
 })
 
+test('a store, till or brand gets its right name, and what stock and days depend on stays', async () => {
+  const w = t.w.ID, was = (await t.db.one('SELECT * FROM location WHERE id=?', w.store))!, place = { id: w.store, name: 'Right name', kind: was.kind, tz: was.tz, pickup_capacity: 7 }, name = async (table: string, id: string) => (await t.db.one(`SELECT name FROM ${table} WHERE id=?`, id))!.name
+  await t.do('ID', 'owner', 'location.save', place); assert.deepEqual([await name('location', w.store), (await t.db.one('SELECT pickup_capacity n FROM location WHERE id=?', w.store))!.n], ['Right name', 7])
+  await refuses(t.do('ID', 'owner', 'location.save', { ...place, tz: 'Asia/Jayapura' }), 'PLACE_FIXED'); await refuses(t.do('MY', 'owner', 'location.save', { ...place, tz: 'Asia/Kuala_Lumpur' }), 'LOCATION')
+  await t.do('ID', 'owner', 'location.save', { ...place, name: was.name, pickup_capacity: was.pickup_capacity })
+  const till = await t.do('ID', 'manager', 'till.save', { location: w.store, name: 'Tlil 9' }); await t.do('ID', 'manager', 'till.save', { id: till.id, location: w.store, name: 'Till 9' }); assert.equal(await name('till', till.id), 'Till 9'); await refuses(t.do('ID', 'owner', 'till.save', { id: till.id, location: w.second!, name: 'Moved' }), 'TILL')
+  assert.ok((await t.view('ID', 'manager', 'shifts')).tills.some((x: any) => x.id === till.id && x.name === 'Till 9'))
+  const house = await t.do('ID', 'buyer', 'house.save', { name: 'Maison Tset', kind: 'partner' }); await t.do('ID', 'buyer', 'house.save', { id: house.id, name: 'Maison Test', kind: 'partner' }); assert.equal(await name('house', house.id), 'Maison Test'); await refuses(t.do('ID', 'buyer', 'house.save', { id: house.id, name: 'x', kind: 'own' }), 'HOUSE_FIXED')
+})
+
+test('a product can be corrected until goods stand on it', async () => {
+  const w = t.w.ID, scent = (await t.db.one('SELECT scent FROM sku WHERE id=?', w.sku.S02))!.scent, input = { scent, code: 'NEW-05', kind: 'bottle', volume_ul: 5000, edition: 'standard', tax_class: 'cosmetic' }, { id } = await t.do('ID', 'buyer', 'sku.save', input), fresh = async (k: string) => (await t.view('ID', 'buyer', 'sku', { id: k })).fresh
+  assert.deepEqual([await fresh(id), await fresh(w.sku.S02)], [true, false])
+  await t.do('ID', 'buyer', 'sku.save', { ...input, id, code: 'NEW-50', volume_ul: 50000 }); assert.deepEqual(await t.db.one('SELECT code,volume_ul FROM sku WHERE id=?', id), { code: 'NEW-50', volume_ul: 50000 })
+  await t.do('ID', 'warehouse', 'lot.receive', { location: w.store, sku: id, code: 'N-1', ownership: 'own', unit_cost: 1000, expiry: iso(t.now + 300 * DAY), good: 1, damaged: 0 })
+  assert.equal(await fresh(id), false); await refuses(t.do('ID', 'buyer', 'sku.save', { ...input, id }), 'SKU_USED')
+})
+
+test('a code typed wrong comes off its product, and the product it belongs to can be scanned again', async () => {
+  const w = t.w.ID, value = '8990000123457', add = (target: string) => t.do('ID', 'buyer', 'alias.add', { kind: 'barcode', value, target }), right = await add(w.sku.S01), wrong = await add(w.sku.S02), state = async (id: string) => (await t.db.one('SELECT state FROM alias WHERE id=?', id))!.state
+  assert.deepEqual([await state(right.id), await state(wrong.id)], ['review', 'review']); await refuses(t.do('ID', 'cashier', 'alias.drop', { id: wrong.id, reason: 'x' }), 'FORBIDDEN')
+  await t.do('ID', 'buyer', 'alias.drop', { id: wrong.id, reason: 'Wrong box' }); assert.deepEqual([await state(right.id), await state(wrong.id)], ['active', 'retired']); await refuses(t.do('ID', 'buyer', 'alias.drop', { id: wrong.id, reason: 'Again' }), 'ALIAS')
+})
+
 test('every journal balances and no stock is negative', () => t.balanced())

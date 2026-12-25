@@ -2,6 +2,8 @@ import { layoutsOf, monthly } from '../layouts.ts'
 import { DAY, need, newId } from '../core.ts'
 import type { Db, Row } from '../core.ts'
 import type { Ctx } from '../bus.ts'
+/** Whether nothing stands on a product yet. ?1 company, ?2 product. */
+export const unusedSku = "NOT EXISTS(SELECT 1 FROM lot WHERE entity=?1 AND sku=?2) AND NOT EXISTS(SELECT 1 FROM order_line WHERE entity=?1 AND sku=?2) AND NOT EXISTS(SELECT 1 FROM po_line WHERE sku=?2) AND NOT EXISTS(SELECT 1 FROM listing WHERE entity=?1 AND sku=?2) AND NOT EXISTS(SELECT 1 FROM recipe WHERE entity=?1 AND (kit=?2 OR component=?2)) AND NOT EXISTS(SELECT 1 FROM doc WHERE entity=?1 AND subject=?2 AND live_rev IS NOT NULL)"
 /** Open one review case per reference. Repeats do not pile up. */
 export async function openIssue(c: Ctx, topic: string, ref: string) {
   const id = newId('dc')
