@@ -2,9 +2,9 @@
 
 Revision 4dd9366, 2026-12-24. Synthetic data on a local D1 engine. No live seller, payment or carrier was contacted.
 
-✅ 285 pass · ❌ 4 fail · ⏳ 0 pending, out of 289 checks
+✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on 4dd9366 gave 289 of 289. It was not repeated on f7dea5a (25 December 2026). On f7dea5a these files were run: `server/oldlist.test.ts` (14 of 14), `server/anystore.test.ts` (4 of 4), `server/askreturn.test.ts` (10 of 11), `server/month.test.ts` (4 of 14) and `server/oldyear.test.ts` (3 of 3). The other checks carry the result of the last run that covered them. The four marked checks also have older tests that pass; the new cases fail.
+The full run on 4dd9366 gave 289 of 289. It was not repeated on c069633 (25 December 2026). On c069633 these files were run: `server/askreturn.test.ts` (11 of 11), `server/month.test.ts` (14 of 14) and `server/together.test.ts` (22 of 24). The other checks carry the result of the last run that covered them. The older tests of R050.2 use the shop's checkout and pass; the new case covers staff actions and fails.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -127,7 +127,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on f7dea5a (25 Dece
 | ✅ | R049.1 | Changing market keeps the earlier basket apart |  |
 | ✅ | R049.2 | A changed price or stock level requires a fresh review |  |
 | ✅ | R050.1 | Two buyers of the last bottle give one order |  |
-| ✅ | R050.2 | A network retry returns the first result with no second order |  |
+| ❌ | R050.2 | A network retry returns the first result with no second order | staff actions: a request sent twice at the same moment is done once, but one answer says it was refused |
 | ✅ | R050.3 | The same key with a different body is refused |  |
 | ✅ | R051.1 | A basket with a blocked carrier offers pickup or a chosen split, with no silent substitution |  |
 | ✅ | R051.2 | A full store takes no further pickup order, and the promise date moves after the cutoff |  |
@@ -205,7 +205,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on f7dea5a (25 Dece
 | ✅ | R087.2 | A reopened dispute links to its original period |  |
 | ✅ | R088.1 | IDR and MYR are never added together |  |
 | ✅ | R088.2 | A return updates its cohort and leaves the original sale |  |
-| ❌ | R089.1 | An opened bottle goes to quarantine | taking back part of an order fails in Indonesia when the buyer earned points on it |
+| ✅ | R089.1 | An opened bottle goes to quarantine |  |
 | ✅ | R089.2 | A platform refund does not restock by itself |  |
 | ✅ | R090.1 | A marketing user cannot read health notes |  |
 | ✅ | R090.2 | Missing identifiers open an investigation and no diagnosis is stored |  |
@@ -221,7 +221,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on f7dea5a (25 Dece
 | ✅ | R096.1 | Deleting a marketing profile keeps the required tax record |  |
 | ✅ | R096.2 | A restored copy does not switch consent back on |  |
 | ✅ | R096.3 | A customer can read what is held about them and ask for a correction |  |
-| ❌ | R097.1 | A return after redemption creates one balancing entry | the same return is refused, so no balancing entry is made |
+| ✅ | R097.1 | A return after redemption creates one balancing entry |  |
 | ✅ | R097.2 | Changing country never turns points into cash |  |
 | ✅ | R098.1 | Two bottles from one kit count as one conversion |  |
 | ✅ | R098.2 | Refunding the qualifying purchase reverses the conversion |  |
@@ -249,14 +249,14 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on f7dea5a (25 Dece
 | ✅ | R109.1 | Settlement moves the receivable to bank and fees and records no second sale |  |
 | ✅ | R109.2 | Every journal balances per entity and currency |  |
 | ✅ | R109.3 | An unbalanced or mixed-currency journal is refused |  |
-| ❌ | R110.1 | An export stays pending until acknowledged | the month path does not name a closed month whose tax file is missing once a later month is due |
+| ✅ | R110.1 | An export stays pending until acknowledged |  |
 | ✅ | R110.2 | A rejected submission keeps its original reference and corrections |  |
 | ✅ | R111.1 | Charts open only lines the viewer may see |  |
 | ✅ | R111.2 | A zero denominator shows unavailable |  |
 | ✅ | R111.3 | Mixed currencies are never summed |  |
 | ✅ | R112.1 | A backdated return makes a controlled adjustment |  |
 | ✅ | R112.2 | Changing a cost cannot restate a sealed report |  |
-| ❌ | R112.3 | A month with an unexplained difference, a pending refund or an open till cannot close | a month can close although a payout of that month has an unexplained difference that arrived later |
+| ✅ | R112.3 | A month with an unexplained difference, a pending refund or an open till cannot close |  |
 | ✅ | R113.1 | Draft and embargoed items are absent from search and public output |  |
 | ✅ | R113.2 | A correction removes the obsolete wording |  |
 | ✅ | R114.1 | Expired creative leaves owned channels and enters a takedown queue |  |
