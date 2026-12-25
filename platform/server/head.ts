@@ -2,7 +2,7 @@
 // The page itself stays the static one. Only its head is filled in, from the same list the shop shows, so a hidden product can't appear here.
 import { Fail } from './core.ts'
 import type { Env, Row } from './core.ts'
-import { journal } from './public.ts'
+import { closed, journal } from './public.ts'
 import { headOf, missing } from '../web/src/shop/lib/head.ts'
 import { alternates, codes, href, indexable, parse } from '../web/src/shop/lib/route.ts'
 import type { Route } from '../web/src/shop/lib/route.ts'
@@ -31,10 +31,12 @@ function product(x: Row[], cat: Row, url: string, image: string, text: string) {
 export async function describe(env: Env, route: Route | null, origin: string, now: number, list: (market: string) => Promise<string>, lang = 0) {
   const synthetic = env.PROFILE !== 'live', cat = route?.page === 'scent' ? JSON.parse(await list(route.market)) as Row : null
   const items = cat?.items.filter((i: Row) => i.slug === route!.slug) as Row[] | undefined, scent = items?.[0] ?? null
-  const piece = route?.page === 'journal' && route.slug ? (await journal(env, route.market, now)).items.find(a => a.slug === route.slug) ?? null : null
+  // A closed country keeps its pages for the orders and gifts already made, but offers nothing to a search engine. One that never opened answers the same.
+  const shut = !route || (synthetic && !route.slug) ? false : await closed(env, route.market, now).then(x => !!x, e => { if (e instanceof Fail) return true; throw e })
+  const piece = route?.page === 'journal' && route.slug && !shut ? (await journal(env, route.market, now)).items.find(a => a.slug === route.slug) ?? null : null
   const l = route?.lang ?? lang, found = route ? headOf(route, scent as any, piece as any) : null, { title, text } = found ?? missing(l), clean = route && found ? href({ market: route.market, lang: l as 0 }, route.page, route.slug) : null
   const media = scent && !scent.own && /^\/assets\/[\w./-]+$/.test(scent.media?.path ?? '') ? scent.media : null, image = origin + (media?.path ?? `/assets/share/${picture(scent, route?.page === '')}.jpg`), about = (synthetic ? copy.demo[l] + ' ' : '') + text
-  const tag = (k: 'name' | 'property', n: string, v: string) => `<meta ${k}="${n}" content="${safe(v)}">`, index = !!found && !synthetic && indexable({ ...route!, query: '' })
+  const tag = (k: 'name' | 'property', n: string, v: string) => `<meta ${k}="${n}" content="${safe(v)}">`, index = !!found && !synthetic && !shut && indexable({ ...route!, query: '' })
   const out = [`<title>${safe(title)}</title>`, tag('name', 'description', about), tag('name', 'robots', index ? 'index,follow' : 'noindex,nofollow'),
     tag('property', 'og:site_name', 'Rona'), tag('property', 'og:type', scent ? 'product' : piece ? 'article' : 'website'), tag('property', 'og:title', title), tag('property', 'og:description', about), tag('property', 'og:locale', locale[l]!),
     tag('property', 'og:image', image), ...(media ? [tag('property', 'og:image:alt', media.alt[l])] : [tag('property', 'og:image:width', '1200'), tag('property', 'og:image:height', '630')]), tag('name', 'twitter:card', 'summary_large_image')]

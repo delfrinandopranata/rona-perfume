@@ -71,7 +71,7 @@ What keeps old history out of everyday reads, all in migration 0025:
 - `shop_page` holds one finished product list for each market, for ten minutes at most. Commands named in `relists` (`platform/server/index.ts`) withdraw it at once. Quotes and orders never use it.
 - Part of an order number is looked up in the newest 2,000 orders. A whole number is found among all.
 - `INDEXED BY` is deliberate. Without statistics SQLite picks the primary key of `stock` and reads the whole company.
-- Customers are found by the start of any word of their name, through `name_word` (migration 0030). Among 20,000 customers a search reads 3 rows when nobody matches, against 20,001 before, and about 5,000 at most for a very common name. Triggers write it: one row for each word of a new or changed name, which is not in the table above. Never write to it from a command.
+- Customers are found by the start of any word of their name, through `name_word` (migrations 0030 and 0031). Accents may be typed in capitals or small letters, and a tab or fixed space separates words. Among 20,000 customers a search reads 4 rows when nobody matches, against 20,001 before, 25 for a common first name with a rare second one, and about 5,300 for a very common name alone. When every typed word belongs to more than 5,000 people, the page asks for more of the name. Triggers write it: one row for each word of a new or changed name, which is not in the table above. Never write to it from a command.
 - `platform/tests/history.test.ts` fails when an everyday request costs more after five times the history.
 
 ## Old records
@@ -131,7 +131,7 @@ Products and opening stock can come from sheets on **Opening data**. `onboard.ap
 
 To try it locally, run `npm run platform:build`, then `node platform/tools/dev.ts --dist --empty`. It prints the two owners' links. `/__dev/login?as=<role>` hires anyone else.
 
-While the web shop is closed it says so in the visitor's language. Orders, memberships, gifts and visits that already exist still open.
+While the web shop is closed it says so in the visitor's language. Orders, memberships, gifts and visits that already exist still open. On a live shop its pages then tell search engines not to list them, and the site map leaves that country out.
 
 ## Random shop days
 

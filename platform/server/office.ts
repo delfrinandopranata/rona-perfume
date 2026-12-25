@@ -23,8 +23,15 @@ function span(c: Ctx, p: Record<string, string>) {
   const to = isDay(p.to) ? p.to : marketDay(c), from = isDay(p.from) ? p.from : new Date(Date.parse(to) - 29 * 86400000).toISOString().slice(0, 10)
   need(from <= to, 'INPUT', 400, { field: 'from' }); return { from, to }
 }
-/** The most profiles one word of a name may open. Beyond it the page asks for more of the name. */
-const NAMES = 1000
+/** How far one search goes: names read from the index for each typed word, and profiles opened. Staff of one store may open more, because most of what is found is not theirs. Beyond it the page asks for more of the name. */
+const NAMES = 5000, PROFILES = 1000
+/** A name as the index splits it, the same as in migration 0031. */
+export const cleanName = (column: string) => [9, 10, 13, 160, 8239, 12288].reduce((x, n) => `replace(${x},char(${n}),' ')`, `lower(${column})`)
+/** The ways one typed word can stand in the index. SQLite lowers plain letters only, and an accent is one sign with its letter or a sign of its own. */
+function spellings(word: string) {
+  const plain = (x: string) => x.replace(/[A-Z]/g, c => c.toLowerCase()), big = (x: string) => x.replace(/[^\x00-\x7f]/gu, c => { const u = c.toUpperCase(); return u.length === c.length ? u : c })
+  return [...new Set(['NFC', 'NFD'].flatMap(f => { const x = word.normalize(f), low = x.toLowerCase(), [head = '', ...rest] = low; return [plain(x), low, big(low), big(head) + rest.join('')] }))]
+}
 /** A profile is visible to an outlet that served it. */
 const served = (c: Ctx) => { const w = within(c, carers, 'v.location'); return { sql: `(? IS NULL OR EXISTS(SELECT 1 FROM orders v WHERE v.customer=c.id AND v.location IN (SELECT value FROM json_each(?))))`, args: w.args } }
 
@@ -150,11 +157,16 @@ export const office: Record<string, View> = {
   },
   customers: {
     roles: carers, async run(c, p) {
-      // Every typed word has to start a word of the name. The longest one is looked up, and only the profiles it finds are read. SQLite lowers plain letters only, so this does too.
-      const f = served(c), q = (p.q ?? '').trim().slice(0, 80), words = q.replace(/[A-Z]/g, x => x.toLowerCase()).split(/\s+/).filter(Boolean), long = words.reduce((a, b) => b.length > a.length ? b : a, '')
-      const hits = long ? (await c.db.all('SELECT customer id FROM name_word WHERE entity=? AND word>=? AND word<? LIMIT ?', c.entity, long, long + '\u{10ffff}', NAMES + 1)).map(x => x.id as string) : []
-      const items = await c.db.all(`SELECT c.id,c.name,c.contact_kind,c.verified,c.state,c.merged_into,c.at,(SELECT count(*) FROM orders o WHERE o.customer=c.id) orders,COALESCE((SELECT sum(delta) FROM points p WHERE p.entity=c.entity AND p.customer=c.id),0) points FROM ${q ? '(SELECT DISTINCT value id FROM json_each(?)) h CROSS JOIN customer c ON c.id=h.id' : 'customer c'} WHERE ${q ? '+' : ''}c.entity=? AND c.state<>'erased' ${q ? "AND (c.id=? OR NOT EXISTS(SELECT 1 FROM json_each(?) w WHERE instr(' '||lower(c.name),' '||w.value)=0))" : ''} AND ${f.sql} ORDER BY c.at DESC LIMIT 80`, ...(q ? [JSON.stringify([...hits.slice(0, NAMES), q]), c.entity, q, JSON.stringify(words)] : [c.entity]), ...f.args)
-      return { items, ...(hits.length > NAMES ? { more: true } : {}) }
+      // Every typed word has to start a word of the name. The index gives the people for each word, and only those who have all of them are read.
+      const f = served(c), q = (p.q ?? '').trim().slice(0, 80), words = [...new Set(q.split(/\s+/).filter(Boolean))].slice(0, 8).map(spellings)
+      const open = f.args[0] === null ? PROFILES : NAMES, most = words.length > 1 ? NAMES : open
+      const look = (cap: number) => Promise.all(words.map(async w => { const ids = (await c.db.all('SELECT DISTINCT n.customer id FROM json_each(?) v CROSS JOIN name_word n ON n.entity=? AND n.word>=v.value AND n.word<v.value||char(1114111) LIMIT ?', JSON.stringify(w), c.entity, cap + 1)).map(x => x.id as string); return { ids, all: ids.length <= cap } }))
+      // A few are read first. One rare word is enough, because the name itself is compared afterwards.
+      let found: Awaited<ReturnType<typeof look>> = []; for (const cap of [15, 300, most]) { found = await look(cap); if (!words.length || found.some(x => x.all)) break }
+      // A word that so many people have can't rule anyone out, so the others decide and the name itself is compared.
+      const whole = found.filter(x => x.all).map(x => x.ids), sets = whole.map(x => new Set(x)), hits = (whole[0] ?? found[0]?.ids ?? []).filter(id => sets.every(s => s.has(id)))
+      const items = await c.db.all(`SELECT c.id,c.name,c.contact_kind,c.verified,c.state,c.merged_into,c.at,(SELECT count(*) FROM orders o WHERE o.customer=c.id) orders,COALESCE((SELECT sum(delta) FROM points p WHERE p.entity=c.entity AND p.customer=c.id),0) points FROM ${q ? '(SELECT DISTINCT value id FROM json_each(?)) h CROSS JOIN customer c ON c.id=h.id' : 'customer c'} WHERE ${q ? '+' : ''}c.entity=? AND c.state<>'erased' ${q ? `AND (c.id=? OR NOT EXISTS(SELECT 1 FROM json_each(?) w WHERE NOT EXISTS(SELECT 1 FROM json_each(w.value) v WHERE instr(' '||${cleanName('c.name')},' '||v.value)>0)))` : ''} AND ${f.sql} ORDER BY c.at DESC LIMIT 80`, ...(q ? [JSON.stringify([...hits.slice(0, open), q]), c.entity, q, JSON.stringify(words)] : [c.entity]), ...f.args)
+      return { items, ...(hits.length > open || (words.length && !whole.length) ? { more: true } : {}) }
     }
   },
   /** One profile. The contact itself is never shown, only its kind. */

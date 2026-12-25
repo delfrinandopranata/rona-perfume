@@ -16,7 +16,7 @@ export function Journal() {
   const { market, route, to, scents, cat } = useShop(), own = scents.filter(x => x.own && !isSet(x)), got = useLoad<{ items: Article[] }>(() => shop.get('journal', market) as Promise<{ items: Article[] }>, [market]), l = route.lang, kind = (a: Article) => { const k = 'jt_' + a.type; return isKey(k) ? s(k) : '' }
   // A piece that names a Rona scent stands on its colour. The others take turns.
   const shown = (a: Article): Scent | undefined => own.find(x => `${a.title[l]} ${a.body[l]}`.includes(x.name)) ?? own[Math.max(0, got.data!.items.indexOf(a)) % own.length]
-  useEffect(() => { if (route.slug && got.data) setHead(headOf(route, null, got.data.items.find(x => x.slug === route.slug)), l, !cat.synthetic) }, [route.slug, l, got.data])
+  useEffect(() => { if (route.slug && got.data) setHead(headOf(route, null, got.data.items.find(x => x.slug === route.slug)), l, !cat.synthetic && !cat.closed) }, [route.slug, l, got.data])
   if (!got.data) return got.error ? <div className="py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice></div> : <Wait />
   if (route.slug) {
     const a = got.data.items.find(x => x.slug === route.slug), next = got.data.items.find(x => x.slug !== route.slug)

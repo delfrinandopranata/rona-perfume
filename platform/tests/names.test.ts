@@ -2,7 +2,9 @@
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { meter } from '../server/core.ts'
-import { open } from './rig.ts'
+import { readFileSync } from 'node:fs'
+import { cleanName } from '../server/office.ts'
+import { migrations, open, statements } from './rig.ts'
 import type { Rig } from './rig.ts'
 
 let t: Rig; before(async () => { t = await open() }); after(() => t.close())
@@ -19,6 +21,11 @@ test('R093 a customer is found by the start of any word of the name, or by the p
 test('R008 a changed or erased name leaves the search in the same step', async () => {
   await t.db.batch([t.db.q("UPDATE customer SET name='Dewi Lestari' WHERE id='cu_b'")]); assert.deepEqual(await words('cu_b'), ['', 'dewi', 'lestari']); assert.deepEqual(await find('aminah'), ['cu_a']); assert.deepEqual(await find('lest'), ['cu_b'])
   await t.do('ID', 'care', 'customer.erase', { id: 'cu_b', basis: 'Written request' }); assert.deepEqual(await words('cu_b'), ['']); assert.deepEqual(await find('dewi'), []); assert.deepEqual(await find('cu_b'), [])
+})
+test('R093 names stored before the new word split are found by every word, and the server splits like the migration', async () => {
+  const sql = readFileSync(migrations + '0031_name_space.sql', 'utf8'); for (const x of ['NEW.name', 'OLD.name', 'c.name']) assert(sql.includes(cleanName(x)), x)
+  await add([['cu_tab', 'Wong\tMei\u00a0Fen']]); await t.db.batch([t.db.q("DELETE FROM name_word WHERE customer='cu_tab'"), t.db.q("INSERT INTO name_word(entity,word,customer) VALUES(?,?,'cu_tab')", t.w.ID.entity, 'wong\tmei\u00a0fen')])
+  await t.db.batch(statements(sql).filter(s => !/TRIGGER/.test(s)).map(s => t.db.q(s))); assert.deepEqual(await words('cu_tab'), ['', 'fen', 'mei', 'wong']); assert.deepEqual(await find('fen'), ['cu_tab'])
 })
 test('R006 a store finds only customers it has served', async () => {
   const { o } = await t.web('ID', [{ sku: t.w.ID.sku.S01, qty: 1 }], {}, { name: 'Ratna Sari', contact: 'ratna@example.com', contact_kind: 'email' }), id = (await t.db.one('SELECT customer FROM orders WHERE id=?', o.id))!.customer
