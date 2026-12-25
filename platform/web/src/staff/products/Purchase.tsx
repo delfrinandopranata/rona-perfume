@@ -34,5 +34,5 @@ function Form({ from, like, orders, suppliers, done }: { from?: Row; like?: Row;
     <Row2><Button look="plain" size="sm" onClick={() => set(x => ({ ...x, lines: [...x.lines, {}] }))}>{t('pt.addline')}</Button></Row2>
     <Field label={t('f.terms')} optional><Input maxLength={300} value={v.terms} onChange={e => set(x => ({ ...x, terms: e.target.value }))} /></Field>
     {from && <Field label={t('reason')}><Input maxLength={200} value={v.reason} onChange={e => set(x => ({ ...x, reason: e.target.value }))} /></Field>}
-    <p className="flex justify-between gap-4 border-t border-line pt-3"><span>{t('pt.total')}</span><b className="text-lg">{money(total, me.currency)}</b></p><Outcome of={act} /><Button type="submit" className={thumb} busy={act.busy} disabled={!ready}>{t(from ? 'save' : 'pt.place')}</Button></form>
+    <p className="flex justify-between gap-4 border-t border-line pt-3"><span>{t('pt.total')}</span><b className="text-lg">{money(total, me.currency)}</b></p><Outcome of={act} /><Button type="submit" className={thumb} busy={act.busy} need={ready ? [] : [!v.supplier && t('kind.supplier'), !v.lines.every(l => l.sku) && 'SKU', !v.lines.every(l => l.ordered > 0) && t('f.ordered'), !v.lines.every(l => l.unit_cost != null) && t('f.unit_cost'), from && !v.reason.trim() && t('reason')]}>{t(from ? 'save' : 'pt.place')}</Button></form>
 }
