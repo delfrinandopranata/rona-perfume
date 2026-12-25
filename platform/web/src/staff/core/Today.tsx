@@ -12,12 +12,13 @@ import type { Role } from '../registry.ts'
 import { useChoices } from '../parts/index.tsx'
 import { channel } from '../products/Variant.tsx'
 import { setWork } from '../work.ts'
+import { homeOf } from './homes.ts'
 
 /** One kind of work: how many, what it is, how old, and the way there. The whole row is the link. */
 function Work({ items, title }: { items: Row[]; title: string }) {
-  const me = useMe(), name = (x: Row) => x.id !== 'review' ? t('todo.' + x.id) : t('td.review', { kind: has('kind.' + x.kind) ? t('kind.' + x.kind) : me.kinds.find(k => k.kind === x.kind)?.title ?? x.kind })
+  const me = useMe(), name = (x: Row) => !['review', 'returned'].includes(x.id) ? t('todo.' + x.id) : t('td.' + x.id, { kind: has('kind.' + x.kind) ? t('kind.' + x.kind) : me.kinds.find(k => k.kind === x.kind)?.title ?? x.kind })
   return <section className="grid gap-2"><h2 className="text-base font-bold">{title}</h2><ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{items.map(x => <li key={x.id + (x.kind ?? '')}>
-    <Link href={x.href} className="grid min-h-16 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 -outline-offset-4 hover:bg-wash"><span className="text-2xl font-bold text-wine tabular-nums">{num(x.n)}</span>
+    <Link href={(x.id === 'returned' && homeOf(me, x.kind)?.href) || x.href} className="grid min-h-16 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 -outline-offset-4 hover:bg-wash"><span className="text-2xl font-bold text-wine tabular-nums">{num(x.n)}</span>
       <span className="grid gap-1"><span className="font-bold">{name(x)}</span>{(x.late > 0 || x.since) && <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-soft">{x.late > 0 && <Badge tone="bad">{t('td.late', { n: num(x.late) })}</Badge>}{x.since && t('td.oldest', { at: dateTime(x.since) })}</span>}</span><ChevronRight className="size-5 text-soft" aria-hidden /></Link></li>)}</ul></section>
 }
 /** The jobs people start themselves, one tap away. Each shows only to someone who may do it. */

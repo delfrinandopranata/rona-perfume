@@ -55,13 +55,19 @@ export function Limited({ roles, what }: { roles: Role[]; what: string }) { cons
 const plain = ['review', 'working', 'waiting']
 /** Says so when older rows are in an archive that can't be reached. */
 export const Away = ({ of }: { of: Row }) => of.away ? <Notice tone="warn">{t('of.away')}</Notice> : null
+const noted = (note: string) => has('hn.' + note) ? t('hn.' + note) : note
+/** Says who sent a record back and why, and to whoever may write it what comes next. */
+export const Returned = ({ r, writes }: { r: Row; writes: boolean }) => r.back ? <Notice tone="warn" title={t('of.back.' + r.state, { name: r.back.name ?? t('au.by.system'), note: noted(r.back.note) })}>{writes && r.state === 'draft' ? t('of.back.next') : dateTime(r.back.at)}</Notice> : null
+/** Every step of a record: its state, who took the step and the note they left. */
+export const Past = ({ r }: { r: Row }) => <Section title={t('history')}><ol className="grid gap-2 text-sm">{(r.history as Row[]).map((h, i) => <li key={i} className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-words"><State of={h.state} /> {noted(h.note)}</span><span className="text-soft">{[h.name, dateTime(h.at)].filter(Boolean).join(' · ')}</span></li>)}</ol></Section>
 /** Moves a reviewed record along, with its history. `skip` hides moves that have their own command. */
 export function Flow({ id, after, skip = [] }: { id: string; after?: () => void; skip?: string[] }) {
   useLang(); const me = useMe(), d = useView('doc', { id }), [reason, setReason] = useState(''), move = useDo(() => { setReason(''); say(t('saved')); d.reload(); after?.() })
   return <Ready of={d}>{r => { const next = (r.next as string[]).filter(x => !skip.includes(x)); return <>
+    <Returned r={r} writes={next.includes('review')} />
     {next.length > 0 && <Section title={t('of.next')}><Field label={t('reason')} hint={next.some(x => plain.includes(x)) && !next.every(x => plain.includes(x)) ? next.includes('review') ? t('of.reason.hint') : t('of.reason.close') : undefined} optional={next.every(x => plain.includes(x))}><Textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} /></Field><Outcome of={{ error: nice(move.error, me.currency), result: move.result?.pending ? move.result : null }} /><div className="flex flex-wrap gap-2">{next.map(to => <Button key={to} look={['approved', 'review', 'working'].includes(to) ? 'primary' : 'plain'} busy={move.busy} need={[!plain.includes(to) && !reason.trim() && t('reason')]} onClick={() => move.run('doc.move', { id, rev: r.rev, to, reason: reason.trim() || (to === 'review' ? t('of.ready') : t('to.' + to)) })}>{has('to.' + to) ? t('to.' + to) : word('state', to)}</Button>)}</div></Section>}
     {!next.length && ['draft', 'review'].includes(r.state) && <Section title={t('of.next')}><p className="text-sm text-soft">{t('of.waiting')}</p></Section>}
-    <Section title={t('history')}><ol className="grid gap-2 text-sm">{(r.history as Row[]).map((h, i) => <li key={i} className="flex flex-wrap justify-between gap-x-3"><span className="min-w-0 break-words"><State of={h.state} /> {has('hn.' + h.note) ? t('hn.' + h.note) : h.note}</span><span className="text-soft">{dateTime(h.at)}</span></li>)}</ol></Section></> }}</Ready>
+    <Past r={r} /></> }}</Ready>
 }
 /** Creates or edits a reviewed record in a dialog. `shapes` narrows the published fields to the ones a person fills in. */
 export function Edit({ kind, label, record, subject = '', skip = [], picks, hints, heads, look = 'plain', size = 'sm', initial, change, after }: { kind: string; label: ReactNode; record?: Row; subject?: string; skip?: string[]; picks?: Picks; hints?: Record<string, ReactNode>; heads?: Record<string, ReactNode>; look?: ActProps['look']; size?: ActProps['size']; initial?: Row; change?: (s: Shapes) => Shapes; after?: (r: Row) => void }) {

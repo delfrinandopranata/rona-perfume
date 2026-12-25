@@ -6,12 +6,13 @@ import { date, dateTime, num } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
+import { homeOf } from './homes.ts'
+import { Past, Returned } from '../office/parts.tsx'
 import { Known, ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
 import { Badge, Button, Dialog, Facts, Field, Input, More, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
-import { holds, useMe } from '../me.ts'
+import { useMe } from '../me.ts'
 import { Chips, channelPicks, useChoices } from '../parts/index.tsx'
-import { routes } from '../registry.ts'
 
 const kindName = (k: { kind: string; title: string }) => has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title
 /** What a row is about, in the first few meaningful fields. */
@@ -33,18 +34,12 @@ export function Records({ kind, subject = '', picks = {}, subjects, after, home 
 }
 function One({ id, picks, subjects, writes, move, onEdit }: { id: string; picks: Picks; subjects?: { value: string; label: string }[]; writes: (r: Row) => boolean; move: ReturnType<typeof useDo>; onEdit: (r: Row) => void }) {
   const d = useView('doc', { id }), [reason, setReason] = useState(''), { currency } = useMe()
-  return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Facts items={[...(r.subject ? [[t('f.subject'), subjects?.find(o => o.value === r.subject)?.label ?? r.about ?? r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.data)] as [string, string])]} />{writes(r) && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}
+  return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Returned r={r} writes={writes(r)} /><Facts items={[...(r.subject ? [[t('f.subject'), subjects?.find(o => o.value === r.subject)?.label ?? r.about ?? r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.data)] as [string, string])]} />{writes(r) && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}
     {r.next.length > 0 && <Section title={t('rc.to')}><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{move.error && <Outcome of={move} />}<div className="flex flex-wrap gap-2">{(r.next as string[]).map(to => <Button key={to} look={to === 'approved' ? 'primary' : 'plain'} need={[!reason.trim() && t('reason')]} busy={move.busy} onClick={() => move.run('doc.move', { id, rev: r.rev, to, reason })}>{has('to.' + to) ? t('to.' + to) : has('state.' + to) ? t('state.' + to) : to}</Button>)}</div></Section>}
-    <Section title={t('history')}><ol className="grid gap-2 text-sm">{(r.history as Row[]).map((h, i) => <li key={i} className="flex justify-between gap-3"><span><State of={h.state} /> {has('hn.' + h.note) ? t('hn.' + h.note) : h.note}</span><span className="shrink-0 text-soft">{dateTime(h.at)}</span></li>)}</ol></Section></>}</Ready>
-}
-/** Kinds whose own page offers products, channels and people to choose from. */
-const homes: Record<string, string> = {
-  brief: '/staff/development?part=brief', spec: '/staff/development?part=spec', bom: '/staff/development?part=bom', lotfile: '/staff/development?part=lotfile', promotion: '/staff/prices?part=promotion', supplier: '/staff/partners?part=suppliers', authenticity: '/staff/partners?part=authenticity', consignment: '/staff/partners?part=terms',
-  article: '/staff/publishing?part=article', creator: '/staff/publishing?part=creator', campaign: '/staff/publishing?part=campaign', season: '/staff/seasons', trade_quote: '/staff/trade', trade_account: '/staff/trade?part=accounts', care: '/staff/care', filing: '/staff/filings', tax_profile: '/staff/filings?part=seller',
-  refill: '/staff/visits?part=approvals', refill_job: '/staff/visits?part=refills', personal: '/staff/visits?part=labels', training: '/staff/practice'
+    <Past r={r} /></>}</Ready>
 }
 export default function RecordsPage({ params }: { params: Params }) {
-  useLang(); const me = useMe(), pick = useChoices(), k = me.kinds.find(x => x.kind === params.kind), href = homes[params.kind ?? ''], route = href && routes.find(r => r.path === href.split('?')[0]), home = href && route && route.nav && holds(me, route.roles, route.wide) ? { href, label: t(route.nav.label) } : undefined
+  useLang(); const me = useMe(), pick = useChoices(), k = me.kinds.find(x => x.kind === params.kind), home = homeOf(me, params.kind ?? '')
   if (params.kind) return <Page title={k ? kindName(k) : t('nav.records')} lead={<Link href="/staff/records" className="text-wine underline underline-offset-4">{t('nav.records')}</Link>}><Known value={{ tax_class: pick.classes }}><Records key={params.kind} kind={params.kind} home={home} picks={{ sku: pick.sku(), skus: pick.sku(), exclude: pick.sku(), location: pick.location, house: pick.house, channels: channelPicks(me.market) }} subjects={k?.subject === 'sku' ? pick.sku() : k?.subject === 'scent' ? pick.scent : undefined} /></Known></Page>
   return <Index />
 }
