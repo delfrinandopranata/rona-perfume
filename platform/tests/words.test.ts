@@ -22,3 +22,7 @@ test('every reason a record check can refuse with has a sentence', async () => {
   const all = Object.assign({}, ...packs.map(p => p[1])), shared = readFileSync(join(staff, '../words.ts'), 'utf8'), text = readFileSync(join(import.meta.dirname, '../server/kinds.ts'), 'utf8'), codes = new Set([...text.matchAll(/[?:]\s*'([A-Z][A-Z_]{4,})'/g)].map(m => m[1]))
   assert.ok(codes.size >= 20); assert.deepEqual([...codes].filter(c => !(('err.' + c) in all) && !shared.includes(`'err.${c}':`)), [])
 })
+test('R010 every word a screen asks for by name exists', () => {
+  const all = Object.assign({}, ...packs.map(p => p[1])), web = join(staff, '..'), files = (readdirSync(web, { recursive: true }) as string[]).filter(f => /\.tsx?$/.test(f)).map(f => [f, readFileSync(join(web, f), 'utf8')]), shared = files.find(([f]) => f === 'words.ts')![1], lone = new Set([...shared.matchAll(/(?:^|[\s{,])'?([\w.]+)'?: \[/gm)].map(m => m[1]))
+  assert.deepEqual(files.flatMap(([f, text]) => [...text.matchAll(/(?<![\w.])t\('([\w.]+)'[,)]/g)].map(m => m[1]).filter(k => !(k in all) && !lone.has(k)).map(k => `${f} ${k}`)).filter(x => !x.startsWith('lib/lang.ts')), [])
+})

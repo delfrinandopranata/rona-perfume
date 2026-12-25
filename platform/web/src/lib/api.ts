@@ -47,5 +47,6 @@ export function useLoad<T = any>(load: () => Promise<T>, deps: unknown[], every 
   useEffect(() => { run(true); const h = every ? setInterval(() => { if (!document.hidden) run(false) }, every * 1000) : 0; return () => { turn.current++; clearInterval(h) } }, [...deps, every])
   return { ...s, reload: useCallback(() => { run(false) }, [run]) }
 }
-export const useView = <T = any>(name: string, q: Record<string, string | number | undefined> = {}, every = 0) => useLoad<T>(() => staff.view(name, q), [name, JSON.stringify(q)], every)
+/** `on` is false for a part of the page that this person's role may not read, so nothing is asked and nothing is refused. */
+export const useView = <T = any>(name: string, q: Record<string, string | number | undefined> = {}, every = 0, on = true) => useLoad<T>(() => on ? staff.view(name, q) as Promise<T> : Promise.resolve(null as T), [name, JSON.stringify(q), on], every)
 export { useDo } from './do.ts'

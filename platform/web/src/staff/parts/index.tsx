@@ -10,7 +10,7 @@ import { watchDraft } from '../../lib/unsure.ts'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
 import { Button, Dialog, Notice, Outcome, cn } from '../../ui/index.tsx'
-import { may, useMe } from '../me.ts'
+import { holds, may, useMe } from '../me.ts'
 
 export const text = (max = 200, optional = false): Shape => ({ t: 'text', min: 1, max, optional })
 export const whole = (min = 0, optional = false, max = 10000000000): Shape => ({ t: 'int', min, max, optional })
@@ -31,6 +31,8 @@ export const skuName = (k: Row) => [k.name, k.volume_ul ? volume(k.volume_ul) : 
 /** A name with the colour its scent has in the shop. The mark says which scent, never how it is doing, and the name always stands beside it. */
 export const Dyed = ({ field = 'house', className, children }: { field?: string; className?: string; children: ReactNode }) => <span className={cn('inline-flex min-w-0 items-baseline gap-2', className)}><span aria-hidden data-field={field} className="no-print h-3.5 w-2 shrink-0 translate-y-0.5 rounded-xs bg-(--field) inset-ring inset-ring-ink/25" /><span className="min-w-0">{children}</span></span>
 export const To = ({ href, children }: { href: string; children: ReactNode }) => <Link href={href} className="inline-flex min-h-6 items-center font-bold text-wine underline underline-offset-4">{children}</Link>
+/** What a page says while the company has none of what it works with yet: who brings it in, and the way there for those who take part in the first steps. */
+export const Begin = ({ step }: { step: 'place' | 'goods' | 'vials' | 'till' }) => <span className="grid justify-items-center gap-1 text-center"><span>{t('begin.' + step)}</span>{holds(useMe(), ['owner', 'admin', 'manager', 'finance', 'safety', 'buyer', 'marketing', 'studio']) && <To href="/staff/setup">{t('nav.setup')}</To>}</span>
 /** Page part links that keep the open part in the address, so Back works and a part can be shared. */
 export const Parts = ({ base, on, items, label }: { base: string; on: string; items: { id: string; label: ReactNode; n?: number }[]; label: string }) => <nav aria-label={label} className="no-print flex flex-wrap gap-x-1 border-b border-line">{items.map(i => <Link key={i.id} href={i.id ? `${base}?part=${i.id}` : base} aria-current={on === i.id ? 'page' : undefined} className={cn('flex min-h-11 shrink-0 items-center gap-2 border-b-3 px-3 text-sm font-bold', on === i.id ? 'border-wine text-wine' : 'border-transparent text-soft hover:text-ink')}>{i.label}{!!i.n && <span className="rounded-sm bg-warn-wash px-1.5 text-xs text-warn">{num(i.n)}</span>}</Link>)}</nav>
 export const partOf = (url: string) => new URLSearchParams(url.split('?')[1] ?? '').get('part') ?? ''

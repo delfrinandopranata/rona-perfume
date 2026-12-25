@@ -10,6 +10,13 @@ import { throttle } from './auth.ts'
 import { claimProblem } from './kinds.ts'
 
 const market = oneOf('ID', 'MY')
+/** The company whose web shop serves a country, or served it before it was closed. Orders already placed still belong to it. */
+const company = (db: Db, m: string) => db.must('MARKET', "SELECT e.*,s.value open FROM entity e JOIN setting s ON s.entity=e.id AND s.key='storefront' WHERE e.market=? AND e.state='active' ORDER BY s.value DESC,e.id LIMIT 1", m)
+/** What a visitor gets while the web shop is closed: nothing to buy, but order, gift and visit pages keep working. Null when it is open. */
+export async function closed(env: Env, m: string, now: number) {
+  const e = await company(new Db(env.DB), market(m, 'market')); if (e.open === '1') return null
+  return { market: e.market, currency: e.currency, seller: '', synthetic: env.PROFILE !== 'live', checkout: false, closed: true, at: now, stores: [], lanes: [], items: [] }
+}
 export async function seller(db: Db, m: string) { return db.must('MARKET', "SELECT e.* FROM entity e JOIN setting s ON s.entity=e.id AND s.key='storefront' AND s.value='1' WHERE e.market=? AND e.state='active' ORDER BY e.id LIMIT 1", m) }
 const systemCtx = (env: Env, e: Row, now: number) => new Ctx(env, { staff: 'public', person: 'customer', name: '', entity: e.id, market: e.market, currency: e.currency, grants: [], session: '', stepUp: 0, lang: 2 }, now)
 const allReleased = 'SELECT k0.id FROM sku k0 WHERE k0.entity=?2 AND ?1=0 AND ' + RELEASED.replaceAll('?1', 'k0.id')
@@ -145,7 +152,7 @@ const giftCode = async (env: Env, o: Row) => `${o.market}-${o.number}-${(await m
 async function giftOrder(env: Env, db: Db, code: string) {
   const c = code.toUpperCase().trim(), m = /^(ID|MY)-?(R)-?(\d{1,12})-?([0-9A-F]{12})$/.exec(c)
   if (!m) return db.must('ORDER', 'SELECT o.*,l.name store,e.market FROM pickup p JOIN orders o ON o.id=p.order_id JOIN location l ON l.id=o.location JOIN entity e ON e.id=o.entity WHERE p.hash=?', await sha(c))
-  const e = await seller(db, m[1]), o = await db.must('ORDER', 'SELECT o.*,l.name store,e.market FROM orders o JOIN location l ON l.id=o.location JOIN entity e ON e.id=o.entity WHERE o.entity=? AND o.number=?', e.id, `R-${m[3]}`)
+  const e = await company(db, m[1]), o = await db.must('ORDER', 'SELECT o.*,l.name store,e.market FROM orders o JOIN location l ON l.id=o.location JOIN entity e ON e.id=o.entity WHERE o.entity=? AND o.number=?', e.id, `R-${m[3]}`)
   need(JSON.parse(o.gift ?? '{}').ask_address && (await sha(c.replaceAll('-', ''))) === await sha((await giftCode(env, o)).replaceAll('-', '')), 'ORDER', 404); return o
 }
 /** What a gift recipient may see: no price, tender or sender contact. They may give an address, which only the packing team can read. */

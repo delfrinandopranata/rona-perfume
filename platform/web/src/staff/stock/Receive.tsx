@@ -6,7 +6,7 @@ import { t, useLang } from '../../lib/lang.ts'
 import { MoneyInput } from '../../ui/form.tsx'
 import { Button, Facts, Field, Input, Notice, Page, Ready, Select, Textarea, problem, thumb } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
-import { To, skuName, useChoices, useDraft, usePlace } from '../parts/index.tsx'
+import { Begin, To, skuName, useChoices, useDraft, usePlace } from '../parts/index.tsx'
 import { ScanBox } from '../store/ScanBox.tsx'
 
 const blank = { sku: '', code: '', expiry: '', good: '', damaged: '0', note: '', unit_cost: null as number | null, po: null as string | null, supplier: '', ownership: '' }
@@ -20,7 +20,7 @@ export default function Receive() {
   const ready = here && skuId && v.code.trim() && units > 0 && !over && ownership && (po || v.unit_cost !== null) && (ownership !== 'consignment' || po || v.supplier)
   return <Page title={t('nav.receive')} lead={t('rv.lead')}>
     {last && <Notice tone={last.review ? 'warn' : 'good'} title={t('rv.done', { n: num(last.total), lot: last.code })}>{last.review && <p>{t('rv.repeat')}</p>}<To href={'/staff/lots/' + last.id}>{t('rv.next')}</To></Notice>}
-    {note}<Ready of={buy}>{() => <form noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); if (ready) act.run('lot.receive', { location: here, sku: skuId, code: v.code.trim(), ownership, good, damaged, ...(v.expiry ? { expiry: v.expiry } : {}), ...(v.note.trim() ? { note: v.note } : {}), ...(po ? { po: po.id } : { unit_cost: v.unit_cost, ...(v.supplier ? { supplier: v.supplier } : {}) }) }) }}>
+    {note}<Ready of={buy} empty={() => pick.ready && (!pick.location.length ? <Begin step="place" /> : !pick.items.length && <Begin step="goods" />)}>{() => <form noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); if (ready) act.run('lot.receive', { location: here, sku: skuId, code: v.code.trim(), ownership, good, damaged, ...(v.expiry ? { expiry: v.expiry } : {}), ...(v.note.trim() ? { note: v.note } : {}), ...(po ? { po: po.id } : { unit_cost: v.unit_cost, ...(v.supplier ? { supplier: v.supplier } : {}) }) }) }}>
       <div className="grid gap-4 sm:grid-cols-2"><Field label={t('f.location')}><Select value={here} onChange={e => setPlace(e.target.value)}><option value="">{t('choose')}</option>{places.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</Select></Field>
         <Field label={t('f.po')} optional hint={t('rv.po')}><Select {...f('po')} value={po?.id ?? ''}><option value="">{t('rv.nopo')}</option>{orders.map(o => <option key={o.id} value={o.id}>{o.number}</option>)}</Select></Field></div>
       <ScanBox onFound={k => { setMiss(''); set(s => ({ ...s, sku: k.id })) }} onProblem={setMiss} />{miss && <Notice tone="bad">{miss}</Notice>}

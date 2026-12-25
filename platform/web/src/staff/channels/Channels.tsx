@@ -9,7 +9,7 @@ import { Link, go, useUrl } from '../../lib/router.tsx'
 import { Badge, Button, Check, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea, problem } from '../../ui/index.tsx'
 import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { MoneyInput } from '../../ui/form.tsx'
-import { useMe } from '../me.ts'
+import { holds, useMe } from '../me.ts'
 import { HOUR, health, live, needs, risks, undated, urgent } from './health.ts'
 import type { Act, Health } from './health.ts'
 import { Ask, Trail, originName, shopName, why } from './parts.tsx'
@@ -127,7 +127,7 @@ function Offer({ l, conn, reload }: { l: Row; conn: Row; reload: Reload }) {
 }
 
 function Orders({ shop, rows, batches, reload }: { shop: Row | null; rows: Row[]; batches: Row[]; reload: Reload }) {
-  const me = useMe(), d = useView('shoporders', { connection: shop?.id }, 60), held = useView('held', { connection: shop?.id }), [file, setFile] = useState(false), [batch, setBatch] = useState<string | null>(null), mine = batches.filter(b => !shop || b.connection === shop.id), of = (id: string) => rows.find(r => r.id === id)
+  const me = useMe(), d = useView('shoporders', { connection: shop?.id }, 60), held = useView('held', { connection: shop?.id }, 0, holds(me, ['channels', 'owner', 'manager'])), [file, setFile] = useState(false), [batch, setBatch] = useState<string | null>(null), mine = batches.filter(b => !shop || b.connection === shop.id), of = (id: string) => rows.find(r => r.id === id)
   return <div className="grid gap-5">{me.can.includes('import.stage') && <Button className="justify-self-start" onClick={() => setFile(true)}>{t('ch.import')}</Button>}
     {held.data?.items.length > 0 && <Section title={t('ch.heldorders')}><p className="text-sm text-soft">{t('ch.heldorders.body')}</p><Table caption={t('ch.heldorders')} rows={held.data.items as Row[]} id={r => r.connection + r.event} cols={[{ head: t('ch.extorder'), cell: r => r.ref }, { head: t('ch.shop'), cell: r => of(r.connection) ? shopName(of(r.connection)!) : r.route }, { head: t('ch.problem'), cell: r => r.state === 'new' ? t('ch.waitcheck') : r.event.startsWith('held:') ? why(r.event.split(':').at(-1)) : t('ch.review') }, { head: t('ch.when'), cell: r => dateTime(r.at) }]} /></Section>}
     <Ready of={d} empty={x => !x.items.length && t('ch.orders.none')}>{x => <Table caption={t('ch.tab.orders')} rows={x.items as Row[]} id={r => r.id} cols={[{ head: t('ch.order'), cell: r => <Link href={'/staff/orders/' + r.id} className="font-bold text-wine underline underline-offset-4">{r.number}</Link> }, { head: t('ch.extorder'), cell: r => r.ext_order }, { head: t('ch.shopfront'), cell: r => originName(r.origin) }, { head: t('ch.lines'), num: true, cell: r => r.cancelled ? t('ch.lines.of', { n: r.lines - r.cancelled, all: r.lines }) : num(r.lines) }, { head: t('ch.shipby'), cell: r => r.deadline ? dateTime(r.deadline) : t('state.unknown') }, { head: t('ch.source'), cell: r => r.attribution === 'unknown' ? t('state.unknown') : r.attribution }, { head: 'Status', cell: r => <State of={r.state} /> }, { head: t('f.amount'), num: true, cell: r => money(r.total, me.currency) }]} />}</Ready>

@@ -115,7 +115,11 @@ The demo data is only for the synthetic site. A real company starts empty:
 
 Products and opening stock can come from sheets on **Opening data**. `onboard.apply` turns the accepted rows into products with prices, or into lots in quarantine, after a second person agrees. Opening stock is booked against `opening_balance`, never as a debt to a supplier. Supplier and pending order sheets are only checked.
 
-`platform/tests/begin.test.ts` walks the whole path in both markets from an empty database to a store sale and a web order.
+`platform/tests/begin.test.ts` walks the whole path in both markets from an empty database to a store sale and a web order. `tests/acceptance/screens/walk.test.ts` does the same by hand in a browser, from the owner's link, and `empty.test.ts` opens every page of all roles while the company is still empty.
+
+To try it locally, run `npm run platform:build`, then `node platform/tools/dev.ts --dist --empty`. It prints the two owners' links. `/__dev/login?as=<role>` hires anyone else.
+
+While the web shop is closed it says so in the visitor's language. Orders, memberships, gifts and visits that already exist still open.
 
 ## Random shop days
 

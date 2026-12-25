@@ -204,8 +204,8 @@ export const office: Record<string, View> = {
   },
   /** Names for pickers: active colleagues at the caller's outlets, and pictures whose rights still run. */
   choices: {
-    roles: ['care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse'], async run(c) {
-      const places = c.places('care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse'), [people, pictures] = await Promise.all([c.db.all("SELECT t.id,t.name FROM staff t WHERE t.entity=? AND t.state='active' AND (? IS NULL OR EXISTS(SELECT 1 FROM staff_grant g WHERE g.staff=t.id AND (g.location='*' OR g.location IN (SELECT value FROM json_each(?))))) ORDER BY t.name LIMIT 200", c.entity, places === null ? null : 'x', JSON.stringify(places ?? [])),
+    roles: ['care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse', 'finance', 'safety', 'channels', 'buyer'], async run(c) {
+      const places = c.places('care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse', 'finance', 'safety', 'channels', 'buyer'), [people, pictures] = await Promise.all([c.db.all("SELECT t.id,t.name FROM staff t WHERE t.entity=? AND t.state='active' AND (? IS NULL OR EXISTS(SELECT 1 FROM staff_grant g WHERE g.staff=t.id AND (g.location='*' OR g.location IN (SELECT value FROM json_each(?))))) ORDER BY t.name LIMIT 200", c.entity, places === null ? null : 'x', JSON.stringify(places ?? [])),
         c.db.all("SELECT id,json_extract(data,'$.path') path,json_extract(data,'$.expires') expires FROM doc WHERE entity=? AND kind='media' AND state='approved' AND expires>? ORDER BY updated DESC LIMIT 100", c.entity, c.now)])
       return { people, pictures }
     }
