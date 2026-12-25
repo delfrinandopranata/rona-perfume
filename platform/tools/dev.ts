@@ -1,6 +1,7 @@
 // Local server with fictional data for both markets: `npm run platform:dev`.
 // Open /__dev/login?as=cashier&market=ID to sign in as anyone in the seed. That route exists only here, never in the Worker.
 // Add &at=store, &at=second or &at=warehouse to hold that role in one place only.
+// Add --empty for two companies that have just begun: no store, product or colleague. The owners' links are printed, and anyone else is hired when they first sign in.
 // Add --dist to serve the built files under the production security headers.
 import { createServer } from 'node:http'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -8,12 +9,21 @@ import { extname } from 'node:path'
 import { createServer as vite } from 'vite'
 import { Db, secret, sha } from '../server/core.ts'
 import worker from '../server/index.ts'
+import { roles } from '../server/bus.ts'
 import type { Role } from '../server/bus.ts'
-import { open } from '../tests/rig.ts'
+import { blank, migrate, open } from '../tests/rig.ts'
+import { beginSql } from './begin.ts'
 import { staff } from './seed.ts'
+import type { World } from './seed.ts'
 
 const port = Number(process.env.PORT ?? 5173), origin = `http://localhost:${port}`, web = import.meta.dirname + '/../web', built = process.argv.includes('--dist')
-const today = Math.floor(Date.now() / 86400000) * 86400000, rig = await open(today), db = new Db(rig.env.DB)
+const today = Math.floor(Date.now() / 86400000) * 86400000, fresh = process.argv.includes('--empty'), rig = fresh ? await begun() : await open(today), db = new Db(rig.env.DB)
+async function begun() {
+  const { env } = await blank(); await migrate(env); const { sql, invites } = await beginSql([{ market: 'ID', name: 'PT Contoh Baru', owner: 'Fictional Owner' }, { market: 'MY', name: 'Contoh Baru Sdn Bhd', owner: 'Fictional Owner' }], Date.now()); await env.DB.batch(sql.map(s => env.DB.prepare(s)))
+  for (const x of invites) console.log(`${x.handle}: ${origin}/staff#invite=${x.token}`)
+  const of = async (m: string) => ({ entity: (await new Db(env.DB).one('SELECT id FROM entity WHERE market=?', m))!.id, who: {} }) as unknown as World
+  return { env, w: { ID: await of('ID'), MY: await of('MY') } }
+}
 const dev = built ? null : await vite({ configFile: web + '/vite.config.ts', server: { middlewareMode: true, hmr: { port: port + 1 } }, appType: 'spa' })
 const rules: Record<string, string>[] = [], types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
 if (built) { let r: Record<string, string> | null = null; for (const l of String(readFileSync(web + '/dist/_headers')).split('\n')) if (/^\S/.test(l)) rules.push(r = { path: l.trim() }); else if (l.trim()) { const i = l.indexOf(':'); r![l.slice(0, i).trim()] = l.slice(i + 1).trim() } }
@@ -21,6 +31,7 @@ createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', origin)
   if (url.pathname === '/__dev/login') {
     const w = rig.w[url.searchParams.get('market') === 'MY' ? 'MY' : 'ID'], as = url.searchParams.get('as') ?? 'owner', at = url.searchParams.get('at'), place = at === 'store' ? w.store : at === 'second' ? w.second : at === 'warehouse' ? w.warehouse : undefined
+    if (fresh && (roles as string[]).includes(as)) w.who[as] ??= await staff(rig.env, w.entity, `${url.searchParams.get('market') ?? 'ID'}-${as}`.toLowerCase(), [[as as Role]], Date.now())
     if (!w.who[as] || (at && !place)) { res.writeHead(404).end('Unknown person'); return }
     const who = at ? w.who[`${as}@${at}`] ??= await staff(rig.env, w.entity, `${as}-${at}`, [[w.who[as].grants[0].role as Role, place]], Date.now()) : w.who[as]
     const token = secret(32), now = Date.now(); await db.batch([db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(token), who.staff, now, now + 36000000, now, now + 36000000)])

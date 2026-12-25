@@ -9,7 +9,7 @@ import { go, useUrl } from '../../lib/router.tsx'
 import { MoneyInput } from '../../ui/form.tsx'
 import { Button, Dialog, Field, Input, Notice, Page, Ready, Select, cn, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
-import { Act, Dyed, one, Row2, skuName, text, To, useChoices, whole } from '../parts/index.tsx'
+import { Act, Begin, Dyed, one, Row2, skuName, text, To, useChoices, whole } from '../parts/index.tsx'
 import { GiftValue } from './GiftValue.tsx'
 import { ScanBox } from './ScanBox.tsx'
 import { countCash, denominations, handed } from './cash.ts'
@@ -21,7 +21,7 @@ export default function Till() {
 }
 function Open({ x, reload }: { x: Row; reload: () => void }) {
   const me = useMe(), tills = x.tills as Row[], [till, setTill] = useState(tills.length === 1 ? tills[0].id : ''), [float, setFloat] = useState<number | null>(null), act = useDo(reload)
-  return <Page title={t('till.open')} lead={t('till.open.lead')}>{tills.length ? <form className="grid max-w-md gap-4" onSubmit={e => { e.preventDefault(); act.run('shift.open', { till, float }) }}><Field label={t('nav.till')}><Select value={till} onChange={e => setTill(e.target.value)}><option value="">{t('choose')}</option>{tills.map(k => <option key={k.id} value={k.id}>{k.store} · {k.name}</option>)}</Select></Field><CashCount currency={me.currency} onChange={setFloat} label={t('till.float')} />{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" size="wide" busy={act.busy} disabled={!till || float === null}>{t('till.open')}</Button></form> : <Notice tone="warn">{t('till.notill')}</Notice>}
+  return <Page title={t('till.open')} lead={t('till.open.lead')}>{tills.length ? <form className="grid max-w-md gap-4" onSubmit={e => { e.preventDefault(); act.run('shift.open', { till, float }) }}><Field label={t('nav.till')}><Select value={till} onChange={e => setTill(e.target.value)}><option value="">{t('choose')}</option>{tills.map(k => <option key={k.id} value={k.id}>{k.store} · {k.name}</option>)}</Select></Field><CashCount currency={me.currency} onChange={setFloat} label={t('till.float')} />{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" size="wide" busy={act.busy} disabled={!till || float === null}>{t('till.open')}</Button></form> : x.none ? <Notice><Begin step="till" /></Notice> : <Notice tone="warn">{t('till.notill')}</Notice>}
     {x.variance.length > 0 && <Notice tone="warn"><To href="/staff/shifts">{t('till.review', { n: x.variance.length })}</To></Notice>}</Page>
 }
 /** Count by note and coin, or type a total already counted. Starts empty, so an untouched form never reads as zero. */

@@ -9,15 +9,15 @@ import type { Browser, Page } from 'playwright-core'
 import { audit, overflow, unreachable } from './browser.mjs'
 
 const root = import.meta.dirname + '/../../../', { chromium } = createRequire(import.meta.url)('playwright') as { chromium: { launch(): Promise<Browser> } }
-export interface Site { base: string; browser: Browser; page(o?: Record<string, unknown>): Promise<Page>; staff(who: string, market: string, to?: string, o?: Record<string, unknown>): Promise<Page>; close(): Promise<void> }
+export interface Site { /** What the server said while it started. */ said: string; base: string; browser: Browser; page(o?: Record<string, unknown>): Promise<Page>; staff(who: string, market: string, to?: string, o?: Record<string, unknown>): Promise<Page>; close(): Promise<void> }
 
-export async function site(port: number): Promise<Site> {
+export async function site(port: number, more: string[] = []): Promise<Site> {
   if (!existsSync(root + 'platform/web/dist/index.html')) throw new Error('Run npm run platform:build first')
-  const child: ChildProcess = spawn(process.execPath, ['platform/tools/dev.ts', '--dist'], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
-  await new Promise<void>((ok, no) => { let out = ''; const see = (b: Buffer) => { out += b; if (/staff: http/.test(out)) ok() }; child.stdout!.on('data', see); child.stderr!.on('data', see); child.on('exit', c => no(new Error(`server stopped (${c}): ${out}`))) })
+  const child: ChildProcess = spawn(process.execPath, ['platform/tools/dev.ts', '--dist', ...more], { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  let out = ''; await new Promise<void>((ok, no) => { const see = (b: Buffer) => { out += b; if (/staff: http/.test(out)) ok() }; child.stdout!.on('data', see); child.stderr!.on('data', see); child.on('exit', c => no(new Error(`server stopped (${c}): ${out}`))) })
   const base = `http://localhost:${port}`, browser = await chromium.launch()
   const page = async (o: Record<string, unknown> = {}) => { const p = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', ...o })).newPage(); p.setDefaultTimeout(8000); return p }
-  return { base, browser, page, async staff(who, market, to = '/staff', o) { const p = await page(o); await p.goto(`${base}/__dev/login?as=${who}&market=${market}&to=${to}`); await p.locator('main h1').first().waitFor(); return p }, async close() { await browser.close(); child.kill() } }
+  return { said: out, base, browser, page, async staff(who, market, to = '/staff', o) { const p = await page(o); await p.goto(`${base}/__dev/login?as=${who}&market=${market}&to=${to}`); await p.locator('main h1').first().waitFor(); return p }, async close() { await browser.close(); child.kill() } }
 }
 /** No WCAG A or AA failure, nothing wider than the screen, no control outside it or too small. */
 export async function sound(page: Page, where: string) {

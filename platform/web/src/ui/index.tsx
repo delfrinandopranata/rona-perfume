@@ -65,7 +65,7 @@ export function Waiting() { return <div role="status" className="grid gap-3" ari
 /** Loading, refused, empty and stale states around a useView() result. */
 export function Ready<X>({ of, empty, children }: { of: Loaded<X>; empty?: (d: X) => ReactNode | false; children: (d: X) => ReactNode }) {
   useLang()
-  if (!of.data) return of.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice> : <Waiting />
+  if (!of.data) return of.error ? <Notice tone="bad" action={of.error.status === 404 ? <Button look="plain" size="sm" onClick={() => history.back()}>{t('back')}</Button> : <Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice> : <Waiting />
   const none = empty?.(of.data)
   return <>{of.error && <Notice tone="warn" title={t('stale', { at: dateTime(of.at) })} action={<Button look="plain" size="sm" onClick={of.reload}>{t('retry')}</Button>}>{problem(of.error)}</Notice>}{none ? <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{none}</p> : children(of.data)}</>
 }

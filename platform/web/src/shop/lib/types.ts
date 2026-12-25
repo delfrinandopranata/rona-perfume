@@ -13,7 +13,7 @@ export interface Item {
   price: number; stock: { store: string; level: Level }[]; copy: NoteCopy[]; claims: Text[]; media: { path: string; alt: Text } | null
 }
 export interface Store { id: string; name: string; tz: string }
-export interface Catalogue { market: Market; currency: string; seller: string; synthetic: boolean; at: number; stores: Store[]; items: Item[]; checkout: boolean; lanes: (Lane & { max_ml: number; max_units: number })[] }
+export interface Catalogue { market: Market; currency: string; seller: string; synthetic: boolean; at: number; stores: Store[]; items: Item[]; checkout: boolean; /** The web shop is not open in this country. Orders already placed can still be read. */ closed?: boolean; lanes: (Lane & { max_ml: number; max_units: number })[] }
 /** One fragrance with the formats sold in this country. */
 export interface Scent extends Omit<Item, 'id' | 'code' | 'kind' | 'ml' | 'edition' | 'price' | 'stock'> { items: Item[] }
 export interface Line { sku: string; qty: number }

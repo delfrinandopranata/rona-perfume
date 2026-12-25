@@ -39,7 +39,7 @@ function useHead(route: Route | null, cat: Catalogue | null) {
     document.title = name ? `${name} | Rona` : 'Rona'
     meta('description', scent ? scent.copy[route!.lang]!.story : s('home_b'))
     // Example data must never be indexed, and neither may a missing or private page.
-    meta('robots', route && cat && !cat.synthetic && indexable(route) && (route.page !== 'scent' || scent) ? 'index,follow' : 'noindex,nofollow')
+    meta('robots', route && cat && !cat.synthetic && !cat.closed && indexable(route) && (route.page !== 'scent' || scent) ? 'index,follow' : 'noindex,nofollow')
     document.head.querySelectorAll('link[data-shop]').forEach(l => l.remove())
     if (route && indexable(route)) for (const a of [{ rel: 'canonical', hreflang: '', href: href(route, route.page, route.slug) }, ...alternates(route).map(x => ({ rel: 'alternate', ...x }))]) {
       const l = document.createElement('link'); l.rel = a.rel; if (a.hreflang) l.hreflang = a.hreflang; l.href = location.origin + a.href; l.dataset.shop = ''; document.head.append(l)
@@ -99,11 +99,11 @@ export default function ShopShell() {
     </header></div>
     <main id="main" tabIndex={-1} className={'mx-auto min-h-dvh w-full max-w-7xl flex-1 px-4 pb-20 outline-none sm:px-8'}>
       {(lost || cat.error) && data && <div className="py-3"><Notice tone="warn" title={s('off_t')} action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{cat.error && !lost ? explain(cat.error) : s('off_b')}</Notice></div>}
-      {!route ? <Missing to={to} /> : value && Screen ? <ShopContext value={value}><Suspense fallback={<Wait />}><Screen key={market + route.page + (route.page === 'scent' ? route.slug : '')} /></Suspense></ShopContext>
+      {!route ? <Missing to={to} /> : data?.closed && route && !stays.includes(route.page) ? <Closed to={to} /> : value && Screen ? <ShopContext value={value}><Suspense fallback={<Wait />}><Screen key={market + route.page + (route.page === 'scent' ? route.slug : '')} /></Suspense></ShopContext>
         : cat.error ? <div className="grid gap-4 py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div> : <p role="status" className="py-24 text-(--on) in-[:root[data-field]]:pt-[min(50svh,104vw)]">{s('loading')}</p>}
     </main>
     <div aria-live="polite" role="status" className="pointer-events-none fixed inset-x-0 bottom-4 z-10 [body:has([data-buy])_&]:bottom-24 flex justify-center px-4">{said.text && <p key={said.n} className="pointer-events-auto flex items-center gap-4 rounded-md bg-ink px-4 py-2 text-sm text-paper shadow-lg">{said.text}{said.act ? <button type="button" className={toast} onClick={() => { said.act!.run(); announce('') }}>{said.act.label}</button> : <Link href={to('bag')} className={toast}>{s('view_bag')}</Link>}</p>}</div>
-    <footer className="border-t border-line bg-wash"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:px-8"><div className="grid content-start gap-1 text-sm">{data && <p className="font-bold">{s('sold_by', { x: data.seller })}</p>}<p className="text-soft">{s('impression')}</p>
+    <footer className="border-t border-line bg-wash"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-[1fr_auto] sm:px-8"><div className="grid content-start gap-1 text-sm">{data?.seller && <p className="font-bold">{s('sold_by', { x: data.seller })}</p>}<p className="text-soft">{s('impression')}</p>
       {app.install === 'ask' ? <Button look="plain" className="mt-3 justify-self-start" onClick={install}>{s('home_add')}</Button> : app.install === 'manual' && <details><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{s('home_add')}</summary><p>{s('home_how')}</p></details>}</div>
       <nav aria-label={s('nav_foot')} className="grid grid-cols-2 content-start gap-x-6 sm:flex sm:flex-wrap">{([['order', s('nav_order')], ['member', s('nav_member')], ['gift', s('nav_gift')], ['visit', s('nav_visit')], ['compare', s('nav_compare')]] as [Page, string][]).map(([p, name]) => <Link key={p} href={to(p)} className="inline-flex min-h-11 items-center text-sm font-bold text-wine underline-offset-4 hover:underline">{name}</Link>)}</nav></div></footer>
   </div>
@@ -111,4 +111,7 @@ export default function ShopShell() {
 /** A phone has no room for both full names, so it shows short ones over the same control. The list and its spoken name stay complete. */
 const Choice = ({ name, short, value, onChange, children }: { name: string; short: string; value: string | number; onChange: (v: string) => void; children: React.ReactNode }) => <span className="relative inline-grid min-h-11 min-w-11 place-items-center rounded-md border border-edge bg-surface text-sm text-ink has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus sm:block sm:border-0 sm:bg-transparent">
   <span aria-hidden className="font-bold sm:hidden">{short}</span><select aria-label={name} className="absolute inset-0 w-full cursor-pointer opacity-0 sm:static sm:min-h-11 sm:max-w-36 sm:rounded-md sm:border sm:border-edge sm:bg-surface sm:px-2 sm:text-ink sm:opacity-100" value={value} onChange={e => onChange(e.target.value)}>{children}</select></span>
+/** Pages that serve a customer who has already bought, so they stay when the shop is closed. */
+const stays: Page[] = ['order', 'member', 'gift', 'visit']
+const Closed = ({ to }: { to: Shop['to'] }) => <Head title={s('closed_t')} lead={s('closed_b')}><Button asChild className="justify-self-start"><Link href={to('order')}>{s('closed_go')}</Link></Button></Head>
 export const Missing = ({ to }: { to: Shop['to'] }) => <Head title={s('missing_t')} lead={s('missing_b')}><Button asChild className="justify-self-start"><Link href={to('collection')}>{s('see_collection')}</Link></Button></Head>

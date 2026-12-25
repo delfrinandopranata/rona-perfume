@@ -35,6 +35,8 @@ test('the product list names the accepted ways to deliver with their limits, and
 test('R099 a gift code opens only its own order', async () => {
   const id = await lane(), send = () => t.web('ID', kit('ID'), { fulfil: 'delivery', lane: id }, { gift: { wrap: false, ask_address: true } }), a = (await see((await send()).secret)).gift_code as string, b = (await see((await send()).secret)).gift_code as string
   const mix = a.slice(0, -12) + b.slice(-12); assert.notEqual(mix, a); await refuses(gift(mix), 'ORDER'); await refuses(gift('ID-R-999999-ABCDEFABCDEF'), 'ORDER'); await refuses(gift(a.replace('ID-', 'MY-')), 'ORDER')
+  // Closing the web shop stops new orders. A gift that is already on its way still opens.
+  const shop = (on: string) => t.db.batch([t.db.q("UPDATE setting SET value=? WHERE entity=? AND key='storefront'", on, t.w.ID.entity)]); await shop('0'); await gift(a); await shop('1')
   const plain = await t.web('ID', kit('ID'), { fulfil: 'delivery', lane: id }, { address: home }); assert.equal((await see(plain.secret)).gift_code, null)
 })
 test('a delivery address is read by the store that packs it, on the record and never in the log', async () => {

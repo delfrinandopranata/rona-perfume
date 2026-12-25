@@ -6,7 +6,7 @@ import { Ctx, loadActor, run } from '../server/bus.ts'
 import type { Actor } from '../server/bus.ts'
 import { DAY, Db, sha } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
-import '../server/index.ts'
+import { handle } from '../server/index.ts'
 import * as pub from '../server/public.ts'
 import { view } from '../server/views.ts'
 import { beginSql } from '../tools/begin.ts'
@@ -74,6 +74,9 @@ for (const m of ['ID', 'MY'] as M[]) test(`R117 R006 ${m}: an empty company reac
   const s = await see(m, 'owner', 'setup'); assert.deepEqual([s.next, s.ready, s.open], ['shop', 2, false]); await refuses(pub.catalogue(env, m, now), 'MARKET'); await two(m, 'owner', 'check', 'shop.open', { open: true, reason: 'Ready' })
   const list = await pub.catalogue(env, m, now); assert.deepEqual(list.items.map((x: Row) => x.code ?? x.id).length, 3); const w = await pub.quote(env, { market: m, location: store, lines: [{ sku: sku('P50').id, qty: 1 }], fulfil: 'pickup' }, '1.1.1.1', now), o = await pub.submit(env, { quote: w.id, secret: 'a'.repeat(48), total: w.total, lang: 2 }, '1.1.1.1', now); assert(o.id)
   assert.equal((await go(m, 'owner', 'shop.open', { open: false, reason: 'Pause' })).pending, undefined); await refuses(pub.catalogue(env, m, now), 'MARKET')
+  // A closed shop still answers, says so, and sells nothing.
+  const page = async () => await (await handle(new Request(`https://rona.test/api/v1/shop/catalogue?market=${m}`), env as never, now)).json() as Row, shut = await page(); assert.deepEqual([shut.closed, shut.checkout, shut.items, shut.seller], [true, false, [], ''])
+  assert.equal((await pub.lookup(env, { secret: 'a'.repeat(48) }, '1.1.1.1', now)).number, o.number, 'an order placed before stays readable'); await refuses(pub.quote(env, { market: m, location: store, lines: [{ sku: sku('P50').id, qty: 1 }], fulfil: 'pickup' }, '1.1.1.1', now), 'MARKET')
 })
 test('R006 one owner of both companies stays one person, and a second start changes nothing', async () => {
   assert.equal((await db.one("SELECT count(DISTINCT person) n FROM staff WHERE handle IN ('id.owner','my.owner')"))!.n, 1); const before = await db.one('SELECT (SELECT count(*) FROM entity) e,(SELECT count(*) FROM staff) s')

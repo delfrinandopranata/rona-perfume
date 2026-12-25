@@ -36,6 +36,7 @@ async function shopPage(env: Env, m: string, now: number) {
   const db = new Db(env.DB), kept = await db.one("SELECT entity,body FROM shop_page WHERE market=? AND body<>'' AND at BETWEEN ? AND ?", m, now - 600000, now)
   const say = (body: string, open: boolean) => `{"checkout":${open},` + body.slice(1)
   if (kept) return say(kept.body, !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, kept.entity)))
+  const shut = await pub.closed(env, m, now); if (shut) return JSON.stringify(shut)
   const { checkout, ...page } = await pub.catalogue(env, m, now), body = JSON.stringify(page)
   // A change made while this was being read has marked the copy with a later time, and then this one is not kept.
   if (body.length < 1500000) await db.batch([db.q('INSERT INTO shop_page(market,entity,at,body) VALUES(?,?,?,?) ON CONFLICT(market) DO UPDATE SET entity=excluded.entity,at=excluded.at,body=excluded.body WHERE excluded.at>shop_page.at', m, (await pub.seller(db, m)).id, now, body)])
