@@ -8,6 +8,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { extname } from 'node:path'
 import { createServer as vite } from 'vite'
 import { Db, secret, sha } from '../server/core.ts'
+import { workerFirst } from '../server/head.ts'
 import worker from '../server/index.ts'
 import { roles } from '../server/bus.ts'
 import type { Role } from '../server/bus.ts'
@@ -25,8 +26,9 @@ async function begun() {
   return { env, w: { ID: await of('ID'), MY: await of('MY') } }
 }
 const dev = built ? null : await vite({ configFile: web + '/vite.config.ts', server: { middlewareMode: true, hmr: { port: port + 1 } }, appType: 'spa' })
-const rules: Record<string, string>[] = [], types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
+const rules: Record<string, string>[] = [], types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
 if (built) { let r: Record<string, string> | null = null; for (const l of String(readFileSync(web + '/dist/_headers')).split('\n')) if (/^\S/.test(l)) rules.push(r = { path: l.trim() }); else if (l.trim()) { const i = l.indexOf(':'); r![l.slice(0, i).trim()] = l.slice(i + 1).trim() } }
+if (built) rig.env.ASSETS = { fetch: async () => new Response(readFileSync(web + '/dist/index.html')) } as any
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', origin)
   if (url.pathname === '/__dev/login') {
@@ -37,7 +39,7 @@ createServer(async (req, res) => {
     const token = secret(32), now = Date.now(); await db.batch([db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(token), who.staff, now, now + 36000000, now, now + 36000000)])
     res.writeHead(302, { 'set-cookie': `__Host-rona=${token}; Path=/; Secure; HttpOnly; SameSite=Strict`, location: url.searchParams.get('to') ?? '/staff' }).end(); return
   }
-  if (url.pathname.startsWith('/api/')) {
+  if (built ? workerFirst(url.pathname) : url.pathname.startsWith('/api/')) {
     const parts: Buffer[] = []; for await (const c of req) parts.push(c as Buffer)
     const r = await worker.fetch(new Request(url, { method: req.method, headers: req.headers as Record<string, string>, body: parts.length ? Buffer.concat(parts) : undefined }) as any, rig.env, { waitUntil: (p: Promise<unknown>) => { p.catch(() => {}) }, passThroughOnException() {} } as any)
     res.writeHead(r.status, Object.fromEntries(r.headers)).end(Buffer.from(await r.arrayBuffer())); return

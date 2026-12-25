@@ -18,6 +18,7 @@ import { applyImport, connection } from './commands/channels.ts'
 import { label } from './commands/actions.ts'
 import { dispatch, sweep } from './jobs.ts'
 import { currentMode, flush } from './usage.ts'
+import { page } from './head.ts'
 import { pushed, returned, store } from './grants.ts'
 
 const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'" }
@@ -112,7 +113,7 @@ export async function handle(req: Request, env: Env, now = Date.now()): Promise<
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext) {
     const now = Date.now(); let res: Response
-    try { res = await handle(req, env, now) } catch (e) {
+    try { res = await page(req, env, now, m => shopPage(env, m, now)) ?? await handle(req, env, now) } catch (e) {
       const f = translate(e)
       if (f instanceof Fail) res = reply({ code: f.code, detail: f.detail }, f.status)
       else { const ref = crypto.randomUUID().slice(0, 8); console.error(JSON.stringify({ ref, at: now, path: new URL(req.url).pathname.split('/').slice(0, 5).join('/'), type: f.name, message: f.message.replace(/'[^']*'/g, "'…'").slice(0, 200) })); res = reply({ code: 'UNAVAILABLE', ref }, 503) }

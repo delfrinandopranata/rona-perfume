@@ -6,7 +6,7 @@ import { langs, lang, setLang, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
 import { Link, go, useUrl } from '../lib/router.tsx'
 import { Button, Notice } from '../ui/index.tsx'
-import { ShopContext, explain } from './context.tsx'
+import { ShopContext, explain, setHead } from './context.tsx'
 import type { Act, Shop } from './context.tsx'
 import { s } from './lang.ts'
 import { Head, Wait } from './parts.tsx'
@@ -14,6 +14,7 @@ import { onField } from './stage.tsx'
 import { count, emptyBaskets, fit, noSets, setQty } from './lib/basket.ts'
 import { bestStore, group } from './lib/catalogue.ts'
 import * as device from './lib/device.ts'
+import { headOf } from './lib/head.ts'
 import { alternates, href, indexable, parse } from './lib/route.ts'
 import type { Page, Route } from './lib/route.ts'
 import type { Catalogue, Market } from './lib/types.ts'
@@ -27,19 +28,18 @@ function later(load: () => Promise<() => React.ReactNode>) { loads.push(load); r
 const Finder = later(() => import('./browse/Finder.tsx').then(x => x.Finder)), Sets = later(() => import('./browse/Sets.tsx').then(x => x.Sets)), Bag = later(() => import('./order/Bag.tsx').then(x => x.Bag))
 const Compare = later(() => import('./browse/Compare.tsx').then(x => x.Compare)), Checkout = later(() => import('./order/Checkout.tsx').then(x => x.Checkout)), Gift = later(() => import('./order/Gift.tsx').then(x => x.Gift)), Orders = later(() => import('./order/Orders.tsx').then(x => x.Orders)), Journal = later(() => import('./journal/Journal.tsx').then(x => x.Journal)), Member = later(() => import('./member/Member.tsx').then(x => x.Member)), Visit = later(() => import('./member/Visit.tsx').then(x => x.Visit))
 const screens: Record<Page, React.ComponentType> = { '': Home, collection: Collection, scent: Product, finder: Finder, compare: Compare, sets: Sets, bag: Bag, checkout: Checkout, order: Orders, member: Member, journal: Journal, gift: Gift, visit: Visit }
-const titles: Record<Exclude<Page, '' | 'scent'>, Parameters<typeof s>[0]> = { collection: 'col_t', finder: 'quiz_t', compare: 'cmp_t', sets: 'sets_t', bag: 'bag_t', checkout: 'co_t', order: 'or_t', member: 'me_t', journal: 'jr_t', gift: 'gf_t', visit: 'vi_t' }
 const toast = 'inline-flex min-h-11 shrink-0 items-center font-bold whitespace-nowrap underline underline-offset-4'
 const kept = window.localStorage, visit = window.sessionStorage
 
-function meta(name: string, value: string) { let m = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`); if (!m) { m = document.createElement('meta'); m.name = name; document.head.append(m) } m.content = value }
-function useHead(route: Route | null, cat: Catalogue | null) {
+function useHead(route: Route | null, cat: Catalogue | null, l: Lang) {
   useEffect(() => {
-    const scent = route?.page === 'scent' ? cat?.items.find(i => i.slug === route.slug) : null
-    const name = !route || (route.page === 'scent' && !scent) ? '' : route.page === '' ? s('home_t') : scent ? `${scent.name}, ${scent.house}` : s(titles[route.page as Exclude<Page, '' | 'scent'>])
-    document.title = name ? `${name} | Rona` : 'Rona'
-    meta('description', scent ? scent.copy[route!.lang]!.story : s('home_b'))
-    // Example data must never be indexed, and neither may a missing or private page.
-    meta('robots', route && cat && !cat.synthetic && !cat.closed && indexable(route) && (route.page !== 'scent' || scent) ? 'index,follow' : 'noindex,nofollow')
+    if (!route) return setHead(null, l, false)
+    // A journal piece names itself once it is here. Until the list is here, the head that the server wrote stands.
+    if ((route.page === 'journal' && route.slug) || (route.page === 'scent' && !cat)) return
+    const scent = route.page === 'scent' ? cat!.items.find(i => i.slug === route.slug) : null
+    setHead(headOf(route, scent), route.lang, indexable(route) ? cat && !cat.synthetic && !cat.closed : false)
+  })
+  useEffect(() => {
     document.head.querySelectorAll('link[data-shop]').forEach(l => l.remove())
     if (route && indexable(route)) for (const a of [{ rel: 'canonical', hreflang: '', href: href(route, route.page, route.slug) }, ...alternates(route).map(x => ({ rel: 'alternate', ...x }))]) {
       const l = document.createElement('link'); l.rel = a.rel; if (a.hreflang) l.hreflang = a.hreflang; l.href = location.origin + a.href; l.dataset.shop = ''; document.head.append(l)
@@ -87,7 +87,7 @@ export default function ShopShell() {
   useEffect(() => { if (!data) return; const h = setTimeout(() => { for (const f of loads) f().catch(() => {}) }, 2500); return () => clearTimeout(h) }, [!data])
   // The colour that assets/early.js put on the whole page gives way to the page's own.
   useLayoutEffect(() => { if (data || cat.error || !route) { delete document.documentElement.dataset.field; settle(!!data) } }, [data, cat.error, !route])
-  useHead(route, data)
+  useHead(route, data, current)
   if (path === '/') return null
   const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
   const store = stores[market] ?? (data ? bestStore(data) : ''), Screen = route ? screens[route.page] : null

@@ -54,6 +54,20 @@ for (const [where, l] of [['id/id', 0], ['id/en', 2], ['my/ms', 1]] as const) te
   assert.deepEqual(wrong, []); assert(new Set(seen).size >= 13, seen.join('; ')); await ctx.close()
 })
 
+test('R048 a product is shared by its clean address, and the page keeps the name the server gave it', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2); await page.addInitScript("window.sent = []; Object.defineProperty(navigator, 'share', { configurable: true, value: async x => { sent.push(x) } })")
+  await page.goto(`${x.base}/id/en/scent/pagi?from=someone`); await ready(page); const go = page.getByRole('button', { name: s('share'), exact: true }); await go.click(); await until(page, 'sent.length === 1')
+  assert.deepEqual(await page.evaluate('sent[0]'), { title: 'Pagi, Rona', url: `${x.base}/id/en/scent/pagi` }); assert.equal(await page.title(), 'Pagi | Rona'); assert.equal(await page.locator('link[rel=canonical]').count(), 0, 'an address with a question is not the one to list')
+  await page.evaluate("Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }); Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async t => { sent.push(t) } } })"); await go.click(); await page.getByText(s('share_done')).waitFor(); assert.equal(await page.evaluate('sent[1]'), `${x.base}/id/en/scent/pagi`)
+  await page.evaluate("Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new Error('no') } } })"); await go.click(); await page.getByText(s('share_fail')).waitFor()
+  // Every address ends with one title, one summary, one canonical link and three languages, however the visitor got there.
+  for (const [to, name] of [['journal/wear-first', 'Wear it before you choose | Rona'], ['scent/none', s('missing_t') + ' | Rona'], ['journal/none', s('missing_t') + ' | Rona'], ['collection', s('col_t') + ' | Rona']] as const) {
+    await page.goto(`${x.base}/id/en/${to}`); await ready(page); await until(page, `document.title === ${JSON.stringify(name)}`); assert.deepEqual(await page.evaluate("['title', 'meta[name=description]', 'meta[name=robots]'].map(q => document.head.querySelectorAll(q).length)"), [1, 1, 1], to); assert.equal(await page.locator('link[rel=alternate]').count(), 3, to)
+  }
+  await page.goto(`${x.base}/id/en/journal`); await ready(page); await page.locator('main article a').first().click(); await until(page, "document.title.startsWith('Wear it')"); await page.goBack(); await until(page, `document.title === ${JSON.stringify(s('jr_t') + ' | Rona')}`)
+  assert.deepEqual(wrong, []); await ctx.close()
+})
+
 for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1440], ['MY', 'my/en', 2, 390]] as const) test(`buy, collect, get the credit and join: ${code} at ${width}`, { skip }, async () => {
   const { ctx, page, wrong } = await visit(width), s = say(l), w = x.rig.w[m], at = (k: string) => `${code}-${k}@${width}`, button = (name: string) => page.getByRole('button', { name, exact: true })
   await page.goto(`${x.base}/${code}/sets`); await ready(page); await page.locator('main article button').first().click(); await page.getByRole('link', { name: s('view_bag'), exact: true }).click()
