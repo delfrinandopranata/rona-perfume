@@ -10,7 +10,7 @@ import { bump, placeOrder, post, release } from '../books.ts'
 import type { QuoteLine } from '../policy.ts'
 import { openIssue, variance } from './shared.ts'
 import { settled } from './actions.ts'
-import { bankDay } from './finance.ts'
+import { bankDay, marketDay } from './finance.ts'
 
 export const connection = (c: Ctx, cid: string) => c.db.must('CONNECTION', 'SELECT * FROM connection WHERE id=? AND entity=?', cid, c.entity)
 /** The store a marketplace shop ships from. Everything done to the shop needs a role there. */
@@ -241,6 +241,8 @@ define({
     roles: ['finance'], wide: true, input: { account: id, rows: list(obj({ reference: s(80), amount: int(-10000000000), day }), 200, 1) },
     // A bank writes the same words on every monthly fee, so a line is the same one only if its day and amount agree too. The first line keeps the plain reference. Others get a hidden tail with their day, amount and count, which is the same each time the file is loaded.
     async run(c, i) {
+      // A line stays for good, so a year typed wrong is refused here. A bank may name a day a little ahead.
+      const last = new Date(Date.parse(marketDay(c)) + 31 * 86400000).toISOString().slice(0, 10); need(i.rows.every((r: Row) => r.day <= last), 'FUTURE_DAY')
       const had = await c.db.all('SELECT reference,amount,day FROM bank_entry WHERE entity=?1 AND account=?2 AND reference IN (SELECT value FROM json_each(?3))', c.entity, i.account, JSON.stringify(i.rows.map((r: Row) => r.reference))), plain = new Map(had.map(x => [x.reference as string, x.day + TAIL + x.amount])), seen = new Map<string, number>()
       const rows = i.rows.map((r: Row): Row => { need(r.amount, 'AMOUNT', 400); const body = r.day + TAIL + r.amount, line = r.reference + TAIL + body, n = (seen.get(line) ?? 0) + 1; seen.set(line, n); if (!plain.has(r.reference)) plain.set(r.reference, body); return { ...r, reference: n === 1 && plain.get(r.reference) === body ? r.reference : line + TAIL + n } }), all = JSON.stringify(rows)
       const kept = (await c.db.one('SELECT count(*) n FROM bank_entry WHERE entity=?1 AND account=?2 AND reference IN (SELECT value->>\'reference\' FROM json_each(?3))', c.entity, i.account, all))!.n as number
@@ -265,7 +267,7 @@ define({
       // An unexplained gap keeps the bank line open.
       need(!gap, 'BANK_DIFFERENCE', 409, { difference: gap })
       const [day, link] = await bankDay(c, b.day)
-      c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, day, 'bank:' + b.id, 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)], link); c.object = b.id
+      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, day, 'bank:' + b.id, 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)], link); c.object = b.id
     }
   },
   'variance.explain': { roles: ['finance', 'manager'], wide: true, input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open')", v.id); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); post(c, new Date(c.now).toISOString().slice(0, 10), 'explain:' + v.id, 'Reviewed payout line', [['suspense', v.amount], [i.account, -v.amount]]) } } }
