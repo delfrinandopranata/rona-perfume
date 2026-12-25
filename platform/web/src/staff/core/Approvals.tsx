@@ -11,7 +11,7 @@ import { useMe } from '../me.ts'
 import { Badge, Button, Dialog, Facts, Field, Outcome, Page, Ready, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 
 /** Keys of rows become names, and money reads as money. */
-const told = (a: Row, k: string, v: unknown, currency: string): ReactNode => { const name = typeof v === 'string' ? a.names?.[v] as string | undefined : undefined; return k === 'order' && name ? <Link href={'/staff/orders/' + v} className="font-bold text-wine underline underline-offset-4">{name}</Link> : name ? name.startsWith('kind:') ? t('v.kind.' + name.slice(5)) : name : typeof v === 'number' && cash.has(k) ? <b>{money(v, currency)}</b> : show(v) }
+const told = (a: Row, k: string, v: unknown, currency: string): ReactNode => { const name = typeof v === 'string' ? a.names?.[v] as string | undefined : undefined; return k === 'order' && name ? <Link href={'/staff/orders/' + v} className="font-bold text-wine underline underline-offset-4">{name}</Link> : name ? name.startsWith('kind:') ? t('v.kind.' + name.slice(5)) : name : typeof v === 'number' && (k === 'worth' || cash.has(k)) ? <b>{money(v, currency)}</b> : show(v) }
 const show = (v: unknown): string => typeof v === 'object' && v ? JSON.stringify(v) : String(v)
 export default function Approvals() {
   useLang(); const me = useMe(), d = useView('approvals', {}, 60), act = useDo(() => d.reload()), [on, set] = useState<Row | null>(null), [reason, setReason] = useState('')
