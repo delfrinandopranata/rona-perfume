@@ -151,3 +151,19 @@ test('a price that waits for approval shows the price it would replace', async (
     const a = (await t.view('MY', 'owner', 'approvals')).items.find((x: any) => x.op === 'price.set' && x.state === 'pending'); assert.equal(a.was, now); assert.equal(a.summary.amount, 3200)
   } finally { await t.close() }
 })
+test('whoever approves sees the amount, the lot or the shop behind each request, and never only a key', async () => {
+  const t = await open()
+  try {
+    for (const m of ['ID', 'MY'] as const) {
+      const w = t.w[m], s = await t.sale(m, w.sku.S01), o = await t.view(m, 'cashier', 'order', { id: s.id }), pay = o.tenders[0], supplier = (await t.db.one("SELECT id,json_extract(data,'$.legal_name') name FROM doc WHERE entity=? AND kind='supplier' LIMIT 1", w.entity))!, shop = (await t.db.one('SELECT id,route,shop,mode FROM connection WHERE entity=? LIMIT 1', w.entity))!
+      const [a, b] = ['cu_from' + m.toLowerCase(), 'cu_into' + m.toLowerCase()]; await t.db.batch([t.db.q("INSERT INTO customer(id,entity,name,at) VALUES(?1,?3,'Sari',1),(?2,?3,'Sari W',1)", a, b, w.entity), t.db.q("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,70,'earned',?,1)", w.entity, a, a), t.db.q("INSERT INTO recall(id,entity,lot,reason,state,affected,at) VALUES(?,?,?,'Leak','open',3,1)", 'rc_' + m, w.entity, w.lot.S01)])
+      const asked = async (who: string, op: string, input: any, by = 'owner') => { const { pending } = await t.do(m, who as any, op, input); assert.ok(pending, op); return (await t.view(m, by as any, 'approvals')).items.find((x: any) => x.id === pending) }
+      const back = await asked('finance', 'tender.return', { id: pay.id, reference: 'BACK-1', reason: 'Paid twice' }); assert.deepEqual([back.summary.amount, back.summary.kind, back.names[back.summary.order], back.summary.id], [pay.amount, pay.kind, o.number, undefined]); assert.equal(back.asker, (await t.db.one('SELECT name FROM staff WHERE id=?', w.who.finance.staff))!.name)
+      const close = await asked('safety', 'recall.close', { id: 'rc_' + m, preventive: 'New caps' }); assert.equal(close.names[close.summary.lot], (await t.db.one('SELECT code FROM lot WHERE id=?', w.lot.S01))!.code); assert.equal(close.summary.affected, 3)
+      const run = await asked('channels', 'connection.mode', { id: shop.id, to: 'limited', ops: ['order_read'], reason: 'Trial went well' }); assert.equal(run.names[run.summary.connection], `route:${shop.route}:${shop.shop}`); assert.equal(run.summary.from, shop.mode)
+      const settle = await asked('finance', 'consign.settle', { supplier: supplier.id, day: '2026-12-10', expect: 1000 }); assert.equal(settle.names[supplier.id], supplier.name)
+      // Customers are named for the people who look after them, and stay a key for everyone else.
+      const join = await asked('care', 'customer.merge', { from: a, into: b, evidence: 'Same person' }, 'manager'); assert.equal(join.summary.points, 70); assert.equal(join.names[a], 'Sari'); assert.equal((await t.view(m, 'owner', 'approvals')).items.find((x: any) => x.id === join.id).names[a], undefined)
+    }
+  } finally { await t.close() }
+})

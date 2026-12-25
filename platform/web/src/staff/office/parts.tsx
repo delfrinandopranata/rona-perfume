@@ -19,7 +19,7 @@ export const text = (max = 200): Shape => ({ t: 'text', max }), opt = (s: Shape)
 export const did = (op: string) => has('did.' + op) ? t('did.' + op) : op
 export const word = (field: string, v: unknown) => has(`v.${field}.${v}`) ? t(`v.${field}.${v}`) : String(v ?? '–').replaceAll('_', ' ')
 /** Where a fixed choice already has its words, when they are kept for another screen. */
-const wordsAt: Record<string, string[]> = { key: ['st.'], ops: ['ch.may.'], as: ['bu.'], from: ['bucket.'], to: ['bucket.', 'state.'], state: ['state.'], route: ['ch.route.'], kind: ['kind.'] }
+const wordsAt: Record<string, string[]> = { key: ['st.'], ops: ['ch.may.'], as: ['bu.'], from: ['bucket.', 'state.'], to: ['bucket.', 'state.'], state: ['state.'], route: ['ch.route.'], kind: ['kind.'], target: ['la.cap.', 'v.origin.'] }
 /** What was entered in one field, in words. `name` turns an internal number into the name people use. */
 export function tell(k: string, v: unknown, currency: string, name: (s: string) => string = s => s): string {
   const say = (k: string, v: unknown): unknown => {
