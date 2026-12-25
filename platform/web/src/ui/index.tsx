@@ -24,7 +24,7 @@ export function Button({ look, size, busy, asChild, className, children, disable
 }
 /** The button that finishes a job runs the full width on a touch screen, so either thumb reaches it. */
 export const thumb = 'justify-self-start pointer-coarse:w-full pointer-coarse:justify-self-stretch'
-const control = 'min-h-11 w-full rounded-md border border-edge bg-surface px-3 text-base text-ink placeholder:text-soft/70 aria-invalid:border-bad aria-invalid:border-2 disabled:bg-wash'
+const control = 'min-h-11 w-full min-w-0 rounded-md border border-edge bg-surface px-3 text-base text-ink placeholder:text-soft/70 aria-invalid:border-bad aria-invalid:border-2 disabled:bg-wash'
 /** A dialog moves focus when it opens and only heeds the attribute, which React leaves out. */
 const first = (e: HTMLInputElement | null) => { e?.setAttribute('autofocus', '') }
 export const Input = ({ className, ...p }: ComponentProps<'input'>) => <input ref={p.autoFocus ? first : undefined} className={cn(control, className)} {...p} />
@@ -34,7 +34,7 @@ export const Check = ({ label, className, ...p }: ComponentProps<'input'> & { la
 /** Label, hint and error tied to the one control inside. */
 export function Field({ label, hint, error, optional, className, children }: { label: ReactNode; hint?: ReactNode; error?: ReactNode; optional?: boolean; className?: string; children: ReactElement<any> }) {
   const own = useId(), id = children.props.id ?? own, notes = [hint && id + 'h', error && id + 'e'].filter(Boolean).join(' ') || undefined
-  return <div className={cn('grid content-start gap-1.5', className)}>
+  return <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
     <label htmlFor={id} className="text-sm font-bold">{label}{optional && <span className="font-normal text-soft"> ({t('optional')})</span>}</label>
     {cloneElement(children, { id, 'aria-describedby': notes, 'aria-invalid': error ? true : undefined })}
     {hint && <p id={id + 'h'} className="text-sm text-soft">{hint}</p>}{error && <p id={id + 'e'} className="text-sm font-bold text-bad">{error}</p>}

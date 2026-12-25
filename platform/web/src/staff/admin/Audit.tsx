@@ -28,7 +28,15 @@ function Exports({ since, now, market }: { since: string | null; now: string; ma
   const page = async (p: Record<string, string>) => { try { return await staff.view('export', p) } catch (e) { if (e instanceof ApiError && e.code === 'STEP_UP' && await hooks.stepUp()) return staff.view('export', p); throw e } }
   const load = async (table: 'orders' | 'journal') => {
     setBusy(table); setError(''); setAway(false)
-    try { const rows: Row[] = []; let after = '', gone = false; do { const r = await page({ table, month, ...(after ? { after } : {}) }); rows.push(...r.rows); after = r.next ?? ''; gone ||= !!r.away } while (after); rows.sort((a, b) => a.day < b.day ? -1 : +(a.day > b.day)); setAway(gone); if (rows.length) download(`rona-${market}-${table}-${month}.csv`, csv(rows)); else setError(t('au.export.empty')) } catch (e) { setError(problem(e instanceof ApiError ? e : new ApiError('UNAVAILABLE'))) }
+    try {
+      const rows: Row[] = []; let after = '', gone = false, again = 0
+      do {
+        // Records that moved to the archive meanwhile make the pages so far incomplete, so it begins again by itself, a few times.
+        const r = await page({ table, month, ...(after.trim() ? { after } : {}) }).catch(e => { if (e instanceof ApiError && e.code === 'EXPORT_MOVED' && again++ < 3) return null; throw e })
+        if (!r) { rows.length = 0; after = ' '; gone = false } else { rows.push(...r.rows); after = r.next ?? ''; gone ||= !!r.away }
+      } while (after)
+      rows.sort((a, b) => a.day < b.day ? -1 : +(a.day > b.day)); setAway(gone); if (rows.length) download(`rona-${market}-${table}-${month}.csv`, csv(rows)); else setError(t('au.export.empty'))
+    } catch (e) { setError(problem(e instanceof ApiError ? e : new ApiError('UNAVAILABLE'))) }
     setBusy('')
   }
   return <div className="grid gap-3"><div className="flex flex-wrap items-end gap-3"><Field label={t('au.export.month')} className="w-56 max-w-full"><Select value={month} onChange={e => pick(e.target.value)}>{months.map(m => <option key={m} value={m}>{monthName(m)}</option>)}</Select></Field>{(['orders', 'journal'] as const).map(x => <Button key={x} look="plain" busy={busy === x} disabled={!!busy && busy !== x} onClick={() => load(x)}>{t('au.export.' + x)}</Button>)}</div><Away of={{ away }} />{error && <Notice tone="bad">{error}</Notice>}</div>

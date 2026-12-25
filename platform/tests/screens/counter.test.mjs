@@ -1,0 +1,83 @@
+// The jobs around the counter, on a phone and a tablet: the drawer, goods and money going back, replacements, visits and samples.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { after, before, test } from 'node:test'
+
+const port = 5900 + process.pid % 300, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
+let browser, server, s = {}
+before(async () => {
+  if (!process.env.BASE_URL) {
+    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+    await new Promise((ok, no) => { let out = ''; const see = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', see); server.stderr.on('data', see); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+  }
+  let chromium; try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
+  browser = await chromium.launch(); s = await prepare()
+})
+after(async () => { await browser?.close(); server?.kill() })
+
+async function person(role, path = '/staff', width = 390) {
+  const c = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 768 }, hasTouch: true }); await c.addInitScript(() => { localStorage.setItem('rona.lang', '2'); window.print = () => {} })
+  const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(`${role}: ${e.message}`)); p.on('console', m => m.type() === 'error' && /Content Security|React|Warning/.test(m.text()) && trouble.push(`${role}: ${m.text()}`))
+  await p.goto(`${base}/__dev/login?as=${role}&market=MY&to=${encodeURIComponent(path)}`); await p.locator('main').waitFor(); return p
+}
+const api = (p, path) => p.evaluate(async x => (await fetch('/api/v1/staff/' + x)).json(), path)
+const send = (p, path, body) => p.evaluate(async ([path, body]) => (await fetch('/api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(body) })).json(), [path, body])
+const button = (p, name) => p.getByRole('button', { name, exact: true }).first(), dialog = p => p.locator('dialog[open]'), see = (p, text) => p.getByText(text).first().waitFor()
+/** The change reaches the server and is saved, but the answer never arrives. A 502 is used because Chromium quietly resends a dropped request. */
+const lose = (p, op) => p.route('**/api/v1/staff/do/' + op, async r => { await r.fetch(); await r.fulfill({ status: 502, body: '' }) }, { times: 1 })
+/** No answers at all, until the returned function is called. */
+async function dark(p) { await p.route('**/api/v1/**', r => r.abort()); return () => p.unroute('**/api/v1/**') }
+
+async function prepare() {
+  const m = await person('manager'), items = (await api(m, 'catalogue')).items, at = (await api(m, 'organisation')).locations.find(l => l.kind === 'store').id, sku = items.find(k => k.code === 'S01').id
+  return { m, at, sku }
+}
+let c, shift
+const sell = async () => { const q = await api(c, 'price?lines=' + encodeURIComponent(JSON.stringify([{ sku: s.sku, qty: 1 }]))), o = await send(c, 'staff/do/pos.sale', { shift, lines: [{ sku: s.sku, qty: 1 }], expect: q.total, tenders: [{ kind: 'cash', amount: q.total }] }); return api(c, 'order?id=' + o.id) }
+const wide = async p => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the side')
+/** Takes one bottle back by tapping, and leaves the finished dialog open. */
+const back = async o => { await c.goto(base + '/staff/returns?do=take'); const d = dialog(c); await d.getByLabel('Number on the receipt').fill(o.number); await c.keyboard.press('Enter'); await d.locator('label:has(input[name=lot])').first().click(); await d.getByText('Sealed', { exact: true }).click(); await d.getByText('Damaged', { exact: true }).click(); await button(d, 'Receive goods').click(); await d.getByText('Goods received into quarantine').waitFor(); return d }
+
+test('opening: the start page says the till is shut, and a half-finished count survives a reload', async () => {
+  c = await person('cashier'); await c.getByRole('link', { name: 'Open the till' }).click(); await button(c, 'Count by note and coin').click(); await c.getByLabel(/RM\s?100/).first().fill('5'); await see(c, /RM\s?500\.00/)
+  await c.reload(); await see(c, 'What you had not finished is still here.'); assert.equal(await c.getByLabel(/RM\s?100/).first().inputValue(), '5'); await button(c, 'Type a total').or(c.getByRole('button', { name: /total/i })).first().click(); assert.match(await c.getByLabel('Cash in the drawer').first().inputValue(), /500/)
+  await button(c, 'Open the till').click(); await c.locator('#till-find').waitFor(); shift = (await api(c, 'till')).shift.id; assert.deepEqual(await c.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('rona.draft.cash'))), [], 'a used count is gone')
+  await c.goto(base + '/staff'); await c.getByRole('link', { name: 'Till', exact: true }).last().waitFor(); assert.equal(await c.getByRole('link', { name: 'Open the till' }).count(), 0)
+})
+test('the start page keeps its jobs in reach when the figures can not be read', async () => {
+  const p = await person('cashier'); await p.route('**/api/v1/staff/console**', r => r.abort()); await p.reload(); await p.getByRole('navigation', { name: 'Start' }).getByRole('link', { name: 'Take goods back' }).waitFor(); await button(p, 'Try again').waitFor(); await wide(p); await p.context().close()
+})
+let sold
+test('refund: asked for straight from the return, approved with names and money, then paid back at the till', async () => {
+  sold = await sell(); const d = await back(sold), total = 'RM ' + (sold.total / 100).toFixed(2); await wide(c); await d.getByRole('link', { name: 'Request refund' }).click()
+  await dialog(c).getByLabel('Amount').waitFor(); assert.equal(await dialog(c).getByLabel('Amount').inputValue(), (sold.total / 100).toFixed(2)); assert.equal(await dialog(c).getByLabel('Reason').inputValue(), 'Damaged'); await dialog(c).locator('button[type=submit]').click(); await dialog(c).getByText('Waiting for approval').first().waitFor(); await button(dialog(c), 'Close').click()
+  await see(c, /Refund of RM.* is waiting for approval/); assert.equal(await button(c, 'Request refund').count(), 0, 'the same money is not offered twice')
+  await s.m.goto(base + '/staff/approvals'); await s.m.locator('main tr').filter({ hasText: 'Refund' }).first().getByRole('button').first().click(); const text = (await dialog(s.m).innerText()).replaceAll('\u00a0', ' '); assert.ok(text.includes(sold.number) && text.includes(total) && text.includes('Cash'), text); assert.doesNotMatch(text, /\b(or|te|rm)_\w+/); await dialog(s.m).getByLabel('Reason').fill('Seen'); await button(dialog(s.m), 'Approve').click(); await dialog(s.m).waitFor({ state: 'detached' })
+  await c.goto(base + '/staff'); await c.getByText('Cash to pay back to customers').first().click(); await see(c, /in cash for the customer/); await c.getByRole('link', { name: sold.number }).click(); await button(c, 'Pay back cash').click(); await lose(c, 'refund.confirm'); const give = dialog(c).getByRole('button', { name: /handed over/ }); await give.click(); await dialog(c).getByText('It was saved after all').waitFor(); await give.click(); await dialog(c).waitFor({ state: 'detached' })
+  assert.equal((await api(c, 'order?id=' + sold.id)).refunds[0].state, 'confirmed'); assert.equal(await button(c, 'Pay back cash').count(), 0); await c.goto(base + '/staff/till'); await c.locator('#till-find').waitFor(); assert.equal(await c.getByText(/in cash for the customer/).count(), 0)
+})
+test('exchange: the replacement is sold straight from the return', async () => {
+  const d = await back(await sell()); await d.getByRole('link', { name: 'Sell replacement' }).click(); await c.getByRole('button', { name: /Sela 30 ml/ }).first().click(); await button(c, 'Cash, exact amount').click(); await button(dialog(c), 'Complete sale').click(); await see(c, 'Sale complete')
+})
+test('pickup: a typed code survives a reload, and leaving the page forgets it', async () => {
+  await c.goto(base + '/staff/orders?do=collect'); await dialog(c).getByRole('textbox').first().fill('ABCD-1234'); await c.waitForTimeout(200); await c.reload(); await dialog(c).waitFor(); assert.equal(await dialog(c).getByRole('textbox').first().inputValue(), 'ABCD-1234')
+  await button(dialog(c), 'Close').click(); await dialog(c).waitFor({ state: 'detached' }); await c.waitForTimeout(200); assert.equal(await c.evaluate(() => sessionStorage.getItem('rona.draft.pickup')), null)
+})
+for (const width of [390, 1024]) test(`visits at ${width} px: a slot in two taps, a visitor by name, an arrival and taking it back`, async () => {
+  const p = await person('adviser', '/staff/visits', width), taken = async () => (await api(p, 'visits')).bookings; await p.getByText(/of 1 taken/).first().waitFor(); const n = (await api(p, 'visits')).slots.length
+  await button(p, 'Open a slot').click(); await button(dialog(p), 'Open a slot').click(); await dialog(p).waitFor({ state: 'detached' }); assert.equal((await api(p, 'visits')).slots.length, n + 1)
+  const had = (await taken()).length; await button(p, 'Book a visitor').click(); await wide(p); await lose(p, 'booking.make'); await dialog(p).getByLabel('Name').fill('Aina ' + width); await dialog(p).locator('button[type=submit]').click(); await dialog(p).getByText('It was saved after all').waitFor(); await dialog(p).locator('button[type=submit]').click(); await dialog(p).waitFor({ state: 'detached' })
+  assert.equal((await taken()).length, had + 1, 'booked once'); const row = p.locator('li').filter({ hasText: 'Aina ' + width }); await row.getByRole('button', { name: 'Has arrived' }).click(); await row.getByRole('button', { name: 'Not here yet' }).click(); await row.getByRole('button', { name: 'Has arrived' }).waitFor(); assert.equal((await taken()).find(b => b.name === 'Aina ' + width).state, 'confirmed'); await wide(p); await p.context().close()
+})
+test('samples: a lost answer hands the vial over once, and a reload keeps the visitor', async () => {
+  const p = await person('adviser', '/staff/discovery'), asks = []; p.on('request', r => { if (r.url().endsWith('/do/sample.give')) asks.push(r.headers()['idempotency-key']) })
+  const vial = p.locator('main li input[type=checkbox]').first(); await vial.waitFor(); await vial.check(); await p.waitForTimeout(200); await p.reload(); await vial.waitFor(); assert.ok(await vial.isChecked(), 'the ticked vial is kept')
+  await lose(p, 'sample.give'); await p.locator('main form button[type=submit]').click(); await see(p, 'may or may not be saved'); await see(p, 'Sample recorded.'); await p.getByText('Given', { exact: false }).first().waitFor(); assert.ok(await vial.isDisabled(), 'the vial can not be given again to this visitor'); assert.equal(asks.length, 1)
+  await p.reload(); await vial.waitFor(); assert.ok(await vial.isDisabled(), 'the visitor is still the same after a reload'); await button(p, 'Next visitor').click(); assert.ok(!await vial.isDisabled()); await wide(p); await p.context().close()
+})
+test('closing: a count by note survives a reload, and the finished till shows what was counted', async () => {
+  await c.goto(base + '/staff/till'); await button(c, 'Close the till').click(); await button(dialog(c), 'Count by note and coin').click(); await dialog(c).getByLabel(/RM\s?100/).first().fill('6'); await c.waitForTimeout(200); await c.reload(); await button(c, 'Close the till').click()
+  assert.equal(await dialog(c).getByLabel(/RM\s?100/).first().inputValue(), '6'); await dialog(c).locator('button[type=submit]').click(); await dialog(c).getByText(/You counted RM\s?600\.00/).waitFor(); await wide(c); await c.keyboard.press('Escape'); await button(c, 'Open the till').waitFor()
+})
+test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))

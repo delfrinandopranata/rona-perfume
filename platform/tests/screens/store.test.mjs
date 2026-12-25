@@ -71,7 +71,7 @@ test('a returned bottle goes through quarantine back to stock and the refund nee
   await p.goto(base + '/staff/orders/' + order); await button(p, 'Request refund').click(); const d = dialog(p); await fill(d, { Return: 1, Amount: '100000', Reason: 'Returned' }); await button(d, 'Request refund').click(); await see(p, 'Waiting for approval'); await button(d, 'Close').last().click()
   await m.goto(base + '/staff/approvals'); await review(m); await fill(dialog(m), { Reason: 'Goods are back' }); await button(dialog(m), 'Approve').click()
   await until(async () => assert.notEqual((await api(p, 'order?id=' + order)).refunds[0].state, 'requested'))
-  await p.goto(base + '/staff/orders/' + order); await button(p, 'Record outcome').click(); await fill(dialog(p), { Outcome: 'Money sent' }); await button(dialog(p), 'Record outcome').click()
+  await p.goto(base + '/staff/orders/' + order); await button(p, 'Pay back cash').first().click(); await dialog(p).getByRole('button', { name: /handed over/ }).click()
   await until(async () => assert.equal((await api(p, 'order?id=' + order)).refunds[0].state, 'confirmed'))
 })
 test('the till closes blind and someone else accepts the difference', async () => {
@@ -212,6 +212,6 @@ test('goods sold by another store are taken back on a phone from the receipt num
   const m = await as('manager', '/staff', 'MY'), sales = (await api(m, 'orders?state=done')).items, p = await as('cashier@warehouse', '/staff/returns', 'MY', 390); let o; for (const x of sales) if ((await api(p, 'bringback?number=' + x.number)).lines?.some(l => l.left)) { o = x; break } assert.ok(o)
   await button(p, 'Take goods back').click(); const d = dialog(p), number = d.getByLabel('Number on the receipt'); await number.fill(o.number.slice(0, -1)); await number.press('Enter'); await see(d, refusals['err.NO_RETURN'][2]); await number.fill(o.number); await number.press('Enter'); await see(d, 'makes the refund')
   const buy = (await d.innerText()); assert.ok(buy.includes(o.number)); assert.ok(!/RM/.test(buy), 'no price or payment is shown')
-  await d.getByRole('radio', { name: /can come back/ }).first().check(); await fill(d, { Lot: 1, Seal: 'Sealed', Reason: 'Changed mind' }); await button(d, 'Receive goods').click(); await see(d, 'Goods received into quarantine'); await see(d, 'makes the refund')
+  await d.getByRole('radio', { name: /can come back/ }).first().check(); await d.locator('label:has(input[name=lot])').first().click(); await d.getByText('Sealed', { exact: true }).click(); await d.getByText('Changed mind', { exact: true }).click(); await button(d, 'Receive goods').click(); await see(d, 'Goods received into quarantine'); await see(d, 'makes the refund')
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 })

@@ -51,7 +51,7 @@ export async function until(db: Db, entity: string, months: number, now: number)
   const stop = past.find(m => !m.closed || files.get(m.ym)?.state !== 'acknowledged')
   return { old, open: (stop?.ym ?? null) as string | null, why: stop ? stop.closed ? 'file' as const : 'close' as const : null, ym: (stop?.ym ?? old) as string }
 }
-const markOf = async (db: Db, entity: string, kind: Kind) => (await db.one('SELECT upto FROM archive_mark WHERE entity=? AND kind=?', entity, kind))?.upto as string | undefined
+export const markOf = async (db: Db, entity: string, kind: Kind) => (await db.one('SELECT upto FROM archive_mark WHERE entity=? AND kind=?', entity, kind))?.upto as string | undefined
 /** Seals the next stretch of the audit trail. Each seal covers the one before it. */
 export async function nextSeal(db: Db) {
   const last = await db.one('SELECT * FROM audit_seal ORDER BY upto DESC LIMIT 1'), rows = await db.all('SELECT seq,id,at,entity,person,op,object,reason,revision,detail,correlation FROM audit WHERE seq>? ORDER BY seq LIMIT 500', last?.upto ?? 0)

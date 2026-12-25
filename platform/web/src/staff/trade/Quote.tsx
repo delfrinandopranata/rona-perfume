@@ -1,6 +1,7 @@
 // One quote from draft to the last parcel.
 import { useState } from 'react'
-import { ApiError, staff, useView } from '../../lib/api.ts'
+import { ApiError, useView } from '../../lib/api.ts'
+import { look } from '../../lib/unsure.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, money, num } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
@@ -45,6 +46,6 @@ export function Parcels({ rows, place, after, showQuote }: { rows: Row[]; place:
 /** Shown only on request, and every look is recorded. Nothing is kept once the panel closes. */
 function Address({ parcel }: { parcel: string }) {
   const me = useMe(), [open, set] = useState(false), [reason, setReason] = useState(''), [got, setGot] = useState<string | null>(null), [error, setError] = useState(''), [busy, setBusy] = useState(false); if (!me.can.includes('trade.address')) return null
-  const shut = () => { set(false); setGot(null); setReason(''); setError('') }, look = async () => { setBusy(true); setError(''); try { setGot((await staff.do('trade.address', { parcel, reason: reason.trim() })).address ?? '–') } catch (e) { setError(problem(e instanceof ApiError ? e : new ApiError('UNAVAILABLE'))) } setBusy(false) }
-  return <><Button look="plain" size="sm" onClick={() => set(true)}>{t('tr.address')}</Button><Dialog open={open} onClose={shut} title={t('tr.address')}>{got !== null ? <><address className="rounded-md border border-line bg-surface p-4 break-words whitespace-pre-line not-italic">{got}</address><Button look="plain" className="no-print justify-self-start" onClick={() => print()}>{t('print')}</Button></> : <form className="grid gap-4" onSubmit={e => { e.preventDefault(); look() }}><p className="text-sm">{t('tr.address.lead')}</p><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{error && <Notice tone="bad">{error}</Notice>}<Button type="submit" className="justify-self-start" busy={busy} disabled={!reason.trim()}>{t('of.view')}</Button></form>}</Dialog></>
+  const shut = () => { set(false); setGot(null); setReason(''); setError('') }, ask = async () => { setBusy(true); setError(''); try { setGot((await look('trade.address', { parcel, reason: reason.trim() })).address ?? '–') } catch (e) { setError(problem(e instanceof ApiError ? e : new ApiError('UNAVAILABLE'))) } setBusy(false) }
+  return <><Button look="plain" size="sm" onClick={() => set(true)}>{t('tr.address')}</Button><Dialog open={open} onClose={shut} title={t('tr.address')}>{got !== null ? <><address className="rounded-md border border-line bg-surface p-4 break-words whitespace-pre-line not-italic">{got}</address><Button look="plain" className="no-print justify-self-start" onClick={() => print()}>{t('print')}</Button></> : <form className="grid gap-4" onSubmit={e => { e.preventDefault(); ask() }}><p className="text-sm">{t('tr.address.lead')}</p><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{error && <Notice tone="bad">{error}</Notice>}<Button type="submit" className="justify-self-start" busy={busy} disabled={!reason.trim()}>{t('of.view')}</Button></form>}</Dialog></>
 }
