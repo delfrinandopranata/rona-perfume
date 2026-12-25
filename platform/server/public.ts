@@ -25,23 +25,42 @@ const allReleased = 'SELECT k0.id FROM sku k0 WHERE k0.entity=?2 AND ?1=0 AND ' 
 const setAside = (location: string, sku: string) => `COALESCE((SELECT sum(exposure) FROM allocation a WHERE a.entity=?1 AND a.location=${location} AND a.sku=${sku} AND a.slice<>'web'),0)`
 const margin = "COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=?1 AND key='safety_units'),0)"
 
-/** What the website may sell of every product in every open store. Grouped by product only, in index order, because sorting thousands of rows counts as reading them again. */
-async function shelves(db: Db, entity: string) {
+/** What the website may sell of every product in every open store. Grouped by product only, in index order, because sorting thousands of rows counts as reading them again. With `only`, just those products are read. */
+async function shelves(db: Db, entity: string, only?: string[]) {
+  const js = JSON.stringify(only ?? [])
   const [stock, aside, margin] = await Promise.all([
-    db.all(`SELECT l.sku,json_group_array(json_array(s.location,s.qty)) rows FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id AND s.bucket='available' AND s.location IN (SELECT id FROM location WHERE entity=?1 AND kind='store' AND state='active')
-      WHERE l.entity=?1 AND l.state='released' AND (l.expiry IS NULL OR l.expiry>unixepoch()*1000+2592000000) GROUP BY l.sku`, entity),
-    db.all("SELECT sku,location,sum(exposure) n FROM allocation WHERE entity=? AND slice<>'web' GROUP BY sku,location", entity),
+    db.all(`SELECT l.sku,min(l.expiry) expiry,json_group_array(json_array(s.location,s.qty)) rows FROM ${only ? 'json_each(?2) v CROSS JOIN lot l ON l.sku=v.value' : 'lot l'} CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id AND s.bucket='available' AND s.location IN (SELECT id FROM location WHERE entity=?1 AND kind='store' AND state='active')
+      WHERE l.entity=?1 AND l.state='released' AND (l.expiry IS NULL OR l.expiry>unixepoch()*1000+2592000000) GROUP BY l.sku`, entity, ...(only ? [js] : [])),
+    db.all("SELECT sku,location,sum(exposure) n FROM allocation WHERE entity=? AND slice<>'web'" + (only ? ' AND sku IN (SELECT value FROM json_each(?))' : '') + ' GROUP BY sku,location', entity, ...(only ? [js] : [])),
     db.one("SELECT CAST(value AS INTEGER) n FROM setting WHERE entity=? AND key='safety_units'", entity)])
   const kept = new Map(aside.map(x => [x.sku + x.location, x.n as number]))
-  return stock.flatMap(x => { const sum = new Map<string, number>(); for (const [at, n] of JSON.parse(x.rows) as [string, number][]) sum.set(at, (sum.get(at) ?? 0) + n); return [...sum].map(([location, n]): Row => ({ sku: x.sku, location, qty: n - (kept.get(x.sku + location) ?? 0) - (margin?.n ?? 0) })) })
+  const units = stock.flatMap(x => { const sum = new Map<string, number>(); for (const [at, n] of JSON.parse(x.rows) as [string, number][]) sum.set(at, (sum.get(at) ?? 0) + n); return [...sum].map(([location, n]): Row => ({ sku: x.sku, location, qty: n - (kept.get(x.sku + location) ?? 0) - (margin?.n ?? 0) })) })
+  // Bottles leave the shop 30 days before their date.
+  return { units, ends: stock.flatMap(x => x.expiry ? [x.expiry - 30 * DAY] : []) }
 }
+const levels = (units: Row[], sku: string) => units.filter(x => x.sku === sku).map(x => ({ store: x.location, level: x.qty <= 0 ? 'none' : x.qty <= 2 ? 'low' : 'ready' }))
 /** Accepted ways to send a parcel, each with the largest bottle and the most units it takes. */
 const outward = async (db: Db, entity: string, now: number) => (await db.all("SELECT id,data FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' ORDER BY id", entity, now)).map(x => ({ id: x.id, ...JSON.parse(x.data) })).filter(l => l.accepted)
 const laneCard = (l: Row) => ({ id: l.id, carrier: l.carrier, service: l.service, fee: l.fee, days: l.promise_days })
-export async function catalogue(env: Env, m: string, now: number) {
-  const db = new Db(env.DB), e = await seller(db, market(m, 'market'))
+/** How a kept product list was made: read in full at `full`, right until `until` apart from stock, and with every stock movement up to `seq`. `at` is the time of the list it belongs to. */
+export interface Built { at: number; full: number; until: number; seq: number }
+/** One hour, or less when a price, an approval, a batch date or a planned stop takes effect sooner. */
+const FULL = 3600000, MOVES = 1000
+export async function catalogue(env: Env, m: string, now: number) { return (await build(env, m, now)).page }
+/** The list with fresh stock for the products that moved since, or null when it has to be read in full. Any command that changes something else withdraws the list. */
+export async function restock(env: Env, entity: string, body: string, was: Built, now: number): Promise<{ page: Row; built: Built } | null> {
+  if (now < was.full || now >= was.until) return null
+  const db = new Db(env.DB), moved = await db.all('SELECT m.seq,m.entity,l.sku FROM movement m CROSS JOIN lot l ON l.id=m.lot WHERE m.seq>? ORDER BY m.seq LIMIT ?', was.seq, MOVES); if (moved.length === MOVES) return null
+  // Marketplace stock is set aside without a movement. The minute before covers a change that was being written.
+  const aside = await db.all("SELECT DISTINCT sku FROM allocation WHERE entity=? AND updated>=?", entity, was.at - 60000), skus = [...new Set([...moved.filter(x => x.entity === entity), ...aside].map(x => x.sku as string))]
+  const page = JSON.parse(body) as Row, seq = moved.at(-1)?.seq ?? was.seq; page.at = now; let until = was.until
+  if (skus.length) { const { units, ends } = await shelves(db, entity, skus); until = Math.min(until, ...ends); for (const x of page.items) if (skus.includes(x.id)) x.stock = levels(units, x.id) }
+  return { page, built: { ...was, at: now, until, seq } }
+}
+export async function build(env: Env, m: string, now: number) {
+  const db = new Db(env.DB), e = await seller(db, market(m, 'market')), seq = (await db.one('SELECT max(seq) n FROM movement'))!.n as number ?? 0
   const ok = (await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id as string), js = JSON.stringify(ok)
-  const [items, prices, stock, stores, copy, media, claims, lanes] = await Promise.all([
+  const [items, prices, { units, ends }, stores, copy, media, claims, lanes, planned] = await Promise.all([
     db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
     pricesFor(db, e.id, ok),
     shelves(db, e.id),
@@ -49,8 +68,10 @@ export async function catalogue(env: Env, m: string, now: number) {
     db.all('SELECT t.* FROM scent_copy t WHERE t.scent IN (SELECT scent FROM sku WHERE id IN (SELECT value FROM json_each(?)))', js),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web'))", e.id, now, e.market),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='claim' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3)", e.id, now, e.market),
-    outward(db, e.id, now)])
-  return {
+    outward(db, e.id, now),
+    db.one("SELECT (SELECT min(expires) FROM doc WHERE entity=?1 AND kind IN ('dossier.'||?2,'supplier','media','claim','lane') AND state='approved' AND expires>?3) doc,(SELECT min(starts) FROM launch_switch WHERE entity=?1 AND starts>?3) stop", e.id, e.market, now)])
+  const until = Math.min(now + FULL, ...[...prices.flatMap(x => [x.starts, x.ends]), planned!.doc, planned!.stop, ...ends].filter(x => x > now)), built: Built = { at: now, full: now, until, seq }
+  return { built, entity: e.id as string, page: {
     market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores,
     // Checkout shows these before the first price. The quote decides what the bag may really use.
     lanes: lanes.map(l => ({ ...laneCard(l), max_ml: l.max_ml, max_units: l.max_units })),
@@ -60,12 +81,12 @@ export async function catalogue(env: Env, m: string, now: number) {
       if (text.length !== 3) return []
       return [{
         id: k.id, code: k.code, kind: k.kind, ml: k.volume_ul / 1000, edition: k.edition, name: k.name, slug: k.slug, family: k.family, concentration: k.concentration, intensity: k.intensity, brightness: k.brightness, warmth: k.warmth, perfumer: k.perfumer, occasion: k.occasion, house: k.house, own: k.hk === 'own',
-        price: p.amount, stock: stock.filter(x => x.sku === k.id).map(x => ({ store: x.location, level: x.qty <= 0 ? 'none' : x.qty <= 2 ? 'low' : 'ready' })),
+        price: p.amount, stock: levels(units, k.id),
         copy: text.map(x => ({ opening: x.opening, heart: x.heart, drydown: x.drydown, story: x.story, warning: x.warning, synonyms: x.synonyms })), claims: claims.filter(x => x.subject === k.scent).map(x => { const j = JSON.parse(x.data); return [j.text_id, j.text_ms, j.text_en] }),
         media: pic ? (({ path, alt_id, alt_ms, alt_en }) => ({ path, alt: [alt_id, alt_ms, alt_en] }))(JSON.parse(pic.data)) : null
       }]
     })
-  }
+  } }
 }
 export async function journal(env: Env, m: string, now: number) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market')), today = new Date(now).toISOString().slice(0, 10)
