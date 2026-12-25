@@ -1,4 +1,4 @@
-import { did } from '../office/parts.tsx'
+import { did, tell } from '../office/parts.tsx'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
@@ -11,8 +11,7 @@ import { useMe } from '../me.ts'
 import { Badge, Button, Dialog, Facts, Field, Outcome, Page, Ready, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 
 /** Keys of rows become names, and money reads as money. */
-const told = (a: Row, k: string, v: unknown, currency: string): ReactNode => { const name = typeof v === 'string' ? a.names?.[v] as string | undefined : undefined; return k === 'order' && name ? <Link href={'/staff/orders/' + v} className="font-bold text-wine underline underline-offset-4">{name}</Link> : name ? name.startsWith('kind:') ? t('v.kind.' + name.slice(5)) : name : typeof v === 'number' && (k === 'worth' || cash.has(k)) ? <b>{money(v, currency)}</b> : v === '*' ? t('everywhere') : show(v) }
-const show = (v: unknown): string => typeof v === 'object' && v ? JSON.stringify(v) : String(v)
+const told = (a: Row, k: string, v: unknown, currency: string): ReactNode => { const name = typeof v === 'string' ? a.names?.[v] as string | undefined : undefined; return k === 'order' && name ? <Link href={'/staff/orders/' + v} className="font-bold text-wine underline underline-offset-4">{name}</Link> : name ? name.startsWith('kind:') ? t('v.kind.' + name.slice(5)) : name : typeof v === 'number' && (k === 'worth' || cash.has(k)) ? <b>{money(v, currency)}</b> : tell(k, v, currency, x => { const n = a.names?.[x] as string | undefined; return n ? n.startsWith('kind:') ? t('v.kind.' + n.slice(5)) : n : x }) }
 /** The product or order and the amount, so the list can be read without opening each row. */
 const gist = (a: Row, currency: string) => { const s = a.summary as Row, name = Object.values(s ?? {}).map(v => typeof v === 'string' ? a.names?.[v] as string | undefined : undefined).find(n => n && !n.startsWith('kind:')), sum = Object.entries(s ?? {}).find(([k, v]) => typeof v === 'number' && cash.has(k))?.[1]; return name || sum != null ? <>{name}{name && sum != null && ' · '}{sum != null && <b className="whitespace-nowrap">{money(sum, currency)}</b>}</> : null }
 export default function Approvals() {
