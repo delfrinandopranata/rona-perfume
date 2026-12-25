@@ -4,12 +4,13 @@ import type { ReactNode } from 'react'
 import { ApiError, useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, dateTime, money, num, percent } from '../../lib/format.ts'
-import { has, t, useLang } from '../../lib/lang.ts'
-import { ShapeForm } from '../../ui/form.tsx'
+import { has, langs, t, useLang } from '../../lib/lang.ts'
+import { ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
 import { Button, Dialog, Facts, Field, More, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 import type { Col } from '../../ui/index.tsx'
 import { holds, useMe } from '../me.ts'
+import { channel } from '../parts/index.tsx'
 import type { Role } from '../registry.ts'
 
 export const text = (max = 200): Shape => ({ t: 'text', max }), opt = (s: Shape): Shape => ({ ...s, optional: true }), whole = (min?: number, max?: number): Shape => ({ t: 'int', min, max }), one = (...of: (string | number)[]): Shape => ({ t: 'one', of }), key: Shape = { t: 'id' }, dayShape: Shape = { t: 'day' }, tick: Shape = { t: 'bool' }
@@ -17,6 +18,18 @@ export const text = (max = 200): Shape => ({ t: 'text', max }), opt = (s: Shape)
 /** What a command did, in words. The raw name shows only when a new command has none yet. */
 export const did = (op: string) => has('did.' + op) ? t('did.' + op) : op
 export const word = (field: string, v: unknown) => has(`v.${field}.${v}`) ? t(`v.${field}.${v}`) : String(v ?? '–').replaceAll('_', ' ')
+/** Where a fixed choice already has its words, when they are kept for another screen. */
+const wordsAt: Record<string, string[]> = { key: ['st.'], ops: ['ch.may.'], as: ['bu.'], from: ['bucket.'], to: ['bucket.', 'state.'], state: ['state.'], route: ['ch.route.'], kind: ['kind.'] }
+/** What was entered in one field, in words. `name` turns an internal number into the name people use. */
+export function tell(k: string, v: unknown, currency: string, name: (s: string) => string = s => s): string {
+  const say = (k: string, v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(x => say(k, x)); if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([a, b]) => [a, say(a, b)]))
+    if (typeof v === 'number' && v >= 1e12) return dateTime(v); if (typeof v !== 'string') return v; if (v === '*') return t('everywhere'); if (v === '[redacted]') return t('of.hidden')
+    if (k === 'langs') return v.split(',').map(x => langs.find(l => String(l.lang) === x)?.name ?? x).join(', ')
+    const at = [`v.${k}.`, ...wordsAt[k] ?? []].find(p => has(p + v)); return at ? t(at + v) : ['route', 'channel', 'channels', 'slice'].includes(k) ? channel(v) : name(v)
+  }
+  return show(k, say(k, v), {}, currency)
+}
 const amounts = new Set(['due', 'room'])
 /** Amounts inside a refusal read as money. */
 export const nice = (e: ApiError | null, currency: string) => e && new ApiError(e.code, e.status, Object.fromEntries(Object.entries(e.detail).map(([k, v]) => [k, amounts.has(k) && typeof v === 'number' ? money(v, currency) : v])))
