@@ -2,11 +2,11 @@
 import { useState } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, dateTime, money, num, percent, volume } from '../../lib/format.ts'
+import { date, dateTime, num } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
-import { Known, ShapeForm, figure, part, partsCost } from '../../ui/form.tsx'
+import { Known, ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
 import { Badge, Button, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 import { holds, useMe } from '../me.ts'
@@ -14,16 +14,6 @@ import { Chips, channelPicks, useChoices } from '../parts/index.tsx'
 import { routes } from '../registry.ts'
 
 const kindName = (k: { kind: string; title: string }) => has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title
-/** A stored value as people read it: names for ids, words for codes, money and volume in everyday units. */
-export function show(k: string, v: unknown, picks: Picks, currency: string, all: Row = {}): string {
-  if (k === 'components' && Array.isArray(v) && v.every(x => typeof x === 'string')) return v.map(l => { const x = part(l); return `${x.name} ${num(x.qty)} × ${money(x.cost, currency)}${x.kept < 10000 ? ` (${t('bm.kept').toLowerCase()} ${percent(x.kept)})` : ''}` }).join('; ') + `. ${t('bm.sum')} ${money(partsCost(v), currency)}`
-  if (Array.isArray(v)) return v.map(x => x && typeof x === 'object' ? Object.entries(x).map(([a, b]) => `${fieldName(a)}: ${show(a, b, picks, currency)}`).join(', ') : show(k, x, picks, currency)).join('; ') || '–'
-  if (typeof v === 'boolean') return t(v ? 'yes' : 'no')
-  if (v === undefined || v === null || v === '') return '–'
-  if (typeof v === 'number') return figure(k, all) === 'percent' ? percent(v) : figure(k, all) ? money(v, currency) : k.endsWith('_ul') ? volume(v) : String(v)
-  if (typeof v === 'object') return Object.entries(v).map(([a, b]) => `${fieldName(a)}: ${show(a, b, picks, currency)}`).join(', ')
-  return picks[k]?.find(o => o.value === v)?.label ?? (has(`v.${k}.${v}`) ? t(`v.${k}.${v}`) : /^\d{4}-\d\d-\d\d$/.test(String(v)) ? date(String(v)) : String(v))
-}
 /** What a row is about, in the first few meaningful fields. */
 const gist = (d: Row, picks: Picks, currency: string) => Object.entries(d.data as Row).filter(([, v]) => typeof v === 'string' && v && !/^\d{4}-\d\d-\d\d$/.test(v)).slice(0, 2).map(([k, v]) => show(k, v, picks, currency)).join(' · ').slice(0, 90) || d.id
 /** What waits for somebody stands above what is finished. */
@@ -38,7 +28,7 @@ export function Records({ kind, subject = '', picks = {}, subjects, after, home 
   return <div className="grid gap-4">{home ? <Button asChild look="plain" className="justify-self-start"><Link href={home.href}>{t('rc.home', { page: home.label })}</Link></Button> : k.canWrite && <Button className="justify-self-start" onClick={() => { save.clear(); setAbout(subject); set({}) }}>{t('rc.new')}</Button>}<Outcome of={{ error: null, result: save.result ?? move.result }} />
     <Ready of={d} empty={x => !x.items.length && t('none')}>{x => { const all = x.items as Row[], states = [...new Set(all.map(r => r.state as string))].sort((a, b) => rank(a) - rank(b)), rows = all.filter(r => !only || r.state === only).sort((a, b) => rank(a.state) - rank(b.state)), named = !subject && rows.some(r => r.about)
       return <>{all.length > 6 && states.length > 1 && <Chips name={'state-' + kind} label="Status" value={only} onChange={setOnly} of={[{ value: '', label: `${t('all')} ${num(all.length)}` }, ...states.map(s => ({ value: s, label: `${has('state.' + s) ? t('state.' + s) : s} ${num(all.filter(r => r.state === s).length)}` }))]} />}<Table caption={kindName(k)} rows={rows} id={r => r.id} onOpen={r => { move.clear(); setOpen(r.id) }} cols={[{ at: 'lead', head: kindName(k), cell: r => named && r.about ? r.about : gist(r, picks, me.currency) }, ...(named ? [{ at: 'note' as const, head: t('f.note'), cell: (r: Row) => r.about ? gist(r, picks, me.currency) : '–' }] : []), { at: 'side', head: 'Status', cell: r => <State of={r.state} /> }, ...(rows.some(r => r.expires) ? [{ at: 'fact' as const, head: t('f.expires'), cell: (r: Row) => r.expires ? <Until at={r.expires} on={r.state === 'approved'} /> : '–' }] : []), { at: 'note', head: t('rc.updated'), cell: r => dateTime(r.updated) }]} /></> }}</Ready>
-    <Dialog open={!!edit} onClose={() => set(null)} title={edit?.id ? t('rc.edit') : t('rc.new')}>{edit && <>{edit.id && <Notice tone="warn">{t('rc.again')}</Notice>}{needs && !edit.id && <Field label={t('f.subject')}>{subjects ? <Select value={about} onChange={e => setAbout(e.target.value)}><option value="">{t('choose')}</option>{subjects.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select> : <Input value={about} onChange={e => setAbout(e.target.value)} />}</Field>}<ShapeForm shapes={k.fields} initial={edit.data} given={own.location?.length === 1 && k.fields.location && !k.fields.location.optional ? { location: own.location[0].value } : undefined} picks={own} currency={me.currency} busy={save.busy} error={save.error} submit={t('save')} onSubmit={data => save.run('doc.save', { ...(edit.id ? { id: edit.id, rev: edit.rev } : {}), kind, subject: edit.id ? edit.subject : about, data })} /></>}</Dialog>
+    <Dialog open={!!edit} onClose={() => set(null)} title={edit?.id ? t('rc.edit') : t('rc.new')}>{edit && <>{edit.id && <Notice tone="warn">{t('rc.again')}</Notice>}{needs && !edit.id && <Field label={t('f.subject')}>{subjects ? <Select value={about} onChange={e => setAbout(e.target.value)}><option value="">{t('choose')}</option>{subjects.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select> : <Input value={about} onChange={e => setAbout(e.target.value)} />}</Field>}<ShapeForm shapes={k.fields} record={edit.id ? edit : undefined} initial={edit.data} given={own.location?.length === 1 && k.fields.location && !k.fields.location.optional ? { location: own.location[0].value } : undefined} picks={own} currency={me.currency} busy={save.busy} error={save.error} submit={t('save')} onSubmit={(data, base) => save.run('doc.save', { ...(base ? { id: base.id, rev: base.rev } : {}), kind, subject: edit.id ? edit.subject : about, data })} /></>}</Dialog>
     <Dialog side open={!!open} onClose={() => setOpen(null)} title={kindName(k)}>{open && <One id={open} picks={picks} subjects={subjects} writes={writes} move={move} onEdit={r => { setOpen(null); save.clear(); set(r) }} />}</Dialog></div>
 }
 function One({ id, picks, subjects, writes, move, onEdit }: { id: string; picks: Picks; subjects?: { value: string; label: string }[]; writes: (r: Row) => boolean; move: ReturnType<typeof useDo>; onEdit: (r: Row) => void }) {

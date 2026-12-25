@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
+import { totp } from '../../server/auth.ts'
 import { serve } from '../server.ts'
 
 const require = createRequire(import.meta.url), trouble = [], day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
@@ -175,4 +176,26 @@ test('a half-filled window asks before it closes, and an empty one just closes',
 test('figures and lists stay on the screen with text at twice the size', async () => {
   const big = await browser.browserType().launch({ args: ['--blink-settings=defaultFontSize=32'] }), was = browser; browser = big
   try { for (const [role, path] of [['finance', '/staff/books'], ['buyer', '/staff/transfers?part=reorder'], ['manager', '/staff/performance'], ['warehouse', '/staff/lots']]) { const p = await person(role, path, 390); await p.locator('main h1').waitFor(); await p.locator('main dl, main tbody tr, main form').first().waitFor(); await p.waitForTimeout(300); await wide(p); await p.context().close() } } finally { browser = was; await big.close() }
+})
+const taxRule = async (d, name) => { await d.getByLabel('Tax class').fill(name); await d.getByLabel('Label').fill('Gift'); await d.getByLabel('Rate', { exact: true }).fill('5'); await d.getByLabel('Text on the invoice').fill('Made-up'); await d.getByLabel('Starts').fill(day(3)) }
+test('a sign-in that runs out covers the page and gives the half-filled form back to the same person only', async () => {
+  const code = (secret, shift) => totp(secret, Math.floor(Date.now() / 30000) + shift), o = await person('owner', '/staff/people', 390), { invite } = await send(o, 'staff/do/staff.invite', { handle: 'timo', name: 'Timo Out', grants: ['finance'] }), { secret } = await send(o, 'enrol', { invite }), { key } = await send(o, 'enrol', { invite, code: await code(secret, -1) }); await o.context().close()
+  const enter = async (p, shift) => { await p.getByLabel('Username').fill('timo'); await p.getByLabel('Access key').fill(key); await p.getByLabel('Authenticator code').fill(await code(secret, shift)); await button(p, 'Sign in').click() }
+  const f = await person('finance', '/staff/records/tax', 390), d = f.locator('dialog[open]').filter({ hasText: 'Tax class' }), door = f.getByRole('dialog', { name: 'Sign in again to go on' })
+  // Someone else signs in: nothing of the first person's work is left, and nothing was sent.
+  await button(f, 'New record').click(); await taxRule(d, 'left'); await f.context().clearCookies(); await button(d, 'Save').click(); await door.waitFor(); await wide(f)
+  assert.ok(await f.evaluate(() => { const r = document.querySelector('dialog[aria-label]').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight && !document.elementFromPoint(20, innerHeight - 5).closest('form')?.textContent.includes('Tax class') }), 'the page behind is covered')
+  if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/again.png' })
+  await f.keyboard.press('Escape'); await f.keyboard.press('Escape'); await f.waitForTimeout(200); assert.ok(await door.isVisible(), 'Escape does not open the page')
+  await enter(f, 0); await f.waitForURL(u => u.pathname === '/staff'); await f.getByText('Timo Out').first().waitFor({ state: 'attached' }); assert.equal(await f.locator('dialog[open]').count(), 0)
+  // The same person signs in: the form is as it was, and the change goes out once by itself.
+  await f.goto(base + '/staff/records/tax'); let sent = 0; f.on('response', r => { if (r.url().includes('doc.save') && r.ok()) sent++ }); await button(f, 'New record').click(); await taxRule(d, 'kept'); await f.context().clearCookies(); await button(d, 'Save').click(); await door.waitFor()
+  await enter(f, 1); await door.waitFor({ state: 'detached' }); await gone(f); await f.locator('main tbody').getByText('kept').first().waitFor(); assert.equal(sent, 1); await f.context().close()
+})
+test('two people who change one record both keep what they entered', async () => {
+  const f = await person('finance', '/staff/records/tax', 390), d = dialog(f); await button(f, 'New record').click(); await taxRule(d, 'shared'); await button(d, 'Save').click(); await gone(f)
+  await f.locator('main tbody').getByText('shared').first().click(); await button(d, 'Edit').click(); await d.getByLabel('Label').fill('Mine')
+  const rule = () => f.evaluate(async () => (await (await fetch('/api/v1/staff/docs?kind=tax')).json()).items.find(x => x.data.tax_class === 'shared')), r = await rule(); await send(f, 'staff/do/doc.save', { id: r.id, rev: r.rev, kind: 'tax', subject: r.subject, data: { ...r.data, label: 'Theirs', rate_bp: 700 } })
+  await button(d, 'Save').click(); await d.getByText('Someone else has just changed this').waitFor(); await d.getByText('Label: Gift → Theirs (yours is used)').waitFor(); assert.ok(await d.getByText('Someone else has just changed this').evaluate(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight })); await d.getByText(/^Rate: 5\s?% → 7\s?%$/).waitFor(); await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/theirs.png' })
+  assert.equal(await d.getByLabel('Label').inputValue(), 'Mine'); assert.equal(await d.getByLabel('Rate', { exact: true }).inputValue(), '7'); await button(d, 'Save').click(); await gone(f); const now = await rule(); assert.deepEqual([now.data.label, now.data.rate_bp], ['Mine', 700]); await f.context().close()
 })

@@ -1,7 +1,7 @@
 import { Bell, BellOff, Menu, MoonStar, Search } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { contact, heard, hooks, post, staff } from '../lib/api.ts'
+import { contact, get, heard, held, hooks, post, staff } from '../lib/api.ts'
 import { dateTime, num } from '../lib/format.ts'
 import { has, langs, setLang, t, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
@@ -49,8 +49,16 @@ function Earlier() {
 function StepUp() {
   const [open, set] = useState(false), [code, setCode] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), settle = useRef<(ok: boolean) => void>(() => {})
   useEffect(() => { hooks.stepUp = () => new Promise<boolean>(done => { settle.current = done; setCode(''); setError(''); set(true) }); return () => { hooks.stepUp = async () => false } }, [])
-  const send = async () => { setBusy(true); try { await post('staff/step-up', { code }); settle.current(true); set(false) } catch (e) { setError(problem(e as any)) } setBusy(false) }
+  const send = async () => { setBusy(true); try { await held(() => post('staff/step-up', { code })); settle.current(true); set(false) } catch (e) { setError(problem(e as any)) } setBusy(false) }
   return <Dialog open={open} onClose={() => { settle.current(false); set(false) }} title={t('su.title')}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); send() }}><p>{t('su.body')}</p><Field label={t('in.code')} error={error}><Input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Button type="submit" busy={busy} disabled={code.length !== 6}>{t('su.go')}</Button></form></Dialog>
+}
+/** The sign-in ran out. This covers the page, so nobody reads on, and keeps it underneath with everything typed. The same person goes on where they were; anyone else starts afresh. */
+function Again({ me, onBack }: { me: Me; onBack: (me: Me) => void }) {
+  const [on, set] = useState(false), ref = useRef<HTMLDialogElement>(null), wait = useRef<Promise<boolean> | null>(null), settle = useRef<(ok: boolean) => void>(() => {}), from = useRef<Element | null>(null)
+  useEffect(() => { hooks.signIn = () => wait.current ??= new Promise<boolean>(done => { settle.current = done; from.current = document.activeElement; set(true) }); return () => { hooks.signIn = async () => false } }, [])
+  useEffect(() => { if (on) { ref.current?.showModal(); ref.current?.querySelector('input')?.focus() } else (from.current as HTMLElement | null)?.focus() }, [on])
+  const back = async () => { const now: Me = await get('staff/me'); if (now.staff !== me.staff) { location.assign('/staff'); return } wait.current = null; set(false); onBack(now); settle.current(true) }
+  return on ? <dialog ref={ref} aria-label={t('in.back')} onCancel={e => e.preventDefault()} onClose={() => ref.current?.showModal()} className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink"><Door name={me.name} onIn={back} /></dialog> : null
 }
 const PACK = '/staff/dispatch'
 /** An order came in. The packing page shows it itself. */
@@ -70,8 +78,8 @@ class Catch extends Component<{ children: ReactNode }, { broken: boolean }> { st
 
 export default function Shell() {
   const tongue = useLang(), path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false), [find, setFind] = useState(false), [turn, again] = useState(0)
-  const enter = () => { setDown(false); staff.view('me').then(setMe, e => e.code === 'SIGN_IN' ? setMe(null) : setDown(true)) }
-  useEffect(() => { hooks.signedOut = () => setMe(null); enter() }, [])
+  const enter = () => { setDown(false); get('staff/me').then(setMe, e => e.code === 'SIGN_IN' ? setMe(null) : setDown(true)) }
+  useEffect(() => { enter() }, [])
   useEffect(() => setMenu(false), [path])
   // The menu is taller than most screens, so the page you are on is brought into view.
   useEffect(() => { document.querySelector('aside [aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [path, me])
@@ -104,6 +112,6 @@ export default function Shell() {
       <Dialog side open={menu} onClose={() => setMenu(false)} title={t('nav.menu')}>{nav}{who}</Dialog>
       <Finder open={find} onClose={() => setFind(false)} />
       <main id="main" tabIndex={-1} className="mx-auto grid w-full max-w-6xl min-w-0 content-start gap-5 p-4 outline-none sm:p-6 lg:p-8"><Link2Server /><NewOrder here={path === PACK || !packs} /><Unanswered /><Catch key={path + turn}><Suspense fallback={<Waiting />}>{View ? <View params={hit.p!} /> : <Page title={t('nav.missing.title')} lead={t('nav.missing')}><Button asChild className="justify-self-start"><Link href="/staff">{t('nav.back')}</Link></Button></Page>}</Suspense></Catch></main>
-    </div><StepUp /><Earlier />
+    </div><StepUp /><Again me={me} onBack={setMe} /><Earlier />
   </MeContext.Provider>
 }

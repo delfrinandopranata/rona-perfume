@@ -1,7 +1,7 @@
 // The marketplace control centre: one shop at a time, or all of them.
 import { useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { post, useDo, useView } from '../../lib/api.ts'
+import { held, post, useDo, useView } from '../../lib/api.ts'
 import type { ApiError, Loaded, Row } from '../../lib/api.ts'
 import { date, dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
@@ -145,7 +145,7 @@ function Import({ open, onClose, shops, onStaged }: { open: boolean; onClose: ()
 /** Nothing is reserved until Accept is pressed. Orders are then taken one by one, so a stop halfway leaves whole orders. */
 function Batch({ id, onDone }: { id: string; onDone: Reload }) {
   const me = useMe(), d = useView('batch', { id }), drop = useDo(() => { d.reload(); onDone() }), [run, set] = useState<{ busy: boolean; left: number | null; error: ApiError | null }>({ busy: false, left: null, error: null })
-  const accept = async () => { set({ busy: true, left: null, error: null }); try { for (;;) { const r = await post('staff/import-apply', { id }); set({ busy: true, left: r.remaining, error: null }); if (!r.remaining) break } set({ busy: false, left: 0, error: null }) } catch (e) { set({ busy: false, left: null, error: e as ApiError }) } d.reload(); onDone() }
+  const accept = async () => { set({ busy: true, left: null, error: null }); try { for (;;) { const r = await held(() => post('staff/import-apply', { id })); set({ busy: true, left: r.remaining, error: null }); if (!r.remaining) break } set({ busy: false, left: 0, error: null }) } catch (e) { set({ busy: false, left: null, error: e as ApiError }) } d.reload(); onDone() }
   return <Ready of={d as Loaded<Row>}>{b => {
     const items = b.items as Row[], count = new Map<string, number>(), word = (r: Row) => String(r.outcome || r.verdict), good = (w: string) => /^(new|duplicate|cancel|accepted|cancelled|stale)/.test(w); for (const r of items) count.set(word(r), (count.get(word(r)) ?? 0) + 1)
     const say = (w: string) => { const [k, c] = w.split(':'); return k === 'held' ? why(c) : c === 'oversell' ? t('ch.row.oversell') : good(k) ? t('ch.row.' + k) : why(k) }
