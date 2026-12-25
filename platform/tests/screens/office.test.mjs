@@ -117,3 +117,12 @@ test('a percentage is typed the way people say it, for a tax rule and for a prom
   await e.getByLabel('Type').selectOption('percent'); await value.fill('10'); await e.getByLabel('Minimum basket').fill('0'); await e.getByLabel('Priority').fill('1'); await e.getByLabel('Code').fill('TEN'); await e.getByLabel('Funded by').selectOption('seller'); await e.getByLabel('Starts').fill(day(0)); await e.getByLabel(/^(Expires|Valid until|Ends)/).fill(day(9)); await e.getByRole('checkbox', { name: /Rona website|Web/ }).first().check(); await button(e, 'Save').click(); await gone(m)
   assert.equal((await api(m, 'docs?kind=promotion')).items.find(x => x.data.code === 'TEN').data.value, 1000); await wide(m); await m.context().close()
 })
+test('the parts of a product are filled in field by field, with the cost of one unit beneath', async () => {
+  for (const width of [390, 1280]) {
+    const s = await person('studio', '/staff/development?part=bom', width), d = dialog(s), name = 'Bottle ' + width; await button(s, 'New record').click(); await d.getByLabel('Name').fill(name); await d.getByLabel('Unit cost').fill('9.00'); await d.getByLabel('Share that is usable').fill('90'); await d.getByText('RM 10.00').waitFor(); await button(d, 'Add').click()
+    await d.getByLabel('Name').nth(1).fill('Pump'); await d.getByLabel('Units').nth(1).fill('2'); const subject = d.locator('select').first(); await subject.selectOption({ index: 1 }); await d.getByLabel('Carton', { exact: true }).fill('v4'); await d.getByLabel('Carton that was reviewed').fill('v4'); await d.getByLabel('Freight').fill('1.20')
+    const saved = async () => (await api(s, 'docs?kind=bom')).items.find(x => x.data.components[0].startsWith(name)); await button(d, 'Save').click(); await d.locator('fieldset p.text-bad').waitFor(); assert.equal(await saved(), undefined, 'a part without a cost is refused, never counted as free')
+    await d.getByLabel('Unit cost').nth(1).fill('2.50'); await d.getByText('RM 15.00').waitFor(); await wide(s); await button(d, 'Save').click(); await gone(s); assert.deepEqual((await saved()).data.components, [name + '|1|900|9000', 'Pump|2|250|10000'])
+    await s.locator('main tbody button').first().click(); await d.getByText(/Pump 2 × RM\s2\.50.*RM\s15\.00/).first().waitFor(); await wide(s); await s.context().close()
+  }
+})

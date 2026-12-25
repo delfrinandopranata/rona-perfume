@@ -6,7 +6,7 @@ import { date, dateTime, money, num, percent, volume } from '../../lib/format.ts
 import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
-import { ShapeForm, figure } from '../../ui/form.tsx'
+import { ShapeForm, figure, part, partsCost } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
 import { Badge, Button, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
@@ -15,6 +15,7 @@ import { Chips, useChoices } from '../parts/index.tsx'
 const kindName = (k: { kind: string; title: string }) => has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title
 /** A stored value as people read it: names for ids, words for codes, money and volume in everyday units. */
 export function show(k: string, v: unknown, picks: Picks, currency: string, all: Row = {}): string {
+  if (k === 'components' && Array.isArray(v) && v.every(x => typeof x === 'string')) return v.map(l => { const x = part(l); return `${x.name} ${num(x.qty)} × ${money(x.cost, currency)}${x.kept < 10000 ? ` (${t('bm.kept').toLowerCase()} ${percent(x.kept)})` : ''}` }).join('; ') + `. ${t('bm.sum')} ${money(partsCost(v), currency)}`
   if (Array.isArray(v)) return v.map(x => x && typeof x === 'object' ? Object.entries(x).map(([a, b]) => `${fieldName(a)}: ${show(a, b, picks, currency)}`).join(', ') : show(k, x, picks, currency)).join('; ') || '–'
   if (typeof v === 'boolean') return t(v ? 'yes' : 'no')
   if (v === undefined || v === null || v === '') return '–'
