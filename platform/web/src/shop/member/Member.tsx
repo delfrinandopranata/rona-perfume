@@ -11,29 +11,31 @@ import { zone } from '../lib/money.ts'
 import type { Profile, Purpose } from '../lib/types.ts'
 import { Credits, Forget, KeyForm, KeyPick } from '../order/Orders.tsx'
 import { Head, Section, Wait, sub } from '../parts.tsx'
+import { Band, card } from '../stage.tsx'
 
 export function Member() {
   const { keys, market } = useShop(), mine = keys.filter(k => k.market === market), [pick, setPick] = useState(''), key = mine.find(k => k.key === pick)?.key ?? mine[0]?.key ?? ''
-  return <><Head title={s('me_t')} lead={key ? undefined : s('me_none')} /><div className="grid gap-10"><KeyPick keys={mine} value={key} onPick={setPick} label={s('me_which')} />{key ? <Home key={key} secret={key} /> : <KeyForm onOpen={setPick} />}<Forget /></div></>
+  if (!key) return <><Band full field="house" name={s('me_t')} lead={s('me_none')} art={<div data-field="paper" className={card}><KeyForm onOpen={setPick} /></div>}><Forget /></Band></>
+  return <><Home key={key} secret={key} /><div className="grid gap-6 pt-12"><KeyPick keys={mine} value={key} onPick={setPick} label={s('me_which')} /><Forget /></div></>
 }
 function Home({ secret }: { secret: string }) {
   const got = useLoad<Profile>(() => shop.post('profile', { secret, action: 'view' }) as Promise<Profile>, [secret]), [fresh, setFresh] = useState<Profile | null>(null), [busy, setBusy] = useState(''), [out, setOut] = useState<{ at: string; error?: ApiError; text?: string } | null>(null), p = fresh ?? got.data
-  if (!p) return got.error ? <Notice tone={got.error.code === 'PROFILE' ? 'plain' : 'bad'}>{explain(got.error)}</Notice> : <Wait />
+  if (!p) return <><Head title={s('me_t')} />{got.error ? <Notice tone={got.error.code === 'PROFILE' ? 'plain' : 'bad'}>{explain(got.error)}</Notice> : <Wait />}</>
   async function act(at: string, body: Row, text = s('saved')) { setBusy(at); setOut(null); try { setFresh(await shop.post('profile', { secret, ...body }) as Profile); setOut({ at, text }); return true } catch (e) { setOut({ at, error: asError(e) }); return false } finally { setBusy('') } }
   const say = (at: string) => out?.at === at && <Notice tone={out.error ? 'bad' : 'good'}>{out.error ? explain(out.error) : out.text}</Notice>
   const props = { p, act, say, busy }
-  return <div className="grid gap-12">{p.name && <h2 className="font-display text-5xl text-wine">{s('hello', { x: p.name })}</h2>}<Wallet p={p} /><Notes {...props} /><Privacy {...props} /><Questions {...props} /><Data {...props} /></div>
+  return <><Wallet p={p} /><div className="grid items-start gap-x-16 gap-y-12 pt-12 lg:grid-cols-2 lg:pt-16"><div className="grid gap-12"><Notes {...props} /><Questions {...props} /></div><div className="grid gap-12"><Privacy {...props} /><Data {...props} /></div></div></>
 }
 interface Part { p: Profile; act: (at: string, body: Row, text?: string) => Promise<boolean>; say: (at: string) => React.ReactNode; busy: string }
 const granted = (p: Profile, purpose: Purpose) => p.consents.some(c => c.purpose === purpose && c.state === 'granted' && c.channel === (purpose === 'journal' || purpose === 'attribution' ? 'none' : p.contact_kind))
 
 function Wallet({ p }: { p: Profile }) {
   const { currency } = useShop(), tz = zone[p.market], w = p.wallet
-  return <div className="grid gap-10 lg:grid-cols-2"><div className="grid content-start gap-6"><section data-field="mixed" className="grid content-start gap-5 bg-(--field) p-5 text-(--on) sm:p-8"><h3 className="font-display text-6xl leading-none text-(--word) lining-nums sm:text-8xl">{s('points', { n: num(p.points) })}</h3><p>{s('points_b', { x: p.seller })}</p>
-    <dl className="grid sm:grid-cols-5 sm:gap-x-4">{(['pending', 'earned', 'spent', 'reversed', 'expired'] as const).map(k => <div key={k} className="flex items-baseline justify-between gap-3 border-t border-current/30 py-2 sm:block"><dt className="text-sm">{s(`p_${k}`)}</dt><dd className="text-xl font-bold tabular-nums">{num(w[k])}</dd></div>)}</dl>
-    {w.next && <p>{s('p_next', { n: num(w.next.n), x: date(w.next.at, tz) })}</p>}</section>
-    {w.entries.length ? <Table caption={s('history')} rows={w.entries.map((e, i) => ({ ...e, i }))} id={e => String(e.i)} cols={[{ head: s('when'), cell: e => date(e.at, tz) }, { head: s('what'), cell: e => s(`p_${e.kind}`) }, { head: s('pts'), num: true, cell: e => (e.delta > 0 ? '+' : '') + num(e.delta) }]} /> : <p className="text-sm">{s('points_none')}</p>}</div>
-    <section className="grid content-start gap-4 self-start bg-wash p-5 sm:p-6"><h3 className={sub}>{s('credits')}</h3>{p.credits.length ? <Credits items={p.credits} currency={currency} tz={tz} /> : <p>{s('credits_none')}</p>}<p className="text-sm text-soft">{s('credit_4')}</p></section></div>
+  return <><Band field="mixed" name={s('me_t')} lead={<>{p.name && s('hello', { x: p.name })}<span className="block pt-3 font-display text-7xl leading-none text-(--word) sm:text-8xl">{s('points', { n: num(p.points) })}</span></>} art={<section data-field="paper" className={card}><h2 className={sub}>{s('credits')}</h2>{p.credits.length ? <Credits items={p.credits} currency={currency} tz={tz} /> : <p>{s('credits_none')}</p>}<p className="text-sm text-soft">{s('credit_4')}</p></section>}>
+      <p className="max-w-[52ch]">{s('points_b', { x: p.seller })}</p>
+      <dl className="grid w-full max-w-2xl lg:grid-cols-5 lg:gap-x-4">{(['pending', 'earned', 'spent', 'reversed', 'expired'] as const).map(k => <div key={k} className="flex items-baseline justify-between gap-3 border-t border-current/30 py-2 lg:block"><dt className="text-sm">{s(`p_${k}`)}</dt><dd className="text-xl font-bold tabular-nums">{num(w[k])}</dd></div>)}</dl>
+      {w.next && <p>{s('p_next', { n: num(w.next.n), x: date(w.next.at, tz) })}</p>}</Band>
+    <div className="max-w-3xl pt-10">{w.entries.length ? <Table caption={s('history')} rows={w.entries.map((e, i) => ({ ...e, i }))} id={e => String(e.i)} cols={[{ head: s('when'), cell: e => date(e.at, tz) }, { head: s('what'), cell: e => s(`p_${e.kind}`) }, { head: s('pts'), num: true, cell: e => (e.delta > 0 ? '+' : '') + num(e.delta) }]} /> : <p>{s('points_none')}</p>}</div></>
 }
 function Notes({ p, act, say, busy }: Part) {
   const { scents } = useShop(), on = granted(p, 'journal'), remind = granted(p, 'reminder'), [pick, setPick] = useState('')

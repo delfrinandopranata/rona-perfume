@@ -26,10 +26,10 @@ function Stage({ own }: { own: Scent[] }) {
         <div className="absolute inset-x-0 bottom-[5%] grid place-items-center lg:bottom-[7%]"><Bottle key={n ? 'on' : 'off'} scent={y} eager sizes="(min-width: 1024px) 34vw, 60vw" className={cn('h-[min(35svh,74vw)] lg:h-[min(62svh,33vw)] xl:h-[min(62svh,40vw)]', n === 1 && (was === null ? !opened && 'animate-[set-down_1s_var(--ease-pour)]' : back ? 'animate-[carry-back_1s_var(--ease-pour)]' : 'animate-[carry-next_1s_var(--ease-pour)]'))} /></div>
       </div> })}
     </div>
-    <div className="pointer-events-none relative mx-auto grid w-full max-w-7xl content-end gap-x-10 gap-y-6 px-4 pb-8 *:pointer-events-auto sm:px-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,18rem)] lg:items-end lg:justify-between lg:pb-10">
-      <div className="order-2 grid gap-5 lg:order-1"><h1 className={cn(big, 'max-w-[9ch]')}>{s('home_t')}</h1>
+    <div className="pointer-events-none relative mx-auto grid w-full max-w-7xl content-end gap-x-10 gap-y-6 px-4 pb-8 *:pointer-events-auto sm:px-8 md:grid-cols-2 md:items-end lg:grid-cols-[minmax(0,22rem)_minmax(0,18rem)] lg:justify-between lg:pb-10">
+      <div className="order-2 grid gap-5 md:order-1"><h1 className={cn(big, 'max-w-[9ch]')}>{s('home_t')}</h1>
         <div className="flex flex-wrap gap-3"><Button asChild className={onField}><Link href={to('sets')}>{s('home_cta')}</Link></Button><Button asChild look="plain" className={onFieldPlain}><Link href={to('finder')}>{s('home_quiz')}</Link></Button></div></div>
-      <div className="order-1 grid gap-4 lg:order-2">
+      <div className="order-1 grid gap-4 md:order-2">
         <div ref={tabs} role="tablist" aria-label={s('home_pick')} onKeyDown={key} className="flex gap-6 border-b border-current/30">{own.map((y, i) => <button key={y.slug} type="button" role="tab" id={`tab-${y.slug}`} aria-selected={i === at} aria-controls="stage-scent" tabIndex={i === at ? 0 : -1} onClick={() => show(i)} className="-mb-px min-h-11 min-w-11 border-b-3 border-transparent text-left text-base hover:border-current/50 aria-selected:border-current aria-selected:font-bold">{y.name}</button>)}</div>
         <div role="tabpanel" id="stage-scent" aria-labelledby={`tab-${x.slug}`} className="grid gap-3">
           <p className="lg:min-h-[3lh]">{[c.opening, c.heart, c.drydown].map((n, i) => (i ? n.toLowerCase() : n)).join(', ')}. <Link href={to('scent', x.slug)} className="font-bold whitespace-nowrap underline underline-offset-4">{s('home_more', { x: x.name })}</Link></p>
@@ -45,8 +45,8 @@ export function Home() {
   const all = <Button asChild look="plain" className="min-h-13 justify-self-start px-8 text-base"><Link href={to('collection')}>{s('home_all')}</Link></Button>
   return <>
     {own.length ? <Stage own={own} /> : <h1 className={cn(big, 'pt-10 text-wine')}>{s('home_t')}</h1>}
-    {set && kit && <section data-field="mixed" className="bleed bg-(--field) text-(--on)"><div className="mx-auto grid max-w-7xl items-center gap-x-16 gap-y-8 px-4 py-12 sm:px-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-28">
-      <Bottle scent={set} sizes="40vw" className="mx-auto w-[min(44vw,21rem)] lg:w-[min(30vw,24rem)]" />
+    {set && kit && <section data-field="mixed" className="bleed bg-(--field) text-(--on)"><div className="mx-auto grid max-w-7xl items-center gap-x-16 gap-y-8 px-4 py-12 sm:px-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-28">
+      <Bottle scent={set} sizes="40vw" className="mx-auto w-[min(44vw,21rem)] md:w-[min(32vw,21rem)] lg:w-[min(30vw,24rem)]" />
       <div className="grid justify-items-start gap-6"><h2 className={big}>{s('home_set')}</h2><p className="max-w-[46ch] text-lg">{s('home_b')}</p>
         <ol className="grid w-full max-w-[52ch] list-decimal gap-2 pl-5 marker:font-bold">{([1, 2, 3] as const).map(n => <li key={n} className="pl-1">{s(`credit_${n}`)}</li>)}</ol>
         <p className="flex flex-wrap items-baseline gap-x-4"><b className="text-3xl tabular-nums">{money(kit.price, currency)}</b><span>{set.name}, {kindName(kit)}</span></p><Stock item={kit} />
