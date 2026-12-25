@@ -11,11 +11,11 @@ const looked = new Set<string>()
 /** Resolves once the page has asked for everything it needs and shows something. */
 function watch(p: Page) {
   const found: string[] = [], open = new Set<unknown>(); let quiet = Date.now(); const end = (r: unknown) => { open.delete(r); quiet = Date.now() }
-  // A new page leaves the questions of the last one unanswered.
+  // A new page leaves the questions of the last one unanswered, so one that stays silent for two seconds no longer counts.
   p.on('request', r => { if (r.isNavigationRequest()) open.clear(); open.add(r); quiet = Date.now() }); p.on('requestfinished', end); p.on('requestfailed', end); p.on('pageerror', e => found.push('crash: ' + e.message.slice(0, 200)))
   p.on('response', a => { if (a.status() >= 400) found.push(`${a.status()} ${new URL(a.url()).pathname}${new URL(a.url()).search}`) })
   return async (where: string) => {
-    let text = ''; for (let i = 0; i < 160; i++) { await p.waitForTimeout(50); if (open.size || Date.now() - quiet < 100) continue; text = (await p.locator('main').innerText()).trim(); if (text) break }
+    let text = ''; for (let i = 0; i < 160; i++) { await p.waitForTimeout(50); if (Date.now() - quiet < (open.size ? 2000 : 100)) continue; text = (await p.locator('main').innerText()).trim(); if (text) break }
     if (!text) found.push('nothing on the page'); const odd = /\b(undefined|NaN|null|Invalid Date)\b|\b[a-z]{1,8}\.[a-z]\w+(\.\w+)*(?=\s|$)/.exec(text); if (odd && !/^id\.|^my\./.test(odd[0])) found.push(`says "${odd[0]}"`)
     const same = where.replace(/^\S+ /, ''); if (!looked.has(same)) { looked.add(same); found.push(...await sound(p, 'look')) }
     return found.splice(0).map(f => `${where}: ${f}`)

@@ -76,7 +76,7 @@ for (const m of ['ID', 'MY'] as M[]) test(`R117 R006 ${m}: an empty company reac
   assert.equal((await go(m, 'owner', 'shop.open', { open: false, reason: 'Pause' })).pending, undefined); await refuses(pub.catalogue(env, m, now), 'MARKET')
   // A closed shop still answers, says so, and sells nothing.
   const page = async () => await (await handle(new Request(`https://rona.test/api/v1/shop/catalogue?market=${m}`), env as never, now)).json() as Row, shut = await page(); assert.deepEqual([shut.closed, shut.checkout, shut.items, shut.seller], [true, false, [], ''])
-  assert.equal((await pub.lookup(env, { secret: 'a'.repeat(48) }, '1.1.1.1', now)).number, o.number, 'an order placed before stays readable'); await refuses(pub.quote(env, { market: m, location: store, lines: [{ sku: sku('P50').id, qty: 1 }], fulfil: 'pickup' }, '1.1.1.1', now), 'MARKET')
+  assert.equal((await pub.lookup(env, { secret: 'a'.repeat(48) }, '1.1.1.1', now)).number, 'R-000002', 'an order placed before stays readable'); await refuses(pub.quote(env, { market: m, location: store, lines: [{ sku: sku('P50').id, qty: 1 }], fulfil: 'pickup' }, '1.1.1.1', now), 'MARKET')
 })
 test('R006 one owner of both companies stays one person, and a second start changes nothing', async () => {
   assert.equal((await db.one("SELECT count(DISTINCT person) n FROM staff WHERE handle IN ('id.owner','my.owner')"))!.n, 1); const before = await db.one('SELECT (SELECT count(*) FROM entity) e,(SELECT count(*) FROM staff) s')
