@@ -1,5 +1,6 @@
 // The built site with its production headers, the real API and a fresh two-market seed, for browser tests.
 import { createServer } from 'node:http'
+import type { ServerResponse } from 'node:http'
 import { gzipSync } from 'node:zlib'
 import type { AddressInfo } from 'node:net'
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -18,6 +19,8 @@ export async function site() {
   for (const l of String(readFileSync(dist + '/_headers')).split('\n')) if (/^\S/.test(l)) rules.push({ path: new RegExp('^' + l.trim().replace(/\./g, '\\.').replace(/\*/g, '.*') + '$'), set: [] }); else if (l.trim()) { const i = l.indexOf(':'); rules.at(-1)!.set.push([l.slice(0, i).trim(), l.slice(i + 1).trim()]) }
   /** Files served in place of the built ones, to act out a new release. */
   const swap = new Map<string, string>()
+  /** A file that is asked for and does not arrive until `end` is called. */
+  const hang = { path: '', held: [] as ServerResponse[], end() { hang.path = ''; for (const r of hang.held.splice(0)) r.writeHead(404).end() } }
   /** A status here answers everything that needs the Worker, as Cloudflare does once a daily limit is used up. */
   const refuse = { status: 0 }
   rig.env.ASSETS = { fetch: async () => new Response(swap.get('/') ?? readFileSync(dist + '/index.html')) } as any
@@ -29,6 +32,7 @@ export async function site() {
       const r = await worker.fetch(new Request(url, { method: req.method, headers: req.headers as Record<string, string>, body: parts.length ? Buffer.concat(parts) : undefined }) as any, rig.env, { waitUntil() {}, passThroughOnException() {} } as any), plain = Buffer.from(await r.arrayBuffer()), zip = !url.pathname.startsWith('/api/') && /gzip/.test(String(req.headers['accept-encoding'])), out = zip ? gzipSync(plain) : plain
       res.writeHead(r.status, { ...Object.fromEntries(r.headers), ...(zip ? { 'content-encoding': 'gzip' } : {}) }).end(out); return
     }
+    if (hang.path === url.pathname) { hang.held.push(res); return }
     let file = dist + url.pathname; if (url.pathname.includes('..') || !existsSync(file) || statSync(file).isDirectory()) file = dist + '/index.html'
     for (const r of rules) if (r.path.test(url.pathname)) for (const [k, v] of r.set) res.setHeader(k, v)
     // Compressed like the real host, so loading times mean something.
@@ -37,6 +41,6 @@ export async function site() {
   })
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
   const browser = await chromium.launch({ executablePath: browserPath, args: ['--no-sandbox'] })
-  return { rig, browser, swap, refuse, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
+  return { rig, browser, swap, hang, refuse, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
 }
 export type Site = Awaited<ReturnType<typeof site>>
