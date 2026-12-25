@@ -4,7 +4,7 @@ import type { VariantProps } from 'class-variance-authority'
 import { clsx } from 'clsx'
 import type { ClassValue } from 'clsx'
 import { AlertTriangle, CheckCircle2, Info, LoaderCircle, OctagonX, X } from 'lucide-react'
-import { Slot, Tabs as T } from 'radix-ui'
+import { Slot } from 'radix-ui'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { cloneElement } from 'react'
@@ -14,13 +14,14 @@ import { dateTime } from '../lib/format.ts'
 import { has, t, useLang } from '../lib/lang.ts'
 
 export const cn = (...c: ClassValue[]) => twMerge(clsx(c))
-const button = cva('inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition-[color,background-color,scale] duration-150 motion-safe:enabled:active:scale-[.97] motion-safe:[a]:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-55 aria-busy:cursor-progress', {
+const button = cva('inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-bold transition-[color,background-color,scale] duration-150 motion-safe:enabled:active:scale-[.97] motion-safe:[a]:active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-55 aria-disabled:opacity-55 aria-busy:cursor-progress', {
   variants: { look: { primary: 'bg-wine text-paper hover:bg-wine-deep active:bg-wine-deep', plain: 'border border-edge bg-surface text-ink hover:bg-wash active:bg-line', quiet: 'text-wine underline-offset-4 hover:underline', danger: 'bg-bad text-white hover:bg-bad/90' }, size: { md: '', sm: 'min-h-9 px-3 pointer-coarse:min-h-11', icon: 'w-11 px-0', wide: 'w-full' } }, defaultVariants: { look: 'primary', size: 'md' }
 })
-export function Button({ look, size, busy, asChild, className, children, disabled, ...p }: ComponentProps<'button'> & VariantProps<typeof button> & { busy?: boolean; asChild?: boolean }) {
+/** A busy button refuses the press but keeps the focus, which a disabled one would drop. */
+export function Button({ look, size, busy, asChild, className, children, disabled, onClick, ...p }: ComponentProps<'button'> & VariantProps<typeof button> & { busy?: boolean; asChild?: boolean }) {
   const [slow, late] = useState(false); useEffect(() => { if (!busy) { late(false); return } const h = setTimeout(() => late(true), 4000); return () => clearTimeout(h) }, [busy])
-  if (asChild) return <Slot.Root className={cn(button({ look, size }), className)} {...p}>{children}</Slot.Root>
-  return <button type="button" className={cn(button({ look, size }), className)} disabled={disabled || busy} aria-busy={busy || undefined} {...p}>{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}{slow && size !== 'icon' ? <span role="status">{t('waiting')}</span> : children}</button>
+  if (asChild) return <Slot.Root className={cn(button({ look, size }), className)} onClick={onClick} {...p}>{children}</Slot.Root>
+  return <button type="button" className={cn(button({ look, size }), className)} disabled={disabled} aria-disabled={busy || undefined} aria-busy={busy || undefined} onClick={e => { if (busy) e.preventDefault(); else onClick?.(e) }} {...p}>{busy && <LoaderCircle className="size-4 animate-spin" aria-hidden />}{slow && size !== 'icon' ? <span role="status">{t('waiting')}</span> : children}</button>
 }
 /** The button that finishes a job runs the full width on a touch screen, so either thumb reaches it. */
 export const thumb = 'justify-self-start pointer-coarse:w-full pointer-coarse:justify-self-stretch'
@@ -37,12 +38,12 @@ export function Field({ label, hint, error, optional, className, children }: { l
   return <div className={cn('grid min-w-0 content-start gap-1.5', className)}>
     <label htmlFor={id} className="text-sm font-bold">{label}{optional && <span className="font-normal text-soft"> ({t('optional')})</span>}</label>
     {cloneElement(children, { id, 'aria-describedby': notes, 'aria-invalid': error ? true : undefined })}
-    {hint && <p id={id + 'h'} className="text-sm text-soft">{hint}</p>}{error && <p id={id + 'e'} className="text-sm font-bold text-bad">{error}</p>}
+    {hint && <p id={id + 'h'} className="text-sm text-soft">{hint}</p>}{error && <p id={id + 'e'} role="alert" className="text-sm font-bold text-bad">{error}</p>}
   </div>
 }
 const tones = { plain: 'bg-wash text-ink', good: 'bg-good-wash text-good', warn: 'bg-warn-wash text-warn', bad: 'bg-bad-wash text-bad', wine: 'bg-wine text-paper' }
 export type Tone = keyof typeof tones
-export const Badge = ({ tone = 'plain', children }: { tone?: Tone; children: ReactNode }) => <span className={cn('inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-bold whitespace-nowrap', tones[tone])}>{children}</span>
+export const Badge = ({ tone = 'plain', children }: { tone?: Tone; children: ReactNode }) => <span className={cn('inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-xs font-bold whitespace-nowrap tight:whitespace-normal', tones[tone])}>{children}</span>
 const good = 'open approved confirmed paid released published active done delivered resolved matched current closed sealed used ready monitored attended'.split(' '), bad = 'held rejected failed blocked unreachable suspended recall expired exception variance dead'.split(' '), wait = 'pending review unpaid draft unknown quarantine partial waiting working paused stale limited shadow invited'.split(' ')
 /** A state in words with a tone. Packs may name one with `state.<name>`. */
 export const State = ({ of }: { of: string }) => <Badge tone={good.includes(of) ? 'good' : bad.includes(of) ? 'bad' : wait.includes(of) ? 'warn' : 'plain'}>{has('state.' + of) ? t('state.' + of) : of.replaceAll('_', ' ')}</Badge>
@@ -78,10 +79,6 @@ export function Dialog({ open, onClose, title, side, children }: { open: boolean
     {open && <div className="grid gap-4 p-5"><div className="flex items-start justify-between gap-4"><h2 id={id} className="text-lg font-bold">{title}</h2><Button look="quiet" size="icon" className="-mt-2 -mr-2 text-ink" aria-label={t('close')} onClick={() => ref.current?.close()}><X className="size-5" aria-hidden /></Button></div>{children}</div>}
   </dialog>
 }
-/** On a narrow screen the chosen tab scrolls into its row. The page itself stays where it is. */
-const shown = (e: HTMLElement | null) => { const row = e?.parentElement; if (e && row && (e.offsetLeft < row.scrollLeft || e.offsetLeft + e.offsetWidth > row.scrollLeft + row.clientWidth)) row.scrollLeft = e.offsetLeft - 16 }
-export const Tabs = ({ value, onChange, items, label, children }: { value: string; onChange: (v: string) => void; items: { id: string; label: ReactNode }[]; label: string; children: ReactNode }) => <T.Root value={value} onValueChange={onChange} className="grid min-w-0 gap-4"><T.List aria-label={label} className="relative flex gap-1 flex-wrap border-b border-line">{items.map(i => <T.Trigger key={i.id} value={i.id} ref={i.id === value ? shown : undefined} className="min-h-11 shrink-0 border-b-3 border-transparent px-3 text-sm font-bold text-soft -outline-offset-2 hover:text-ink data-[state=active]:border-wine data-[state=active]:text-wine">{i.label}</T.Trigger>)}</T.List>{children}</T.Root>
-export const Tab = T.Content
 export interface Col<R> { head: ReactNode; cell: (r: R) => ReactNode; num?: boolean; key?: string; at?: Spot }
 /** Where a column sits in the compact phone row: the name, the figure or state beside it, a plain value, a value with its label, the action, or nowhere. */
 export type Spot = 'lead' | 'side' | 'note' | 'fact' | 'end' | 'off'

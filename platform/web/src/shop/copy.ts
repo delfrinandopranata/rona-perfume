@@ -164,6 +164,7 @@ export const copy = {
   home_add: ['Pasang Rona di layar utama', 'Pasang Rona pada skrin utama', 'Add Rona to your home screen'],
   home_how: ['Ketuk tombol Bagikan di Safari, lalu pilih Tambah ke Layar Utama.', 'Ketik butang Kongsi dalam Safari, kemudian pilih Tambah ke Skrin Utama.', 'Tap the Share button in Safari, then choose Add to Home Screen.'],
   // Way-finding: what to do next, and how to undo it
+  stock_n: ['{x}: {n} dari {m} produk tersedia', '{x}: {n} daripada {m} produk ada stok', '{x}: {n} of {m} products in stock'],
   removed: ['{x} dihapus', '{x} dibuang', '{x} removed'], undo: ['Urungkan', 'Buat asal', 'Undo'], else_at: ['Tersedia di {x}. Pakai toko ini', 'Tersedia di {x}. Guna kedai ini', 'In stock at {x}. Use this store'],
   cmp_go: ['Bandingkan {n}', 'Bandingkan {n}', 'Compare {n}'], cmp_more: ['Simpan satu lagi untuk membandingkan.', 'Simpan satu lagi untuk membandingkan.', 'Save one more to compare.'], cmp_add: ['Tambahkan ke perbandingan', 'Tambah pada perbandingan', 'Add to the comparison'],
   co_edit: ['Ubah isi tas', 'Ubah isi beg', 'Change your bag'], code_on: ['Kode dipakai. Totalnya sekarang {x}.', 'Kod digunakan. Jumlahnya sekarang {x}.', 'Code applied. The total is now {x}.'],

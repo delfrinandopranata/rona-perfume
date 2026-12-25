@@ -12,7 +12,7 @@ export function ReviewForm({ line: l, secret, onDone }: { line: Order['lines'][n
     if (!remove && (!rating || text.trim().length < 10)) { setError(s('rv_need')); return }
     setBusy(true); setError(''); try { await shop.post('review', { secret, slug: l.slug, ...(remove ? {} : { rating: Number(rating), text: text.trim(), lang: lang() }) }); if (remove) { setRating(''); setText('') } onDone() } catch (e) { setError(explain(asError(e))) } finally { setBusy(false) }
   }
-  return <form noValidate className="grid max-w-2xl gap-3 border-t border-line pt-4" data-review={l.slug} onSubmit={e => { e.preventDefault(); send() }}><h4 className="font-display text-3xl text-wine">{l.name}</h4>
+  return <form noValidate className="grid max-w-2xl gap-3 border-t border-line pt-4" data-review={l.slug} onSubmit={e => { e.preventDefault(); send() }}><h3 className="font-display text-3xl text-wine">{l.name}</h3>
     {was && <Notice tone={was.state === 'approved' ? 'good' : was.state === 'rejected' ? 'bad' : 'plain'}>{s(`rv_${was.state as 'review' | 'approved' | 'rejected'}`)}</Notice>}
     <Field label={s('rv_rate')} className="max-w-xs"><Select value={rating} onChange={e => setRating(e.target.value)}><option value="">{s('rv_pick')}</option>{[5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{s('rv_of', { n })}</option>)}</Select></Field>
     <Field label={s('rv_text')} hint={s('chars', { n: text.length, x: 600 })} error={error || undefined}><Textarea rows={4} maxLength={600} value={text} onChange={e => setText(e.target.value)} /></Field>

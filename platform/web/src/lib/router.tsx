@@ -20,9 +20,12 @@ if (history.state?.y > 0) seek(history.state.y)
 addEventListener('scroll', () => { clearTimeout(later); later = window.setTimeout(keep, 200) }, { passive: true }); addEventListener('pagehide', keep)
 for (const k of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(k, still, { passive: true })
 // A link inside the page also lands here, without a stored place. The browser has already moved for it.
-addEventListener('popstate', e => { clearTimeout(later); tell(); if (e.state) seek(e.state.y ?? 0) })
+addEventListener('popstate', e => { clearTimeout(later); tell(); if (here !== location.pathname) rest(); here = location.pathname; if (e.state) seek(e.state.y ?? 0) })
+/** A new page is read from its start, whether a link or Back led to it. */
+let here = location.pathname
+const rest = () => requestAnimationFrame(() => document.getElementById('main')?.focus({ preventScroll: true }))
 export const useUrl = () => useSyncExternalStore(f => { subs.add(f); return () => subs.delete(f) }, () => location.pathname + location.search)
-export function go(to: string, replace = false, top = !replace) { if (replace) history.replaceState(history.state ?? {}, '', to); else { still(); keep(); history.pushState({}, '', to) } tell(); if (top) { still(); scrollTo(0, 0); requestAnimationFrame(() => document.getElementById('main')?.focus({ preventScroll: true })) } }
+export function go(to: string, replace = false, top = !replace) { if (replace) history.replaceState(history.state ?? {}, '', to); else { still(); keep(); history.pushState({}, '', to) } here = location.pathname; tell(); if (top) { still(); scrollTo(0, 0); rest() } }
 export function Link({ href, onClick, ...p }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
   return <a href={href} {...p} onClick={e => { onClick?.(e); if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button || p.target) return; e.preventDefault(); go(href) }} />
 }
