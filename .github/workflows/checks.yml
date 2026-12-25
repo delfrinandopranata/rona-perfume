@@ -16,8 +16,9 @@ jobs:
   merge:
     name: Merge
     needs: checks
-    # A draft waits for its author. A pull request into master or from a copy of the repository is never merged by itself.
-    if: ${{ github.base_ref == 'build/platform' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
+    # A pull request into master or from a copy of the repository is never merged by itself. A draft waits for its author:
+    # land.yml asks for that at the moment of merging, because a run that began on a draft may be the only one left after it is marked ready.
+    if: ${{ github.base_ref == 'build/platform' && github.event.pull_request.head.repo.full_name == github.repository }}
     permissions:
       contents: write
       pull-requests: write
