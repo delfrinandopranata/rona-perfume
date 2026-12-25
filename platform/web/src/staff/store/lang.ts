@@ -44,7 +44,7 @@ export const words: Pack = {
   'bu.bills': ['Tagihan yang dibayar', 'Bil yang dibayar', 'Bills it paid'],
   'bu.bills.gap': ['Tagihan yang dipilih berjumlah {sum}. Itu harus sama dengan {amount}.', 'Bil yang dipilih berjumlah {sum}. Ia mesti sama dengan {amount}.', 'The chosen bills add up to {sum}. That has to be {amount}.'],
   'bu.bills.no': ['Tanpa tagihan, tulis di catatan untuk apa uangnya.', 'Tanpa bil, tulis dalam nota untuk apa wang itu.', 'Without a bill, say in the note what the money was for.'],
-  'err.BILL_PAID': ['Tagihan ini sudah dibayar.', 'Bil ini sudah dibayar.', 'This bill is already paid.'], 'err.BILL': ['Tagihan ini tidak ada lagi.', 'Bil ini tiada lagi.', 'This bill is no longer there.'],
+  'err.BILL_TWICE': ['Tagihan dengan nomor ini baru saja dicatat.', 'Bil dengan nombor ini baru sahaja direkodkan.', 'A bill with this number was recorded a moment ago.'], 'err.BILL_PAID': ['Tagihan ini sudah dibayar.', 'Bil ini sudah dibayar.', 'This bill is already paid.'], 'err.BILL': ['Tagihan ini tidak ada lagi.', 'Bil ini tiada lagi.', 'This bill is no longer there.'],
   'bu.owner': ['Pemilik', 'Pemilik', 'Owner'],
   'bu.owner.in': ['Modal yang dimasukkan pemilik. Ini bukan penjualan.', 'Modal yang dimasukkan pemilik. Ini bukan jualan.', 'Money the owner put in. It is not a sale.'],
   'bu.owner.out': ['Uang yang diambil pemilik. Ini bukan biaya usaha.', 'Wang yang diambil pemilik. Ini bukan perbelanjaan perniagaan.', 'Money the owner took out. It is not a business cost.'],

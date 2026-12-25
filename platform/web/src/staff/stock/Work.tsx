@@ -22,20 +22,20 @@ export default function Work() {
   </Page>
 }
 /** What each supplier would be asked for: the shortages of all stores together, from whoever sold it last. Never less than the supplier's minimum. */
-function baskets(items: Row[], orders: Row[], live: { value: string; label: string }[]) {
+function baskets(items: Row[], bought: Row[], live: { value: string; label: string }[]) {
   const need = new Map<string, Row>(), out = new Map<string, Row>()
   for (const r of items) if (r.suggest > 0) need.set(r.sku, { ...r, ordered: (need.get(r.sku)?.ordered ?? 0) + r.suggest })
   for (const r of need.values()) {
-    const from = orders.find(o => live.some(s => s.value === o.supplier) && (o.lines as Row[]).some(l => l.sku === r.sku)), last = (from?.lines as Row[] | undefined)?.find(l => l.sku === r.sku), id = from?.supplier ?? '', b = out.get(id) ?? { id: 'buy.' + id, supplier: id, terms: from?.terms ?? '', lines: [] }
+    const last = bought.find(l => l.sku === r.sku && live.some(s => s.value === l.supplier)), id = last?.supplier ?? '', b = out.get(id) ?? { id: 'buy.' + id, supplier: id, terms: last?.terms ?? '', lines: [] }
     b.lines.push({ sku: r.sku, name: r.name, code: r.code, volume_ul: r.volume_ul, ordered: Math.max(r.ordered, last?.min_units ?? 1), min_units: last?.min_units ?? 1, unit_cost: last?.unit_cost }); out.set(id, b)
   }
   return [...out.values()].sort((a, b) => Number(!a.supplier) - Number(!b.supplier))
 }
 function Orders({ items, reload }: { items: Row[]; reload: () => void }) {
-  const me = useMe(), d = useView('purchasing')
+  const me = useMe(), d = useView('purchasing'), skus = [...new Set(items.filter(r => r.suggest > 0).map(r => r.sku as string))].sort().join(','), past = useView('bought', { skus }, 0, !!skus)
   if (!items.some(r => r.suggest > 0)) return <Notice tone="good">{t('ro.enough')}</Notice>
-  return <Section title={t('ro.orders')}><Ready of={d}>{x => { const live = (x.suppliers as Row[]).filter(s => s.state === 'approved' && s.expires > x.now).map(s => ({ value: s.id as string, label: s.name as string })), list = baskets(items, x.orders as Row[], live)
-    return <Table caption={t('ro.orders')} rows={list} id={b => b.id} cols={[{ at: 'lead', head: t('kind.supplier'), cell: b => live.find(s => s.value === b.supplier)?.label ?? t('ro.nosupplier') }, { at: 'side', head: t('pt.total'), cell: b => (b.lines as Row[]).every(l => l.unit_cost != null) ? <span className="whitespace-nowrap">{money((b.lines as Row[]).reduce((a, l) => a + l.ordered * l.unit_cost, 0), me.currency)}</span> : '–', num: true }, { at: 'note', head: t('f.lines'), cell: b => <span className="grid">{(b.lines as Row[]).map(l => <span key={l.sku}>{num(l.ordered)} × {skuName(l)} <span className="text-soft">{l.code}</span></span>)}</span> }, { at: 'end', head: '', cell: b => <Purchase size="sm" look="primary" label={t('ro.order')} like={b} orders={x.orders as Row[]} suppliers={live} done={() => { d.reload(); reload() }} /> }]} /> }}</Ready></Section>
+  return <Section title={t('ro.orders')}><Ready of={d}>{x => <Ready of={past}>{y => { const live = (x.suppliers as Row[]).filter(s => s.state === 'approved' && s.expires > x.now).map(s => ({ value: s.id as string, label: s.name as string })), list = baskets(items, y.items as Row[], live)
+    return <Table caption={t('ro.orders')} rows={list} id={b => b.id} cols={[{ at: 'lead', head: t('kind.supplier'), cell: b => live.find(s => s.value === b.supplier)?.label ?? t('ro.nosupplier') }, { at: 'side', head: t('pt.total'), cell: b => (b.lines as Row[]).every(l => l.unit_cost != null) ? <span className="whitespace-nowrap">{money((b.lines as Row[]).reduce((a, l) => a + l.ordered * l.unit_cost, 0), me.currency)}</span> : '–', num: true }, { at: 'note', head: t('f.lines'), cell: b => <span className="grid">{(b.lines as Row[]).map(l => <span key={l.sku}>{num(l.ordered)} × {skuName(l)} <span className="text-soft">{l.code}</span></span>)}</span> }, { at: 'end', head: '', cell: b => <Purchase size="sm" look="primary" label={t('ro.order')} like={b} orders={x.orders as Row[]} suppliers={live} done={() => { d.reload(); past.reload(); reload() }} /> }]} /> }}</Ready>}</Ready></Section>
 }
 function Reorder() {
   const me = useMe(), [lead, set] = useState('21'), d = useView('reorder', { lead })
