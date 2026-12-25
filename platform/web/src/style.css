@@ -26,12 +26,20 @@
 @keyframes carry-next { from { transform: translateX(38%) rotate(7deg) } }
 @keyframes carry-back { from { transform: translateX(-38%) rotate(-7deg) } }
 @keyframes set-down { from { transform: translateY(-7%) rotate(-3deg) } }
+/* Large text on a small screen: less room between things, so the words keep the width. Measured in rem, so it follows the visitor's own text size. */
+@custom-variant tight (@media (width < 19rem));
+/* A bar may stay on screen only where it leaves enough of the page in view. */
+@custom-variant tall (@media (height >= 30rem));
 @utility bleed { width: 100vw; margin-inline: calc(50% - 50vw) }
 
 @layer base {
   html { background: var(--color-paper); color: var(--color-ink); font-family: var(--font-sans); -webkit-text-size-adjust: 100% }
-  html:has([data-buy]) { scroll-padding-bottom: 5rem }
+  /* What takes the focus scrolls clear of the bar and the message at the foot of the screen. */
+  html:has([data-buy], [data-said]) { scroll-padding-bottom: 6rem }
+  html:has([data-buy]):has([data-said]) { scroll-padding-bottom: 11rem }
+  html:has([data-said]) footer { padding-bottom: 4rem }
   :root[data-field] { background: var(--field) }
+  @media (width < 19rem) { :root { --spacing: 4px; --text-3xl: max(1.375rem, 30px); --text-4xl: max(1.6rem, 36px); --text-5xl: max(1.9rem, 48px); --text-7xl: max(2.4rem, 72px) } #main { overflow-wrap: anywhere } #main dt { overflow-wrap: break-word } #main .tabular-nums { overflow-wrap: normal; white-space: nowrap } }
   body { min-height: 100dvh }
   h1, h2, h3, b, strong, th { font-weight: 700 }
   :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px }

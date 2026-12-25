@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { money } from '../lib/format.ts'
 import { Link } from '../lib/router.tsx'
@@ -31,7 +31,7 @@ export function Vial({ scent, lang, large }: { scent: Scent; lang: Lang; large?:
       </g>
       <rect x="58" y="7" width="574" height="42" rx="20" fill="none" stroke="#8f7a69" strokeWidth="1.5" />
     </svg>
-    <figcaption><dl className="mt-2 grid grid-cols-3 gap-2 sm:pl-[8.5%]">{names.map((n, i) => <div key={i} className="min-w-0"><dt className="text-xs text-soft">{set ? s('slot', { n: i + 1 }) : s(heads[i]!)}</dt><dd className={cn('font-bold break-words hyphens-auto', large ? 'text-base sm:text-lg' : 'text-sm')}>{n}</dd></div>)}</dl></figcaption>
+    <figcaption><dl className="mt-2 grid grid-cols-3 gap-2 tight:grid-cols-1 sm:pl-[8.5%]">{names.map((n, i) => <div key={i} className="min-w-0"><dt className="text-xs text-soft">{set ? s('slot', { n: i + 1 }) : s(heads[i]!)}</dt><dd className={cn('font-bold break-words hyphens-auto', large ? 'text-base sm:text-lg' : 'text-sm')}>{n}</dd></div>)}</dl></figcaption>
   </figure>
 }
 export const kindName = (i: Pick<Item, 'kind' | 'ml'>) => s(`kind_${i.kind}`, { n: i.ml })
@@ -44,11 +44,12 @@ export function AddButton({ item, label, className }: { item: Item; label?: Reac
   const { bags, market, setQty, store, say, cat } = useShop(), have = bags[market].find(l => l.sku === item.id)?.qty ?? 0, name = `${item.name}, ${kindName(item)}`
   return <Button className={className} disabled={level(item, store) === 'none' || have >= 9 || !cat.checkout} aria-label={`${s('add')}: ${name}`} onClick={() => { setQty(item.id, have + 1); say(s('added', { x: name })) }}>{label ?? s('add')}</Button>
 }
-export function PerMl({ item }: { item: Item }) { const { currency } = useShop(); return <span className="text-sm text-soft">{s('per_ml', { x: money(perMl(item.price, item.ml), currency) })}</span> }
-export function StorePick({ className }: { className?: string }) {
-  const { cat, store, setStore } = useShop(), id = useId()
+export function PerMl({ item }: { item: Item }) { const { currency } = useShop(); return <span className="text-sm text-soft tabular-nums">{s('per_ml', { x: money(perMl(item.price, item.ml), currency) })}</span> }
+/** With `quiet` the page itself says what the change of store did to the stock. */
+export function StorePick({ className, quiet }: { className?: string; quiet?: boolean }) {
+  const { cat, store, setStore, storeName } = useShop(), id = useId(), [moved, setMoved] = useState(false)
   if (cat.stores.length < 2) return null
-  return <div className={cn('flex items-center gap-2 text-sm', className)}><label htmlFor={id} className="font-bold">{s('store')}</label><select id={id} value={store} onChange={e => setStore(e.target.value)} className="min-h-11 rounded-md border border-edge bg-surface px-3 text-ink">{cat.stores.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></div>
+  return <div className={cn('flex items-center gap-2 text-sm', className)}><label htmlFor={id} className="font-bold">{s('store')}</label><select id={id} value={store} onChange={e => { setStore(e.target.value); setMoved(true) }} className="min-h-11 min-w-0 rounded-md border border-edge bg-surface px-3 text-ink">{cat.stores.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{!quiet && <span role="status" className="sr-only">{moved && s('stock_n', { x: storeName, n: cat.items.filter(i => level(i, store) !== 'none').length, m: cat.items.length })}</span>}</div>
 }
 /** Offers the store that has everything named, when the chosen one does not. */
 export function Elsewhere({ skus }: { skus: string[] }) {
@@ -58,8 +59,11 @@ export function Elsewhere({ skus }: { skus: string[] }) {
 /** Keeps the saved scents and the way to compare them on screen while the visitor is still choosing. */
 export function CompareBar() {
   const { list, scents, to } = useShop(), saved = scents.filter(x => list.includes(x.slug)), n = saved.length
-  return n ? <div data-buy className="bleed sticky bottom-0 z-[5] mt-10 border-t border-line bg-paper"><div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 py-2 sm:px-8"><p className="min-w-0 text-sm"><b className="block truncate">{saved.map(x => x.name).join(', ')}</b>{n < 2 && s('cmp_more')}</p><Button asChild look={n < 2 ? 'plain' : 'primary'} className="shrink-0"><Link href={to('compare')}>{s('cmp_go', { n })}</Link></Button></div></div> : null
+  return n ? <div data-buy className="bleed bottom-0 z-[5] mt-10 tall:sticky border-t border-line bg-paper"><div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 tight:flex-wrap px-4 py-2 sm:px-8"><p className="min-w-0 text-sm"><b className="block truncate">{saved.map(x => x.name).join(', ')}</b>{n < 2 && s('cmp_more')}</p><Button asChild look={n < 2 ? 'plain' : 'primary'} className="shrink-0"><Link href={to('compare')}>{s('cmp_go', { n })}</Link></Button></div></div> : null
 }
+/** True from 768 pixels at normal text size. For places where the order on the page changes and not only the looks, so keyboard and screen reader follow what is seen. */
+const wide = matchMedia('(min-width: 48rem)')
+export const useWide = () => useSyncExternalStore(f => { wide.addEventListener('change', f); return () => wide.removeEventListener('change', f) }, () => wide.matches)
 /** Holds a full screen while a page loads, so nothing under it moves when the answer comes. */
 export const Wait = () => <p role="status" className="min-h-dvh py-24 text-soft">{s('loading')}</p>
 export const title = 'font-display text-5xl leading-[.92] tracking-tight break-words sm:text-7xl'

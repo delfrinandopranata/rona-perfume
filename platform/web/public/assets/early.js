@@ -13,7 +13,7 @@
     const l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.fetchPriority = 'high'; l.imageSizes = sizes; l.imageSrcset = set(family); document.head.append(l)
   }
   const first = slug === undefined ? undefined : known[slug], box = (tag, name, ...inside) => { const e = document.createElement(tag); e.className = name; e.append(...inside); return e }
-  // The opening of Home and Product, class for class. A narrow phone wraps its menu and a wide product page has two columns, so there the page draws its own.
+  // The opening of Home and Product, class for class. A narrow phone wraps its menu and a wide product page has two columns, so there the page draws its own. So it does when the visitor's text is not the usual size.
   const stage = () => {
     const img = box('img', 'relative size-full object-contain'), word = box('p', 'absolute inset-x-0 text-center font-display leading-[.78] tracking-[-.02em] whitespace-nowrap text-(--word) uppercase top-[5%] ' + (home ? 'lg:top-[4%]' : ''), slug)
     img.width = 998; img.height = 1174; img.alt = ''; img.fetchPriority = 'high'; img.sizes = sizes; img.srcset = set(first); img.src = file(first) + '-480.webp'; word.style.fontSize = `min(${((home ? 92 : 94) / slug.length / .72).toFixed(2)}cqi, ${home ? 62 : 50}svh)`
@@ -24,7 +24,7 @@
     const put = () => { if (!document.documentElement.dataset.field) return; if (document.body && getComputedStyle(document.documentElement).getPropertyValue('--field')) document.body.append(all); else requestAnimationFrame(put) }; put()
   }
   // The shell takes this off again once the page itself stands.
-  if (first) { document.documentElement.dataset.field = first; bottle(first); if (innerWidth >= 375 && (home || innerWidth < 1024)) stage() }
+  if (first) { document.documentElement.dataset.field = first; bottle(first); if (innerWidth >= 375 && (home || innerWidth < 1024) && getComputedStyle(document.documentElement).fontSize === '16px') stage() }
   const url = '/api/v1/shop/catalogue?market=' + at[1].toUpperCase(), asked = fetch(url, { credentials: 'same-origin' }); window.ronaEarly = { [url]: asked }
   asked.then(r => r.clone().json()).then(({ items }) => {
     const own = items.filter(i => i.own && i.kind === 'bottle'); if (slug !== undefined) bottle((home ? own.sort((a, b) => b.brightness - a.brightness)[0] : own.find(i => i.slug === slug))?.family)
