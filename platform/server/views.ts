@@ -30,6 +30,8 @@ export function shapeDoc(c: Ctx, d: Row) {
   if (k.hide && !c.has(...k.hide.unless)) for (const f of k.hide.fields) delete j[f]
   return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => { const who = k.reviewed.includes(to) ? k.review : [...k.write, ...k.review]; return k.wide ? c.wide(...who) : 'location' in k.fields ? c.near(j.location, ...who) : c.has(...who) }).filter(to => !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
 }
+/** The lot, product, house or fragrance that a record is about, by the name people use. */
+const aboutDoc = "COALESCE((SELECT code FROM lot WHERE id=doc.subject AND entity=doc.entity),(SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=doc.subject AND k.entity=doc.entity),(SELECT name FROM scent WHERE id=doc.subject),(SELECT name FROM house WHERE id=doc.subject),(SELECT json_extract(x.data,'$.legal_name') FROM doc x WHERE x.id=doc.subject AND x.entity=doc.entity AND x.kind='supplier'))"
 const readers = (kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])] }
 const canRead = (c: Ctx, kind: string) => { const who = readers(kind); return kinds[kind].wide ? c.wide(...who) : c.has(...who) }
 /** Records that name a store are read by the people of that store. */
@@ -47,7 +49,8 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
   const names = Object.fromEntries((await c.db.all(`SELECT k.value id,COALESCE((SELECT number FROM orders WHERE id=k.value AND entity=?1),(SELECT 'kind:'||kind FROM tender WHERE id=k.value AND entity=?1),
     (SELECT r.qty||' × '||s.name||' · '||r.reason FROM rma r JOIN order_line l ON l.id=r.line JOIN sku u ON u.id=l.sku JOIN scent s ON s.id=u.scent WHERE r.id=k.value AND r.entity=?1),(SELECT s.name||' · '||u.code FROM sku u JOIN scent s ON s.id=u.scent WHERE u.id=k.value AND u.entity=?1),
     (SELECT name FROM location WHERE id=k.value AND entity=?1),(SELECT code FROM lot WHERE id=k.value AND entity=?1)) name FROM json_each(?2) k`, c.entity, JSON.stringify(keys))).filter(x => x.name).map(x => [x.id, x.name]))
-  return rows.map(a => ({ ...a, names: Object.fromEntries(Object.values(a.summary ?? {}).filter((v): v is string => typeof v === 'string' && v in names).map(v => [v, names[v]])) }))
+  const was = async (a: Row) => a.op === 'price.set' && a.state === 'pending' ? { was: (await c.db.one("SELECT amount FROM price WHERE entity=? AND sku=? AND location IN ('*',?) AND channel IN ('*',?) AND state='approved' AND starts<=? AND (ends IS NULL OR ends>?) ORDER BY (location<>'*')+(channel<>'*') DESC,starts DESC LIMIT 1", c.entity, a.summary.sku, a.summary.location ?? '*', a.summary.channel ?? '*', c.now, c.now))?.amount ?? null } : {}
+  return Promise.all(rows.map(async a => ({ ...a, ...await was(a), names: Object.fromEntries(Object.values(a.summary ?? {}).filter((v): v is string => typeof v === 'string' && v in names).map(v => [v, names[v]])) })))
 }
 /** What this person's commands reach, so a screen never offers a step that is then refused. `at` names the stores of a command that is limited to some, `company` the ones that need the role for the whole company. */
 const reach = (c: Ctx) => {
@@ -72,7 +75,14 @@ export const views: Record<string, View> = {
       return { work: await todo(c, ap.filter(a => a.can)), orders, stock, holds, deposits: dep?.n ?? null, channels: conns.map(x => ({ ...x, coverage: x.last_ok ? 'known' : 'unknown' })), cases, oversell: over?.n ?? null, approvals: ap.filter(a => a.can || (a.mine && a.state === 'pending' && a.expires > c.now)).length }
     }
   },
-  docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); const f = placed(c, p.kind); return { items: (await c.db.all(`SELECT * FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY updated DESC LIMIT 100`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg)).map(d => shapeDoc(c, d)) } } },
+  docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); const f = placed(c, p.kind); return { items: (await c.db.all(`SELECT *,${aboutDoc} about FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY updated DESC LIMIT 100`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg)).map(d => shapeDoc(c, d)) } } },
+  /** How many records of each kind wait for a review or run out soon, so the list of records starts with the work. */
+  records: { roles: all, async run(c) {
+    const mine = Object.keys(kinds).filter(k => canRead(c, k)), counted = "kind,sum(state='review') review,sum(state='approved' AND expires IS NOT NULL AND expires<=?1+60*86400000) expiring,count(*) n"
+    const near = mine.filter(k => placed(c, k).arg !== ''), wide = mine.filter(k => !near.includes(k))
+    const rows = [...await c.db.all(`SELECT ${counted} FROM doc WHERE entity=?2 AND kind IN (SELECT value FROM json_each(?3)) GROUP BY kind`, c.now, c.entity, JSON.stringify(wide)), ...(await Promise.all(near.map(k => { const f = placed(c, k); return c.db.all(`SELECT ${counted.replace('?1', '?')} FROM doc WHERE entity=? AND kind=? AND (${f.sql}) GROUP BY kind`, c.now, c.entity, k, f.arg) }))).flat()]
+    return { items: rows }
+  } },
   doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=?', p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); return { ...x, history: await c.db.all('SELECT rev,state,person,note,at FROM doc_rev WHERE id=? ORDER BY at DESC LIMIT 50', d.id) } } },
   /** The list of the start page alone, for the counts in the menu. */
   work: { roles: all, run: async c => ({ work: await todo(c, (await approvalsFor(c)).filter(a => a.can)) }) },
@@ -139,7 +149,7 @@ export const views: Record<string, View> = {
       return { statements, orders: orders.map(o => ({ ...o, open: o.due - o.settled, closed: o.due === o.settled })), bank: await c.db.all("SELECT * FROM bank_entry WHERE entity=? ORDER BY day DESC LIMIT 60", c.entity), variances: await c.db.all("SELECT * FROM variance WHERE entity=? AND state='open' ORDER BY at LIMIT 60", c.entity), consignment: await c.db.all('SELECT i.supplier,sum(i.amount) amount FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) }
     }
   },
-  recalls: { roles: ['safety', 'owner', 'manager'], run: async c => ({ items: await c.db.all('SELECT r.*,(SELECT code FROM lot WHERE id=r.lot) lot_code,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'open\') open,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'unreachable\') unreachable FROM recall r WHERE entity=? ORDER BY at DESC', c.entity) }) },
+  recalls: { roles: ['safety', 'owner', 'manager'], run: async c => ({ items: await c.db.all('SELECT r.*,(SELECT code FROM lot WHERE id=r.lot) lot_code,(SELECT count(*) FROM recall_item WHERE recall=r.id AND (state=\'open\' OR decision=\'\')) open,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'unreachable\') unreachable FROM recall r WHERE entity=? ORDER BY at DESC', c.entity) }) },
   recall: { roles: ['safety', 'owner', 'manager'], async run(c, p) { const r = await c.db.must('RECALL', 'SELECT r.*,l.code lot_code FROM recall r JOIN lot l ON l.id=r.lot WHERE r.id=? AND r.entity=?', p.id, c.entity); return { ...r, items: await c.db.all("SELECT i.*,o.number,l.code lot_code,n.origin,n.shop FROM recall_item i LEFT JOIN connection n ON i.kind='listing' AND n.id=substr(i.target,1,instr(i.target,'/')-1) LEFT JOIN orders o ON o.id=i.target AND i.kind IN ('order','contact') LEFT JOIN lot l ON i.kind='lot' AND l.id=substr(i.target,1,instr(i.target,'@')-1) WHERE i.recall=? ORDER BY i.kind,i.target", r.id) } } },
   visits: { roles: ['adviser', 'manager', 'care'], async run(c) { const f = scoped(c, ['adviser', 'manager', 'care'], 's.location'); return { slots: await c.db.all(`SELECT s.*,l.name store,l.tz FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND (${f.sql}) ORDER BY s.starts LIMIT 60`, c.entity, c.now - 86400000, f.arg), bookings: await Promise.all((await c.db.all(`SELECT b.id,b.slot,b.name,b.state FROM booking b JOIN slot s ON s.id=b.slot WHERE b.entity=? AND s.starts>? AND (${f.sql}) ORDER BY s.starts,b.at LIMIT 400`, c.entity, c.now - 86400000, f.arg)).map(async b => ({ ...b, name: await unseal(c.env, 'contact', b.name) }))) } } },
   // Refused for a suspended entity or a role without export rights. Customer contacts are never part of it.

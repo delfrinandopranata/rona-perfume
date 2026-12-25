@@ -1,0 +1,67 @@
+// The daily office jobs, on a phone and at a desk: bank lines, purchase orders, lot releases, prices, records and slots in another time zone.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { after, before, test } from 'node:test'
+
+const port = 6300 + process.pid % 300, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = [], day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10)
+let browser, server, sku, at
+before(async () => {
+  if (!process.env.BASE_URL) {
+    server = spawn(process.execPath, [import.meta.dirname + '/../../tools/dev.ts', '--dist'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+    await new Promise((ok, no) => { let out = ''; const see = b => { out += b; if (out.includes('staff:')) ok() }; server.stdout.on('data', see); server.stderr.on('data', see); server.on('exit', c => no(Error(`server exited ${c}: ${out}`))) })
+  }
+  let chromium; try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
+  browser = await chromium.launch(); const m = await person('manager'), items = (await api(m, 'catalogue')).items; sku = Object.fromEntries(items.map(k => [k.code, k.id])); at = (await api(m, 'organisation')).locations.find(l => l.kind === 'store').id; await m.context().close()
+})
+after(async () => { await browser?.close(); server?.kill() })
+async function person(role, path = '/staff', width = 390, market = 'MY') {
+  const c = await browser.newContext({ viewport: { width, height: 844 }, timezoneId: 'Asia/Jakarta' }); await c.addInitScript(() => localStorage.setItem('rona.lang', '2'))
+  const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(`${role}: ${e.message}`)); p.on('console', m => m.type() === 'error' && /Content Security|React|Warning/.test(m.text()) && trouble.push(`${role}: ${m.text()}`))
+  await p.goto(`${base}/__dev/login?as=${role}&market=${market}&to=${encodeURIComponent(path)}`); await p.locator('main h1').first().waitFor(); return p
+}
+const api = (p, path) => p.evaluate(async x => (await fetch('/api/v1/staff/' + x)).json(), path)
+const send = async (p, path, body) => { const r = await p.evaluate(async ([path, body]) => (await fetch('/api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(body) })).json(), [path, body]); assert.ok(!r.error, path + ' ' + JSON.stringify(r)); return r }
+const act = (p, op, input) => send(p, 'staff/do/' + op, input), button = (p, name) => p.getByRole('button', { name, exact: true }).first(), dialog = p => p.locator('dialog[open]'), gone = p => dialog(p).waitFor({ state: 'detached' })
+const wide = async p => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the side')
+const lose = (p, op) => p.route('**/api/v1/staff/do/' + op, async r => { await r.fetch(); await r.fulfill({ status: 502, body: '' }) }, { times: 1 })
+
+for (const width of [390, 1280]) test(`bank lines at ${width} px: a sure payment in one tap, a doubtful one is looked at, a charge has a note`, async () => {
+  const f = await person('finance', '/staff', width), n = 'T' + width, paid = []
+  for (let i = 0; i < 2; i++) { const q = await send(f, 'shop/quote', { market: 'MY', location: at, lines: [{ sku: sku[i ? 'S02' : 'S01'], qty: 1 }], fulfil: 'pickup' }), o = await send(f, 'shop/order', { quote: q.id, secret: (n + i + Date.now()).repeat(4), total: q.total, lang: 2 }); await act(f, 'tender.record', { order: o.id, kind: 'transfer', amount: q.total, evidence: 'provider_confirmed', reference: `TRF-${n}-${i}` }); paid.push(q.total) }
+  await act(f, 'bank.import', { account: 'MAIN', rows: [{ reference: `TRF-${n}-0 AINA`, amount: paid[0], day: day(0) }, { reference: 'IBG ' + n, amount: paid[1], day: day(0) }, { reference: 'CHARGE ' + n, amount: -1200, day: day(-1) }] })
+  await f.goto(base + '/staff/payments?part=bank'); const row = t => f.locator('main tr').filter({ hasText: t }), state = async t => (await api(f, 'settlements')).bank.find(b => b.reference === t).state
+  await lose(f, 'bank.match'); const one = row(`TRF-${n}-0 AINA`).getByRole('button', { name: /^Match/ }); await wide(f); await one.click(); await f.getByText('It was saved after all').or(f.getByText(/may or may not/)).first().waitFor(); if (await one.count()) await one.click().catch(() => {})
+  await row(`TRF-${n}-0 AINA`).getByRole('button').first().waitFor({ state: 'detached' }); assert.equal(await state(`TRF-${n}-0 AINA`), 'matched')
+  const doubt = row('IBG ' + n); assert.equal(await doubt.getByRole('button', { name: /^Match/ }).count(), 0, 'an amount alone is no proof'); await doubt.getByRole('button', { name: /^(Check|Find)/ }).click()
+  const tick = dialog(f).locator('label').filter({ hasText: `TRF-${n}-1` }); if (!await tick.locator('input').isChecked()) await tick.click(); await dialog(f).getByText('Equal to the bank line.').waitFor(); await wide(f); await dialog(f).locator('button[type=submit]').click(); await gone(f); assert.equal(await state('IBG ' + n), 'matched')
+  await row('CHARGE ' + n).getByRole('button', { name: /^Bank charge/ }).click(); assert.ok(await dialog(f).locator('button[type=submit]').isDisabled(), 'a charge needs a note'); await dialog(f).getByLabel('What the fee was').fill('Monthly fee'); await dialog(f).locator('button[type=submit]').click(); await gone(f); assert.equal(await state('CHARGE ' + n), 'matched'); await f.context().close()
+})
+for (const width of [390, 1280]) test(`purchase order at ${width} px: the last cost is filled in, a reload keeps the order, and it can be repeated`, async () => {
+  const b = await person('buyer', '/staff', width), sup = (await api(b, 'purchasing')).suppliers[0].id; await act(b, 'po.save', { supplier: sup, terms: '30 days', lines: [{ sku: sku.P01, ordered: 12, unit_cost: 9100 }] })
+  await b.goto(base + '/staff/partners'); await button(b, 'New purchase order').click(); await dialog(b).locator(`option[value=${sku.P01}]`).waitFor({ state: 'attached' }); assert.equal(await dialog(b).getByLabel('SKU').inputValue(), sku.P01); assert.equal(await dialog(b).getByLabel('Unit cost').inputValue(), '91.00'); await dialog(b).getByLabel('Ordered').fill('24'); await dialog(b).getByText(/RM\s?2,184\.00/).waitFor(); await wide(b)
+  await b.waitForTimeout(200); await b.reload(); await button(b, 'New purchase order').click(); assert.equal(await dialog(b).getByLabel('Ordered').inputValue(), '24'); await dialog(b).locator('button[type=submit]').click(); await gone(b); const now = async () => (await api(b, 'purchasing')).orders; assert.equal((await now())[0].lines[0].ordered, 24)
+  const n = (await now()).length; await button(b, 'Order again').click(); assert.equal(await dialog(b).getByLabel('Ordered').inputValue(), '24'); await dialog(b).locator('button[type=submit]').click(); await gone(b); assert.equal((await now()).length, n + 1); await button(b, 'New purchase order').click(); assert.equal(await dialog(b).getByLabel('Ordered').inputValue(), '', 'a placed order is forgotten'); await b.context().close()
+})
+for (const width of [390, 1280]) test(`a lot at ${width} px: read the file, approve and release in one go, by someone who did not receive it`, async () => {
+  const [w, st, sa] = await Promise.all([person('warehouse'), person('studio'), person('safety', '/staff', width)]), code = 'T' + width, lot = await act(w, 'lot.receive', { location: at, sku: sku.S01, code, ownership: 'own', unit_cost: 3000, expiry: day(700), good: 4, damaged: 0 })
+  await sa.goto(base + '/staff/lots/' + lot.id); await sa.getByText('Batch release file: not added yet.').waitFor(); assert.equal(await button(sa, 'Approve file and release').count(), 0)
+  const d = await act(st, 'doc.save', { kind: 'lotfile', subject: lot.id, data: { batch: 'B-77', quality: 'pass', retention_sample: 'Shelf 4', packaging_copy: 'P-3', documents: ['coa.pdf'] } }); await act(st, 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Ready' })
+  await sa.goto(base + '/staff/records'); await sa.getByRole('heading', { name: 'Needs attention' }).waitFor(); await wide(sa); await sa.goto(base + '/staff/records/lotfile'); await sa.locator('main').getByText(code, { exact: true }).first().waitFor(); await wide(sa)
+  await sa.goto(base + '/staff/lots?state=quarantine'); await wide(sa); await sa.getByRole('link', { name: code }).click(); await button(sa, 'Approve file and release').click(); await dialog(sa).getByText('Shelf 4').waitFor(); await wide(sa); await lose(sa, 'lot.release'); await dialog(sa).getByLabel('Reason').fill('Checked'); const go = dialog(sa).locator('button[type=submit]'); await go.click(); await dialog(sa).getByText(/It was saved after all|may or may not/).first().waitFor(); if (await dialog(sa).count()) await go.click().catch(() => {}); await gone(sa)
+  assert.equal((await api(sa, 'lot?id=' + lot.id)).state, 'released'); assert.equal((await api(sa, 'doc?id=' + d.id)).state, 'approved'); await wide(sa); for (const p of [w, st, sa]) await p.context().close()
+})
+test('a price is changed from its row, and the approver sees the price now', async () => {
+  const f = await person('finance', '/staff/prices'), o = await person('owner'); await f.locator('main tr').filter({ hasText: 'S02' }).getByRole('button', { name: /^Change price/ }).click(); await dialog(f).getByLabel('Amount').fill('32'); await dialog(f).getByLabel('Reason').fill('Clearance'); await dialog(f).locator('button[type=submit]').click(); await dialog(f).getByText('Waiting for approval').first().waitFor()
+  await o.goto(base + '/staff/approvals'); await o.locator('main tr').filter({ hasText: 'S02' }).getByRole('button').first().click(); await dialog(o).getByText('Price now').waitFor(); assert.match(await dialog(o).innerText(), /129\.00[^]*32\.00/); await wide(o); await f.context().close(); await o.context().close()
+})
+test('a slot in Bali planned from Jakarta is on Bali time', async () => {
+  const o = await person('owner', '/staff', 1280, 'ID'), places = (await api(o, 'organisation')).locations, bali = places.find(l => l.name === 'Seminyak'), java = places.find(l => l.name === 'Senopati'), when = day(4), p = await person('manager&at=second', '/staff', 1280, 'ID'); await o.context().close()
+  await p.route('**/api/v1/staff/organisation**', async r => { const x = await (await r.fetch()).json(); await r.fulfill({ json: { ...x, locations: [...x.locations.filter(l => l.id !== java.id), java] } }) }); await p.route('**/api/v1/staff/me', async r => { const x = await (await r.fetch()).json(); await r.fulfill({ json: { ...x, at: { ...x.at, 'slot.save': [bali.id, java.id] } } }) }); await p.goto(base + '/staff/visits')
+  await button(p, 'Open a slot').click(); const d = dialog(p); await d.getByLabel('Service').selectOption({ label: 'Consultation' }); await d.getByLabel('Location').selectOption(java.id); await d.getByLabel('Starts').fill(when + 'T14:00'); await d.getByText('GMT+7').waitFor(); await d.getByLabel('Location').selectOption(bali.id); await d.getByText('GMT+8').waitFor(); assert.equal(await d.getByLabel('Starts').inputValue(), when + 'T14:00', 'the hour on the wall stays')
+  await d.getByLabel('Staff member').selectOption({ index: 1 }); await d.getByLabel('English').check(); await d.locator('button[type=submit]').click(); await gone(p); assert.ok((await api(p, 'visits')).slots.some(s => s.location === bali.id && s.starts === Date.parse(when + 'T06:00:00Z'))); await p.context().close()
+})
+test('an office page that can not be read says so and can be tried again', async () => {
+  const f = await person('finance'); for (const [view, path] of [['settlements', '/staff/payments?part=bank'], ['month', '/staff/month'], ['prices', '/staff/prices'], ['records', '/staff/records']]) { await f.route(`**/api/v1/staff/${view}**`, r => r.abort()); await f.goto(base + path); await button(f, 'Try again').waitFor(); await f.unroute(`**/api/v1/staff/${view}**`); await button(f, 'Try again').click(); await button(f, 'Try again').waitFor({ state: 'detached' }); await wide(f) } await f.context().close()
+})
+test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))

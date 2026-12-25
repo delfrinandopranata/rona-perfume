@@ -102,3 +102,32 @@ test('R006 a store manager sees the counts, transfers and payments of that store
     assert.deepEqual(await ids('finance'), ['tn_loose', 'tn_ours']); assert.deepEqual(await ids('far'), [])
   } finally { await t.close() }
 })
+test('money the bank took is a stated charge, and money that came in still needs its payment', async () => {
+  const t = await open()
+  try {
+    await t.do('MY', 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference: 'FEE DEC', amount: -1200, day: '2026-12-10' }, { reference: 'IN-1', amount: 500, day: '2026-12-10' }] })
+    const bank = (await t.view('MY', 'finance', 'settlements')).bank, fee = bank.find((b: any) => b.amount < 0).id, came = bank.find((b: any) => b.amount > 0).id
+    await refuses(t.do('MY', 'finance', 'bank.match', { bank: came, targets: [], note: 'Found money' }), 'TARGET')
+    await refuses(t.do('MY', 'finance', 'bank.match', { bank: fee, targets: [], fee: 1200 }), 'NOTE'); await refuses(t.do('MY', 'finance', 'bank.match', { bank: fee, targets: [], fee: 1100, note: 'Monthly fee' }), 'BANK_DIFFERENCE')
+    const was = await t.account('MY', 'fees:merchant'); await t.do('MY', 'finance', 'bank.match', { bank: fee, targets: [], fee: 1200, note: 'Monthly fee' }); assert.equal(await t.account('MY', 'fees:merchant') - was, 1200)
+    await refuses(t.do('MY', 'finance', 'bank.match', { bank: fee, targets: [], fee: 1200, note: 'Again' }), 'BANK')
+  } finally { await t.close() }
+})
+test('records are counted for the people who may read them, and named by what they are about', async () => {
+  const t = await open()
+  try {
+    const lot = t.w.ID.lot.S01, count = async (who: string, kind: string, m: 'ID' | 'MY' = 'ID') => (await t.view(m, who, 'records')).items.find((x: any) => x.kind === kind), was = (await count('safety', 'lotfile'))?.review ?? 0, there = (await count('safety', 'lotfile', 'MY'))?.review ?? 0
+    const d = await t.do('ID', 'studio', 'doc.save', { kind: 'lotfile', subject: lot, data: { batch: 'B-1', quality: 'pass', retention_sample: 'Shelf 1', packaging_copy: 'P-1', documents: ['coa.pdf'] } }); await t.do('ID', 'studio', 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Ready' })
+    assert.equal((await count('safety', 'lotfile')).review, was + 1); assert.equal((await count('safety', 'lotfile', 'MY'))?.review ?? 0, there, 'the other company sees nothing of it')
+    const row = (await t.view('ID', 'safety', 'docs', { kind: 'lotfile' })).items.find((x: any) => x.id === d.id), code = (await t.view('ID', 'safety', 'lot', { id: lot })).code; assert.equal(row.about, code)
+    for (const who of ['cashier', 'finance', 'buyer', 'owner']) for (const x of (await t.view('ID', who, 'records')).items) await t.view('ID', who, 'docs', { kind: x.kind })
+    assert.equal(await count('cashier', 'adverse'), undefined)
+  } finally { await t.close() }
+})
+test('a price that waits for approval shows the price it would replace', async () => {
+  const t = await open()
+  try {
+    const now = (await t.view('MY', 'finance', 'prices')).items.find((x: any) => x.code === 'S01').prices[0].amount; await t.do('MY', 'finance', 'price.set', { sku: t.w.MY.sku.S01, amount: 3200, reason: 'Clearance' })
+    const a = (await t.view('MY', 'owner', 'approvals')).items.find((x: any) => x.op === 'price.set' && x.state === 'pending'); assert.equal(a.was, now); assert.equal(a.summary.amount, 3200)
+  } finally { await t.close() }
+})

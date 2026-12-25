@@ -119,6 +119,7 @@ export const words: Pack = {
   'mo.quiet': ['Tidak ada tugas', 'Tiada tugasan', 'Nothing to do'],
   'mo.finished': ['Selesai', 'Selesai', 'Finished'],
   'mo.finished.note': ['Buku ditutup dan file pajak sudah diterima.', 'Akaun ditutup dan fail cukai sudah diterima.', 'The books are closed and the tax file is accepted.'],
+  'mo.after': ['Sesudah itu', 'Selepas itu', 'After that'],
   'mo.todo': ['Belum selesai', 'Belum selesai', 'Still open'],
   'mo.ready': ['Sudah selesai', 'Sudah selesai', 'Done so far'],
   'mo.bank.free': ['Tidak menghalangi tutup buku.', 'Tidak menghalang penutupan akaun.', 'Does not stop the close.'],

@@ -14,3 +14,9 @@ export const date = (at: number | string | null | undefined, tz?: string) => at 
 export const dateTime = (at: number | null | undefined, tz?: string) => at == null ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: tz }).format(at)
 export const num = (n: number | null | undefined) => n == null ? '–' : new Intl.NumberFormat(locale()).format(n)
 export const volume = (ul: number) => num(ul / 1000) + ' ml'
+
+/** What the clock on the wall shows somewhere, as "2026-12-28T09:00", which is what a time field holds. */
+export const wall = (at: number, tz: string) => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(at).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` }
+/** The moment at which that clock shows this time. */
+export const fromWall = (text: string, tz: string) => { const as = Date.parse(text.slice(0, 16) + 'Z'), off = (at: number) => Date.parse(wall(at, tz) + 'Z') - at; return as - off(as - off(as)) }
+export const zoneName = (tz: string) => new Intl.DateTimeFormat(locale(), { timeZone: tz, timeZoneName: 'short' }).formatToParts(0).find(x => x.type === 'timeZoneName')?.value ?? tz
