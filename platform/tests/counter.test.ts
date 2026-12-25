@@ -2,6 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { open, refuses } from './rig.ts'
+import * as pub from '../server/public.ts'
 
 test('staff book a visitor into a free place once, and can take back an arrival', async () => {
   const t = await open()
@@ -31,5 +32,21 @@ test('a cash refund is named for its approver, and reaches the cashier until it 
       assert.equal(await due(), 1); const till = await t.view(m, 'cashier', 'till'); assert.deepEqual(till.refunds.map((x: any) => [x.id, x.amount, x.number]), [[r.id, pay.amount, o.number]]); assert.equal((await t.view(m, 'cashier', 'order', { id: s.id })).asked.length, 0)
       await t.do(m, 'cashier', 'refund.confirm', { id: r.id, outcome: 'confirmed', shift: till.shift.id }); assert.equal(await due(), 0); assert.equal((await t.view(m, 'cashier', 'till')).refunds.length, 0); await t.balanced()
     }
+  } finally { await t.close() }
+})
+
+test('a visit time is corrected or withdrawn, and a guest who booked keeps the hour or loses the booking openly', async () => {
+  const t = await open()
+  try {
+    const m = 'ID' as const, w = t.w[m], at = t.now + 5 * 3600000, body = { location: w.store, service: 'consultation', starts: at, langs: '0', operator: w.who.adviser.staff, capacity: 1 }, id = (await t.do(m, 'adviser', 'slot.save', body)).id, row = () => t.db.one('SELECT * FROM slot WHERE id=?', id), shown = async () => (await pub.slots(t.env, m, t.now)).items.some((s: any) => s.id === id)
+    await t.do(m, 'manager', 'slot.save', { ...body, id, starts: at + 3600000, langs: '0,2', capacity: 2 }); assert.deepEqual([(await row())!.starts, (await row())!.langs, (await row())!.capacity], [at + 3600000, '0,2', 2]); const now = { ...body, id, starts: at + 3600000, capacity: 2 }
+    await refuses(t.do(m, 'adviser', 'slot.save', { ...now, location: w.second! }), 'LOCATION')
+    const secret = 'g'.repeat(48); await pub.book(t.env, { slot: id, name: 'Web guest', secret }, '1.2.3.4', t.now); await t.do(m, 'adviser', 'booking.make', { slot: id, name: 'Caller' })
+    await refuses(t.do(m, 'manager', 'slot.save', { ...now, starts: at }), 'SLOT_BOOKED'); await refuses(t.do(m, 'manager', 'slot.save', { ...now, capacity: 1 }), 'SLOT_BOOKED'); await t.do(m, 'manager', 'slot.save', { ...now, capacity: 3, operator: w.who.manager.staff }); assert.equal((await row())!.operator, w.who.manager.staff); assert.equal(await shown(), true)
+    await refuses(t.do(m, 'manager', 'slot.drop', { id, booked: 1, reason: 'Ill' }), 'SLOT_MOVED'); await refuses(t.do(m, 'care', 'slot.drop', { id, booked: 2, reason: 'Ill' }), 'FORBIDDEN'); await refuses(t.do('MY', 'manager', 'slot.drop', { id, booked: 2, reason: 'Ill' }), 'SLOT')
+    assert.equal((await t.do(m, 'manager', 'slot.drop', { id, booked: 2, reason: 'Adviser is ill' })).cancelled, 2); assert.deepEqual([(await row())!.state, (await row())!.booked, await shown()], ['withdrawn', 0, false]); assert.equal((await pub.book(t.env, { secret }, '1.2.3.4', t.now))!.state, 'cancelled', 'the guest sees it')
+    await refuses(pub.book(t.env, { slot: id, name: 'Late', secret: 'h'.repeat(48) }, '1.2.3.4', t.now), 'SLOT'); await refuses(t.do(m, 'adviser', 'booking.make', { slot: id, name: 'Late' }), 'SLOT')
+    const seen = await t.view(m, 'manager', 'visits'); assert.equal(seen.slots.find((s: any) => s.id === id).state, 'withdrawn'); assert.equal(seen.bookings.filter((b: any) => b.slot === id).length, 2, 'staff still see whom to tell')
+    const empty = (await t.do(m, 'manager', 'slot.save', { ...body, starts: at + 7200000 })).id; await t.do(m, 'manager', 'slot.drop', { id: empty, booked: 0, reason: 'Wrong day' }); assert.ok(!(await t.view(m, 'manager', 'visits')).slots.some((s: any) => s.id === empty))
   } finally { await t.close() }
 })
