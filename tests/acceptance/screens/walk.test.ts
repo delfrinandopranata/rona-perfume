@@ -38,11 +38,13 @@ async function act(p: Page, button: string | RegExp, over: Record<string, string
   const close = d.getByRole('button', { name: 'Close', exact: true }).last(); await press(p, d.getByRole('button', exact(submit)).last(), d.locator('form')); if (await close.isVisible().catch(() => false)) await close.click(); await d.waitFor({ state: 'detached' })
 }
 const to = async (p: Page, path: string) => { await p.goto(x.base + path); await p.locator('main h1').first().waitFor() }
+/** The code before the current one is refused as soon as the half minute turns, so it is not worked out in the last six seconds. */
+const room = async (p: Page) => { const left = 30000 - Date.now() % 30000; if (left < 6000) await p.waitForTimeout(left + 50) }
 /** Opens an invitation, adds the authenticator, keeps the key and signs in. */
 async function join(link: string): Promise<Page> {
   const p = await x.page(); await p.goto(x.base + '/staff'); await setLang(p, 2); await p.goto('about:blank'); await p.goto(link); await p.getByRole('button', { name: 'Continue', exact: true }).click()
   const facts = async () => (await p.locator('code').allInnerTexts()).map(x => x.replace(/\s/g, '')); await p.locator('code').first().waitFor(); await p.getByRole('img', { name: 'QR code for the authenticator app' }).waitFor(); if (shots) await p.screenshot({ path: shots + '/walk-qr.png' }); const [secret] = await facts(), code = async (n: number) => totp(secret, Math.floor(Date.now() / 30000) + n)
-  await p.getByLabel('Authenticator code').fill(await code(-1)); await p.locator('button[type=submit]').click(); await p.getByText('Save both now').first().waitFor(); const [key] = await facts(); await p.locator('main button').last().click()
+  await room(p); await p.getByLabel('Authenticator code').fill(await code(-1)); await p.locator('button[type=submit]').click(); await p.getByText('Save both now').first().waitFor(); const [key] = await facts(); await p.locator('main button').last().click()
   await p.locator('input[type=password]').fill(key); await p.getByLabel('Authenticator code').fill(await code(0)); await p.locator('button[type=submit]').click(); await p.locator('main h1').first().waitFor(); await p.getByRole('heading', { name: 'Today' }).waitFor(); codes.set(p, () => code(1)); return p
 }
 /** Pastes a sheet and checks its rows. */
@@ -100,7 +102,7 @@ for (const [lang, handle, name] of [[0, 'id.owner', 'Indonesian'], [1, 'my.owner
     await p.goto(fresh.base + '/staff'); await setLang(p, lang); await p.goto('about:blank'); await p.goto(link); await look('invitation'); await go.click(); await p.locator('code').waitFor(); await look('authenticator')
     // The phone cannot scan its own screen, so it gets the button for its own app. A computer gets the code to scan.
     assert.match((await p.locator('a[href^=otpauth]').getAttribute('href'))!, new RegExp('^otpauth://totp/RONA:' + handle)); assert.equal(await p.getByRole('img', { name: words[1] }).isVisible(), false)
-    const secret = (await p.locator('code').innerText()).replace(/\s/g, ''), code = (n: number) => totp(secret, Math.floor(Date.now() / 30000) + n); await p.locator('input[inputmode=numeric]').fill(await code(-1)); await go.click(); await p.locator('code').nth(1).waitFor(); await look('keys')
+    const secret = (await p.locator('code').innerText()).replace(/\s/g, ''), code = (n: number) => totp(secret, Math.floor(Date.now() / 30000) + n); await room(p); await p.locator('input[inputmode=numeric]').fill(await code(-1)); await go.click(); await p.locator('code').nth(1).waitFor(); await look('keys')
     const key = (await p.locator('code').first().innerText()).replace(/\s/g, ''); await p.locator('main button').last().click(); await look('sign-in'); await p.locator('input[type=password]').fill(key); await p.locator('input[inputmode=numeric]').fill(await code(0)); await go.click()
     await p.locator('input[type=password]').waitFor({ state: 'detached' }); await p.goto(fresh.base + '/staff/setup'); await p.locator('li[aria-current=step]').waitFor(); await look('first-steps')
   } finally { await fresh.close() }
