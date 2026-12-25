@@ -7,7 +7,7 @@ import { setLang, site, sound } from '../lib/screens.ts'
 import type { Site } from '../lib/screens.ts'
 
 let x: Site
-before(async () => { x = await site(5372, ['--empty']) }); after(() => x?.close())
+before(async () => { x = await site(5392, ['--empty']) }); after(() => x?.close())
 const shots = process.env.SHOTS, today = new Date().toISOString().slice(0, 10), later = new Date(Date.now() + 300 * 86400000).toISOString().slice(0, 10), exact = (name: string | RegExp) => typeof name === 'string' ? { name, exact: true } : { name }
 
 /** Presses a button that sends. A sensitive step asks for one more code. Each code works once, so it is the one after the sign-in. */
