@@ -114,7 +114,7 @@ test('a recall blocks the lot, lists what it touched and closes only when all is
   const p = await as('safety', '/staff/lots'); await p.getByRole('link', { name: /^S01-A/ }).first().click(); await button(p, 'Start a recall').click(); await fill(dialog(p), { Reason: 'Pump leak reports' }); await button(dialog(p), 'Start a recall').click(); await see(p, 'People who have it'); await see(p, 'Still undecided')
   assert.equal(await button(p, 'Close recall').count(), 0)
   // A walk-in buyer cannot be reached, but someone still has to write down that decision.
-  for (const rows = p.locator('main tr').filter({ has: button(p, 'Decide') }); await p.getByText('Still undecided').count();) { await rows.first().getByRole('button', { name: 'Decide' }).click(); const d = dialog(p); await fill(d, { Status: 'Resolved', Decision: 'Isolated and counted' }); await button(d, 'Decide').click(); await d.waitFor({ state: 'detached' }); await p.waitForTimeout(150) }
+  for (const rows = p.locator('main tr').filter({ has: button(p, 'Decide') }); await p.getByText('Still undecided').count();) { const left = await rows.count(); await rows.first().getByRole('button', { name: 'Decide' }).click(); const d = dialog(p); await fill(d, { Status: 'Resolved', Decision: 'Isolated and counted' }); await button(d, 'Decide').click(); await d.waitFor({ state: 'detached' }); for (let i = 0; i < 50 && await rows.count() >= left; i++) await p.waitForTimeout(100) }
   await button(p, 'Close recall').click(); await fill(dialog(p), { 'Preventive action': 'Pump supplier audit' }); await button(dialog(p), 'Close recall').click(); await see(p, 'Waiting for approval')
   const c = await as('cashier2', '/staff/till'); assert.ok(c)
 })
