@@ -78,7 +78,7 @@ define({
   'onboard.apply': {
     roles: ['buyer', 'finance', 'owner'], wide: true, async dual(c, i) { await agreed(c, i); need((await rehearse(c, i.id)).ready, 'NOTHING_MADE'); return ['owner', 'finance'] },
     // The number of rows and their worth are part of the request, so the second person approves what the first one saw.
-    input: { id, location: opt(id), rows: int(1, 200), worth: int() },
+    input: { id, location: opt(id), rows: int(1, 200), worth: int(0, 200 * MOST) },
     async run(c, i) {
       const w = await agreed(c, i); await make(c, i.id, w, i.location)
       const made = w.rows.filter(r => r.made).length; need(made, 'NOTHING_MADE')
