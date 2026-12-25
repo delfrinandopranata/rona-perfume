@@ -27,6 +27,10 @@ export const why: Shapes = { reason: text() }
 
 /** 30000 µl reads as "30 ml". */
 export { volume }
+/** The channels of a market, by the names people use. */
+export const channelIds = (market: string) => ['web', 'pos', 'trade', ...(market === 'ID' ? ['shopee-id', 'lazada-id', 'tokopedia-id', 'tiktok-id', 'blibli-id'] : ['shopee-my', 'lazada-my', 'tiktok-my'])]
+export const channelPicks = (market: string) => [{ value: '*', label: t('everywhere') }, ...channelIds(market).map(c => ({ value: c, label: channel(c) }))]
+export const channel = (c: string) => c === '*' ? t('everywhere') : ['web', 'pos', 'trade'].includes(c) ? t('channel.' + c) : ({ shopee: 'Shopee', lazada: 'Lazada', tokopedia: 'Tokopedia', tiktok: 'TikTok Shop', blibli: 'Blibli' })[c.split('-')[0]] ?? c
 export const skuName = (k: Row) => [k.name, k.volume_ul ? volume(k.volume_ul) : '', k.kind && !['bottle', 'partner'].includes(k.kind) ? t('v.kind.' + k.kind) : ''].filter(Boolean).join(' ')
 /** A name with the colour its scent has in the shop. The mark says which scent, never how it is doing, and the name always stands beside it. */
 export const Dyed = ({ field = 'house', className, children }: { field?: string; className?: string; children: ReactNode }) => <span className={cn('inline-flex min-w-0 items-baseline gap-2', className)}><span aria-hidden data-field={field} className="no-print h-3.5 w-2 shrink-0 translate-y-0.5 rounded-xs bg-(--field) inset-ring inset-ring-ink/25" /><span className="min-w-0">{children}</span></span>

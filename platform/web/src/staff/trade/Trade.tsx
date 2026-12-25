@@ -4,16 +4,17 @@ import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { go } from '../../lib/router.tsx'
+import { go, useUrl } from '../../lib/router.tsx'
 import { Badge, Dialog, Facts, Notice, Page, Ready, State, Table } from '../../ui/index.tsx'
 import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { useMe } from '../me.ts'
 import { Edit, Flow, Focus } from '../office/parts.tsx'
+import { partOf } from '../parts/index.tsx'
 import { Parcels } from './Quote.tsx'
 import { QuoteForm } from './QuoteForm.tsx'
 
 export default function Trade() {
-  useLang(); const me = useMe(), d = useView('trade', {}, 60), places = useView('organisation'), [tab, setTab] = useState('quotes'), [on, set] = useState<string | null>(null), rich = me.kinds.some(k => k.kind === 'trade_account')
+  useLang(); const me = useMe(), d = useView('trade', {}, 60), places = useView('organisation'), rich = me.kinds.some(k => k.kind === 'trade_account'), [tab, setTab] = useState(rich && partOf(useUrl()) === 'accounts' ? 'accounts' : 'quotes'), [on, set] = useState<string | null>(null)
   const placeName = (id: string) => (places.data?.locations as Row[] | undefined)?.find(l => l.id === id)?.name ?? '–', open = (id: string) => go('/staff/trade/quotes/' + encodeURIComponent(id))
   return <Page title={t('nav.trade')} lead={t('tr.intro')}><Ready of={d}>{x => {
     const waiting = (x.parcels as Row[]).filter(p => ['held', 'reserved'].includes(p.state) || (p.problem !== 'RELEASED' && !p.delivered)), accounts = x.accounts as Row[], account = accounts.find(a => a.id === on), skus = (x.skus as Row[]).map(k => ({ value: k.id, label: k.name + ' · ' + k.code })), due = (x.quotes as Row[]).filter(q => q.state === 'accepted').reduce((a, q) => a + Math.max(0, q.total - q.paid), 0), toSend = { label: t('tr.waiting'), value: num(waiting.length) }
