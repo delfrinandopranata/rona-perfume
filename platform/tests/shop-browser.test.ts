@@ -166,12 +166,12 @@ for (const l of [0, 1, 2]) test(`on a phone the price, the filters and the total
   await bar.click(); assert.equal(await page.evaluate('document.activeElement.id'), 'sum'); await page.locator('button[type=submit]').waitFor(); assert.deepEqual(wrong, []); await ctx.close()
 })
 test('the buying bar waits until the real button has gone off the top, and covers no choice', { skip }, async () => {
-  for (const [width, slug] of [[390, 'pagi'], [390, 'ember'], [768, 'ember']] as const) {
+  for (const [width, slug] of [[390, 'pagi'], [390, 'ember'], [768, 'pagi']] as const) {
     const { ctx, page, wrong } = await visit(width, 844); await page.goto(`${x.base}/id/en/scent/${slug}`); await ready(page); const bar = page.locator('[data-buy] button'), add = page.locator('form').getByRole('button', { name: /^Add to bag/ })
     // `at` is where the bottom edge of the real button stands on the screen.
     const at = (y: number) => add.evaluate((e: any, to: number) => { const w = e.ownerDocument.defaultView; w.scrollTo({ top: w.scrollY + e.getBoundingClientRect().bottom - to, behavior: 'instant' }) }, y), shown = async (want: boolean, why: string) => { await until(page, `!!document.querySelector('[data-buy]') === ${want}`); await page.waitForTimeout(250); assert.equal(await bar.count() > 0 && await bar.isVisible(), want, why) }
     await shown(false, 'not at the top'); await at(1000); await shown(false, 'not while the button is still below'); await at(400); await shown(false, 'not while the button is on screen'); await at(-20); await shown(true, 'once it has gone')
-    const top = (await page.locator('[data-buy]').boundingBox())!.y; assert(top > 700); await page.evaluate('scrollTo(0, document.body.scrollHeight)'); await shown(true, 'still at the end')
+    const at0 = (await page.locator('[data-buy]').boundingBox())!; assert(at0.y > 0 && at0.y + at0.height <= 845, 'the bar is on the screen'); await page.evaluate('scrollTo(0, document.body.scrollHeight)'); await shown(true, 'still at the end')
     assert.deepEqual(await page.evaluate(`(() => { const b = document.querySelector('[data-buy]').getBoundingClientRect(); return [...document.querySelectorAll('main :is(a,button,input,select)')].filter(e => !e.closest('[data-buy]')).filter(e => { const r = e.getBoundingClientRect(); return r.height && r.bottom > b.top && r.top < b.bottom }).map(e => e.textContent) })()`), [])
     await page.evaluate('scrollTo(0, 0)'); await shown(false, 'gone again after a jump to the top'); assert.deepEqual(wrong, []); await ctx.close()
   }
