@@ -47,6 +47,9 @@ test('a range of 700 products is listed, priced and checked in full, and an old 
     has((await t.view('MY', 'cashier', 'catalogue')).items, 'id', 'catalogue'); const priced = (await t.view('MY', 'owner', 'prices')).items as Row[]; has(priced, 'id', 'prices'); assert.equal(priced.length, old + n); assert(priced.filter(x => ids.includes(x.id)).every(x => x.live), 'a priced product looks unpriced')
     has((await t.view('MY', 'owner', 'compliance')).items, 'id', 'compliance'); has((await t.view('MY', 'buyer', 'trade')).skus, 'id', 'trade')
     await db.batch(Array.from({ length: 90 }, (_, i) => db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES(?,?,'A',?,100,'MYR',?,?)", 'bk_many' + i, e, 'LL-' + i, i ? '2026-02-01' : '2026-01-01', i ? 'matched' : 'open')))
+    const shop = w.conn['shopee-my']
+    await db.batch(Array.from({ length: 90 }, (_, i) => db.q("INSERT INTO statement(id,entity,connection,ext,rev,digest,currency,net,declared,day,state) VALUES(?,?,?,?,1,?,'MYR',?,?,?,'current')", 'sm_many' + i, e, shop, 'LS' + i, 'd' + i, i ? 0 : 500, i ? 0 : 500, i ? '2026-02-01' : '2026-01-01')))
+    assert.equal((await t.view('MY', 'finance', 'settlements')).statements.filter((s: Row) => s.id === 'sm_many0').length, 1, 'an old payout that never reached the bank fell off the list')
     assert.equal((await t.view('MY', 'finance', 'settlements')).bank.filter((b: Row) => b.id === 'bk_many0').length, 1, 'an old bank line without a match fell off the list')
   } finally { await t.close() }
 })
