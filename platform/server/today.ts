@@ -33,6 +33,7 @@ export const jobs: Job[] = [
   { id: 'approval', href: '/staff/approvals', who: [], from: '' },
   { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3", since: 't.at' },
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
+  { id: 'payback', href: '/staff/till', who: ['cashier'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts BETWEEN ?2-${DAY} AND ?2+${DAY / 2}`, late: 's.starts<?2-3600000' },
   { id: 'care', href: '/staff/care', who: ['care', 'manager', 'adviser'], place: "json_extract(d.data,'$.location')", from: `doc d WHERE d.entity=?1 AND d.kind='care' AND d.state<>'closed' AND COALESCE(${mine},'') IN ('',?4)`, late: past },
   { id: 'rma', href: '/staff/returns', who: ['cashier', 'manager', 'warehouse'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='requested'", late: 'r.due<?2', since: 'r.at' },

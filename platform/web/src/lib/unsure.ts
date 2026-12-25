@@ -80,3 +80,5 @@ export async function commit(op: string, input: Row, slot: Slot, { about = Strin
     live.delete(key); drop(key); slot.key = newKey(); if (e instanceof ApiError && e.code === 'STOPPED') throw new ApiError('NOT_SAVED'); throw e
   }
 }
+/** Opens something sealed: an address or a shipping label. Every look is recorded and shown once, so each press is a new request. Nothing changes, so nothing has to be settled when no answer comes. */
+export async function look(op: string, input: Row): Promise<Row> { try { return await staff.do(op, input) } catch (e) { throw lost(e) ? new ApiError('NO_LOOK', e.status, e.detail) : e } }

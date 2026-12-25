@@ -1,6 +1,7 @@
 // A parcel at the marketplace: arrange collection, announce handover and print the label, from the order screen.
 import { useState } from 'react'
-import { ApiError, staff, useDo, useView } from '../../lib/api.ts'
+import { ApiError, useDo, useView } from '../../lib/api.ts'
+import { look } from '../../lib/unsure.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, dateTime } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
@@ -33,7 +34,7 @@ function Print({ parcel }: { parcel: string }) {
   const [s, set] = useState<{ busy: boolean; error: ApiError | null; href: string }>({ busy: false, error: null, href: '' })
   const get = async () => {
     set({ busy: true, error: null, href: '' })
-    try { const r = await staff.do('shipment.label', { parcel }); set({ busy: false, error: null, href: r.pdf ? URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0))], { type: 'application/pdf' })) : new URL(r.url).protocol === 'https:' ? r.url : '' }) } catch (e) { set({ busy: false, error: e instanceof ApiError ? e : new ApiError('UNAVAILABLE'), href: '' }) }
+    try { const r = await look('shipment.label', { parcel }); set({ busy: false, error: null, href: r.pdf ? URL.createObjectURL(new Blob([Uint8Array.from(atob(r.pdf), c => c.charCodeAt(0))], { type: 'application/pdf' })) : new URL(r.url).protocol === 'https:' ? r.url : '' }) } catch (e) { set({ busy: false, error: e instanceof ApiError ? e : new ApiError('UNAVAILABLE'), href: '' }) }
   }
   return <div className="grid justify-items-start gap-2">{s.href ? <a href={s.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{t('sh.label.open')}</a> : <Button look="plain" busy={s.busy} onClick={get}>{t('sh.label')}</Button>}{s.error && <Notice tone="bad">{problem(s.error)}</Notice>}</div>
 }

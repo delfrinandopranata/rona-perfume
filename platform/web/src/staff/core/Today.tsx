@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { useEffect, useRef } from 'react'
-import { staff, useLoad } from '../../lib/api.ts'
+import { staff, useLoad, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { dateTime, money, num } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
@@ -20,7 +20,7 @@ function Work({ items, title }: { items: Row[]; title: string }) {
       <span className="grid gap-1"><span className="font-bold">{name(x)}</span>{(x.late > 0 || x.since) && <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-soft">{x.late > 0 && <Badge tone="bad">{t('td.late', { n: num(x.late) })}</Badge>}{x.since && t('td.oldest', { at: dateTime(x.since) })}</span>}</span><ChevronRight className="size-5 text-soft" aria-hidden /></Link></li>)}</ul></section>
 }
 /** The jobs people start themselves, one tap away. Each shows only to someone who may do it. */
-const starts: [string, string, string][] = [['pos.sale', '/staff/till', 'nav.till'], ['sample.give', '/staff/discovery', 'ds.give'], ['lot.receive', '/staff/receive', 'nav.receive'], ['order.collect', '/staff/orders?do=collect', 'or.collect'], ['transfer.send', '/staff/transfers?do=send', 'tr.go'], ['count.submit', '/staff/transfers?part=sheet', 'cs.title']]
+const starts: [string, string, string][] = [['pos.sale', '/staff/till', 'nav.till'], ['sample.give', '/staff/discovery', 'ds.give'], ['rma.open', '/staff/returns?do=take', 'bb.go'], ['booking.make', '/staff/visits', 'vs.slots'], ['lot.receive', '/staff/receive', 'nav.receive'], ['order.collect', '/staff/orders?do=collect', 'or.collect'], ['transfer.send', '/staff/transfers?do=send', 'tr.go'], ['count.submit', '/staff/transfers?part=sheet', 'cs.title']]
 function Holds({ rows }: { rows: Row[] }) {
   const pick = useChoices(), what = (r: Row) => r.target === 'sales' ? t('mf.allsales') : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? r.target
   return <Table caption={t('td.holds')} rows={rows} id={r => r.scope + r.target + r.channel} cols={[{ head: t('f.scope'), cell: r => t('v.scope.' + r.scope) }, { head: t('f.subject'), cell: what }, { head: t('f.channel'), cell: r => channel(r.channel) }]} />
@@ -33,11 +33,12 @@ export default function Today() {
   }
   useLang(); const me = useMe(), d = useLoad<Row>(read, [], 60)
   useEffect(() => { if (d.data) setWork(d.data.work) }, [d.data])
-  return <Page title={t('nav.today')} lead={t('td.lead')}><Ready of={d}>{c => {
+  // The jobs are there before the figures are, and stay when those can't be read.
+  const quick = starts.filter(([op]) => me.can.includes(op)), sells = me.can.includes('pos.sale'), till = useView(sells ? 'till' : 'me'), shut = sells && till.data && !till.data.shift
+  return <Page title={t('nav.today')} lead={t('td.lead')}>{quick.length > 0 && <nav aria-label={t('td.start')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{quick.map(([op, href, label], i) => <Button key={op} asChild look={i ? 'plain' : 'primary'} className={i ? '' : 'col-span-2'}><Link href={href}>{t(op === 'pos.sale' && shut ? 'till.open' : label)}</Link></Button>)}</nav>}<Ready of={d}>{c => {
     const work = c.work as Row[], late = work.filter(x => x.late > 0), next = work.filter(x => !x.late), facts: [string, string][] = [['td.available', num(c.stock.available ?? 0)], ['td.blocked', num(c.stock.blocked ?? 0)]]
     if (c.deposits !== null) facts.push(['td.deposits', money(c.deposits, me.currency)])
-    const quick = starts.filter(([op]) => me.can.includes(op))
-    return <>{quick.length > 0 && <nav aria-label={t('td.start')} className="flex flex-wrap gap-2">{quick.map(([op, href, label], i) => <Button key={op} asChild look={i ? 'plain' : 'primary'}><Link href={href}>{t(label)}</Link></Button>)}</nav>}{late.length > 0 && <Work title={t('td.first')} items={late} />}{next.length > 0 && <Work title={t('td.next')} items={next} />}{!work.length && <Notice tone="good" title={t('td.clear')}>{t('td.clear.at', { at: dateTime(d.at) })}</Notice>}
+    return <>{late.length > 0 && <Work title={t('td.first')} items={late} />}{next.length > 0 && <Work title={t('td.next')} items={next} />}{!work.length && <Notice tone="good" title={t('td.clear')}>{t('td.clear.at', { at: dateTime(d.at) })}</Notice>}
       <Section title={t('td.now')}><dl className="flex flex-wrap gap-x-10 gap-y-3">{facts.map(([k, v]) => <div key={k}><dt className="text-sm text-soft">{t(k)}</dt><dd className="text-xl font-bold tabular-nums">{v}</dd></div>)}</dl></Section>
       {c.holds.length > 0 && <Section title={t('td.holds')}><Holds rows={c.holds} /></Section>}
       {c.channels.length > 0 && <Section title={t('td.channels')}><ul className="divide-y divide-line text-sm">{(c.channels as Row[]).map(r => <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5"><span className="font-bold">{shopName(r)}</span><span className="flex flex-wrap items-center gap-2 text-soft"><State of={r.mode} />{t('td.last')}: {r.last_ok ? dateTime(r.last_ok) : t('td.never')}</span></li>)}</ul></Section>}</>
