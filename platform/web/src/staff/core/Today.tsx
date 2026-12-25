@@ -8,6 +8,7 @@ import { Link } from '../../lib/router.tsx'
 import { Badge, Button, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
 import { shopName } from '../channels/parts.tsx'
 import { useMe } from '../me.ts'
+import type { Role } from '../registry.ts'
 import { useChoices } from '../parts/index.tsx'
 import { channel } from '../products/Variant.tsx'
 import { setWork } from '../work.ts'
@@ -21,6 +22,11 @@ function Work({ items, title }: { items: Row[]; title: string }) {
 }
 /** The jobs people start themselves, one tap away. Each shows only to someone who may do it. */
 const starts: [string, string, string][] = [['pos.sale', '/staff/till', 'nav.till'], ['sample.give', '/staff/discovery', 'ds.give'], ['rma.open', '/staff/returns?do=take', 'bb.go'], ['booking.make', '/staff/visits', 'vs.slots'], ['lot.receive', '/staff/receive', 'nav.receive'], ['order.collect', '/staff/orders?do=collect', 'or.collect'], ['transfer.send', '/staff/transfers?do=send', 'tr.go'], ['count.submit', '/staff/transfers?part=sheet', 'cs.title']]
+/** Where the day of a desk role starts. Each role only gets pages that it can open. */
+const desks: Partial<Record<Role, [string, string][]>> = {
+  care: [['/staff/care', 'nav.care'], ['/staff/customers', 'nav.customers']], marketing: [['/staff/publishing', 'nav.publishing'], ['/staff/performance', 'nav.performance']],
+  buyer: [['/staff/transfers?part=reorder', 'ro.title'], ['/staff/partners', 'nav.partners']], finance: [['/staff/payments?part=bank', 'py.bank'], ['/staff/partners?part=bills', 'pt.bills']]
+}
 function Holds({ rows }: { rows: Row[] }) {
   const pick = useChoices(), what = (r: Row) => r.target === 'sales' ? t('mf.allsales') : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? r.target
   return <Table caption={t('td.holds')} rows={rows} id={r => r.scope + r.target + r.channel} cols={[{ head: t('f.scope'), cell: r => t('v.scope.' + r.scope) }, { head: t('f.subject'), cell: what }, { head: t('f.channel'), cell: r => channel(r.channel) }]} />
@@ -36,8 +42,8 @@ export default function Today() {
   // On a phone a long list of jobs would push the waiting work off the screen, so the first five show and the rest open on a tap.
   const [all, show] = useState(false), nav = useRef<HTMLElement>(null)
   // The jobs are there before the figures are, and stay when those can't be read.
-  const quick = starts.filter(([op]) => me.can.includes(op)), sells = me.can.includes('pos.sale'), till = useView(sells ? 'till' : 'me'), shut = sells && till.data && !till.data.shift
-  return <Page title={t('nav.today')} lead={t('td.lead')}>{quick.length > 0 && <nav ref={nav} aria-label={t('td.start')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{quick.map(([op, href, label], i) => <Button key={op} asChild look={i ? 'plain' : 'primary'} className={i ? all || i < 5 || quick.length < 7 ? '' : 'max-sm:hidden' : 'col-span-2'}><Link href={href}>{t(op === 'pos.sale' && shut ? 'till.open' : label)}</Link></Button>)}{quick.length > 6 && !all && <Button look="quiet" size="sm" className="col-span-2 justify-self-start px-0 sm:hidden" onClick={() => { show(true); requestAnimationFrame(() => nav.current?.querySelectorAll('a')[5]?.focus()) }}>{t('td.more', { n: num(quick.length - 5) })}</Button>}</nav>}<Ready of={d}>{c => {
+  const own = (['care', 'marketing', 'buyer', 'finance'] as Role[]).filter(r => me.grants.some(g => g.role === r)).flatMap(r => desks[r]!.map(([href, label]) => ['', href, label])), quick = [...own, ...starts.filter(([op]) => me.can.includes(op))], sells = me.can.includes('pos.sale'), till = useView(sells ? 'till' : 'me'), shut = sells && till.data && !till.data.shift
+  return <Page title={t('nav.today')} lead={t('td.lead')}>{quick.length > 0 && <nav ref={nav} aria-label={t('td.start')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{quick.map(([op, href, label], i) => <Button key={href} asChild look={i ? 'plain' : 'primary'} className={i ? all || i < 5 || quick.length < 7 ? '' : 'max-sm:hidden' : 'col-span-2'}><Link href={href}>{t(op === 'pos.sale' && shut ? 'till.open' : label)}</Link></Button>)}{quick.length > 6 && !all && <Button look="quiet" size="sm" className="col-span-2 justify-self-start px-0 sm:hidden" onClick={() => { show(true); requestAnimationFrame(() => nav.current?.querySelectorAll('a')[5]?.focus()) }}>{t('td.more', { n: num(quick.length - 5) })}</Button>}</nav>}<Ready of={d}>{c => {
     const work = c.work as Row[], late = work.filter(x => x.late > 0), next = work.filter(x => !x.late), facts: [string, string][] = [['td.available', num(c.stock.available ?? 0)], ['td.blocked', num(c.stock.blocked ?? 0)]]
     if (c.deposits !== null) facts.push(['td.deposits', money(c.deposits, me.currency)])
     return <>{late.length > 0 && <Work title={t('td.first')} items={late} />}{next.length > 0 && <Work title={t('td.next')} items={next} />}{!work.length && <Notice tone="good" title={t('td.clear')}>{t('td.clear.at', { at: dateTime(d.at) })}</Notice>}

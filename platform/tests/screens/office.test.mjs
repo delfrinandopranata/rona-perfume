@@ -94,3 +94,12 @@ test('an office page that can not be read says so and can be tried again', async
     ok = true; await button(f, 'Try again').click({ timeout: 3000 }).catch(() => {}); await button(f, 'Try again').waitFor({ state: 'detached' }); await wide(f) } await f.context().close()
 })
 test('no screen raised a script or security-policy error', () => assert.deepEqual(trouble, []))
+test('each desk role starts its day from its own pages, and a page with one part shows no tab', async () => {
+  for (const [who, first, all] of [['care', 'Customer care', 4], ['marketing', 'Publishing', 2], ['buyer', 'What to buy', 2], ['finance', 'Bank', 2]]) {
+    const p = await person(who, '/staff', 390), nav = p.getByRole('navigation', { name: 'Start' }), links = await nav.locator('a').evaluateAll(a => a.map(x => x.getAttribute('href'))); assert.equal(links.length, all, who + ' ' + links); assert.match(await nav.locator('a').first().innerText(), new RegExp('^' + first)); await wide(p)
+    for (const to of links) { await p.goto(base + to); await p.locator('main h1').waitFor(); assert.equal(await p.getByText('Page not found').count(), 0, who + ' ' + to) }
+    await p.context().close()
+  }
+  const b = await person('buyer', '/staff/prices', 390); await b.getByRole('link', { name: /Pagi 30 ml/ }).waitFor(); assert.equal(await b.locator('main').getByRole('navigation', { name: 'Prices' }).count(), 0); await b.goto(base + '/staff/organisation'); await b.locator('main h1').waitFor(); await b.context().close()
+  const o = await person('care', '/staff/orders', 390); await o.getByLabel('Order number').fill('NOPE-1'); await o.getByText('No orders match.').waitFor(); await o.context().close()
+})
