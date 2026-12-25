@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
 
-const port = 5900 + process.pid % 300, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
+// Each screen file has its own range of ports. None holds 6000 or 6566, which Chromium refuses to open.
+const port = 6001 + process.pid % 299, base = process.env.BASE_URL ?? `http://localhost:${port}`, require = createRequire(import.meta.url), trouble = []
 let browser, server, s = {}
 before(async () => {
   if (!process.env.BASE_URL) {

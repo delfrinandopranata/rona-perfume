@@ -90,5 +90,5 @@ export function usePlace(places: { value: string }[]) {
   return [here, (v: string) => { set(v); localStorage.setItem(key, v) }] as const
 }
 /** A labelled figure. `hot` marks one that needs attention. */
-export const Figures = ({ items }: { items: [string, ReactNode, boolean?][] }) => <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4">{items.map(([k, v, hot]) => <div key={k} className="grid content-start gap-1 bg-surface p-3"><dt className="text-sm text-soft">{k}</dt><dd className={cn('text-xl font-bold tabular-nums', hot && 'text-wine')}>{v}</dd></div>)}</dl>
+export const Figures = ({ items }: { items: [string, ReactNode, boolean?][] }) => <dl className={cn('grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line', items.length > 4 ? 'sm:grid-cols-4' : 'sm:auto-cols-fr sm:grid-flow-col sm:grid-cols-none')}>{items.map(([k, v, hot]) => <div key={k} className="grid content-start gap-1 bg-surface p-3 max-sm:last:odd:col-span-2"><dt className="text-sm text-soft">{k}</dt><dd className={cn('text-xl font-bold tabular-nums', hot && 'text-wine')}>{v}</dd></div>)}</dl>
 export const Row2 = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-center gap-2">{children}</div>
