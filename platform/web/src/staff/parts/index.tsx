@@ -66,6 +66,7 @@ export function useChoices() {
   const c = useView('catalogue'), o = useView('organisation'), items: Row[] = c.data?.items ?? [], places: Row[] = o.data?.locations ?? []
   const sku = (...kinds: string[]) => items.filter(k => k.state === 'active' && (!kinds.length || kinds.includes(k.kind))).map(k => ({ value: k.id as string, label: `${skuName(k)} · ${k.code}` }))
   return {
+    classes: [...new Set(items.map(k => k.tax_class as string).filter(Boolean))].sort(),
     ready: !!c.data && !!o.data, items, places, tills: (o.data?.tills ?? []) as Row[], houses: (c.data?.houses ?? []) as Row[], scents: (c.data?.scents ?? []) as Row[], sku,
     /** Where stock at one place may go: a store only takes from the places it lists as its source. */
     targets: (from: string) => places.filter(l => l.id !== from && l.state === 'active' && (l.kind !== 'store' || String(l.sources ?? '').split(',').includes(from))).map(l => ({ value: l.id as string, label: l.name as string })),

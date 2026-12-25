@@ -6,7 +6,7 @@ import { date, dateTime, money, num, percent, volume } from '../../lib/format.ts
 import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
-import { ShapeForm, figure, part, partsCost } from '../../ui/form.tsx'
+import { Known, ShapeForm, figure, part, partsCost } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
 import { Badge, Button, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
 import { holds, useMe } from '../me.ts'
@@ -55,7 +55,7 @@ const homes: Record<string, string> = {
 }
 export default function RecordsPage({ params }: { params: Params }) {
   useLang(); const me = useMe(), pick = useChoices(), k = me.kinds.find(x => x.kind === params.kind), href = homes[params.kind ?? ''], route = href && routes.find(r => r.path === href.split('?')[0]), home = href && route && route.nav && holds(me, route.roles, route.wide) ? { href, label: t(route.nav.label) } : undefined
-  if (params.kind) return <Page title={k ? kindName(k) : t('nav.records')} lead={<Link href="/staff/records" className="text-wine underline underline-offset-4">{t('nav.records')}</Link>}><Records key={params.kind} kind={params.kind} home={home} picks={{ sku: pick.sku(), skus: pick.sku(), exclude: pick.sku(), location: pick.location, house: pick.house, channels: channelPicks(me.market) }} subjects={k?.subject === 'sku' ? pick.sku() : k?.subject === 'scent' ? pick.scent : undefined} /></Page>
+  if (params.kind) return <Page title={k ? kindName(k) : t('nav.records')} lead={<Link href="/staff/records" className="text-wine underline underline-offset-4">{t('nav.records')}</Link>}><Known value={{ tax_class: pick.classes }}><Records key={params.kind} kind={params.kind} home={home} picks={{ sku: pick.sku(), skus: pick.sku(), exclude: pick.sku(), location: pick.location, house: pick.house, channels: channelPicks(me.market) }} subjects={k?.subject === 'sku' ? pick.sku() : k?.subject === 'scent' ? pick.scent : undefined} /></Known></Page>
   return <Index />
 }
 /** The area each kind belongs to, in the words of the menu. */

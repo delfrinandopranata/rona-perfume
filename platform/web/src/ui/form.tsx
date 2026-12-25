@@ -1,7 +1,7 @@
 // Draws a form from the input shape the server publishes for a command or a record kind.
 import { ChevronRight } from 'lucide-react'
-import { Fragment, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { Fragment, createContext, useContext, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import type { ApiError, Row } from '../lib/api.ts'
 import { fromWall, money, parseMoney, parsePercent, scale, wall, zoneName } from '../lib/format.ts'
 import { has, t, useLang } from '../lib/lang.ts'
@@ -10,6 +10,9 @@ import { Button, Check, Field, Input, Select, Textarea, cn, fieldName, problem, 
 export interface Shape { t: 'text' | 'id' | 'int' | 'time' | 'bool' | 'one' | 'list' | 'day' | 'obj' | 'any'; min?: number; max?: number; of?: any; optional?: boolean }
 export type Shapes = Record<string, Shape>
 export type Picks = Record<string, { value: string; label: string }[]>
+/** Words already in use for a text field, offered while typing. Any other text stays possible. */
+export const Known = createContext<Record<string, string[]>>({})
+function Words({ known, ...p }: ComponentProps<typeof Input> & { known: string[] }) { const id = useId(); return <><Input {...p} list={id} autoComplete="off" /><datalist id={id}>{[...new Set(known)].map(x => <option key={x} value={x} />)}</datalist></> }
 export const cash = new Set(['amount', 'unit_cost', 'fee', 'freight', 'budget', 'credit_limit', 'deposit', 'min_basket', 'cost_target', 'float', 'price'])
 export const word = (field: string, v: unknown) => { const k = `v.${field}.${v}`; return has(k) ? t(k) : String(v).replaceAll('_', ' ') }
 const device = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -58,7 +61,7 @@ function PartsInput({ value, onChange, currency }: { value: string[]; onChange: 
     <div className="flex flex-wrap items-center justify-between gap-3"><Button look="plain" size="sm" onClick={() => put([...rows, blank()])}>{t('add')}</Button>{full.length > 0 && <p className="text-sm">{t('bm.sum')} <b>{money(partsCost(lines(full)), currency)}</b></p>}</div></>
 }
 function One({ name, unit, shape, value, onChange, picks, currency, error, hint: said, zone }: { zone?: string; name: string; unit?: 'percent' | 'amount'; shape: Shape; value: any; onChange: (v: any) => void; picks: Picks; currency: string; error?: string; hint?: ReactNode }) {
-  const hint = said ?? (has('fh.' + name) ? t('fh.' + name) : undefined), f = { label: fieldName(name), optional: shape.optional, error, hint }
+  const known = useContext(Known)[name], hint = said ?? (has('fh.' + name) ? t('fh.' + name) : undefined), f = { label: fieldName(name), optional: shape.optional, error, hint }
   if (picks[name] && shape.t !== 'list') return <Field {...f}><Select value={value ?? ''} onChange={e => onChange(e.target.value)}><option value="">{t('choose')}</option>{picks[name].map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></Field>
   if (shape.t === 'bool') return <div className="grid content-end"><Check label={fieldName(name)} checked={!!value} onChange={e => onChange(e.target.checked)} />{error && <p className="text-sm font-bold text-bad">{error}</p>}</div>
   if (shape.t === 'one') return <Field {...f}><Select value={value === undefined ? '' : String(value)} onChange={e => onChange(shape.of.find((x: unknown) => String(x) === e.target.value))}><option value="">{t('choose')}</option>{shape.of.map((o: unknown) => <option key={String(o)} value={String(o)}>{word(name, o)}</option>)}</Select></Field>
@@ -76,7 +79,7 @@ function One({ name, unit, shape, value, onChange, picks, currency, error, hint:
     return <Field {...f} hint={hint ?? t('one.per.line')}><Textarea value={now.join('\n')} onChange={e => onChange(e.target.value === '' ? [] : e.target.value.split('\n'))} /></Field>
   }
   if (shape.t === 'text' && (shape.max ?? 0) >= 300) return <Field {...f} className="sm:col-span-2"><Textarea rows={(shape.max ?? 0) > 2000 ? 8 : 3} maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} /></Field>
-  return <Field {...f}><Input maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} /></Field>
+  return <Field {...f}>{known?.length ? <Words known={known} maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} /> : <Input maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} />}</Field>
 }
 export function Fields({ shapes, value, onChange, picks = {}, currency, error, hints = {}, heads = {}, zone }: { zone?: string; shapes: Shapes; value: Row; onChange: (v: Row) => void; picks?: Picks; currency: string; error?: ApiError | null; hints?: Record<string, ReactNode>; heads?: Record<string, ReactNode> }) {
   const at = error?.code === 'INPUT' ? String(error.detail.field ?? '').replace(/^data\./, '').split('.')[0] : ''
