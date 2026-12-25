@@ -4,7 +4,7 @@ Revision 4dd9366, 2026-12-24. Synthetic data on a local D1 engine. No live selle
 
 ✅ 288 pass · ❌ 1 fail · ⏳ 0 pending, out of 289 checks
 
-The full run on 4dd9366 gave 289 of 289. It was not repeated on c49d07f. On c49d07f these files were run: `server/start.test.ts` (4 of 4), `server/scope.test.ts` (1 of 4) and `screens/menu`, `office` and `staff` (17 of 17). R006.3 is marked with the three tests of `scope.test.ts` that fail.
+The full run on 4dd9366 gave 289 of 289. It was not repeated on 62fce5f. On 62fce5f these files were run: `server/scope.test.ts` (4 of 4), `server/start.test.ts` (4 of 4), `server/packing.test.ts` (3 of 3) and `server/acts.test.ts` (3 of 7). R006.3 is marked with the four tests of `acts.test.ts` that fail.
 
 | | Check | Expected | Note |
 |---|---|---|---|
@@ -25,7 +25,7 @@ The full run on 4dd9366 gave 289 of 289. It was not repeated on c49d07f. On c49d
 | ✅ | R005.4 | An expired session is refused |  |
 | ✅ | R006.1 | Finance reads landed cost and a picker gets no cost field at all |  |
 | ✅ | R006.2 | Suspending a shop refuses its next API and export request |  |
-| ❌ | R006.3 | Every role is refused each action outside its scope | no staff read gives a person with one store the rows of another store; work in one store does not move the figures shown to finance of another store; a role in one store adds nothing to what the same person sees in another |
+| ❌ | R006.3 | Every role is refused each action outside its scope | actions on another store go through: matching a payment, opening a return, a connected shop, a customer profile, a personal label |
 | ✅ | R007.1 | A requester cannot approve their own refund, including from a second login |  |
 | ✅ | R007.2 | Changing an amount after approval invalidates the approval |  |
 | ✅ | R007.3 | An approval cannot be used twice |  |
