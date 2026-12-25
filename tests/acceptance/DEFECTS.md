@@ -1,14 +1,10 @@
 # Open defects
 
-25 December 2026, `build/platform` 7b63094, synthetic data on a local D1 engine. Seen in both countries.
+25 December 2026, `build/platform` af5e8cb, synthetic data on a local D1 engine.
 
-| No. | Check | What happens | Expected | Test |
-|---|---|---|---|---|
-| 38 | R117.1 | An opening stock sheet worth more than 10,000,000,000 is accepted and shown as ready, but it cannot be used: the request is refused with INPUT. A row may be worth up to 10,000,000,000,000, but the request allows a worth of 10,000,000,000 at most for the whole sheet. In rupiah that is a possible opening stock. Splitting the sheet works | A sheet that is shown as ready can be used, up to the limit of its rows | `server/opening.test.ts`, "a large opening stock" |
+No open defect is known on this revision. The full set passed: 456 of 456 tests, 289 of 289 checks. 38 is closed: a large opening sheet that is shown as ready can be used.
 
-Closed on this revision: 33, 34, 35, 36 and 37.
-
-Passed on 7b63094, in both countries:
+Also tried since 7b63094, and passed again here, in both countries:
 
 - Opening data asked for twice, approved twice at once or sent again makes everything once.
 - A request whose sheet changed meanwhile is refused, as are a wrong number of rows, a wrong worth, a missing place, and a store or sheet of the other seller.
