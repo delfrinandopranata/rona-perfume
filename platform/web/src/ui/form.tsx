@@ -79,7 +79,7 @@ function One({ name, unit, shape, value, onChange, picks, currency, error, hint:
     return <Field {...f} hint={hint ?? t('one.per.line')}><Textarea value={now.join('\n')} onChange={e => onChange(e.target.value === '' ? [] : e.target.value.split('\n'))} /></Field>
   }
   if (shape.t === 'text' && (shape.max ?? 0) >= 300) return <Field {...f} className="sm:col-span-2"><Textarea rows={(shape.max ?? 0) > 2000 ? 8 : 3} maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} /></Field>
-  return <Field {...f}>{known?.length ? <Words known={known} maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} /> : <Input maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} />}</Field>
+  return <Field {...f}>{known ? <Words known={known} maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} /> : <Input maxLength={shape.max} value={value ?? ''} onChange={e => onChange(e.target.value)} />}</Field>
 }
 export function Fields({ shapes, value, onChange, picks = {}, currency, error, need = [], hints = {}, heads = {}, zone }: { /** Fields that must be filled in and are not. */ need?: string[]; zone?: string; shapes: Shapes; value: Row; onChange: (v: Row) => void; picks?: Picks; currency: string; error?: ApiError | null; hints?: Record<string, ReactNode>; heads?: Record<string, ReactNode> }) {
   const at = error?.code === 'INPUT' ? String(error.detail.field ?? '').replace(/^data\./, '').split('.')[0] : ''

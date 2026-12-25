@@ -148,6 +148,11 @@ test('words already in use are offered while typing: tax classes, people and lot
   for (let i = 0; i < 40 && !(await api(m, 'docs?kind=issue')).items.some(x => x.data.owner === 'Someone outside'); i++) await m.waitForTimeout(100); assert.ok((await api(m, 'docs?kind=issue')).items.some(x => x.data.owner === 'Someone outside'), 'another name stays possible'); await m.context().close()
   const s = await person('safety', '/staff/recalls?part=adverse', 390); await button(s, 'New record').click(); assert.ok((await offers(s, /^Lot/)).length > 0); assert.ok((await offers(s, 'Qualified reviewer')).length > 3); await wide(s); await s.context().close()
 })
+test('suggestions that arrive while somebody types do not interrupt them', async () => {
+  const f = await person('finance', '/staff', 390); let let_go; const wait = new Promise(r => { let_go = r }); await f.route(/staff\/catalogue/, async r => { await wait; await r.continue() })
+  await f.goto(base + '/staff/records/tax'); await button(f, 'New record').click(); const box = dialog(f).getByLabel('Tax class'); await box.click(); await f.keyboard.type('cos'); assert.equal(await box.evaluate(e => e.list?.options.length ?? 0), 0); let_go()
+  for (let i = 0; i < 50 && !await box.evaluate(e => e.list?.options.length ?? 0); i++) await f.waitForTimeout(100); assert.ok(await box.evaluate(e => e.list?.options.length ?? 0) > 0); await f.keyboard.type('metic'); assert.equal(await box.inputValue(), 'cosmetic'); await f.context().close()
+})
 test('a form names every empty field at once, sends nothing, and goes to the first one', async () => {
   const f = await person('finance', '/staff/records/tax', 390); let sent = 0; f.on('request', r => { if (r.url().includes('/staff/do/')) sent++ }); await button(f, 'New record').click(); const d = dialog(f), focus = () => f.evaluate(() => document.activeElement?.labels?.[0]?.textContent)
   await button(d, 'Save').click(); await d.getByText('Not filled in yet.').first().waitFor(); assert.equal(await d.getByText('Not filled in yet.').count(), 5); assert.equal(await focus(), 'Tax class'); assert.equal(sent, 0); await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/need.png' })
