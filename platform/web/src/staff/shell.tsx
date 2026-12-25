@@ -1,4 +1,4 @@
-import { Bell, BellOff, Menu, Search } from 'lucide-react'
+import { Bell, BellOff, Menu, MoonStar, Search } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { contact, heard, hooks, post, staff } from '../lib/api.ts'
@@ -16,6 +16,7 @@ import type { Me } from './me.ts'
 import { FindButton, Finder } from './Finder.tsx'
 import { groups, routes } from './registry.ts'
 import { setLoud, useLoud } from './chime.ts'
+import { canPush, keepWords, quitPush, setPush, settlePush, usePush } from './push.ts'
 import { perScreen, seenOrders, useNews, useWork } from './work.ts'
 
 // A screen whose code can't be fetched is an outage, not a crash: say so and load it once the server answers.
@@ -58,12 +59,17 @@ function NewOrder({ here }: { here: boolean }) {
   return <div className={news && !here ? 'no-print' : 'hidden'}>{news && !here && <Notice tone="good" title={t('al.new')} action={<><Button asChild size="sm"><Link href={PACK}>{t('nav.dispatch')}</Link></Button><Button look="plain" size="sm" onClick={seenOrders}>{t('al.seen')}</Button></>} />}</div>
 }
 function Sound() { const on = useLoud(); return <Button look="plain" aria-pressed={on} onClick={() => setLoud(!on)}>{on ? <Bell className="size-5" aria-hidden /> : <BellOff className="size-5" aria-hidden />}{t(on ? 'al.on' : 'al.off')}</Button> }
+/** A message to this phone or tablet while it sleeps, for the person who asks here. */
+function Asleep({ me }: { me: Me }) {
+  const [on, why] = usePush(), [busy, setBusy] = useState(false); if (!canPush(me)) return null
+  return <><Button look="plain" aria-pressed={on} busy={busy} onClick={async () => { setBusy(true); await setPush(me, !on); setBusy(false) }}><MoonStar className="size-5" aria-hidden />{t(on ? 'pu.on' : 'pu.off')}</Button><p role="status" className="text-sm text-bad empty:hidden">{why && t(why)}</p></>
+}
 /** Work waiting behind a menu item. Late work stands out in tone and in words. */
 const Count = ({ of, on }: { of?: { n: number; late: number }; on: boolean }) => !of ? null : <span className={cn('min-w-6 rounded-sm px-1.5 text-center text-xs leading-5 font-bold tabular-nums', on ? 'bg-paper text-wine' : of.late ? 'bg-bad-wash text-bad' : 'bg-line/60 text-ink')}><span aria-hidden>{of.n > 99 ? '99+' : num(of.n)}</span><span className="sr-only">{t(of.late ? 'nav.n.late' : 'nav.n', { n: num(of.n), late: num(of.late) })}</span></span>
 class Catch extends Component<{ children: ReactNode }, { broken: boolean }> { state = { broken: false }; static getDerivedStateFromError() { return { broken: true } } render() { return this.state.broken ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={() => location.reload()}>{t('retry')}</Button>}>{t('err.server', { ref: 'UI' })}</Notice> : this.props.children } }
 
 export default function Shell() {
-  useLang(); const path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false), [find, setFind] = useState(false), [turn, again] = useState(0)
+  const tongue = useLang(), path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false), [find, setFind] = useState(false), [turn, again] = useState(0)
   const enter = () => { setDown(false); staff.view('me').then(setMe, e => e.code === 'SIGN_IN' ? setMe(null) : setDown(true)) }
   useEffect(() => { hooks.signedOut = () => setMe(null); enter() }, [])
   useEffect(() => setMenu(false), [path])
@@ -74,6 +80,8 @@ export default function Shell() {
   // A screen whose code did not arrive gets a second chance when contact returns. The others keep what was typed and reload their own figures.
   useEffect(() => { const f = () => { if (contact.failed || !missing) return; missing = false; for (const r of routes) screens.set(r.path, screen(r.load)); again(n => n + 1) }; contact.subs.add(f); return () => { contact.subs.delete(f) } }, [])
   useEffect(() => { hooks.again = true; begin(me ? `${me.entity}:${me.person}` : '') }, [me])
+  useEffect(() => { if (me) settlePush(me) }, [me])
+  useEffect(() => { keepWords().catch(() => {}) }, [tongue])
   const app = useApp(), mine = useMemo(() => me ? routes.filter(r => holds(me, r.roles, r.wide)) : [], [me])
   const counts = perScreen(useWork(!!me, path === '/staff')), packs = mine.some(r => r.path === PACK), waiting = packs ? counts.get(PACK)?.n ?? 0 : 0
   // The tab and the app's icon carry the number of orders waiting, and each page has its own name.
@@ -87,7 +95,7 @@ export default function Shell() {
   if (!me) return <Door onIn={enter} />
   const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!
   const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm lg:min-h-9 pointer-coarse:min-h-11', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}><span className="flex-1">{t(r.nav!.label)}</span><Count of={counts.get(r.path)} on={on} /></Link></li> })}</ul></div> })}</nav>
-  const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" />{packs && <Sound />}<Button look="plain" onClick={async () => { await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button>{app.install === 'ask' && <Button look="plain" onClick={install}>{t('app.install')}</Button>}{app.install === 'manual' && <p className="text-soft">{t('app.install.ios')}</p>}</div>
+  const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" />{packs && <><Sound /><Asleep me={me} /></>}<Button look="plain" onClick={async () => { await quitPush(); await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button>{app.install === 'ask' && <Button look="plain" onClick={install}>{t('app.install')}</Button>}{app.install === 'manual' && <p className="text-soft">{t('app.install.ios')}</p>}</div>
   return <MeContext.Provider value={me}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:p-3">{t('nav.skip')}</a>
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">

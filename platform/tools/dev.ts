@@ -10,6 +10,8 @@ import { createServer as vite } from 'vite'
 import { Db, secret, sha } from '../server/core.ts'
 import { workerFirst } from '../server/head.ts'
 import worker from '../server/index.ts'
+import { pushAddress } from '../server/vendors/push.ts'
+import { net } from '../server/vendors/shared.ts'
 import { roles } from '../server/bus.ts'
 import type { Role } from '../server/bus.ts'
 import { blank, migrate, open } from '../tests/rig.ts'
@@ -29,8 +31,11 @@ const dev = built ? null : await vite({ configFile: web + '/vite.config.ts', ser
 const rules: Record<string, string>[] = [], types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' }
 if (built) { let r: Record<string, string> | null = null; for (const l of String(readFileSync(web + '/dist/_headers')).split('\n')) if (/^\S/.test(l)) rules.push(r = { path: l.trim() }); else if (l.trim()) { const i = l.indexOf(':'); r![l.slice(0, i).trim()] = l.slice(i + 1).trim() } }
 if (built) rig.env.ASSETS = { fetch: async () => new Response(readFileSync(web + '/dist/index.html')) } as any
+// Messages to phones stop here. A made-up device must not reach a real push host.
+rig.env.ORIGIN ??= origin; const pushes: string[] = [], out = net.fetch; net.fetch = async (u, i) => pushAddress(u) ? (pushes.push(u), new Response(null, { status: 201 })) : out(u, i)
 createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', origin)
+  if (url.pathname === '/__dev/pushes') { res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(pushes)); return }
   if (url.pathname === '/__dev/login') {
     const w = rig.w[url.searchParams.get('market') === 'MY' ? 'MY' : 'ID'], as = url.searchParams.get('as') ?? 'owner', at = url.searchParams.get('at'), place = at === 'store' ? w.store : at === 'second' ? w.second : at === 'warehouse' ? w.warehouse : undefined
     if (fresh && (roles as string[]).includes(as)) w.who[as] ??= await staff(rig.env, w.entity, `${url.searchParams.get('market') ?? 'ID'}-${as}`.toLowerCase(), [[as as Role]], Date.now())
