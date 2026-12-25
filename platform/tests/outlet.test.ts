@@ -41,6 +41,15 @@ test('R036 one incoming delivery is not counted for two stores', async () => {
   const far = (await t.view('ID', 'far', 'reorder')).items; assert(far.length); assert(far.every((x: any) => x.location === w.second))
 })
 
+test('R036 units that wait for their check, or lie in the warehouse, are not bought again', async () => {
+  const w = t.w.ID, sku = w.sku.P02, depot = (await t.db.one("SELECT id FROM location WHERE entity=? AND kind='warehouse'", w.entity))!.id
+  const need = async () => (await t.view('ID', 'buyer', 'reorder')).items.filter((x: any) => x.sku === sku).reduce((a: number, x: any) => a + x.suggest, 0), before = await need(); assert(before > 4)
+  const lot = async (code: string) => (await t.do('ID', 'warehouse', 'lot.receive', { location: depot, sku, code, ownership: 'purchased', supplier: w.doc['supplier.veil'], unit_cost: 95000, expiry: '2028-12-31', good: 2, damaged: 0 })).id
+  const a = await lot('CHECK-1'); assert.equal(await need(), before - 2, 'waiting')
+  await t.db.batch([t.db.q("UPDATE lot SET state='released' WHERE id=?", a), t.db.q("UPDATE stock SET bucket='available' WHERE lot=?", a)]); assert.equal(await need(), before - 2, 'free in the warehouse')
+  const b = await lot('CHECK-2'); assert.equal(await need(), before - 4); await t.do('ID', 'safety', 'lot.reject', { id: b, reason: 'Leaks' }); assert.equal(await need(), before - 2, 'a rejected batch is bought again')
+})
+
 test('R061 a parcel cannot go over the limits its carrier accepted', async () => {
   const w = t.w.ID, lane = (max_units: number, max_ml: number) => t.approve('ID', 'warehouse', 'safety', 'lane', '', { carrier: 'Fictional carrier', service: 'Road', direction: 'outward', mode: 'road', from: 'Jakarta', to: 'Bandung', max_ml, max_units, fee: 18000, classification: 'Example', contract: 'Example', accepted: true, promise_days: 3, expires: '2027-06-01' })
   const wide = await lane(10, 100), few = await lane(1, 100), small = await lane(10, 1), { o, q } = await t.web('ID', [{ sku: w.sku.S01, qty: 2 }], { fulfil: 'delivery', lane: wide }, { address: 'Jalan Contoh 1, Bandung 40111' })
@@ -57,3 +66,9 @@ test('R053 a till cannot give out more cash than it holds, and managers see only
 })
 
 test('every journal balances and no stock is negative', () => t.balanced())
+
+test('R026 supplier bills belong to the company, and only capitals and spaces are ignored in their number', async () => {
+  const w = t.w.ID, po = (await t.do('ID', 'buyer', 'po.save', { supplier: w.doc['supplier.veil'], lines: [{ sku: w.sku.P02, ordered: 1, unit_cost: 95000 }] })).id, bill = (number: string) => t.do('ID', 'finance', 'po.invoice', { po, number, amount: 100 })
+  assert.equal((await bill('Inv 1-11')).duplicate, false); assert.equal((await bill('INV1-11')).duplicate, true); assert.equal((await bill('INV 11-1')).duplicate, false, 'another paper')
+  w.who.near = await staff(t.env, w.entity, 'id.near', [['buyer', w.second!], ['finance', w.second!]], t.now); await refuses(t.do('ID', 'near', 'po.invoice', { po, number: 'FAR-1', amount: 100 }), 'COMPANY_ONLY')
+})

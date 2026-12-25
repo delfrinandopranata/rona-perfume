@@ -63,6 +63,13 @@ export const storeViews: Record<string, View> = {
       return { now: c.now, today: marketDay(c), bills, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
     }
   },
+  // The last order of each product from a supplier that may still sell, however old it is.
+  bought: {
+    roles: buyRoles, async run(c, p) {
+      const money = c.has(...costRoles), rows = await c.db.all(`SELECT l.sku,l.min_units,l.unit_cost,o.supplier,o.terms FROM json_each(?2) w JOIN po o ON o.id=(SELECT p.id FROM po_line x INDEXED BY po_line_sku CROSS JOIN po p ON p.id=x.po AND p.entity=?1 JOIN doc d ON d.id=p.supplier AND d.kind='supplier' AND d.state='approved' AND d.expires>?3 WHERE x.sku=w.value ORDER BY p.number DESC LIMIT 1) JOIN po_line l ON l.po=o.id AND l.sku=w.value`, c.entity, JSON.stringify([...new Set((p.skus ?? '').split(','))].slice(0, 500)), c.now)
+      return { items: rows.map(({ unit_cost, ...r }) => ({ ...r, ...(money ? { unit_cost } : {}) })) }
+    }
+  },
   lot: {
     roles: all, async run(c, p) {
       const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles), [from, to, at] = whereabouts(c)

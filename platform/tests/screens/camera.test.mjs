@@ -69,7 +69,7 @@ test('R054 prices show per product, the basket survives another screen and chang
   await beam(p, my.S01); await see(p, 'Pagi 30 ml'); await beam(p, my.S01); await p.waitForFunction(() => document.querySelector('main li .text-lg')?.innerText === '2'); await see(p, /RM\s?[\d.,]+ each/)
   await p.getByRole('link', { name: 'Stock and lots' }).first().click(); await see(p, 'Only released lots can be sold.'); await p.goBack(); await see(p, 'Your basket from before is still here.'); assert.equal(await p.locator('main li .text-lg').first().innerText(), '2')
   await button(p, 'Take payment').click(); const d = dialog(p), quick = d.getByRole('button', { name: /^RM/ }); await quick.last().click(); await see(d, /^Change RM/); await button(d, 'Complete sale').click()
-  await see(p, /^Give RM.* change$/); sale = p.url().split('/orders/')[1].split('/')[0]
+  await see(p, /^Give RM.* change$/); await see(p, 'Cash received'); assert.match(await p.locator('article.receipt').innerText(), /Cash received\s*RM[^]*Change\s*RM/, 'the first receipt names what was handed over'); sale = p.url().split('/orders/')[1].split('/')[0]
   await beam(p, my.S01); await p.waitForURL(/staff\/till$/); await p.waitForFunction(() => document.querySelector('main li .text-lg')?.innerText === '1')
   await p.evaluate(() => document.activeElement?.blur?.()); await p.keyboard.press('F2'); await p.keyboard.type('Sela'); await p.locator('section li button').filter({ hasText: 'Sela 30 ml' }).first().click(); await button(p, 'One more Sela 30 ml').waitFor(); await p.waitForFunction(() => !document.getElementById('till-pay').disabled); await p.keyboard.press('F8'); await see(dialog(p), /^RM/)
 })
@@ -80,7 +80,7 @@ test('R054 a new product shuts "Take payment" in the same moment, until its pric
   await p.waitForFunction(() => !document.getElementById('till-pay').disabled); await p.keyboard.press('F8'); await see(dialog(p), /^RM/)
 })
 test('R055 the receipt fits 80 mm and 58 mm rolls, prints alone and its bars read back', async () => {
-  const p = await person(plain, 'manager', `/staff/orders/${sale}/receipt`, 'MY'); await see(p, 'Copy'); const o = await api(p, 'order?id=' + sale)
+  const p = await person(plain, 'manager', `/staff/orders/${sale}/receipt`, 'MY'); await see(p, 'Copy'); assert.ok(!(await p.locator('article.receipt').innerText()).includes('Cash received')); const o = await api(p, 'order?id=' + sale)
   await p.emulateMedia({ media: 'print' })
   for (const mm of [80, 58]) {
     await p.setViewportSize({ width: Math.floor((mm - 6) / 25.4 * 96), height: 900 })
