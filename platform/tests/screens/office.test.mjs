@@ -106,6 +106,10 @@ test('each desk role starts its day from its own pages, and a page with one part
 test('on a phone the office lists take short rows, and a market lists its own product file only', async () => {
   const o = await person('owner', '/staff/people', 390), row = o.getByRole('table', { name: 'Staff access' }).locator('tbody tr').first(); await row.waitFor(); assert.ok((await row.boundingBox()).height < 130, 'a person takes a short row'); await row.getByRole('button', { name: 'Change access' }).click(); await dialog(o).getByLabel('Role').first().waitFor(); await wide(o)
   await o.goto(base + '/staff/audit'); const first = o.locator('main tbody tr').first(); await first.waitFor(); assert.ok((await first.boundingBox()).height < 100, 'an entry takes a short row'); await first.getByRole('button').click(); await dialog(o).getByText('Object', { exact: true }).first().waitFor(); await wide(o)
+  // No list shows an internal number, also while the names are still on their way.
+  await o.route(/api\/v1\/staff\/(organisation|catalogue)(\?|$)/, async r => { await new Promise(ok => setTimeout(ok, 1500)); await r.continue().catch(() => {}) })
+  for (const to of ['/staff/audit', '/staff/people', '/staff/partners?part=suppliers']) { await o.goto(base + to); await o.locator('main tbody tr').first().waitFor(); assert.doesNotMatch(await o.locator('main').innerText(), /\b[a-z]{1,2}_[0-9a-f]{18}\b/, to) }
+  await o.unroute(/api\/v1\/staff\/(organisation|catalogue)(\?|$)/)
   await o.goto(base + '/staff/organisation'); await o.locator('main tbody tr').first().waitFor(); assert.ok((await o.locator('main tbody tr').first().boundingBox()).height < 110); await wide(o); await o.context().close()
   for (const [market, own, other] of [['MY', 'NPRA', 'BPOM'], ['ID', 'BPOM', 'NPRA']]) { const p = await person('safety', '/staff/records', 390, market); await p.locator('main').getByRole('link', { name: new RegExp(own) }).first().waitFor(); assert.equal(await p.locator('main').getByRole('link', { name: new RegExp(other) }).count(), 0, market); await p.context().close() }
 })

@@ -102,6 +102,8 @@ export function useNeeds(shapes: Shapes, v: Row, error?: ApiError | null) {
   return { form, need, /** True when nothing is missing, so the form can go. */ whole: () => { const ok = !missing(shapes, v).length; set(ok ? 0 : tried + 1); return ok } }
 }
 /** A stored value as people read it: names for ids, words for codes, money and volume in everyday units. */
+/** An internal number, such as a store's. People never see one: until its name is here, dots stand in. */
+export const inside = /^[a-z]{1,2}_[0-9a-f]{18}$/
 export function show(k: string, v: unknown, picks: Picks, currency: string, all: Row = {}): string {
   if (k === 'components' && Array.isArray(v) && v.every(x => typeof x === 'string')) return v.map(l => { const x = part(l); return `${x.name} ${num(x.qty)} × ${money(x.cost, currency)}${x.kept < 10000 ? ` (${t('bm.kept').toLowerCase()} ${percent(x.kept)})` : ''}` }).join('; ') + `. ${t('bm.sum')} ${money(partsCost(v), currency)}`
   if (Array.isArray(v)) return v.map(x => x && typeof x === 'object' ? Object.entries(x).map(([a, b]) => `${fieldName(a)}: ${show(a, b, picks, currency)}`).join(', ') : show(k, x, picks, currency)).join('; ') || '–'
@@ -109,7 +111,7 @@ export function show(k: string, v: unknown, picks: Picks, currency: string, all:
   if (v === undefined || v === null || v === '') return '–'
   if (typeof v === 'number') return figure(k, all) === 'percent' ? percent(v) : figure(k, all) ? money(v, currency) : k.endsWith('_ul') ? volume(v) : String(v)
   if (typeof v === 'object') return Object.entries(v).map(([a, b]) => `${fieldName(a)}: ${show(a, b, picks, currency)}`).join(', ')
-  return picks[k]?.find(o => o.value === v)?.label ?? (has(`v.${k}.${v}`) ? t(`v.${k}.${v}`) : /^\d{4}-\d\d-\d\d$/.test(String(v)) ? date(String(v)) : String(v))
+  return picks[k]?.find(o => o.value === v)?.label ?? (has(`v.${k}.${v}`) ? t(`v.${k}.${v}`) : /^\d{4}-\d\d-\d\d$/.test(String(v)) ? date(String(v)) : picks[k] && inside.test(String(v)) ? '…' : String(v))
 }
 const inView = (e: HTMLElement | null) => e?.scrollIntoView({ block: 'center' })
 /** Someone else saved the record while this form was open. What both changed stays as typed here, the rest takes their values, and the list says what they changed. */
