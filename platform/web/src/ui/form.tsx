@@ -9,7 +9,7 @@ import { Button, Check, Field, Input, Select, Textarea, cn, fieldName, problem, 
 export interface Shape { t: 'text' | 'id' | 'int' | 'time' | 'bool' | 'one' | 'list' | 'day' | 'obj' | 'any'; min?: number; max?: number; of?: any; optional?: boolean }
 export type Shapes = Record<string, Shape>
 export type Picks = Record<string, { value: string; label: string }[]>
-export const cash = new Set(['amount', 'unit_cost', 'fee', 'freight', 'budget', 'credit_limit', 'deposit', 'min_basket', 'cost_target', 'float', 'price', 'worth'])
+export const cash = new Set(['amount', 'unit_cost', 'fee', 'freight', 'budget', 'credit_limit', 'deposit', 'min_basket', 'cost_target', 'float', 'price'])
 export const word = (field: string, v: unknown) => { const k = `v.${field}.${v}`; return has(k) ? t(k) : String(v).replaceAll('_', ' ') }
 const pad = (n: number) => String(n).padStart(2, '0')
 /** Amount entry in whole currency units. Emits the server's smallest unit, or null while the text is unclear. */
