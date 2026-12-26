@@ -5,7 +5,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 ## State
 
 - The server covers all 30 modules, with 56 staff addresses and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
-- Revision `96f321b` (pull request 68, 2026-12-26): on GitHub all 846 server tests, 252 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. `specs/status.json` names the evidence for each requirement.
+- Round 20 (pull requests up to 69, 2026-12-26): all 846 server tests, 275 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. The contrast check in `platform/tests/shop-browser.test.ts` failed twice on two different pages and then passed in four runs of the whole file; the cause is unknown, and the test now prints the colours it read. `specs/status.json` names the evidence for each requirement.
 - `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`. The logs of the five check jobs of a merged pull request serve too (`gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`), once the time stamps in front of each line are taken off. The tool notes the checked-out revision, so check out the one that was tested; never edit it by hand to a better state.
 - Each blocked or waiting requirement names its reason and next action in that file.
 - Nothing in the software is known to be missing for the 34 open requirements. Each waits for a person, a contract, a device or a seller account.
