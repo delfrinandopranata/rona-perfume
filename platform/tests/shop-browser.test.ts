@@ -64,6 +64,11 @@ for (const [where, l] of [['id/id', 0], ['id/en', 2], ['my/ms', 1]] as const) te
   assert.deepEqual(wrong, []); assert(new Set(seen).size >= 13, seen.join('; ')); await ctx.close()
 })
 
+test('with reduced motion the menu changes colour together with its ground', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(1440, 800); await page.addInitScript("window.pairs = new Set(); const look = () => { const a = document.querySelector('header nav a:last-child'); if (a) pairs.add(getComputedStyle(a.closest('[class*=bg-]')).backgroundColor + ' ' + getComputedStyle(a).color); requestAnimationFrame(look) }; look()")
+  for (const p of ['finder', 'sets', 'scent/trio']) { await page.goto(`${x.base}/my/ms/${p}`); await ready(page); await page.waitForTimeout(200); const pairs = await page.evaluate<string[]>('[...pairs]'); assert(pairs.includes('rgb(88, 25, 35) rgb(251, 247, 240)'), pairs.join()); assert(!pairs.includes('rgb(88, 25, 35) rgb(48, 38, 33)'), `${p}: dark words on the dark ground`) }
+  assert.deepEqual(wrong, []); await ctx.close()
+})
 test('R048 a product is shared by its clean address, and the page keeps the name the server gave it', { skip }, async () => {
   const { ctx, page, wrong } = await visit(390), s = say(2); await page.addInitScript("window.sent = []; Object.defineProperty(navigator, 'share', { configurable: true, value: async x => { sent.push(x) } })")
   await page.goto(`${x.base}/id/en/scent/pagi?from=someone`); await ready(page); const go = page.getByRole('button', { name: s('share'), exact: true }); await go.click(); await until(page, 'sent.length === 1')
