@@ -27,7 +27,7 @@ test('R089 releasing a held lot never puts an opened return back on sale', async
   const w = t.w.ID, id = await lot('S01', 3, 100), sale = await t.sale('ID', w.sku.S01), rma = await comeBack(sale.id, id, 'opened')
   await t.do('ID', 'safety', 'lot.hold', { id, reason: 'Label question' }); await t.do('ID', 'safety', 'lot.release', { id, reason: 'Label confirmed' })
   assert.equal(await t.qty(id, 'available'), 2); assert.equal(await t.qty(id, 'quarantine'), 1)
-  await refuses(t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.store, from: 'quarantine', to: 'disposed', qty: 1, reason: 'Tidy shelf' }), 'RETURN_OPEN')
+  await refuses(t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.store, from: 'quarantine', to: 'disposed', qty: 1, reason: 'Tidy shelf' }), 'RETURN_OPEN'); await refuses(t.dual('ID', 'warehouse', 'safety', 'stock.move', { lot: id, location: w.store, from: 'quarantine', to: 'available', qty: 1, reason: 'Looks fine' }), 'RETURN_OPEN')
   await t.do('ID', 'manager', 'rma.close', { id: rma, disposition: 'dispose', location: w.store, reason: 'Opened' })
   assert.equal(await t.qty(id, 'quarantine'), 0)
   await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: w.store, from: 'available', to: 'damaged', qty: 2, reason: 'Clear test lot' })

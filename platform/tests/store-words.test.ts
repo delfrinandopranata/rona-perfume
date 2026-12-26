@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
+import { registry } from '../server/bus.ts'
+import '../server/index.ts'
 import { kinds } from '../server/kinds.ts'
 
 const src = import.meta.dirname + '/../web/src/', read = (p: string) => readFileSync(src + p, 'utf8')
@@ -43,4 +45,24 @@ test('states the database allows have words', () => {
   const states = (table: string, column = 'state') => { const body = sql.slice(sql.indexOf(`CREATE TABLE ${table}(`)), m = new RegExp(`\\b${column} TEXT NOT NULL CHECK\\(${column} IN \\(([^)]+)\\)`).exec(body); assert.ok(m, table); return [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]) }
   const want = [...states('parcel').map(s => 'parcel.' + s), ...states('rma').map(s => 'rma.' + s), ...states('shift').map(s => 'shift.' + s), ...states('booking').map(s => 'visit.' + s), ...states('recall_item').map(s => 'rcl.s.' + s), ...states('hold').map(s => 'hold.' + s), ...states('lot').map(s => 'state.' + s), ...states('orders').map(s => 'state.' + s), ...states('orders', 'pay').map(s => 'state.' + s), ...states('orders', 'fulfil').map(s => 'fulfil.' + s)]
   assert.deepEqual(want.filter(k => !known.has(k)), [])
+})
+test('whatever a command or a record takes can be told in words, in the audit trail and to the person who approves', () => {
+  // These choices keep their words with the screen they come from.
+  assert.ok(Object.keys(registry).length > 90); const missing = new Set<string>(), at: Record<string, string[]> = { key: ['st.'], ops: ['ch.may.'], as: ['bu.'], from: ['bucket.'], to: ['bucket.', 'state.'], state: ['state.'] }
+  const walk = (k: string, s: any) => {
+    if (s?.t === 'one' && !['route', 'channel', 'channels', 'slice'].includes(k)) for (const v of s.of) if (typeof v === 'string' && !['v.' + k + '.', ...at[k] ?? []].some(p => known.has(p + v))) missing.add(`v.${k}.${v}`)
+    if (s?.t === 'list') walk(k, s.of); if (s?.t === 'obj') for (const [a, b] of Object.entries(s.of)) field(a, b)
+  }
+  const field = (k: string, s: any) => { if (!known.has('f.' + k)) missing.add('f.' + k); walk(k, s) }
+  for (const c of [...Object.values(registry).map(x => x.input), ...Object.values(kinds).map(x => x.fields)]) for (const [k, check] of Object.entries(c)) field(k, check.shape)
+  assert.deepEqual([...missing], [])
+})
+test('whoever is refused reads why, never a code', () => {
+  // A person never meets these: a broken request, a setting only the installer sees, a race inside a scheduled job, or the name of a quota mode. Fields and missing records share a sentence of their own.
+  const inside = new Set(['INPUT', 'JSON', 'METHOD', 'ORIGIN', 'CONTENT_TYPE', 'IDEMPOTENCY_KEY', 'APP_KEY_MISSING', 'SEAL', 'REFERENCE', 'LEASE', 'TABLE', 'UNKNOWN_COMMAND', 'UNKNOWN_VIEW', 'PRESERVE', 'BLOCK']), missing = new Set<string>(), root = import.meta.dirname + '/../server/'
+  for (const f of readdirSync(root, { recursive: true }).map(String).filter(f => f.endsWith('.ts') && f !== 'public.ts' && f !== 'usage.ts')) for (const l of readFileSync(root + f, 'utf8').split('\n')) for (const m of l.matchAll(/(new Fail\(|guard\(|, )'([A-Z][A-Z_0-9]{2,})'(?:, (\d+))?/g)) {
+    if (m[1] === ', ' && !/need\((?:(?!; ).)*$/.test(l.slice(0, m.index))) continue
+    if (m[3] !== '404' && !inside.has(m[2]) && !known.has('err.' + m[2])) missing.add(`${f}: ${m[2]}`)
+  }
+  assert.deepEqual([...missing], [])
 })

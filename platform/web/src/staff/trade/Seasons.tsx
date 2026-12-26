@@ -2,13 +2,13 @@
 import { useState } from 'react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, num } from '../../lib/format.ts'
+import { date, dayAt, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Badge, Dialog, Facts, Page, Ready, State, Table } from '../../ui/index.tsx'
 import { Edit, Flow, Focus, daysTo } from '../office/parts.tsx'
 
 export default function Seasons() {
-  useLang(); const d = useView('docs', { kind: 'season' }), media = useView('choices'), skus = useView('catalogue'), [on, set] = useState<string | null>(null), today = new Date().toISOString().slice(0, 10)
+  useLang(); const d = useView('docs', { kind: 'season' }), media = useView('choices'), skus = useView('catalogue'), [on, set] = useState<string | null>(null), today = dayAt()
   const pictures = ((media.data?.pictures ?? []) as Row[]).map(m => ({ value: m.id as string, label: m.path + ' · ' + date(m.expires) })), picks = { imagery: pictures, sku: ((skus.data?.items ?? []) as Row[]).filter(k => k.kind === 'kit' || k.kind === 'bottle').map(k => ({ value: k.id, label: k.name + ' · ' + k.code })) }, hints = { imagery: t('se.imagery.hint'), promise_note: t('se.promise.hint') }
   return <Page title={t('nav.seasons')} lead={t('se.lead')} action={<Edit kind="season" label={t('se.new')} look="primary" size="md" picks={picks} hints={hints} after={d.reload} />}><Ready of={d} empty={x => !x.items.length && t('none')}>{x => { const s = (x.items as Row[]).find(r => r.id === on), next = (x.items as Row[]).filter(r => r.state !== 'retired' && r.data.cutoff >= today).sort((a, b) => a.data.cutoff.localeCompare(b.data.cutoff))[0]; return <>
     {next && <Focus label={t('se.next', { event: next.data.event })} value={t('se.days', { n: num(daysTo(next.data.cutoff)) })} facts={[{ label: t('f.cutoff'), value: date(next.data.cutoff) }, { label: t('f.promise'), value: date(next.data.promise) }, { label: t('f.pack_capacity'), value: num(next.data.pack_capacity) }]} />}

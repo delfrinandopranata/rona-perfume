@@ -4,10 +4,13 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 
 ## State
 
-- The server covers all 30 modules, with 40 staff screens and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
-- At round 19 all 826 server tests and 258 browser, phone and screen tests pass, and the recovery rehearsal passes. `specs/status.json` names the evidence for each requirement.
-- `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`; never edit it by hand to a better state.
+- The server covers all 30 modules, with 56 staff addresses and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
+- Revision `96f321b` (pull request 68, 2026-12-26): on GitHub all 846 server tests, 252 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. `specs/status.json` names the evidence for each requirement.
+- `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`. The logs of the five check jobs of a merged pull request serve too (`gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`), once the time stamps in front of each line are taken off. The tool notes the checked-out revision, so check out the one that was tested; never edit it by hand to a better state.
 - Each blocked or waiting requirement names its reason and next action in that file.
+- Nothing in the software is known to be missing for the 34 open requirements. Each waits for a person, a contract, a device or a seller account.
+- Next command when one of them arrives: `node platform/tests/days.ts` for a change to stock or money, otherwise the test file of its area, then a pull request.
+- Pictures of the shop on every width: `SHOTS=<folder> node --test platform/tests/shop-browser.test.ts`, after a build.
 - The staff phone tests take two minutes per language. They are one file each, so run them side by side.
 
 ## Pull requests
@@ -23,7 +26,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 
 A role held for one store reads and changes only that store. A command says so in one of three ways: `place` names the store, `c.at(...)` checks it inside, or `wide` asks for a role held for the whole company (`'asker'` lets the second person come from one store). A view uses `wide`, `within` or `scoped`. Two exceptions are deliberate: customers may bring goods back to any store, and a manager of one store may stop all sales in an emergency but not start them again. `tests/acceptance/server/scope.test.ts` and `acts.test.ts` try every read and every action as staff of another store, so a new one without a limit fails there.
 
-Waiting for the test site: migrations 0025, 0026 and 0027 are not applied there yet. `npm run platform:deploy` applies them.
+Waiting for the test site: everything from pull request 40 on, with migration 0036. The site's health address names the revision it runs. `npm run platform:deploy` applies every missing migration. The next free migration number is 0037.
 
 ## Conventions
 

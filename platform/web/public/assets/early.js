@@ -24,7 +24,7 @@
     const put = () => { if (!document.documentElement.dataset.field) return; if (document.body && getComputedStyle(document.documentElement).getPropertyValue('--field')) document.body.append(all); else requestAnimationFrame(put) }; put()
   }
   // The shell takes this off again once the page itself stands.
-  if (first) { document.documentElement.dataset.field = first; bottle(first); if (innerWidth >= 375 && (home || innerWidth < 1024) && getComputedStyle(document.documentElement).fontSize === '16px') stage() }
+  if (first) { document.documentElement.dataset.field = first; bottle(first); if (innerWidth >= 360 && (home || innerWidth < 1024) && getComputedStyle(document.documentElement).fontSize === '16px') stage() }
   const url = '/api/v1/shop/catalogue?market=' + at[1].toUpperCase(), asked = fetch(url, { credentials: 'same-origin' }); window.ronaEarly = { [url]: asked }
   asked.then(r => r.clone().json()).then(({ items }) => {
     const own = items.filter(i => i.own && i.kind === 'bottle'); if (slug !== undefined) bottle((home ? own.sort((a, b) => b.brightness - a.brightness)[0] : own.find(i => i.slug === slug))?.family)

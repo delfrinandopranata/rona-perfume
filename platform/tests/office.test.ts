@@ -321,3 +321,13 @@ for (const m of markets) test(`R006 ${m}: a role in one store is offered no comp
     const f = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data }); await assert.rejects(r.view(m, 'near-finance', 'doc', { id: f.id })); await refuses(r.do(m, 'near-owner', 'doc.move', { id: f.id, rev: 1, to: 'approved', reason: 'Checked' }), 'COMPANY_ONLY')
   } finally { await r.close() }
 })
+
+test('an entry in the books names its order, lot or till, and only within its own company', async () => {
+  const t = await open(); try {
+    const w = t.w.ID, sale = await t.sale('ID', w.sku.S02), number = (await t.db.one('SELECT number FROM orders WHERE id=?', sale.id))!.number, shift = (await t.view('ID', 'cashier', 'till')).shift.id
+    await t.do('ID', 'cashier', 'shift.cash', { shift, kind: 'paid_in', amount: 1000, reason: 'Change' }); const { entries } = await t.view('ID', 'finance', 'books'), of = (kind: string) => entries.filter((e: Row) => e.ref.startsWith(kind + ':'))
+    for (const kind of ['fulfil', 'tender']) assert.deepEqual([of(kind)[0].about, of(kind)[0].order], [number, sale.id], kind)
+    const lot = of('receive').find((e: Row) => e.lot === w.lot.S02); assert.match(lot.about, /Sela · /); assert.ok(of('receive').every((e: Row) => e.about && e.lot)); assert.match(of('cash')[0].about, / · /)
+    const led = await t.view('ID', 'finance', 'ledger', { account: 'inventory', ym: entries[0].day.slice(0, 7) }); assert.ok(led.items.every((e: Row) => e.about)); assert.ok(!JSON.stringify((await t.view('MY', 'finance', 'books')).entries).includes(number))
+  } finally { await t.close() }
+})
