@@ -21,7 +21,7 @@ async function visit(width: number, height = 900) {
 }
 async function sound(page: Page, name: string) {
   const over = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth'); assert(over <= 0, `${name}: ${over}px wider than the screen`)
-  await page.evaluate(axe); const bad = await page.evaluate<string[]>("axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then(r => r.violations.map(v => v.id + ': ' + v.nodes.slice(0, 3).map(n => n.html.slice(0, 160)).join(' | ')))"); assert.deepEqual(bad, [], name)
+  await page.evaluate(axe); const bad = await page.evaluate<string[]>("axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then(r => r.violations.map(v => v.id + ': ' + v.nodes.slice(0, 3).map(n => n.html.slice(0, 160) + (n.any[0]?.data?.contrastRatio ? ` ${n.any[0].data.fgColor} on ${n.any[0].data.bgColor}` : '')).join(' | ')))"); assert.deepEqual(bad, [], name)
   if (shots) await page.screenshot({ path: `${shots}/${name.replace(/\W+/g, '-')}.png`, fullPage: true })
 }
 /** Waits for a condition in the page. Playwright's own way uses eval, which the site's script policy forbids. */
