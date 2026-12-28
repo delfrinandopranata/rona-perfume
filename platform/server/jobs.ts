@@ -67,6 +67,9 @@ export async function dispatch(env: Env, now: number, only = '') {
   return { sent, unknown }
 }
 const trouble = (e: unknown) => e instanceof Timeout ? 'timeout, state unknown' : e instanceof Busy ? 'busy' : e instanceof Fail ? e.code : 'read failed'
+// A shop takes seconds to answer. Someone may pause it, or take its rights away, in the meantime.
+const PAUSED = 'CONNECTION_PAUSED', isPaused = (e: unknown) => e instanceof Fail && e.code === PAUSED
+const stillLive = (c: Ctx, id: string) => c.guard(PAUSED, "EXISTS(SELECT 1 FROM connection WHERE id=? AND mode IN ('limited','monitored') AND grant_state='verified')", id)
 /** Reads the order behind each stored notification. An order that was also polled is recognised line by line and reserves once. */
 export async function hear(env: Env, now: number) {
   const db = new Db(env.DB); let n = 0
@@ -79,7 +82,7 @@ export async function hear(env: Env, now: number) {
     const twin = o.origin !== routes[x.route].origin && await db.one('SELECT 1 FROM connection WHERE entity=? AND namespace=? AND shop=? AND origin=? AND id<>?', x.entity, x.namespace, x.shop, o.origin, x.id)
     // The shop's other storefront has its own connection and hears the same notification.
     if (twin || !o.lines.length) { await db.batch([settle('done')]); continue }
-    try { const c = await systemCtx(env, x.entity, now); await ingest(c, x, o); await db.batch([...c.stmts, settle('done')]); n++ } catch (e) { if (!(e instanceof Fail)) throw e; const c = await systemCtx(env, x.entity, now); await stopWrites(c, x, e.code); await db.batch([...c.stmts, settle('review'), db.q('UPDATE connection SET last_error=? WHERE id=?', 'orders held: ' + e.code, x.id)]) }
+    try { const c = await systemCtx(env, x.entity, now); stillLive(c, x.id); await ingest(c, x, o); await db.batch([...c.stmts, settle('done')]); n++ } catch (e) { if (isPaused(e)) continue; if (!(e instanceof Fail)) throw e; const c = await systemCtx(env, x.entity, now); await stopWrites(c, x, e.code); await db.batch([...c.stmts, settle('review'), db.q('UPDATE connection SET last_error=? WHERE id=?', 'orders held: ' + e.code, x.id)]) }
   }
   return n
 }
@@ -90,7 +93,7 @@ export async function pull(env: Env, now: number) {
     try {
       const page = await t.page(x.id, x.cursor, { env, now }); let ok = true
       // Read and shadow modes compare only. Reservations start in limited mode.
-      if (['limited', 'monitored'].includes(x.mode)) for (const o of page.orders) { const c = await systemCtx(env, x.entity, now); try { await ingest(c, x, o); await db.batch(c.stmts); n++ } catch (e) { if (!(e instanceof Fail)) throw e; ok = false; const h = await systemCtx(env, x.entity, now); await stopWrites(h, x, e.code); await db.batch([...h.stmts, db.q("INSERT INTO inbox(connection,event,kind,ref,revision,state,at) VALUES(?,?,'order',?,0,'review',?) ON CONFLICT(connection,event) DO UPDATE SET state='review',at=excluded.at", x.id, 'held:' + o.ext + ':' + e.code, o.ext, now)]) } }
+      if (['limited', 'monitored'].includes(x.mode)) for (const o of page.orders) { const c = await systemCtx(env, x.entity, now); try { stillLive(c, x.id); await ingest(c, x, o); await db.batch(c.stmts); n++ } catch (e) { if (isPaused(e)) return n; if (!(e instanceof Fail)) throw e; ok = false; const h = await systemCtx(env, x.entity, now); await stopWrites(h, x, e.code); await db.batch([...h.stmts, db.q("INSERT INTO inbox(connection,event,kind,ref,revision,state,at) VALUES(?,?,'order',?,0,'review',?) ON CONFLICT(connection,event) DO UPDATE SET state='review',at=excluded.at", x.id, 'held:' + o.ext + ':' + e.code, o.ext, now)]) } }
       // The cursor moves only after the whole page is stored or held for review.
       await db.batch([db.q("UPDATE connection SET cursor=?,last_ok=?,last_try=?,last_error=? WHERE id=?", page.cursor, now, now, ok ? '' : 'orders held', x.id)])
     } catch (e) { await db.batch([db.q('UPDATE connection SET last_try=?,last_error=? WHERE id=?', now, trouble(e), x.id)]) }

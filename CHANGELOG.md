@@ -28,6 +28,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A marketplace order in which two lines of one product are both short keeps both cases. Before, cancelling one line closed the other's case too, so the order could be sent with bottles missing, and bottles found later all went to the first line.
 - An order file that is rejected while it is being applied takes in no more orders.
 - Two people who set the same hours of one adviser, or answer the same doubled barcode, at the same moment no longer overrule each other unseen.
+- A name, a note or a question that a customer sends while staff erase or merge their profile is refused, so it does not come back into the records.
+- A marketplace shop that is paused while it is answering takes in no order. The order comes in when the shop runs again.
 
 ## [0.27.0] - 2026-12-28
 

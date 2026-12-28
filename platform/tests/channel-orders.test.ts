@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { T0, iso, refuses } from './rig.ts'
 import { conn, csv, fresh, line, live, load, real, t, vendor } from './channel-rig.ts'
 import { transports } from '../server/adapters.ts'
-import { dispatch, pull } from '../server/jobs.ts'
+import { dispatch, hear, pull } from '../server/jobs.ts'
 import { Fail, meter } from '../server/core.ts'
 import { applyImport } from '../server/commands/channels.ts'
 import type { Row } from '../server/core.ts'
@@ -103,4 +103,13 @@ test('R084 and R085 a corrected payout keeps the money that came in, and its exp
   await explain(2, 'fees:service'); assert.equal(await moved('suspense'), 0); assert.equal(await moved('fees:service'), 900); assert.equal((await open()).length, 0)
   await imp([gross]); for (const a of ['suspense', 'fees:service']) assert.equal(await moved(a), 0, a); assert.equal((await open()).length, 0); await t.balanced()
   await refuses(t.do('ID', 'finance', 'bank.match', { bank, targets: [{ kind: 'statement', id: s.id, amount: 1 }] }), 'BANK')
+})
+test('R065 a shop paused while it answers takes in no order, and the same order comes in once it runs again', async () => {
+  await fresh(); const v = vendor('shopee', 'alpha', 'ID'), id = await live('ID', 'shopee-id'), f = transports.shopee!, page = f.page, get = f.getOrder; v.orders = [{ ext: 'PAUSE-1', origin: 'shopee', currency: 'IDR', lines: [line('1')] }]
+  let pauses = 0; const orders = async () => (await t.db.one("SELECT count(*) n FROM ext_line WHERE ext_order LIKE 'PAUSE-%'"))!.n, pause = async () => { await t.do('ID', 'channels', 'connection.mode', { id, to: 'paused', ops: [], reason: 'Festival' }).catch(e => { throw Error('not paused: ' + e.code) }); pauses++ }, inbox = async (state: string) => (await t.db.one('SELECT count(*) n FROM inbox WHERE connection=? AND state=?', id, state))!.n
+  await t.db.batch([t.db.q("INSERT INTO inbox(connection,event,kind,ref,revision,state,at) VALUES(?,'e1','order','PAUSE-1',0,'new',?)", id, t.now)])
+  const again = async () => { await t.db.batch([t.db.q("UPDATE connection SET mode='limited',ops='[\"order_read\"]',last_try=0 WHERE id=?", id)]); f.page = page; f.getOrder = get }, before = (await conn('ID', 'shopee-id')).cursor
+  f.getOrder = async (...a) => { const o = await get(...a); await pause(); return o }; assert.equal(await hear(t.env, t.now), 0); assert.equal(await orders(), 0); assert.equal(await inbox('new'), 1, 'the notification waits'); await again()
+  f.page = async (...a) => { const p = await page(...a); await pause(); return p }; assert.equal(await pull(t.env, t.now), 0); assert.equal(await orders(), 0); assert.equal(await inbox('review'), 0); assert.equal((await conn('ID', 'shopee-id')).cursor, before, 'the page is read again'); await again()
+  assert.equal(pauses, 2); assert.equal(await pull(t.env, t.now), 1); assert.equal(await orders(), 1); await hear(t.env, t.now); assert.equal(await inbox('done'), 1); assert.equal(await orders(), 1)
 })
