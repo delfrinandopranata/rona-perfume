@@ -2,6 +2,7 @@
 import { sweep } from '../../../platform/server/jobs.ts'
 import { DAY } from '../../../platform/server/core.ts'
 import { cancel, quote, submit } from '../../../platform/server/public.ts'
+import { applyImport } from '../../../platform/server/commands/channels.ts'
 import { act, meet, meetEarly, settle } from '../lib/meet.ts'
 import type { Act } from '../lib/meet.ts'
 import { assert, check, collected, hire, key, lookup } from '../lib/platform.ts'
@@ -141,4 +142,30 @@ check('R037.1', 'two people who save the contents of one set at once do not mix 
   fresh(r); const { sku } = r.w.ID, save = (who: string, components: Row[]) => act(r, 'ID', who, 'recipe.save', { kit: sku.D01, components }), last = () => r.db.all('SELECT component,units FROM recipe WHERE kit=?1 AND edition=(SELECT max(edition) FROM recipe WHERE kit=?1)', sku.D01)
   const parts = await last(); assert(parts.length > 1); const x = await meet(r, save('studio', [{ sku: parts[0].component, units: 2 }]), save('buyer', [{ sku: parts[1].component, units: 3 }])); assert.equal(x.second.code, 'done', x.codes.join()); assert.equal(x.first.code, 'STALE'); assert.deepEqual((await last()).map(y => [y.component, y.units]), [[parts[1].component, 3]])
   assert.equal((await settle(save('studio', [{ sku: parts[0].component, units: 1 }, { sku: parts[0].component, units: 1 }])(r.env, r.now))).code, 'TWICE')
+})
+check('R066.1', 'an order file that a colleague rejects while it is applied takes in nothing more', async r => {
+  fresh(r); const head = 'route,shop,order,line,listing,units,unit_amount,currency', rows = Array.from({ length: 5 }, (_, i) => `shopee-id,alpha,HALT-${i},1,I1,1,389000,IDR`), stage = async (more: string[]) => (await r.do('ID', 'channels', 'import.stage', { connection: r.w.ID.conn['shopee-id'], csv: [head, ...more].join('\n') + '\n' })).id as string
+  const apply = (id: string): Act => (env, now) => applyImport(env, r.w.ID.who.channels, id, now), reject = (id: string) => act(r, 'ID', 'channels', 'import.reject', { id, reason: 'Wrong file' }), state = async (id: string) => (await one(r, 'SELECT state FROM import_batch WHERE id=?', id)).state, taken = async () => (await one(r, "SELECT count(*) n FROM ext_line WHERE ext_order LIKE 'HALT-%'")).n
+  const a = await stage(rows), x = await meet(r, apply(a), reject(a)); assert.deepEqual(x.codes, ['IMPORT', 'done']); assert.equal(await taken(), 0); assert.equal(await state(a), 'rejected'); assert.equal((await one(r, "SELECT count(*) n FROM inbox WHERE state='review'")).n, 0, 'a rejected file leaves no order waiting')
+  const b = await stage([rows[0]]), y = await meet(r, reject(b), apply(b)); assert.deepEqual(y.codes, ['IMPORT', 'done']); assert.equal(await state(b), 'applied'); assert.equal(await taken(), 1); await steady(r)
+})
+check('R066.1 R050.1', 'two lines of one product that are both short stay two cases', async r => {
+  fresh(r); const w = r.w.ID, head = 'route,shop,order,line,listing,units,unit_amount,currency,variation,pickup_point,attribution,revision,status,deadline'
+  const send = async (rows: string[]) => { const b = await r.do('ID', 'channels', 'import.stage', { connection: w.conn['shopee-id'], csv: [head, ...rows].join('\n') + '\n' }); return applyImport(r.env, w.who.channels, b.id, r.now) }, line = (n: number, units: number, rev = 1, status = 'new') => `shopee-id,alpha,GAP,${n},I1,${units},389000,IDR,,,,${rev},${status},`
+  const stock = await one(r, "SELECT l.sku FROM listing l WHERE l.item='I1' AND l.connection=?", w.conn['shopee-id']); for (let n = await r.free(stock.sku); n > 0; n = await r.free(stock.sku)) await r.web('ID', [{ sku: stock.sku, qty: Math.min(9, n) }])
+  await send([line(1, 2), line(2, 2), line(3, 1)]); const o = await one(r, "SELECT order_id id FROM ext_line WHERE ext_order='GAP'"), open = () => r.db.all("SELECT id,qty FROM oversell WHERE order_id=? AND state='open' ORDER BY qty,id", o.id), held = () => r.db.all("SELECT x.qty-x.cancelled due,COALESCE((SELECT sum(qty) FROM hold h WHERE h.line=x.id AND h.state='held'),0) held FROM order_line x JOIN ext_line e ON e.line=x.id WHERE x.order_id=? ORDER BY e.ext_line", o.id)
+  assert.deepEqual((await open()).map(x => x.qty), [1, 2, 2]); await send([line(1, 2, 2, 'cancelled')]); assert.deepEqual((await open()).map(x => x.qty), [1, 2], 'a cancelled line closed the case of another'); assert.equal((await settle(act(r, 'ID', 'manager', 'order.unhold', { id: o.id, reason: 'x' })(r.env, r.now))).code, 'STILL_BLOCKED')
+  const lot = (await r.do('ID', 'warehouse', 'lot.receive', { location: (await one(r, 'SELECT location FROM orders WHERE id=?', o.id)).location, sku: stock.sku, code: 'GAP-LOT', ownership: 'own', unit_cost: 100, expiry: '2028-01-01', good: 10, damaged: 0 })).id
+  await r.approve('ID', 'studio', 'safety', 'lotfile', lot, { batch: 'B', quality: 'pass', retention_sample: 'S', packaging_copy: '1', documents: ['x'] }); await r.do('ID', 'safety', 'lot.release', { id: lot, reason: 'x' })
+  const [small, big] = await open(), fix = (id: string, who = 'manager') => act(r, 'ID', who, 'oversell.resolve', { id, reason: 'Found' }), x = await meet(r, fix(big.id), fix(big.id, 'channels')); assert.equal(x.second.code, 'done'); assert.equal(x.first.code, 'OVERSELL'); assert.equal((await settle(fix(small.id)(r.env, r.now))).code, 'done')
+  assert.deepEqual((await held()).map(x => [x.due, x.held]), [[0, 0], [2, 2], [1, 1]], 'each line got its own bottles'); assert.equal((await settle(act(r, 'ID', 'manager', 'order.unhold', { id: o.id, reason: 'x' })(r.env, r.now))).code, 'done'); await steady(r)
+})
+check('R103.1', 'two people who set the same hours of one adviser at once set them once', async r => {
+  fresh(r); const w = r.w.ID, load = (who: string, starts: number[]) => act(r, 'ID', who, 'slot.load', { location: w.store, service: 'consultation', starts, minutes: 60, langs: '0', operator: w.who.adviser.staff, capacity: 1 }), H = 3600000, from = r.now + 9 * DAY
+  const x = await meet(r, load('adviser', [from, from + H]), load('manager', [from + H / 2])); assert.equal(x.second.code, 'done'); assert.equal(x.first.code, 'STALE'); assert.equal((await one(r, "SELECT count(*) n FROM slot WHERE operator=? AND starts BETWEEN ? AND ?", w.who.adviser.staff, from, from + 2 * H)).n, 1)
+  const again = await settle(load('adviser', [from, from + H * 2])(r.env, r.now)); assert.deepEqual(again.result, { set: 1, left: 1 })
+})
+check('R004.1', 'two answers to one doubled barcode: the first stands and the second is told', async r => {
+  fresh(r); const { sku } = r.w.ID, value = '8990000999991', add = async (target: string) => (await r.do('ID', 'buyer', 'alias.add', { kind: 'barcode', value, target })).id, a = await add(sku.S01), b = await add(sku.S02), keep = (who: string, id: string) => act(r, 'ID', who, 'alias.resolve', { keep: id, reason: 'Checked' })
+  const x = await meet(r, keep('buyer', a), keep('studio', b)); assert.equal(x.second.code, 'done'); assert.equal(x.first.code, 'STALE'); assert.deepEqual((await r.db.all('SELECT id FROM alias WHERE value=? AND state=\'active\'', value)).map(y => y.id), [b])
 })

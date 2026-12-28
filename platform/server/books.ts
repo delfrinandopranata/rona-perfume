@@ -175,7 +175,11 @@ export async function release(c: Ctx, o: Row, want: Map<string, number>, reason:
       c.add(`UPDATE hold SET qty=qty-?,state=CASE WHEN qty=? THEN 'released' ELSE state END WHERE id=?`, n, n, h.id)
     }
     c.add('UPDATE order_line SET cancelled=cancelled+? WHERE id=?', qty, line)
-    if (left) c.add("UPDATE oversell SET state='resolved' WHERE order_id=? AND sku=(SELECT sku FROM order_line WHERE id=?)", o.id, line)
+    // Another line of the same product may be short as well, so one case is closed: the one of this size.
+    if (left) {
+      c.guard('PICK_CHANGED', "NOT EXISTS(SELECT 1 FROM hold WHERE line=? AND state IN ('held','picked'))", line)
+      c.add("UPDATE oversell SET state='resolved' WHERE id=(SELECT id FROM oversell WHERE order_id=?1 AND sku=(SELECT sku FROM order_line WHERE id=?2) AND state='open' ORDER BY qty<>?3,id LIMIT 1)", o.id, line, left)
+    }
   }
 }
 export async function closeOrder(c: Ctx, o: Row, state: 'cancelled' | 'expired', reason: string) {

@@ -101,7 +101,7 @@ export async function stopWrites(c: Ctx, conn: Row, code: string) {
 }
 
 const base = 'route,shop,order,line,listing,units,unit_amount,currency', extended = base + ',variation,pickup_point,attribution,revision,status,deadline'
-const cell = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
+const staged = "EXISTS(SELECT 1 FROM import_batch WHERE id=? AND state='staged')", cell = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/
 export function parseOrders(csv: string) {
   need(csv.length <= 120000 && !csv.includes('"'), 'FORMAT', 400)
   const [head, ...rows] = csv.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\n+$/, '').split('\n'); need(head === base || head === extended, 'SCHEMA', 400); need(rows.length && rows.length <= 250, 'ROWS', 400)
@@ -233,7 +233,10 @@ define({
     async run(c, i) { const b = await c.db.must('OUTBOX', "SELECT * FROM outbox WHERE id=? AND entity=? AND state IN ('manual','unknown')", i.id, c.entity); c.guard('OUTBOX', "EXISTS(SELECT 1 FROM outbox WHERE id=? AND state IN ('manual','unknown'))", b.id); if (b.op === 'publishAllocation') { need(i.observed !== undefined, 'OBSERVED', 400); confirmAllocation(c, JSON.parse(b.payload), i.observed) } else { need(['price', 'title'].includes(b.op), 'USE_ORDER'); settled(c, b.connection, b.op, JSON.parse(b.payload)) } c.add("UPDATE outbox SET state='confirmed',receipt=? WHERE id=?", i.evidence, b.id) }
   },
   'connection.retry': { roles: ['channels'], place: (i, c) => shopAt(c, i.id), input: { id, reason: s() }, async run(c, i) { const x = await connection(c, i.id); need(!(await stopped(c, x.pool)), 'POOL_CONFLICT'); c.add("UPDATE outbox SET next_at=?,state=CASE WHEN receipt='conflict' AND ? THEN 'manual' ELSE 'queued' END WHERE connection=? AND state IN ('unknown','blocked','dead') AND receipt<>'superseded'", c.now, ['limited', 'monitored'].includes(x.mode) ? 0 : 1, i.id); if (['limited', 'monitored'].includes(x.mode)) c.add("UPDATE inbox SET state='new',at=? WHERE connection=? AND kind='order' AND state='review'", c.now, i.id) } },
-  'oversell.resolve': { roles: ['manager', 'channels'], input: { id, reason: s() }, async run(c, i) { const v = await c.db.must('OVERSELL', "SELECT * FROM oversell WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.at(v.location, 'manager', 'channels'); const { pickLots } = await import('../policy.ts'), got = await pickLots(c.db, c.entity, v.sku, v.location, v.qty, c.now); need(!got.short, 'SHORT'); const l = await c.db.must('LINE', 'SELECT id FROM order_line WHERE order_id=? AND sku=?', v.order_id, v.sku), { move } = await import('../books.ts'); for (const p of got.picks) { move(c, p.lot, p.qty, [v.location, 'available'], [v.location, 'reserved'], 'oversell', v.order_id); c.add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('h'), c.entity, v.order_id, l.id, p.lot, v.location, p.qty) } c.guard('OVERSELL', "EXISTS(SELECT 1 FROM oversell WHERE id=? AND state='open')", v.id); c.add("UPDATE oversell SET state='resolved',owner=? WHERE id=?", c.actor.person, v.id) } },
+  'oversell.resolve': { roles: ['manager', 'channels'], input: { id, reason: s() }, async run(c, i) { const v = await c.db.must('OVERSELL', "SELECT * FROM oversell WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.at(v.location, 'manager', 'channels'); const { pickLots } = await import('../policy.ts'), got = await pickLots(c.db, c.entity, v.sku, v.location, v.qty, c.now); need(!got.short, 'SHORT'); // Two lines of one product can both be short. The bottles go to the one that misses this many.
+    const missing = "(x.qty-x.fulfilled-x.cancelled-COALESCE((SELECT sum(h.qty) FROM hold h WHERE h.line=x.id AND h.state IN ('held','picked')),0))"
+    const l = await c.db.must('LINE', `SELECT x.id FROM order_line x WHERE x.order_id=?1 AND x.sku=?2 AND ${missing}>=?3 ORDER BY ${missing}<>?3,x.id LIMIT 1`, v.order_id, v.sku, v.qty), { move } = await import('../books.ts'); for (const p of got.picks) { move(c, p.lot, p.qty, [v.location, 'available'], [v.location, 'reserved'], 'oversell', v.order_id); c.add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('h'), c.entity, v.order_id, l.id, p.lot, v.location, p.qty) }
+    c.guard('OVERSELL', "EXISTS(SELECT 1 FROM oversell WHERE id=? AND state='open')", v.id); c.guard('OVERSELL', `(SELECT ${missing} FROM order_line x WHERE x.id=?)>=0`, l.id); c.add("UPDATE oversell SET state='resolved',owner=? WHERE id=?", c.actor.person, v.id) } },
 
   'import.stage': {
     roles: ['channels'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, csv: s(120000) },
@@ -257,7 +260,7 @@ define({
       const totals: Record<string, number> = {}; judged.forEach(r => { totals[r.verdict] = (totals[r.verdict] ?? 0) + 1 }); return { id: b, state: 'staged', totals }
     }
   },
-  'import.reject': { roles: ['channels'], place: async (i, c) => shopAt(c, (await c.db.one('SELECT connection FROM import_batch WHERE id=? AND entity=?', i.id, c.entity))?.connection ?? ''), input: { id, reason: s() }, async run(c, i) { await c.db.must('IMPORT', "SELECT 1 FROM import_batch WHERE id=? AND entity=? AND state='staged'", i.id, c.entity); c.add("UPDATE import_batch SET state='rejected' WHERE id=?", i.id) } },
+  'import.reject': { roles: ['channels'], place: async (i, c) => shopAt(c, (await c.db.one('SELECT connection FROM import_batch WHERE id=? AND entity=?', i.id, c.entity))?.connection ?? ''), input: { id, reason: s() }, async run(c, i) { await c.db.must('IMPORT', "SELECT 1 FROM import_batch WHERE id=? AND entity=? AND state='staged'", i.id, c.entity); c.guard('IMPORT', staged, i.id); c.add("UPDATE import_batch SET state='rejected' WHERE id=?", i.id) } },
 
   'statement.import': {
     roles: ['finance', 'channels'], wide: true, input: { connection: id, ext: id, day, declared: int(-10000000000), lines: list(obj({ order: id, line: opt(id, ''), kind: s(40), amount: int(-10000000000) }), 1200, 1) },
@@ -348,17 +351,18 @@ export async function applyImport(env: Ctx['env'], actor: Actor, batch: string, 
     else {
       const parts = mine.map(r => JSON.parse(r.body)), lines = new Map<string, ExtLine>(); for (const p of parts) { const old = lines.get(p.line.line); if (!old || p.line.revision > old.revision || p.line.status === 'cancelled') lines.set(p.line.line, p.line) }
       try {
-        const r = await ingest(c, conn, { ext: parts[0].ext, origin: conn.origin, currency: parts[0].currency, lines: [...lines.values()] })
+        // A colleague can reject the file between two orders. What is left of it stays out.
+        c.guard('IMPORT', staged, batch); const r = await ingest(c, conn, { ext: parts[0].ext, origin: conn.origin, currency: parts[0].currency, lines: [...lines.values()] })
         outcome = r.accepted ? (r.short ? 'accepted:oversell' : 'accepted') : r.cancelled ? 'cancelled' : r.stale ? 'stale' : 'duplicate'
         c.add('INSERT INTO audit(id,at,entity,person,op,object,detail) VALUES(?,?,?,?,?,?,?)', newId('a'), now, actor.entity, actor.person, 'import.order', r.id ?? '', JSON.stringify({ batch, outcome }))
         c.add("UPDATE import_row SET outcome=? WHERE batch=? AND grp=?", outcome, batch, g); await c.db.batch(c.stmts); continue
-      } catch (e) { if (!(e instanceof Fail)) throw e; outcome = 'held:' + e.code }
+      } catch (e) { if (!(e instanceof Fail) || e.code === 'IMPORT') throw e; outcome = 'held:' + e.code }
     }
-    const halt = new Ctx(env, actor, now); await stopWrites(halt, conn, outcome.slice(5))
+    const halt = new Ctx(env, actor, now); halt.guard('IMPORT', staged, batch); await stopWrites(halt, conn, outcome.slice(5))
     if (g !== '?') halt.add("INSERT INTO inbox(connection,event,kind,ref,revision,state,at) VALUES(?,?,'order',?,0,'review',?) ON CONFLICT(connection,event) DO UPDATE SET state='review',at=excluded.at", conn.id, `held:${g.split('/')[2]}:${outcome.slice(5)}`, g.split('/')[2], now)
     await c0.db.batch([...halt.stmts, c0.db.q('UPDATE import_row SET outcome=? WHERE batch=? AND grp=?', outcome, batch, g)])
   }
   const left = groups.length - Math.min(limit, groups.length)
-  if (!left) await c0.db.batch([c0.db.q("UPDATE import_batch SET state='applied' WHERE id=?", batch), c0.db.q('UPDATE connection SET last_try=?,last_ok=? WHERE id=?', now, now, conn.id)])
+  if (!left) await c0.db.batch([c0.db.q("UPDATE import_batch SET state='applied' WHERE id=? AND state='staged'", batch), c0.db.q('UPDATE connection SET last_try=?,last_ok=? WHERE id=?', now, now, conn.id)])
   return { remaining: left, outcomes: await c0.db.all('SELECT outcome,count(*) n FROM import_row WHERE batch=? GROUP BY outcome', batch) }
 }

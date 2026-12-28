@@ -25,6 +25,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Shop pages stay readable when a person widens letters, words and lines: the menu, the set of three and long titles keep to the screen.
 - Staff screens for people who use a screen reader or high contrast colours: lists stay tables on a phone, a mistake in a tick box or a group is read out with it, and the chosen page or tab stands out.
 - Example text in empty fields is dark enough to read, and the link to a shipping label says that it opens a new tab.
+- A marketplace order in which two lines of one product are both short keeps both cases. Before, cancelling one line closed the other's case too, so the order could be sent with bottles missing, and bottles found later all went to the first line.
+- An order file that is rejected while it is being applied takes in no more orders.
+- Two people who set the same hours of one adviser, or answer the same doubled barcode, at the same moment no longer overrule each other unseen.
 
 ## [0.27.0] - 2026-12-28
 

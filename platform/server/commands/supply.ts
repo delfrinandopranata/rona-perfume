@@ -92,7 +92,7 @@ define({
       c.add("UPDATE alias SET state='active' WHERE entity=?1 AND kind=?2 AND value=?3 AND state='review' AND (SELECT count(*) FROM alias WHERE entity=?1 AND kind=?2 AND value=?3 AND state<>'retired')=1", c.entity, a.kind, a.value)
     }
   },
-  'alias.resolve': { roles: ['buyer', 'studio', 'manager'], input: { keep: id, reason: s() }, async run(c, i) { const a = await c.db.must('ALIAS', 'SELECT * FROM alias WHERE id=? AND entity=?', i.keep, c.entity); c.add("UPDATE alias SET state=CASE WHEN id=? THEN 'active' ELSE 'retired' END WHERE entity=? AND kind=? AND value=?", a.id, c.entity, a.kind, a.value) } },
+  'alias.resolve': { roles: ['buyer', 'studio', 'manager'], input: { keep: id, reason: s() }, async run(c, i) { const a = await c.db.must('ALIAS', "SELECT * FROM alias WHERE id=? AND entity=? AND state<>'retired'", i.keep, c.entity); c.guard('STALE', "EXISTS(SELECT 1 FROM alias WHERE id=? AND state=?)", a.id, a.state); c.add("UPDATE alias SET state=CASE WHEN id=? THEN 'active' ELSE 'retired' END WHERE entity=? AND kind=? AND value=?", a.id, c.entity, a.kind, a.value) } },
 
   'house.save': { roles: ['buyer', 'studio', 'owner'], input: { id: opt(id), name: s(80), kind: oneOf('own', 'partner') }, async run(c, i) { if (i.id) { const was = await c.db.must('HOUSE', 'SELECT * FROM house WHERE id=? AND entity=?', i.id, c.entity); need(was.kind === i.kind, 'HOUSE_FIXED'); c.detail = { was: { name: was.name } }; c.add('UPDATE house SET name=? WHERE id=?', i.name, i.id); return { id: i.id } } const h = newId('ho'); c.add('INSERT INTO house(id,entity,name,kind) VALUES(?,?,?,?)', h, c.entity, i.name, i.kind); return { id: h } } },
   'scent.save': {
