@@ -361,6 +361,7 @@ export const words: Pack = {
   'st.again': ['Bukukan lagi jika berubah', 'Bukukan semula jika berubah', 'Book again if it changed'],
   'st.waiting': ['Belum masuk bank', 'Belum masuk bank', 'Not in the bank yet'],
   'st.owed': ['Belum dibayar marketplace', 'Belum dibayar marketplace', 'Still owed by marketplaces'],
+  'st.ahead': ['Dibayar marketplace lebih dulu', 'Dibayar marketplace lebih awal', 'Paid ahead by marketplaces'],
   'st.onlyopen': ['Hanya yang belum lunas, 90 hari terakhir', 'Hanya yang belum selesai, 90 hari terakhir', 'Only orders not settled, last 90 days'], 'st.allpaid': ['Semua pesanan dalam 90 hari terakhir sudah lunas.', 'Semua pesanan dalam 90 hari terakhir sudah selesai.', 'Every order of the last 90 days is settled.'],
   'st.gaps': ['Selisih', 'Perbezaan', 'Differences'],
   'st.unmatched': ['Mutasi bank belum cocok', 'Transaksi bank belum dipadankan', 'Bank lines to match'],
