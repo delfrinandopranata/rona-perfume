@@ -1,5 +1,6 @@
 # Opens the staff pages as each role and makes one sale, for open-simulator (https://github.com/delfrinandopranata/open-simulator).
 # .github/workflows/safari.yml runs it in the engine of Safari. By hand, in any engine: see docs/build/HANDOFF.md, "Safari".
+# Passed over: the certificate of the local server, and a viewport word that only Chrome knows.
 target: browser
 device: iPhone 17
 engine: webkit
@@ -8,155 +9,155 @@ steps:
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/setup
   - assertVisible: First steps
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/organisation
   - assertVisible: Organisation
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/launch
   - assertVisible: Launch control
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/people
   - assertVisible: Staff access
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/operations
   - assertVisible: Reviews and routines
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/capacity
   - assertVisible: Capacity
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/audit
   - assertVisible: Audit trail
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/practice
   - assertVisible: Practice
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=owner&market=ID&to=/staff/approvals
   - assertVisible: Approvals
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/settlement
   - assertVisible: Marketplace payouts
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/margin
   - assertVisible: Margin
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/prices
   - assertVisible: Prices
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/payments
   - assertVisible: Payments
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/performance
   - assertVisible: Performance
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/month
   - assertVisible: Month end
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/books
   - assertVisible: Books
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/filings
   - assertVisible: Tax documents
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/shifts
   - assertVisible: Till closings
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=care&market=ID&to=/staff/customers
   - assertVisible: Customer profiles
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=care&market=ID&to=/staff/care
   - assertVisible: Customer care
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=care&market=ID&to=/staff/membership
   - assertVisible: Membership
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=care&market=ID&to=/staff/returns
   - assertVisible: Returns
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=buyer&market=ID&to=/staff/onboarding
   - assertVisible: Opening data
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=buyer&market=ID&to=/staff/partners
   - assertVisible: Suppliers and partners
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=buyer&market=ID&to=/staff/fragrances
   - assertVisible: Fragrances
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=marketing&market=ID&to=/staff/publishing
   - assertVisible: Publishing
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=marketing&market=ID&to=/staff/seasons
   - assertVisible: Gift seasons
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=safety&market=ID&to=/staff/market-files
   - assertVisible: Market files
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=safety&market=ID&to=/staff/recalls
   - assertVisible: Recalls and safety
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=channels&market=ID&to=/staff/channels
   - assertVisible: Marketplace shops
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=studio&market=ID&to=/staff/development
   - assertVisible: Development
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=adviser&market=ID&to=/staff/visits
   - assertVisible: Boutique visits
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=adviser&market=ID&to=/staff/discovery
   - assertVisible: Samples and testers
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=warehouse&market=ID&to=/staff/lots
   - assertVisible: Stock and lots
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=warehouse&market=ID&to=/staff/orders
   - assertVisible: Orders
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=warehouse&market=ID&to=/staff/receive
   - assertVisible: Receive goods
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=warehouse&market=ID&to=/staff/transfers
   - assertVisible: Transfers and counts
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=warehouse&market=ID&to=/staff/dispatch
   - assertVisible: Prepare orders
   - assertLabels
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
   - open: https://localhost:5443/__dev/login?as=cashier&market=ID&to=/staff/till
   - assertVisible: Open the till
   - type: { text: '500000', into: Cash in the drawer, reveal: true }
@@ -166,4 +167,4 @@ steps:
   - tap: Complete sale
   - waitFor: Sale complete
   - screenshot: sale
-  - assertNoErrors: { except: SSL certificate }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
