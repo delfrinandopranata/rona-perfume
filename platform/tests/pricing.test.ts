@@ -68,6 +68,16 @@ test('a replaced price is over and has no margin line, one for a single channel 
     const sku = t.w.ID.sku.S01, set = (amount: number, more = {}) => t.do('ID', 'finance', 'price.set', { sku, amount, reason: 'New season', ...more }), look = async () => { const x = await t.view('ID', 'finance', 'sku', { id: sku }); return { margin: x.margin.map((m: any) => [m.location, m.channel, m.price]).sort(), stages: Object.fromEntries(x.prices.map((p: any) => [p.amount, p.stage])) } }
     const was = (await look()).margin; assert.equal(was.length, 1); t.now += 1000; await set(399000); t.now += 1000; await set(405000, { channel: 'shopee-id' }); await set(450000, { starts: t.now + DAY })
     const x = await look(); assert.deepEqual(x.margin, [['*', '*', 399000], ['*', 'shopee-id', 405000]]); assert.deepEqual(x.stages, { [was[0][2]]: 'over', 399000: 'now', 405000: 'now', 450000: 'later' })
-    t.now += DAY + 1; const y = await look(); assert.equal(y.stages[450000], 'now'); assert.equal(y.stages[399000], 'over'); assert.equal((await t.web('ID', [{ sku, qty: 1 }])).q.total, 450000)
+    t.now += DAY + 1; const y = await look(); assert.equal(y.stages[450000], 'now'); assert.equal(y.stages[399000], 'over'); assert.deepEqual((await t.view('ID', 'finance', 'prices')).items.find((k: any) => k.id === sku).prices.map((p: any) => p.amount), [450000, 405000]); assert.equal((await t.web('ID', [{ sku, qty: 1 }])).q.total, 450000)
+  } finally { await t.close() }
+})
+
+test('an approval names the price that is in force at that outlet and channel: the outlet counts more than the channel', async () => {
+  const t = await open()
+  try {
+    const sku = t.w.ID.sku.S01, location = t.w.ID.store, set = (amount: number, more = {}) => t.do('ID', 'finance', 'price.set', { sku, amount, reason: 'New season', ...more })
+    t.now += 1000; await set(401000, { location }); t.now += 1000; await set(402000, { channel: 'pos' }); t.now += 1000
+    await set(1000, { location, channel: 'pos' })
+    const a = (await t.view('ID', 'owner', 'approvals')).items.find((x: any) => x.op === 'price.set' && x.summary.amount === 1000); assert.equal(a.was, 401000)
   } finally { await t.close() }
 })
