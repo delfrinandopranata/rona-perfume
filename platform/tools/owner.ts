@@ -1,5 +1,5 @@
 // Owner sign-in for the synthetic test site, set up and used on the owner's own computer.
-//   node platform/tools/owner.ts setup   uses the links in proof/owner-invitations.txt once, keeps the result in proof/ and proves a sign-in
+//   node platform/tools/owner.ts setup   uses the links in proof/owner-invitations.txt once, keeps the result in proof/ and proves a sign-in. A link that ran out is replaced first, through this computer's own Wrangler sign-in.
 //   node platform/tools/owner.ts open    opens the sign-in page and puts the access key, then the current code, on the clipboard
 // Setup never prints a link, key, secret or code. All of them stay in proof/, which git ignores, in files only this user can read.
 import { execFileSync } from 'node:child_process'
@@ -7,6 +7,7 @@ import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { totp } from '../server/auth.ts'
+import { secret, sha } from '../server/core.ts'
 
 const root = join(import.meta.dirname, '..', '..'), STEP = 30000
 export interface Access { site: string; handle: string; secret: string; key: string; recovery: string }
@@ -18,6 +19,15 @@ const post = async (ask: Ask, site: string, path: string, body: object, cookie =
 }
 /** The lines of the private file: `handle: https://site/staff#invite=token`. Only the test site and a local one are accepted. */
 export const links = (text: string) => text.split('\n').flatMap(l => { const m = /^([\w.]+): (https:\/\/rona-synthetic\.[\w.-]+\.workers\.dev|http:\/\/127\.0\.0\.1:\d+)\/staff#invite=([\w-]+)$/.exec(l.trim()); return m ? [{ handle: m[1], site: m[2], invite: m[3] }] : [] })
+/** Makes a link of 2 days for each owner who has not set up an account yet, and ends the links before it. `run` carries out one SQL statement. An owner with an account gets a link that opens nothing. */
+export async function invite(run: (sql: string) => unknown, site: string, handles: string[], now = Date.now()) {
+  const lines: string[] = []
+  for (const h of handles) {
+    if (!/^[\w.]+$/.test(h)) throw Error('HANDLE'); const token = secret(24), who = `(SELECT id FROM staff WHERE handle='${h}' AND state='invited')`
+    await run(`UPDATE invite SET used=1 WHERE used=0 AND staff=${who}`); await run(`INSERT INTO invite(hash,staff,expires) SELECT '${await sha(token)}',id,${now + 172800000} FROM staff WHERE handle='${h}' AND state='invited'`); lines.push(`${h}: ${site}/staff#invite=${token}`)
+  }
+  return lines.join('\n') + '\n'
+}
 /** Uses one link. The authenticator secret is made by the site and only becomes valid with a matching code. */
 export async function enrolOwner(ask: Ask, site: string, invite: string, now = Date.now): Promise<Access> {
   const { data: first } = await post(ask, site, 'enrol', { invite }), { data: done } = await post(ask, site, 'enrol', { invite, code: await totp(first.secret, Math.floor(now() / STEP)) })
@@ -32,11 +42,21 @@ export async function proveSignIn(ask: Ask, a: Access, now = Date.now) {
 const file = join(root, 'proof', 'owner-access.json'), kept = (): Access[] => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
 const keep = (all: Access[]) => { writeFileSync(file + '.new', JSON.stringify(all, null, 2), { mode: 0o600 }); renameSync(file + '.new', file); chmodSync(file, 0o600) }
 const country = (h: string) => h.startsWith('my') ? 'Malaysia' : 'Indonesia'
+/** One statement on the test site's own database, with the Wrangler sign-in of this computer. */
+const remote = (sql: string) => execFileSync(process.execPath, [join(root, 'node_modules/wrangler/bin/wrangler.js'), 'd1', 'execute', 'rona-synthetic', '--remote', '--json', '-c', join(root, 'platform/wrangler.jsonc'), '--command', sql], { cwd: join(root, 'platform'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } })
 async function setup() {
-  const invites = join(root, 'proof', 'owner-invitations.txt'); let bad = false
-  for (const l of existsSync(invites) ? links(readFileSync(invites, 'utf8')) : []) {
+  const invites = join(root, 'proof', 'owner-invitations.txt'), read = () => existsSync(invites) ? links(readFileSync(invites, 'utf8')) : []; let bad = false
+  for (const l of read()) {
     if (kept().some(a => a.handle === l.handle && a.site === l.site)) { console.log(`✓ ${country(l.handle)}: was set up before`); continue }
-    try { const a = await enrolOwner(fetch, l.site, l.invite); keep([...kept(), a]); console.log(`✓ ${country(l.handle)}: owner account set up`) } catch (e: any) { bad = true; console.log(`✗ ${country(l.handle)}: ${e.message === 'INVITE' ? 'the link was used already or has expired' : e.message}`) }
+    const use = async (token: string) => { const a = await enrolOwner(fetch, l.site, token); keep([...kept(), a]); console.log(`✓ ${country(l.handle)}: owner account set up`) }
+    try {
+      try { await use(l.invite) } catch (e: any) {
+        if (e.message !== 'INVITE' || !l.site.startsWith('https://')) throw e
+        console.log(`  ${country(l.handle)}: the link ran out, making a new one`); let line = ''
+        try { line = await invite(remote, l.site, [l.handle]) } catch { throw Error('no new link could be made. Is Wrangler signed in to Cloudflare?') }
+        writeFileSync(invites, read().map(x => x.handle === l.handle ? line : `${x.handle}: ${x.site}/staff#invite=${x.invite}\n`).join(''), { mode: 0o600 }); await use(links(line)[0].invite)
+      }
+    } catch (e: any) { bad = true; console.log(`✗ ${country(l.handle)}: ${e.message === 'INVITE' ? 'this account was already set up somewhere else' : e.message}`) }
   }
   if (!kept().length) { console.log('✗ No owner account to sign in with'); process.exit(1) }
   await wait(STEP - Date.now() % STEP + 1500)
