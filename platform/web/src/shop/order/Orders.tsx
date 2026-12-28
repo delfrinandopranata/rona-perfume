@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { shop, useLoad } from '../../lib/api.ts'
 import type { ApiError } from '../../lib/api.ts'
@@ -49,9 +49,11 @@ export function Orders() {
 }
 function Detail({ secret }: { secret: string }) {
   const { to, cat, hold, scents, setQty, market, say } = useShop(), got = useLoad<Order>(() => shop.post('lookup', { secret }) as Promise<Order>, [secret], 60), [ask, setAsk] = useState(false), [error, setError] = useState<ApiError | null>(null), [busy, setBusy] = useState(false), o = got.data
+  // The answer to a cancelled order stands at the top, so the page goes there instead of leaving the customer at the old button.
+  const ended = useRef(false); useEffect(() => { if (!ended.current || o?.state !== 'cancelled') return; ended.current = false; scrollTo(0, 0); document.getElementById('main')?.focus({ preventScroll: true }) }, [o?.state])
   const remembered = loadKeys({ getItem: () => null, setItem() {}, removeItem() {} }, localStorage).some(k => k.key === secret)
   if (!o) return <><Head title={s('or_t')} />{got.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice> : <Wait />}</>
-  const tz = zone[o.market], cancel = async () => { setBusy(true); setError(null); try { await shop.post('cancel', { secret }); got.reload() } catch (e) { setError(asError(e)) } finally { setBusy(false); setAsk(false) } }
+  const tz = zone[o.market], cancel = async () => { setBusy(true); setError(null); try { await shop.post('cancel', { secret }); ended.current = true; got.reload() } catch (e) { setError(asError(e)) } finally { setBusy(false); setAsk(false) } }
   const open = o.state === 'open', due = open && ['unpaid', 'part'].includes(o.pay), over = !open && o.state !== 'held' && o.market === market
   const same = o.lines.flatMap(l => { const i = scents.find(x => x.slug === l.slug)?.items.find(x => x.ml === l.ml); return i ? [{ sku: i.id, qty: Math.min(9, l.qty) }] : [] }), back = o.lines.map((l, n) => ({ ...l, n, kept: l.fulfilled - l.returned })).filter(l => l.reviewable && l.kept > 0)
   const credit = usable([o]), tried = o.lines.flatMap(l => { const x = scents.find(y => y.slug === l.slug); return !x ? [] : isSet(x) ? near(scents, x, 3) : [x] }).filter((x, i, all) => x.own && x.items.some(y => y.kind === 'bottle') && all.indexOf(x) === i)
