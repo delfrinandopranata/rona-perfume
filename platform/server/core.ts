@@ -116,3 +116,9 @@ export const obj = (shape: Record<string, Check>): Check => as({ t: 'obj', of: s
   for (const k of Object.keys(shape)) { const x = shape[k](v[k], p ? p + '.' + k : k); if (x !== undefined) out[k] = x }
   return out
 })
+/** How many rows of a long list were asked for: `base` at first, and more each time the person asks for more. */
+export const many = (p: Record<string, string>, base: number) => { const n = Math.trunc(Number(p.n)); return n > base ? Math.min(n, 1000) : base }
+/** One row more than asked for is read, so the list knows and says that it goes on. */
+export const cut = <T>(rows: T[], n: number) => ({ items: rows.slice(0, n), ...(rows.length > n ? { more: true } : {}) })
+/** Where a file goes on that is loaded in parts. */
+export const skipped = (p: Record<string, string>) => Math.max(0, Math.trunc(Number(p.skip)) || 0)

@@ -104,6 +104,7 @@ test('R110 a rejected filing keeps its reference and is corrected by a new recor
     await refuses(t.do(m, 'finance', 'doc.save', { kind: 'filing', data: { ...data, template: m === 'ID' ? 'myinvois' : 'coretax' } }), 'MARKET')
     const d = await t.do(m, 'finance', 'doc.save', { kind: 'filing', data }); await t.do(m, 'controller', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Checked' }); await t.do(m, 'finance', 'doc.move', { id: d.id, rev: 1, to: 'pending', reason: 'Sent by hand' })
     assert.equal((await t.view(m, 'finance', 'filing', { id: d.id })).state, 'pending')
+    const row = (await t.view(m, 'finance', 'docs', { kind: 'filing' })).items.find((r: Row) => r.id === d.id); assert.equal(row.named?.order, row.data.order ? (await t.db.one('SELECT number FROM orders WHERE id=?', row.data.order))!.number : undefined)
     await refuses(t.do(m, 'finance', 'doc.save', { id: d.id, rev: 1, kind: 'filing', data }), 'CLOSED'); await refuses(t.do(m, 'finance', 'filing.result', { id: d.id, rev: 1, outcome: 'rejected', reference: 'REF-9' }), 'REASON')
     await t.do(m, 'finance', 'filing.result', { id: d.id, rev: 1, outcome: 'rejected', reference: 'REF-9', reason: 'Buyer number missing' })
     const fix = await t.do(m, 'finance', 'doc.save', { kind: 'filing', data: { ...data, corrects: d.id } }), v = await t.view(m, 'finance', 'filing', { id: fix.id })

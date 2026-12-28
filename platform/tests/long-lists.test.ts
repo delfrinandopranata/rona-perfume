@@ -3,7 +3,7 @@ import * as pub from '../server/public.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Row } from '../server/core.ts'
-import { open, refuses } from './rig.ts'
+import { iso, open, refuses } from './rig.ts'
 
 const ids = (x: Row) => new Set((x.items as Row[]).map(r => r.id as string))
 test('old work and old stock stay on the lists, and longer lists grow on request', async () => {
@@ -103,5 +103,19 @@ test('orders are found by store, payment and days, and lots by how soon they exp
     assert.deepEqual(await list({ from: before, to: before }), [old.id]); assert.deepEqual(await list({ from: day }), [late.id]); assert.deepEqual(await list({ to: before }), [old.id]); assert.deepEqual(await list({ pay: 'unpaid' }), [old.id]); assert.deepEqual(await list({ pay: 'due' }), [old.id]); assert.deepEqual(await list({ at: w.store, pay: 'paid', from: before, to: day }), [late.id]); assert.equal((await list({ from: 'yesterday' })).length, 2); assert.deepEqual(await list({ at: w.second! }, 'owner'), []); await refuses(t.view('ID', 'cashier', 'orders', { at: w.second! }), 'LOCATION')
     const lots = await t.db.all('SELECT id FROM lot WHERE entity=? AND id IN (SELECT lot FROM stock WHERE location=? AND qty>0) ORDER BY id LIMIT 3', w.entity, w.store), [a, b, c] = lots.map(l => l.id as string); await t.db.batch([t.db.q('UPDATE lot SET expiry=? WHERE entity=?', t.now + 400 * H, w.entity), t.db.q('UPDATE lot SET expiry=? WHERE id=?', t.now + 20 * H, a), t.db.q('UPDATE lot SET expiry=? WHERE id=?', t.now - H, b), t.db.q("UPDATE lot SET expiry=?,state='rejected' WHERE id=?", t.now + H, c)])
     const soon = async (p = {}) => (await t.view('ID', 'manager', 'lots', { state: 'soon', ...p })).items.map((l: Row) => l.id); assert.deepEqual(await soon(), [b, a], 'the soonest first'); assert.deepEqual(await soon({ at: w.store }), [b, a]); assert.equal((await t.view('ID', 'manager', 'lotsums')).soon, 2); assert.equal((await t.view('ID', 'manager', 'lotsums', { at: w.store })).soon, 2); assert.equal((await t.view('MY', 'manager', 'lotsums')).soon, (await t.view('MY', 'manager', 'lots', { state: 'soon' })).items.length)
+  } finally { await t.close() }
+})
+test('an account and the sales behind a figure go on past their first rows, without a gap or a repeat', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, e = w.entity, db = t.db, ym = iso(t.now).slice(0, 7), n = 620, put = (sql: string, ...a: unknown[]) => db.batch([db.q(`WITH RECURSIVE i(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM i WHERE x<${n}) ` + sql, ...a)])
+    await put("INSERT INTO journal(id,entity,day,ref,memo,at) SELECT printf('jx%04d',x),?1,?2,'test:'||x,'Test',CAST(?3 AS INTEGER) FROM i", e, iso(t.now), t.now)
+    await put("INSERT INTO journal_line(journal,n,account,amount,currency) SELECT printf('jx%04d',x),1,'test_long',x,'IDR' FROM i")
+    const sale = await t.sale('ID', w.sku.S01), line = (await db.one('SELECT id FROM order_line WHERE order_id=?', sale.id))!.id, cols = (await db.all("SELECT name FROM pragma_table_info('order_line')")).map(x => x.name as string)
+    await put(`INSERT INTO order_line(${cols.join(',')}) SELECT ${cols.map(c => c === 'id' ? "printf('lx%04d',x)" : 'l.' + c).join(',')} FROM order_line l CROSS JOIN i WHERE l.id=?1`, line)
+    for (const [view, q, first, total] of [['ledger', { account: 'test_long', ym }, 300, n], ['report.lines', { channel: 'pos' }, 200, n + 1]] as const) {
+      const page = await t.view('ID', 'finance', view, q); assert.equal(page.items.length, first); assert.equal(page.more, true); const full = await t.view('ID', 'finance', view, { ...q, n: '1000' }); assert.equal(full.items.length, total); assert(!('more' in full))
+      const parts: string[] = []; for (let more = true; more;) { const x = await t.view('ID', 'finance', view, { ...q, n: '500', skip: String(parts.length) }); parts.push(...x.items.map((r: Row) => r.id)); more = !!x.more } assert.deepEqual(parts, full.items.map((r: Row) => r.id)); assert.equal(new Set(parts).size, total)
+    }
   } finally { await t.close() }
 })

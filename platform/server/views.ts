@@ -1,7 +1,7 @@
 // Staff reads. Every query is bound to the session's entity, then to the outlets its role covers.
 import { unusedSku } from './commands/shared.ts'
 import { pushState } from './push.ts'
-import { DAY, RANGE, TAIL, Fail, ground, need, newId, shapeOf, unseal } from './core.ts'
+import { DAY, RANGE, TAIL, Fail, cut, ground, many, need, newId, shapeOf, unseal } from './core.ts'
 import type { Row } from './core.ts'
 import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
@@ -26,10 +26,6 @@ export const all: Role[] = [...back, 'cashier', 'adviser'], costRoles: Role[] = 
 export const scoped = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return p === null ? { sql: '1=1 OR ?=0', arg: '' } : { sql: `${col} IN (SELECT value FROM json_each(?))`, arg: JSON.stringify(p) } }
 /** How far back a part of an order number is looked for. */
 export const recentOrders = 2000
-/** How many rows of a long list were asked for: `base` at first, and more each time the person asks for more. */
-const many = (p: Record<string, string>, base: number) => { const n = Math.trunc(Number(p.n)); return n > base ? Math.min(n, 1000) : base }
-/** One row more than asked for is read, so the list knows and says that it goes on. */
-const cut = <T>(rows: T[], n: number) => ({ items: rows.slice(0, n), ...(rows.length > n ? { more: true } : {}) })
 /** Where a bottle still is in a store or on its way. What was sold stays on record and does not count. */
 /** A lot that expires within this time, or has expired, is listed as one to act on. */
 const SOON = 90 * 86400000
@@ -51,8 +47,8 @@ const pointers: Record<string, string> = {
   extcancel: "SELECT t.id,o.id 'order',o.number FROM json_each(?2) j CROSS JOIN order_line t ON t.id=j.value JOIN orders o ON o.id=t.order_id AND o.entity=?1"
 }
 async function pointed(c: Ctx, rows: Row[]) {
-  // A care request names an order and a customer by key. The list of the newest ones does not hold an old one, so the names come with the request.
-  const care = rows.filter(r => r.kind === 'care' && (r.data.order || r.data.customer)), keys = (f: string) => JSON.stringify([...new Set(care.map(r => r.data[f]).filter(Boolean))])
+  // A care request names an order and a customer by key, and a tax document an order. The list of the newest ones does not hold an old one, so the names come with the request.
+  const care = rows.filter(r => ['care', 'filing'].includes(r.kind) && (r.data.order || r.data.customer)), keys = (f: string) => JSON.stringify([...new Set(care.map(r => r.data[f]).filter(Boolean))])
   if (care.length) {
     const [orders, people] = await Promise.all([c.db.all('SELECT o.id,o.number name FROM json_each(?2) j CROSS JOIN orders o ON o.id=j.value AND o.entity=?1', c.entity, keys('order')), c.db.all("SELECT p.id,p.name FROM json_each(?2) j CROSS JOIN customer p ON p.id=j.value AND p.entity=?1 WHERE p.state<>'erased'", c.entity, keys('customer'))]), names = new Map([...orders, ...people].map(x => [x.id as string, x.name as string]))
     for (const r of care) r.named = Object.fromEntries(['order', 'customer'].filter(f => names.get(r.data[f])).map(f => [f, names.get(r.data[f])]))

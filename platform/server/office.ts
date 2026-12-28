@@ -1,5 +1,5 @@
 // Reads for trade, books, reports, customer care, membership and launch.
-import { RANGE, need } from './core.ts'
+import { RANGE, cut, many, need, skipped } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
@@ -149,10 +149,10 @@ export const office: Record<string, View> = {
   // The rows behind one figure of the report, with the same dates and the same outlets.
   'report.lines': {
     roles: reports, async run(c, p) {
-      const { from, to } = span(c, p), cost = c.covers(money, reports), trim = ({ cost: k, ...r }: Row) => ({ ...r, ...(cost ? { cost: k } : {}) })
-      if (p.channel === 'trade') { const w = within(c, reports, 'p.location'); return { currency: c.actor.currency, items: (await c.db.all(`SELECT parcel id,quote number,day,code,name,qty units,sales,tax,cost FROM (${tradeSales}${w.sql} AND (?='' OR h.name=?) GROUP BY p.id) ORDER BY day DESC LIMIT 200`, c.entity, from, to, ...w.args, p.house ?? '', p.house ?? '')).map(trim) } }
+      const { from, to } = span(c, p), cost = c.covers(money, reports), n = many(p, 200), skip = skipped(p), trim = (rows: Row[]) => cut(rows.map(({ cost: k, ...r }): Row => ({ ...r, ...(cost ? { cost: k } : {}) })), n)
+      if (p.channel === 'trade') { const w = within(c, reports, 'p.location'); return { currency: c.actor.currency, ...trim(await c.db.all(`SELECT parcel id,quote number,day,code,name,qty units,sales,tax,cost FROM (${tradeSales}${w.sql} AND (?='' OR h.name=?) GROUP BY p.id) ORDER BY day DESC,id LIMIT ${n + 1} OFFSET ${skip}`, c.entity, from, to, ...w.args, p.house ?? '', p.house ?? '')) } }
       const w = within(c, reports, 'o.location')
-      return { currency: c.actor.currency, items: (await c.db.all(`SELECT l.id,o.id order_id,o.number,o.day,k.code,s.name,l.fulfilled units,l.returned,l.net*l.fulfilled/l.qty sales,l.tax*l.fulfilled/l.qty tax,${costOf} cost FROM order_line l JOIN orders o ON o.id=l.order_id JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE o.entity=? AND o.day BETWEEN ? AND ? AND l.fulfilled>0 AND (?='' OR o.origin=?) AND (?='' OR h.name=?) AND ${w.sql} ORDER BY o.day DESC,o.at DESC LIMIT 200`, c.entity, from, to, p.channel ?? '', p.channel ?? '', p.house ?? '', p.house ?? '', ...w.args)).map(trim) }
+      return { currency: c.actor.currency, ...trim(await c.db.all(`SELECT l.id,o.id order_id,o.number,o.day,k.code,s.name,l.fulfilled units,l.returned,l.net*l.fulfilled/l.qty sales,l.tax*l.fulfilled/l.qty tax,${costOf} cost FROM order_line l JOIN orders o ON o.id=l.order_id JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE o.entity=? AND o.day BETWEEN ? AND ? AND l.fulfilled>0 AND (?='' OR o.origin=?) AND (?='' OR h.name=?) AND ${w.sql} ORDER BY o.day DESC,o.at DESC,l.id LIMIT ${n + 1} OFFSET ${skip}`, c.entity, from, to, p.channel ?? '', p.channel ?? '', p.house ?? '', p.house ?? '', ...w.args)) }
     }
   },
   books: {
@@ -172,10 +172,11 @@ export const office: Record<string, View> = {
   month: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPath(c, p.ym) },
   ledger: {
     wide: true, roles: ['finance', 'owner'], async run(c, p) {
-      need(p.account, 'INPUT', 400, { field: 'account' }); const ym = isMonth(p.ym ?? '') ? p.ym : marketDay(c).slice(0, 7)
-      const [opening, items] = await Promise.all([c.db.one("SELECT COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key=? AND period<?", c.entity, p.account, ym), c.db.all("SELECT j.id,j.day,j.ref,j.memo,j.original_ym,j.at,(SELECT sum(amount) FROM journal_line WHERE journal=j.id AND account=?2) amount FROM journal j WHERE j.entity=?1 AND j.day BETWEEN ?3||'-01' AND ?3||'-31' AND EXISTS(SELECT 1 FROM journal_line WHERE journal=j.id AND account=?2) ORDER BY j.day,j.at,j.id LIMIT 300", c.entity, p.account, ym)])
-      const past = await pastEntries(c, ym, p.account, 300, false), all = [...items, ...past.rows.map(({ id, day, ref, memo, original_ym, at, lines }) => ({ id, day, ref, memo, original_ym, at, amount: lines.reduce((t: number, l: Row) => t + (l.account === p.account ? l.amount : 0), 0) }) as Row)]
-      return { account: p.account, ym, opening: opening!.n, items: await withSubjects(c, all.sort((a, b) => a.day !== b.day ? a.day < b.day ? -1 : 1 : a.at - b.at || (a.id < b.id ? -1 : 1)).slice(0, 300).map(({ at, ...r }) => r)), ...(past.away ? { away: true } : {}) }
+      need(p.account, 'INPUT', 400, { field: 'account' }); const ym = isMonth(p.ym ?? '') ? p.ym : marketDay(c).slice(0, 7), n = many(p, 300), skip = skipped(p), last = skip + n + 1
+      const [opening, items] = await Promise.all([c.db.one("SELECT COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key=? AND period<?", c.entity, p.account, ym), c.db.all("SELECT j.id,j.day,j.ref,j.memo,j.original_ym,j.at,(SELECT sum(amount) FROM journal_line WHERE journal=j.id AND account=?2) amount FROM journal j WHERE j.entity=?1 AND j.day BETWEEN ?3||'-01' AND ?3||'-31' AND EXISTS(SELECT 1 FROM journal_line WHERE journal=j.id AND account=?2) ORDER BY j.day,j.at,j.id LIMIT ?4", c.entity, p.account, ym, last)])
+      const past = await pastEntries(c, ym, p.account, last, false), all = [...items, ...past.rows.map(({ id, day, ref, memo, original_ym, at, lines }) => ({ id, day, ref, memo, original_ym, at, amount: lines.reduce((t: number, l: Row) => t + (l.account === p.account ? l.amount : 0), 0) }) as Row)]
+      const page = cut(all.sort((a, b) => a.day !== b.day ? a.day < b.day ? -1 : 1 : a.at - b.at || (a.id < b.id ? -1 : 1)).slice(skip, last).map(({ at, ...r }) => r as Row), n)
+      return { account: p.account, ym, opening: opening!.n, ...page, items: await withSubjects(c, page.items), ...(past.away ? { away: true } : {}) }
     }
   },
   /** The packet a person files by hand. It never says that anything was submitted. */

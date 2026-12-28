@@ -91,14 +91,15 @@ test('a buyer changes a purchase order, sees its versions, then closes it', asyn
   await b.getByRole('button', { name: 'Close order' }).first().click(); await fill(dialog(b), { Reason: 'Supplier stopped' }); await button(dialog(b), 'Close order').click(); await b.locator('summary').filter({ hasText: 'Closed orders' }).click(); await see(b, /Cancelled/i)
 })
 test('a count shows no system figure and another person approves the difference', async () => {
-  const w = await as('warehouse', '/staff/transfers'); await button(w, 'Record a count').click(); const d = dialog(w); await fill(d, { Location: 'Senopati', Lot: 'S02-A2 · Sela', Counted: '17' }); await button(d, 'Record a count').click(); await w.waitForTimeout(400)
+  const w = await as('warehouse', '/staff/transfers'); await button(w, 'Record a count').click(); const d = dialog(w); await fill(d, { Location: 'Senopati', Counted: '17' }); await d.getByLabel('Lot', { exact: true }).selectOption({ label: 'S02-A2 · Sela' }); await button(d, 'Record a count').click(); await w.waitForTimeout(400)
   const m = await as('manager', '/staff/transfers?part=counts'); await see(m, 'S02-A2'); await button(m, 'Approve').click(); await see(dialog(m), 'by -1 units'); await fill(dialog(m), { Reason: 'Counted twice' }); await button(dialog(m), 'Approve').click(); await see(m, 'No differences to check.')
 })
 test('a range of 260 products is drawn in steps, and a count offers every lot', async () => {
   const o = await as('owner', '/staff'); await o.route(/api\/v1\/staff\/prices(\?|$)/, async r => { const res = await r.fetch(), j = await res.json(), one = j.items[0]; j.items = Array.from({ length: 260 }, (_, i) => ({ ...one, id: 'x' + i, code: 'X-' + i })); await r.fulfill({ response: res, json: j }) })
   await o.goto(base + '/staff/prices'); await see(o, '200 of 260 rows are shown.'); assert.equal(await o.locator('main tbody tr').count(), 200)
   await button(o, 'Show more').click(); await o.waitForTimeout(100); assert.equal(await o.locator('main tbody tr').count(), 260); assert.equal(await button(o, 'Show more').count(), 0)
-  const w = await as('warehouse', '/staff/transfers'), asked = w.waitForRequest(/staff\/lots\?.*n=1000/); await button(w, 'Record a count').click(); await asked
+  const w = await as('warehouse', '/staff/transfers'), d = dialog(w), old = 'OLD-LOT-1'; await w.route(/api\/v1\/staff\/lots\?/, async r => { const res = await r.fetch(), j = await res.json(); if (new URL(r.request().url()).searchParams.get('q') === old) j.items = [{ ...(await api(w, 'lots')).items[0], id: 'lt_old', code: old }]; await r.fulfill({ response: res, json: j }) })
+  await button(w, 'Record a count').click(); await d.getByLabel('Find a lot').fill(old); await see(d, '1 found. Choose below.'); await d.getByLabel('Lot', { exact: true }).selectOption('lt_old')
 })
 test('a store with 260 lots is counted in steps, by search or by scan, and nothing typed is lost', async () => {
   const w = await as('warehouse', '/staff', 'MY', 390); await w.route(/api\/v1\/staff\/sheet/, async r => { const res = await r.fetch(), j = await res.json(), one = j.items[0]; j.items = Array.from({ length: 260 }, (_, i) => ({ ...one, id: 'x' + i, code: 'LOT-' + String(i).padStart(3, '0') })); await r.fulfill({ response: res, json: j }) })
