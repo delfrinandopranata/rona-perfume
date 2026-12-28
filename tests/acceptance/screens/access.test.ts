@@ -54,3 +54,14 @@ test('[R117] every link, button and field on a phone is as large as a finger', {
     assert.deepEqual(small, [], to); await p.context().close()
   }
 })
+test('[R117] with wider letters, words and lines nothing leaves the screen or is cut off', { timeout: 120000 }, async () => {
+  const roomy = '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}'
+  for (const [who, to] of [['manager', '/staff'], ['cashier', '/staff/till'], ['warehouse', '/staff/dispatch'], ['finance', '/staff/prices'], ['adviser', '/staff/visits']] as const) {
+    const p = await x.staff(who, 'ID', to, { viewport: { width: 320, height: 700 }, bypassCSP: true }); await p.locator('main h1').first().waitFor(); await p.waitForLoadState('networkidle'); await p.addStyleTag({ content: roomy })
+    const { spaced, wide, cut } = await p.evaluate(() => ({
+      spaced: parseFloat(getComputedStyle(document.querySelector('main h1')!).letterSpacing), wide: document.documentElement.scrollWidth - innerWidth,
+      cut: [...document.querySelectorAll<HTMLElement>('body *')].filter(e => { const s = getComputedStyle(e); return e.checkVisibility() && !e.closest('.sr-only') && [...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue!.trim()) && (/hidden|clip/.test(s.overflowX) && e.scrollWidth > e.clientWidth + 1 || /hidden|clip/.test(s.overflowY) && e.scrollHeight > e.clientHeight + 2) }).map(e => e.textContent!.slice(0, 40))
+    }))
+    assert(spaced > 1, 'the wider letters are really there'); assert(wide <= 0, `${to} is ${wide} px too wide`); assert.deepEqual(cut, [], to); await p.context().close()
+  }
+})

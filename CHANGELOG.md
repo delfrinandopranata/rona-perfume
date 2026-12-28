@@ -4,12 +4,17 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Changed
+
+- The till suggests the sums that customers really hand over. For Rp 429.000 that is 430.000, 450.000 and 500.000.
+
 ### Fixed
 
 - On a laptop the big scent name on the first page no longer covers the choice of scent.
 - Shop pages stay readable when a person widens letters, words and lines: the menu, the set of three and long titles keep to the screen.
 - A name, a note or a question that a customer sends while staff erase or merge their profile is refused, so it does not come back into the records.
 - A marketplace shop that is paused while it is answering takes in no order. The order comes in when the shop runs again.
+- A journal piece comes out at midnight in its country. Before, it came out at 07:00 or 08:00. A return or a question sent at night is no longer due a day early.
 
 ## [0.28.0] - 2026-12-28
 

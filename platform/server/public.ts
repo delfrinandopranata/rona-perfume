@@ -1,5 +1,5 @@
 // Customer-facing reads and commands. Nothing here trusts a client amount or reveals why an item is hidden.
-import { DAY, Db, Fail, canonical, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha, bool, translate, unseal } from './core.ts'
+import { DAY, Db, Fail, canonical, dayIn, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha, bool, translate, unseal } from './core.ts'
 import type { Env, Row } from './core.ts'
 import { Ctx } from './bus.ts'
 import { currentMode, selling } from './usage.ts'
@@ -92,7 +92,7 @@ export async function build(env: Env, m: string, now: number) {
   } }
 }
 export async function journal(env: Env, m: string, now: number) {
-  const db = new Db(env.DB), e = await seller(db, market(m, 'market')), today = new Date(now).toISOString().slice(0, 10)
+  const db = new Db(env.DB), e = await seller(db, market(m, 'market')), today = dayIn(e.market, now)
   return { items: (await db.all("SELECT id,rev,updated,data FROM doc WHERE entity=?1 AND kind='article' AND state='approved' AND expires>?2 AND json_extract(data,'$.embargo')<=?3 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?4) ORDER BY updated DESC LIMIT 30", e.id, now, today, e.market)).map(x => { const j = JSON.parse(x.data); return { slug: j.slug, type: j.type, title: [j.title_id, j.title_ms, j.title_en], body: [j.body_id, j.body_ms, j.body_en], correction: j.correction, updated: x.updated } }) }
 }
 
@@ -206,9 +206,9 @@ const asked = "kind='care' AND json_extract(data,'$.topic')='Customer: return' A
 /** A buyer asks to send something back. It reaches the care inbox of the store that sold it. A person decides; no goods or money move here. */
 export async function askReturn(env: Env, raw: any, ip: string, now: number) {
   const i = obj({ secret: s(100, 40), line: int(0, 499), qty: int(1, 500), reason: oneOf('damaged', 'wrong', 'reaction', 'mind', 'other'), seal: oneOf('sealed', 'opened'), note: opt(s(500), '') })(raw, ''), db = new Db(env.DB); await throttle(db, 'return:' + await mac(env, 'ip', ip), 20, 600000, now)
-  const o = await db.must('ORDER', 'SELECT id,entity,customer,location FROM orders WHERE lookup_hash=?', await sha(i.secret)), l = (await db.all(`SELECT l.fulfilled-l.returned kept,l.snapshot,k.volume_ul,${received} received FROM order_line l JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY l.id`, o.id))[i.line]
+  const o = await db.must('ORDER', 'SELECT o.id,o.entity,o.customer,o.location,e.market FROM orders o JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret)), l = (await db.all(`SELECT l.fulfilled-l.returned kept,l.snapshot,k.volume_ul,${received} received FROM order_line l JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY l.id`, o.id))[i.line]
   need(l?.received && i.qty <= l.kept, 'RETURN_NONE')
-  const note = [`${i.qty} × ${JSON.parse(l.snapshot).name}, ${l.volume_ul / 1000} ml`, i.seal, i.reason, i.note].filter(Boolean).join('. '), due = new Date(now + (i.reason === 'reaction' ? 0 : 2) * DAY).toISOString().slice(0, 10)
+  const note = [`${i.qty} × ${JSON.parse(l.snapshot).name}, ${l.volume_ul / 1000} ml`, i.seal, i.reason, i.note].filter(Boolean).join('. '), due = dayIn(o.market, now + (i.reason === 'reaction' ? 0 : 2) * DAY)
   await db.batch([db.guard('RETURN_ASKED', `NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND state<>'closed' AND ${asked})`, o.entity, o.id),
     db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", newId('dc'), o.entity, JSON.stringify({ topic: 'Customer: return', ...(o.customer ? { customer: o.customer } : {}), order: o.id, location: o.location, note, due }), now)])
   return { state: 'open' }
@@ -250,7 +250,7 @@ export async function profile(env: Env, raw: any, now: number) {
   const care = async (topic: string, note: string, days: number) => {
     const at = await db.one('SELECT location FROM orders WHERE customer=? ORDER BY at DESC LIMIT 1', u.id)
     need((await db.one("SELECT count(*) n FROM doc WHERE entity=? AND kind='care' AND state<>'closed' AND json_extract(data,'$.customer')=?", u.entity, u.id))!.n < 5, 'TOO_MANY_OPEN')
-    stmts.push(db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", newId('dc'), u.entity, JSON.stringify({ topic, customer: u.id, location: at?.location ?? '', note, due: new Date(now + days * DAY).toISOString().slice(0, 10) }), now))
+    stmts.push(db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", newId('dc'), u.entity, JSON.stringify({ topic, customer: u.id, location: at?.location ?? '', note, due: dayIn(e.market, now + days * DAY) }), now))
   }
   if (i.action === 'consent') {
     need(i.purpose && i.channel && i.grant !== undefined, 'INPUT', 400); need(!i.grant || fits(i.purpose, i.channel), 'CHANNEL', 400)
