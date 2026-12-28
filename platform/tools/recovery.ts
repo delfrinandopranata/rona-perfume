@@ -4,6 +4,8 @@
 // The key comes from RONA_RECOVERY_KEY (64 hex characters). Keep it outside the Cloudflare account that holds the data.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
+import { cli, misuse } from '../../tools/cli.ts'
+import type { Tool } from '../../tools/cli.ts'
 
 type Rows = Record<string, any>[]
 export interface Copy { format: 1; at: number; auditSeq: number; tables: Record<string, Rows>; totals: Totals }
@@ -94,11 +96,16 @@ export async function reconcile(db: D1Database, expect: Totals): Promise<string[
 export const schemaFiles = () => { const dir = import.meta.dirname + '/../migrations/'; return readdirSync(dir).sort().map(f => String(readFileSync(dir + f))) }
 
 if (process.argv[1] === import.meta.filename) {
-  const [, , cmd, a, b] = process.argv, key = process.env.RONA_RECOVERY_KEY ?? ''
+  const tool: Tool = {
+    about: 'Portable recovery copies: takes one from a database, or restores one into a throwaway database and reconciles it.',
+    examples: ['node platform/tools/recovery.ts check rona.copy'], usage: ['node platform/tools/recovery.ts export <wrangler config> <out file>', 'node platform/tools/recovery.ts check <file>'], words: [2, 3],
+    notes: ['The key comes from RONA_RECOVERY_KEY (64 hex characters). Keep it outside the Cloudflare account that holds the data.']
+  }
+  const [cmd, a, b] = cli(tool).words, key = process.env.RONA_RECOVERY_KEY ?? ''
   if (cmd === 'export' && a && b) {
     const { getPlatformProxy } = await import('wrangler'), p = await getPlatformProxy<{ DB: D1Database }>({ configPath: a }), copy = await take(p.env.DB, Date.now()), file = sealCopy(copy, key); writeFileSync(b, file, { mode: 0o600 }); await p.dispose()
     console.log(JSON.stringify({ file: b, bytes: file.length, sha256: createHash('sha256').update(file).digest('hex'), orders: copy.totals.orders }))
   } else if (cmd === 'check' && a) {
     const { blank, statements } = await import('../tests/rig.ts'), copy = openCopy(readFileSync(a), key), t = await blank(); await restore(t.env.DB, copy, schemaFiles().flatMap(statements)); const diff = await reconcile(t.env.DB, copy.totals); await t.close(); console.log(diff.length ? diff.join('\n') : 'Restored and reconciled'); process.exit(diff.length ? 1 : 0)
-  } else { console.log(String(readFileSync(import.meta.filename)).split('\n').slice(0, 4).join('\n')); process.exit(2) }
+  } else misuse(tool, `This is not a complete command: ${[cmd, a, b].filter(Boolean).join(' ')}`)
 }

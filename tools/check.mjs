@@ -1,5 +1,7 @@
 import {readFileSync,existsSync} from 'node:fs'
 import assert from 'node:assert/strict'
+import {cli} from './cli.ts'
+cli({about:'Checks that modules, requirements, status and the free-plan configuration agree.',examples:['npm run check'],usage:['node tools/check.mjs']})
 const read=p=>readFileSync(p,'utf8')
 const get=name=>JSON.parse(read('specs/'+name+'.json'))
 const mods=get('modules'),tasks=get('requirements'),status=get('status')

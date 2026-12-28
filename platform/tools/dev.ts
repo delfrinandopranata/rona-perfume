@@ -20,13 +20,20 @@ import { roles } from '../server/bus.ts'
 import type { Role } from '../server/bus.ts'
 import { blank, migrate, open } from '../tests/rig.ts'
 import { beginSql } from './begin.ts'
+import { cli } from '../../tools/cli.ts'
 import { staff } from './seed.ts'
 import type { World } from './seed.ts'
 
+const { values: flag } = cli({
+  about: 'Local server with fictional data for both markets.',
+  examples: ['npm run platform:dev', 'npm run platform:dev -- --dist', 'PORT=0 npm run platform:dev'], usage: ['node platform/tools/dev.ts [--dist] [--empty]'],
+  flags: { dist: { type: 'boolean', help: 'Serve the built files under the production security headers' }, empty: { type: 'boolean', help: 'Start with two companies that have just begun' } },
+  notes: ['It needs up to 25 seconds before it answers.', 'Sign in as anyone: /__dev/login?as=cashier&market=ID', 'PORT sets another port than 5173, and 0 takes a free one.', 'TLS names a folder with key.pem and cert.pem, for https.']
+})
 // The port is held from the start, because the links printed below name it. Free ports that a system hands out lie far above those that Chromium refuses.
 const tls = process.env.TLS, server = tls ? secure({ key: readFileSync(tls + '/key.pem'), cert: readFileSync(tls + '/cert.pem') }) : createServer(); await new Promise<void>((ok, no) => { server.once('error', no).listen(Number(process.env.PORT ?? 5173), ok) })
-const port = (server.address() as AddressInfo).port, origin = `${tls ? 'https' : 'http'}://localhost:${port}`, web = import.meta.dirname + '/../web', built = process.argv.includes('--dist')
-const today = Math.floor(Date.now() / 86400000) * 86400000, fresh = process.argv.includes('--empty'), rig = fresh ? await begun() : await open(today), db = new Db(rig.env.DB)
+const port = (server.address() as AddressInfo).port, origin = `${tls ? 'https' : 'http'}://localhost:${port}`, web = import.meta.dirname + '/../web', built = !!flag.dist
+const today = Math.floor(Date.now() / 86400000) * 86400000, fresh = !!flag.empty, rig = fresh ? await begun() : await open(today), db = new Db(rig.env.DB)
 async function begun() {
   const { env } = await blank(); await migrate(env); const { sql, invites } = await beginSql([{ market: 'ID', name: 'PT Contoh Baru', owner: 'Fictional Owner' }, { market: 'MY', name: 'Contoh Baru Sdn Bhd', owner: 'Fictional Owner' }], Date.now()); await env.DB.batch(sql.map(s => env.DB.prepare(s)))
   for (const x of invites) console.log(`${x.handle}: ${origin}/staff#invite=${x.token}`)

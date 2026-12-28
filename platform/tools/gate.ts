@@ -3,6 +3,7 @@
 //   node platform/tools/gate.ts <config> --deploy   also needs fresh written proof that the account is on the Free plan
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { cli } from '../../tools/cli.ts'
 import { first } from '../server/head.ts'
 import { pushHosts } from '../server/vendors/push.ts'
 
@@ -37,10 +38,15 @@ export function checkPlan(p: any, now: number) { return !p ? ['No proof of the a
 export const parse = (t: string) => JSON.parse(t.replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*/g, (_, s) => s ?? ''))
 const walk = (d: string): string[] => readdirSync(d).flatMap(f => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p] })
 if (process.argv[1] === import.meta.filename) {
-  const file = process.argv.slice(2).find(x => !x.startsWith('--')) ?? join(root, 'wrangler.example.jsonc'), found = [...checkConfig(parse(String(readFileSync(file)))), ...checkPush(pushHosts)]
+  const { values, words } = cli({
+    about: 'Release gate. Fails on anything that could cost money, call an unapproved service, leak a secret or break the older Worker.',
+    examples: ['npm run platform:gate', 'npm run platform:gate -- --json'], usage: ['node platform/tools/gate.ts [config] [--deploy] [--json]'], words: [0, 1],
+    flags: { deploy: { type: 'boolean', help: 'Also ask for fresh written proof that the account is on the Free plan' }, json: { type: 'boolean', help: 'Answer as JSON: { ok, problems }' } }
+  })
+  const file = words[0] ?? join(root, 'wrangler.example.jsonc'), found = [...checkConfig(parse(String(readFileSync(file)))), ...checkPush(pushHosts)]
   for (const f of walk(join(root, 'server'))) found.push(...checkSource(f.slice(root.length + 1), String(readFileSync(f))))
   for (const f of [...walk(join(root, 'migrations')), ...walk(join(root, 'archive'))]) found.push(...checkMigration(f.slice(root.length + 1), String(readFileSync(f))))
   const dist = join(root, 'web/dist'); if (existsSync(dist)) { const files = walk(dist); if (files.length > 20000 || files.some(f => statSync(f).size > 25 * 1048576)) found.push('Static files exceed the Free limits') } else found.push('Build the web app first')
-  if (process.argv.includes('--deploy')) { const p = join(root, '../proof/cloudflare-plan.json'); found.push(...checkPlan(existsSync(p) ? JSON.parse(String(readFileSync(p))) : null, Date.now())) }
-  console.log(found.length ? found.map(x => '✗ ' + x).join('\n') : '✓ Free-only configuration, no unapproved calls, additive migrations'); process.exit(found.length ? 1 : 0)
+  if (values.deploy) { const p = join(root, '../proof/cloudflare-plan.json'); found.push(...checkPlan(existsSync(p) ? JSON.parse(String(readFileSync(p))) : null, Date.now())) }
+  console.log(values.json ? JSON.stringify({ ok: !found.length, problems: found }) : found.length ? found.map(x => '✗ ' + x).join('\n') : '✓ Free-only configuration, no unapproved calls, additive migrations'); process.exit(found.length ? 1 : 0)
 }

@@ -9,6 +9,8 @@ import { createInterface } from 'node:readline/promises'
 import { totp } from '../server/auth.ts'
 import { secret, sha } from '../server/core.ts'
 import { parse } from './gate.ts'
+import { cli, misuse } from '../../tools/cli.ts'
+import type { Tool } from '../../tools/cli.ts'
 
 const root = join(import.meta.dirname, '..', '..'), STEP = 30000
 export interface Access { site: string; handle: string; secret: string; key: string; recovery: string }
@@ -80,4 +82,11 @@ async function open() {
     await rl.question('\nPress Enter for a new code, also when a page asks for one later. Close this window when you are done. ')
   }
 }
-if (process.argv[1] === import.meta.filename) { if (process.argv[2] === 'setup') await setup(); else if (process.argv[2] === 'open') await open(); else { console.log('Use: setup or open'); process.exit(1) } }
+if (process.argv[1] === import.meta.filename) {
+  const tool: Tool = {
+    about: 'Owner sign-in for the synthetic test site, set up and used on the owner’s own computer.',
+    examples: ['node platform/tools/owner.ts setup', 'node platform/tools/owner.ts open'], usage: ['node platform/tools/owner.ts setup   use the owners’ links once and prove a sign-in', 'node platform/tools/owner.ts open    open the sign-in page and copy the key and the code'], words: [1, 1],
+    notes: ['Setup never prints a link, key, secret or code. All of them stay in proof/, which git ignores.']
+  }
+  const what = cli(tool).words[0]; if (what === 'setup') await setup(); else if (what === 'open') await open(); else misuse(tool, `There is no command ${what}.`)
+}

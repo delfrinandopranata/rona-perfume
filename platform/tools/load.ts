@@ -7,6 +7,8 @@ import { sweep } from '../server/jobs.ts'
 import { DAY, Fail, meter, secret, sha } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
 import { limits } from '../server/usage.ts'
+import { cli, whole } from '../../tools/cli.ts'
+import type { Tool } from '../../tools/cli.ts'
 
 /** `calls` are trips to the database, `sql` the statements in them. */
 export interface Cost { name: string; read: number; written: number; calls: number; sql: number; kb: number }
@@ -123,7 +125,12 @@ export function capacity(costs: Cost[], web = 0.4) {
   return { read: part('read', limits.rows_read), written: part('written', limits.rows_written), requests: part('n', limits.requests) }
 }
 if (import.meta.main) {
-  const orders = +(process.argv[2] ?? 50000), movements = +(process.argv[3] ?? 200000), t = await open(), few = Math.min(500, orders), log = (x: string) => console.log(x)
+  const tool: Tool = {
+    about: 'Measures what one request costs on the Free plan, on a young and on an old made-up database.',
+    examples: ['node platform/tools/load.ts', 'node platform/tools/load.ts 5000 20000'], usage: ['node platform/tools/load.ts [orders] [movements]'], words: [0, 2],
+    notes: ['Without numbers it makes 50000 orders and 200000 stock movements, which takes about 30 seconds.', 'The database is temporary and deleted afterwards.']
+  }
+  const { words } = cli(tool), orders = whole(tool, 'orders', words[0], 50000), movements = whole(tool, 'movements', words[1], 200000), t = await open(), few = Math.min(500, orders), log = (x: string) => console.log(x)
   try {
     const h = await prepare(t), size = async () => { await t.db.one('SELECT 1'); return meter.bytes }
     await h.grow(few); const young = await measure(t, h), a = await size(); await h.grow(orders, few); const b = await size(), left = movements - (await t.db.one('SELECT count(*) n FROM movement'))!.n; await h.move(Math.max(0, Math.ceil(left / h.per.move)))
