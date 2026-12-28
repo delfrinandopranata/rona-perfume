@@ -7,7 +7,7 @@ import { rehearse } from './commands/launch.ts'
 import { monthPath } from './month.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
-import { asTable, pastEntries, plan, status, withPast } from './archive.ts'
+import { asTable, markOf, pastEntries, plan, status, withPast } from './archive.ts'
 import { packet } from './filing.ts'
 import { withSubjects } from './entries.ts'
 import type { Packet } from './filing.ts'
@@ -63,6 +63,14 @@ async function named(c: Ctx, typed: string) {
 }
 /** Whether an audit entry (a) is about something that belongs to one of the stores in the last parameter. Each test is a lookup by key. */
 const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHERE ${['orders', 'shift', 'stock_count', 'tester', 'slot', 'trade_parcel'].map(x => `EXISTS(SELECT 1 FROM ${x} x WHERE x.id=a.object AND x.location=q.v)`).join(' OR ')} OR ${['rma', 'parcel', 'tender', 'refund'].map(x => `EXISTS(SELECT 1 FROM ${x} x JOIN orders o ON o.id=x.order_id WHERE x.id=a.object AND o.location=q.v)`).join(' OR ')} OR EXISTS(SELECT 1 FROM transfer x WHERE x.id=a.object AND q.v IN (x.from_loc,x.to_loc)) OR EXISTS(SELECT 1 FROM doc x WHERE x.id=a.object AND json_extract(x.data,'$.location')=q.v))`
+/** The parts of the business by which the audit trail is narrowed, and the acts that belong to each. */
+export const auditAreas: Record<string, string[]> = {
+  sell: ['order', 'basket', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
+  products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
+  finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
+}
+/** A search by person, work or day has no index, so each step looks through this many entries and says how far back it got. */
+const auditStep = 5000
 export const office: Record<string, View> = {
   trade: {
     roles: ['manager', 'warehouse', 'buyer', 'finance', 'owner'], async run(c, p) {
@@ -226,11 +234,21 @@ export const office: Record<string, View> = {
       const places = c.places('owner', 'admin', 'finance', 'safety', 'manager'), own = places ? c.actor.person : '', near = JSON.stringify(places ?? [])
       // People type what is printed: a lot code, an order or purchase number, a product code. Two suppliers can use the same lot code, so one code can mean several things.
       const about = p.object ? await named(c, p.object) : [''], js = JSON.stringify(about)
-      const [items, seal, waiting] = await Promise.all([c.db.all("SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail,a.correlation FROM audit a WHERE " + (p.object ? 'a.seq IN (SELECT seq FROM audit WHERE entity=?1 AND object IN (SELECT value FROM json_each(?2)) UNION SELECT seq FROM audit WHERE entity=?1 AND correlation IN (SELECT value FROM json_each(?2)))' : "+a.entity=?1 AND ?2=?2") + ` AND a.seq<?3 AND (?4='' OR a.person=?4 OR ${ofStores.replace('?', '?5')}) ORDER BY a.seq DESC LIMIT 60`, c.entity, js, +(p.before ?? 0) || Number.MAX_SAFE_INTEGER, own, near),
-        c.db.one('SELECT upto,digest,at FROM audit_seal ORDER BY upto DESC LIMIT 1'), c.db.one('SELECT count(*) n FROM (SELECT 1 FROM audit WHERE seq>COALESCE((SELECT max(upto) FROM audit_seal),0) AND +entity=? LIMIT 1001)', c.entity)])
-      const before = +(p.before ?? 0) || Number.MAX_SAFE_INTEGER; let past: { rows: Row[]; away?: true } = { rows: items }
-      for (const object of about) { const was = past; past = await withPast(c, 'audit', object, was.rows, 60, r => r.seq < before && (!object || r.object === object || r.correlation === object), json => c.db.all(`SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail,a.correlation FROM ${asTable('audit', '?1')} a WHERE ?2='' OR a.person=?2 OR ${ofStores.replace('?', '?3')}`, json, own, near), before); if (was.away) past.away = true }
-      return { items: past.rows, names: await namesIn(c, past.rows), seal, unsealed: waiting!.n, own: !!own, today: marketDay(c), since: (await c.db.one("SELECT min(period) ym FROM running WHERE entity=? AND kind='journal' AND key=''", c.entity))!.ym, ...(past.away ? { away: true } : {}) }
+      const who = p.person ?? '', area = p.area && Object.hasOwn(auditAreas, p.area) ? auditAreas[p.area] : null, end = isDay(p.until) && Date.parse(p.until!) + 86400000 - (c.actor.market === 'ID' ? 7 : 8) * 3600000 || Number.MAX_SAFE_INTEGER, walk = !p.object && !!(who || area || isDay(p.until))
+      const fits = `(?6='' OR a.person=?6) AND (?7='' OR substr(a.op,1,instr(a.op,'.')-1) IN (SELECT value FROM json_each(iif(?7='','[]',?7)))) AND a.at<?8`, asks = [who, area ? JSON.stringify(area) : '', end]
+      let before = +(p.before ?? 0) || Number.MAX_SAFE_INTEGER
+      // Entries are numbered in the order of time, so the last one of a day is found by halving.
+      if (walk && isDay(p.until)) before = Math.min(before, (await c.db.one('WITH RECURSIVE f(lo,hi) AS (SELECT min(seq),max(seq)+1 FROM audit UNION ALL SELECT iif((SELECT at FROM audit WHERE seq>=(lo+hi)/2 ORDER BY seq LIMIT 1)<?1,(lo+hi)/2+1,lo),iif((SELECT at FROM audit WHERE seq>=(lo+hi)/2 ORDER BY seq LIMIT 1)<?1,hi,(lo+hi)/2) FROM f WHERE lo<hi) SELECT lo FROM f WHERE lo>=hi', end))?.lo ?? before)
+      const [items, seal, waiting, floor] = await Promise.all([c.db.all("SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail,a.correlation FROM " + (walk ? `(SELECT * FROM audit WHERE seq<?3 ORDER BY seq DESC LIMIT ${auditStep})` : 'audit') + ' a WHERE ' + (p.object ? 'a.seq IN (SELECT seq FROM audit WHERE entity=?1 AND object IN (SELECT value FROM json_each(?2)) UNION SELECT seq FROM audit WHERE entity=?1 AND correlation IN (SELECT value FROM json_each(?2)))' : "+a.entity=?1 AND ?2=?2") + ` AND a.seq<?3 AND (?4='' OR a.person=?4 OR ${ofStores.replace('?', '?5')}) AND ${fits} ORDER BY a.seq DESC LIMIT 60`, c.entity, js, before, own, near, ...asks),
+        c.db.one('SELECT upto,digest,at FROM audit_seal ORDER BY upto DESC LIMIT 1'), c.db.one('SELECT count(*) n FROM (SELECT 1 FROM audit WHERE seq>COALESCE((SELECT max(upto) FROM audit_seal),0) AND +entity=? LIMIT 1001)', c.entity),
+        walk ? c.db.one(`SELECT seq,at FROM audit WHERE seq<? ORDER BY seq DESC LIMIT 1 OFFSET ${auditStep - 1}`, before) : null])
+      let past: { rows: Row[]; away?: true } = { rows: items }
+      const keep = (r: Row) => (!who || r.person === who) && (!area || area.includes(r.op.split('.')[0])) && r.at < end
+      if (!walk) for (const object of about) { const was = past; past = await withPast(c, 'audit', object, was.rows, 60, r => r.seq < before && (!object || r.object === object || r.correlation === object) && keep(r), json => c.db.all(`SELECT a.seq,a.at,a.person,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name,a.op,a.object,a.reason,a.revision,a.detail,a.correlation FROM ${asTable('audit', '?1')} a WHERE ?2='' OR a.person=?2 OR ${ofStores.replace('?', '?3')}`, json, own, near), before); if (was.away) past.away = true }
+      // Where the next page starts. `looked` is the day this step got back to when it found less than a full page.
+      const full = past.rows.length === 60, next = full ? past.rows.at(-1)!.seq : floor?.seq ?? null, old = walk && !next && +(await markOf(c.db, c.entity, 'audit') ?? 0) > 0
+      const people = await c.db.all('SELECT person id,min(name) name FROM staff WHERE entity=?1 AND (?2=\'\' OR person=?2) GROUP BY person ORDER BY 2 LIMIT 500', c.entity, own)
+      return { next, ...(!full && floor ? { looked: floor.at } : {}), ...(old ? { older: true } : {}), people, items: past.rows, names: await namesIn(c, past.rows), seal, unsealed: waiting!.n, own: !!own, today: marketDay(c), since: (await c.db.one("SELECT min(period) ym FROM running WHERE entity=? AND kind='journal' AND key=''", c.entity))!.ym, ...(past.away ? { away: true } : {}) }
     }
   },
   /** Old records: whether the archive is connected and on, what left, and on request a dry run that changes nothing. */
