@@ -85,15 +85,15 @@ export const storeViews: Record<string, View> = {
   },
   lot: {
     roles: all, async run(c, p) {
-      const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles), [from, to, at] = whereabouts(c)
+      const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles), [from, to, at] = whereabouts(c), n = many(p, 100)
       const [stock, movements, contains, inside, orders] = await Promise.all([
         c.db.all(`SELECT s.location,n.name place,s.bucket,s.qty FROM stock s JOIN location n ON n.id=s.location WHERE s.entity=? AND s.lot=? AND s.qty>0 AND ${f.sql} ORDER BY n.name,s.bucket`, c.entity, p.id, f.arg),
-        deep ? c.db.all('SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? AND ((' + from.sql + ') OR (' + to.sql + ')) ORDER BY m.seq DESC LIMIT 100', c.entity, p.id, from.arg, to.arg) : [],
+        deep ? c.db.all('SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? AND ((' + from.sql + ') OR (' + to.sql + ')) ORDER BY m.seq DESC LIMIT ' + (n + 1), c.entity, p.id, from.arg, to.arg) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.child WHERE x.parent=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.parent WHERE x.child=? AND l.entity=?', p.id, c.entity) : [],
-        deep ? c.db.all('SELECT o.id,o.number,o.channel,h.qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? AND (' + at.sql + ') ORDER BY o.at DESC LIMIT 100', c.entity, p.id, at.arg) : []])
-      const past = deep ? await withPast(c, 'movement', p.id, movements, 100, m => m.lot === p.id, json => c.db.all(`SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM ${asTable('movement')} m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE (${from.sql}) OR (${to.sql})`, json, from.arg, to.arg)) : { rows: movements }
-      return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements: past.rows, ...(past.away ? { away: true } : {}), contains, inside, orders, deep }
+        deep ? c.db.all('SELECT o.id,o.number,o.channel,sum(h.qty) qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? AND (' + at.sql + ') GROUP BY o.id,h.state ORDER BY o.at DESC,o.id,h.state LIMIT ' + (n + 1), c.entity, p.id, at.arg) : []])
+      const past = deep ? await withPast(c, 'movement', p.id, movements, n + 1, m => m.lot === p.id, json => c.db.all(`SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM ${asTable('movement')} m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE (${from.sql}) OR (${to.sql})`, json, from.arg, to.arg)) : { rows: movements }
+      return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements: past.rows.slice(0, n), moved: past.rows.length > n, ...(past.away ? { away: true } : {}), contains, inside, orders: orders.slice(0, n), more: orders.length > n, deep }
     }
   },
   /** Kits, what can be assembled where, and the sample giveaways of the last 28 days. */
@@ -172,9 +172,11 @@ export const storeViews: Record<string, View> = {
     }
   },
   shifts: {
-    roles: shiftRoles, async run(c) {
-      const f = within(c, shiftRoles, 's.location')
-      return { tills: await c.db.all(`SELECT s.id,s.name,s.location,n.name store FROM till s JOIN location n ON n.id=s.location WHERE s.entity=? AND ${f.sql} ORDER BY n.name,s.name`, c.entity, f.arg), items: await c.db.all(`SELECT s.id,s.state,s.day,s.float_amount,s.counted,s.expected,s.note,s.opened,s.closed,t.name till,n.name store,p.name cashier,(s.staff=?1) mine,COALESCE((SELECT sum(amount) FROM cash_move m WHERE m.shift=s.id AND m.kind='late_adjust'),0) adjusted FROM shift s JOIN till t ON t.id=s.till JOIN location n ON n.id=s.location JOIN staff p ON p.id=s.staff WHERE s.entity=?2 AND (${f.sql.replace('?', '?3')}) AND (s.id IN (SELECT id FROM shift INDEXED BY shift_unsealed WHERE entity=?2 AND state<>'sealed') OR s.id IN (SELECT s.id FROM shift s INDEXED BY shift_recent WHERE s.entity=?2 AND (${f.sql.replace('?', '?3')}) ORDER BY s.opened DESC LIMIT 60)) ORDER BY s.state='variance' DESC,s.opened DESC LIMIT 400`, c.actor.staff, c.entity, f.arg) }
+    roles: shiftRoles, async run(c, p) {
+      // Unsealed shifts are always here. Of the sealed ones the newest come first, and older ones on request.
+      const f = within(c, shiftRoles, 's.location'), n = many(p, 60), day = /^\d{4}-\d\d-\d\d$/.test(p.until ?? '') ? p.until! : '', end = day && Date.parse(day) + DAY - (c.actor.market === 'ID' ? 7 : 8) * 3600000 || Number.MAX_SAFE_INTEGER
+      const old = await c.db.all(`SELECT s.id FROM shift s INDEXED BY shift_recent WHERE s.entity=?1 AND s.opened<?2 AND (?3='' OR s.location=?3) AND (${f.sql.replace('?', '?4')}) ORDER BY s.opened DESC LIMIT ${n + 1}`, c.entity, end, p.at ?? '', f.arg), more = old.length > n
+      return { more, tills: await c.db.all(`SELECT s.id,s.name,s.location,n.name store FROM till s JOIN location n ON n.id=s.location WHERE s.entity=? AND ${f.sql} ORDER BY n.name,s.name`, c.entity, f.arg), items: await c.db.all(`SELECT s.id,s.state,s.day,s.float_amount,s.counted,s.expected,s.note,s.opened,s.closed,t.name till,n.name store,p.name cashier,(s.staff=?1) mine,COALESCE((SELECT sum(amount) FROM cash_move m WHERE m.shift=s.id AND m.kind='late_adjust'),0) adjusted FROM shift s JOIN till t ON t.id=s.till JOIN location n ON n.id=s.location JOIN staff p ON p.id=s.staff WHERE s.entity=?2 AND (${f.sql.replace('?', '?3')}) AND s.opened<?5 AND (?6='' OR s.location=?6) AND (s.id IN (SELECT id FROM shift INDEXED BY shift_unsealed WHERE entity=?2 AND state<>'sealed') OR s.id IN (SELECT value FROM json_each(?4))) ORDER BY s.state='variance' DESC,s.opened DESC LIMIT ${n + 400}`, c.actor.staff, c.entity, f.arg, JSON.stringify(old.slice(0, n).map(x => x.id)), end, p.at ?? '') }
     }
   },
   /** Who can run a visit. Names only. */

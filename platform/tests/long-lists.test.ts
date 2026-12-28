@@ -90,6 +90,11 @@ test('marketplace orders, messages, returns, cash and supplier bills that wait a
     // Cash: a difference that nobody has explained stands on top of 150 later shifts.
     const shift = (await db.one('SELECT * FROM shift WHERE entity=? LIMIT 1', e))!, till = (id: string, state: string, opened: number) => copy('shift', shift, { id, state, opened, closed: opened, expected: 5, counted: 1 })
     await db.batch([till('sf_old', 'variance', t.now - 9 * day), ...many(i => till('sf_x' + i, 'sealed', t.now + i))]); assert.equal((await t.view('ID', 'finance', 'shifts')).items[0].id, 'sf_old')
+    // The sealed ones beyond the first 60 are reached by asking for more, by day and by store.
+    const past = (q: Record<string, string> = {}, who: 'finance' | 'manager' = 'finance') => t.view('ID', who, 'shifts', q), first = await past(); assert.equal(first.more, true); assert.equal(first.items.filter((x: Row) => x.id.startsWith('sf_x')).length, 60)
+    const whole = await past({ n: '500' }); assert.equal(whole.more, false); assert.equal(whole.items.filter((x: Row) => x.id.startsWith('sf_x')).length, 150)
+    const before = new Date(t.now - 8 * day).toISOString().slice(0, 10); assert.deepEqual((await past({ until: before })).items.map((x: Row) => x.id), ['sf_old']); assert.equal((await past({ until: 'x' })).items.length, first.items.length)
+    assert.equal((await past({ at: shift.location })).items.length, first.items.length); assert.equal((await past({ at: 'nowhere' })).items.length, 0)
     // Bills: the total covers all of them, and an order shows its own bill however old it is.
     const supplier = (await db.one("SELECT id FROM doc WHERE entity=? AND kind='supplier' LIMIT 1", e))!.id, bill = (id: string, amount: number, at: number, paid = false) => db.q('INSERT INTO supplier_invoice(id,entity,supplier,number,po,amount,due,at,paid) VALUES(?,?,?,?,?,?,?,?,?)', id, e, supplier, id, id === 'si_old' ? 'po_old' : 'po_new', amount, '2020-01-01', at, paid ? at : null)
     await db.batch([...['po_old', 'po_new'].map(id => db.q("INSERT INTO po(id,entity,supplier,number,state,currency) VALUES(?,?,?,?,'open','IDR')", id, e, supplier, id)), bill('si_old', 7, t.now - 99 * day, true), ...many(i => [bill('si_a' + i, 10, t.now + i), bill('si_b' + i, 10, t.now + i)]).flat(), bill('si_last', 10, t.now + 999)])
@@ -157,5 +162,17 @@ test('an account shows when it was last used, also after its session is gone', a
     const w = t.w.ID, db = t.db, who = w.who.warehouse.staff, used = async (m: 'ID' | 'MY' = 'ID') => (await t.view(m, 'owner', 'staff')).items.find((s: Row) => s.id === who)?.used
     await db.batch([db.q('DELETE FROM session WHERE staff=?', who), db.q("INSERT INTO audit(id,at,entity,person,op,object) VALUES('a_in',?,?,?,'session.start',?),('a_later',?,?,'x','staff.grants',?)", t.now - 9000, w.entity, w.who.warehouse.person, who, t.now, w.entity, who)]); assert.equal(await used(), t.now - 9000)
     await db.batch([db.q("INSERT INTO session(hash,staff,created,expires,seen) VALUES('h_x',?,1,?,?)", who, t.now + 9000, t.now - 50)]); assert.equal(await used(), t.now - 50); assert.equal(await used('MY'), undefined)
+  } finally { await t.close() }
+})
+test('a lot sold to many people shows every order and movement on request', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, e = w.entity, db = t.db, lot = w.lot.S01, s = await t.sale('ID', w.sku.S01), line = (await db.one('SELECT id FROM order_line WHERE order_id=?', s.id))!.id
+    await db.batch(Array.from({ length: 150 }, (_, i) => [db.q("INSERT INTO orders(id,entity,number,channel,origin,location,fulfil,day,currency,total,state,pay,person,at) VALUES(?,?,?,'web','web',?,'pickup','2026-12-09','IDR',5,'done','paid','test',?)", 'or_l' + i, e, 'L-' + i, w.store, t.now + 1000 + i), ...['a', 'b'].map(k => db.q("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state) VALUES(?,?,?,?,?,?,1,'done')", 'hl_' + i + k, e, 'or_l' + i, line, lot, w.store)), db.q("INSERT INTO movement(entity,lot,qty,to_loc,to_bucket,reason,ref,person,at) VALUES(?,?,1,?,'available','test',?,'test',?)", e, lot, w.store, 'mv' + i, t.now + i)]).flat())
+    for (const [view, key] of [['lot', 'id'], ['trace', 'lot']] as const) {
+      const short = await t.view('ID', 'safety', view, { [key]: lot }), all = await t.view('ID', 'safety', view, { [key]: lot, n: '900' })
+      assert.deepEqual([short.orders.length, short.more, short.movements.length, short.moved, short.orders[0].id, short.orders[0].qty], [100, true, 100, true, 'or_l149', 2]); assert.deepEqual([all.more, all.moved], [false, false])
+      assert.equal(all.orders.filter((o: Row) => o.id.startsWith('or_l')).length, 150); assert.equal(all.movements.filter((m: Row) => m.reason === 'test').length, 150)
+    }
   } finally { await t.close() }
 })

@@ -8,6 +8,7 @@ import { Slot } from 'radix-ui'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { cloneElement, isValidElement } from 'react'
+import { flushSync } from 'react-dom'
 import { twMerge } from 'tailwind-merge'
 import type { ApiError, Loaded, Long, Row } from '../lib/api.ts'
 import { dateTime, num } from '../lib/format.ts'
@@ -105,7 +106,9 @@ const spots: Record<Spot, string> = { lead: 'order-1 flex-1 basis-1/2 text-base 
 const DRAWN = 200
 /** A table from 640 px up and cards below, so nothing scrolls sideways on a phone. The first cell heads its card. Columns that name their spot make a compact row instead of a card. */
 export function Table<R>({ rows: all, whole, cols, id, caption, onOpen }: { rows: R[]; /** Draws every row, for a list that already grows on request. */ whole?: boolean; cols: Col<R>[]; id: (r: R) => string; caption: string; onOpen?: (r: R) => void }) {
-  const tight = cols.some(c => c.at), [most, set] = useKept('rows.' + caption, DRAWN), rows = whole ? all : all.slice(0, most)
+  const tight = cols.some(c => c.at), [most, set] = useKept('rows.' + caption, DRAWN), [paper, print] = useState(false), rows = whole || paper ? all : all.slice(0, most)
+  // On paper nobody can ask for more, so every row is drawn before the page prints.
+  useEffect(() => { const on = () => flushSync(() => print(true)), off = () => print(false); addEventListener('beforeprint', on); addEventListener('afterprint', off); return () => { removeEventListener('beforeprint', on); removeEventListener('afterprint', off) } }, [])
   if (!rows.length) return <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{t('none')}</p>
   return <><table className="block w-full text-sm sm:table"><caption className="sr-only">{caption}</caption>
     <thead className="sr-only sm:not-sr-only sm:table-header-group"><tr className="border-b border-edge text-left">{cols.map((c, i) => c.head ? <th key={i} scope="col" className={cn('px-3 py-2 text-xs text-soft', (c.num || c.at === 'end') && 'text-right')}>{c.head}</th> : <td key={i} />)}</tr></thead>
