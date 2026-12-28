@@ -3,6 +3,7 @@ import { shop, useLoad } from '../../lib/api.ts'
 import type { ApiError, Row } from '../../lib/api.ts'
 import { date, num } from '../../lib/format.ts'
 import { lang } from '../../lib/lang.ts'
+import { Link } from '../../lib/router.tsx'
 import { Badge, Button, Check, Dialog, Field, Input, Notice, Select, Table, Textarea } from '../../ui/index.tsx'
 import { asError, explain, useShop } from '../context.tsx'
 import { isKey, s } from '../lang.ts'
@@ -16,11 +17,13 @@ import { Band, card } from '../stage.tsx'
 export function Member() {
   const { keys, market } = useShop(), mine = keys.filter(k => k.market === market), [pick, setPick] = useState(''), key = mine.find(k => k.key === pick)?.key ?? mine[0]?.key ?? ''
   if (!key) return <><Band full field="house" name={s('me_t')} lead={s('me_none')} art={<div className="grid gap-6"><div data-field="paper" className={card}><KeyForm onOpen={setPick} /></div><Forget /></div>} /></>
-  return <><Home key={key} secret={key} /><div className="grid gap-6 pt-12"><KeyPick keys={mine} value={key} onPick={setPick} label={s('me_which')} /><Forget /></div></>
+  return <><Home key={key} secret={key} /><div className="grid gap-6 pt-12"><KeyPick keys={mine} value={key} onPick={setPick} label={s('me_which')} />
+    <details className="border-t border-line pt-5"><summary className="min-h-11 cursor-pointer font-bold text-wine">{s('key_open')}</summary><div className="pt-3"><KeyForm onOpen={setPick} /></div></details><Forget /></div></>
 }
 function Home({ secret }: { secret: string }) {
+  const { to } = useShop()
   const got = useLoad<Profile>(() => shop.post('profile', { secret, action: 'view' }) as Promise<Profile>, [secret]), [fresh, setFresh] = useState<Profile | null>(null), [busy, setBusy] = useState(''), [out, setOut] = useState<{ at: string; error?: ApiError; text?: string } | null>(null), p = fresh ?? got.data
-  if (!p) return <><Head title={s('me_t')} />{got.error ? <Notice tone={got.error.code === 'PROFILE' ? 'plain' : 'bad'}>{explain(got.error)}</Notice> : <Wait />}</>
+  if (!p) return <><Head title={s('me_t')} />{got.error ? <Notice tone={got.error.code === 'PROFILE' ? 'plain' : 'bad'} action={got.error.code === 'PROFILE' && <Button asChild look="plain" size="sm"><Link href={to('order')}>{s('or_see')}</Link></Button>}>{explain(got.error)}</Notice> : <Wait />}</>
   async function act(at: string, body: Row, text = s('saved')) { setBusy(at); setOut(null); try { setFresh(await shop.post('profile', { secret, ...body }) as Profile); setOut({ at, text }); return true } catch (e) { setOut({ at, error: asError(e) }); return false } finally { setBusy('') } }
   const say = (at: string) => out?.at === at && <Notice tone={out.error ? 'bad' : 'good'}>{out.error ? explain(out.error) : out.text}</Notice>
   const props = { p, act, say, busy }
