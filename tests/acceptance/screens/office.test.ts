@@ -54,3 +54,13 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   const said = await box.innerText(); assert.ok(!/[-−]/.test(said) && !said.includes('Still owed'), said); assert.deepEqual(await sound(p, 'settlement'), [])
   owed = 5000; await p.reload(); await box.getByText('Still owed by marketplaces').waitFor()
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: a lot too close to its end does not read as ready to sell, and no shipment starts with it`, async () => {
+  const p = await x.staff('warehouse', market, '/staff', size); await setLang(p, 2); const view = (path: string) => p.evaluate(async (u: string) => (await fetch('/api/v1/staff/' + u)).json(), path)
+  const old = ((await view('lots?n=1000')).items as any[]).find(l => l.state === 'released' && l.stock.some((s: any) => s.bucket === 'available')), end = Date.now() + 20 * 86400000, late = (l: any) => l.id === old.id ? { ...l, expiry: end } : l
+  await p.route(/v1\/staff\/lots(\?|$)/, async (r: any) => { const a = await r.fetch(), j = await a.json(); await r.fulfill({ response: a, json: { ...j, items: j.items.map(late) } }) }); await p.route(/v1\/staff\/lot\?/, async (r: any) => { const a = await r.fetch(); await r.fulfill({ response: a, json: late(await a.json()) }) })
+  await p.goto(x.base + '/staff/lots'); const row = p.locator('main tr').filter({ hasText: old.code }).first(); await row.waitFor(); assert.match(await row.innerText(), /too close to expiry/i); assert.deepEqual(await sound(p, 'lots'), [])
+  await p.goto(x.base + '/staff/lots/' + old.id); await p.getByText('no longer sell it').waitFor(); assert.ok(!(await p.locator('main table').first().innerText()).includes('Ready to sell')); assert.deepEqual(await sound(p, 'lot'), [])
+  const depot = old.stock.find((s: any) => s.bucket === 'available').location; await p.goto(x.base + '/staff/transfers'); await p.getByRole('button', { name: 'Fill up a store' }).click(); const d = dialog(p)
+  await d.getByLabel('From').selectOption(depot); await d.getByLabel('To', { exact: true }).selectOption({ index: 1 }); await d.getByRole('textbox').first().waitFor(); for (const box of await d.getByRole('textbox').all()) await box.fill('1')
+  const said = await d.innerText(); assert.match(said, /1 × /); assert.ok(!said.includes(old.code), 'its units are not sent')
+})

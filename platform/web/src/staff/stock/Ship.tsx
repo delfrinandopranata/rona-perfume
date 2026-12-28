@@ -1,4 +1,4 @@
-// One shipment with many products. Quantities start at what the store will run short of. The lot that ends first goes first.
+// One shipment with many products. Quantities start at what the store will run short of. The lot that ends first goes first, but none that no till can sell any more.
 import { useMemo, useState } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
@@ -8,7 +8,7 @@ import { Button, Dialog, Field, Input, Notice, Outcome, Select, Waiting, thumb }
 import { say } from '../office/parts.tsx'
 import { may, useMe } from '../me.ts'
 import { skuName, useChoices, usePlace } from '../parts/index.tsx'
-import { count } from './Lots.tsx'
+import { count, tooLate } from './Lots.tsx'
 import { shares } from './shares.ts'
 
 export function Ship({ done }: { done: () => void }) {
@@ -18,7 +18,7 @@ export function Ship({ done }: { done: () => void }) {
 function Form({ done }: { done: () => void }) {
   const me = useMe(), pick = useChoices(), places = pick.location.filter(l => may(me, 'transfer.load', l.value)), [from, setFrom] = usePlace(places), [goal, setGoal] = useState(''), lots = useView('lots', { at: from, state: 'released', n: 1000 }, 0, !!from), short = useView('reorder', { lead: 14 }), [typed, type] = useState<Record<string, string>>({}), act = useDo(done)
   const targets = pick.targets(from), to = targets.find(x => x.value === goal)?.value ?? (targets.length === 1 ? targets[0].value : '')
-  const goods = useMemo(() => { const by = new Map<string, { sku: Row; lots: { id: string; code: string; expiry: number | null; free: number }[]; free: number }>(); for (const l of (lots.data?.items ?? []) as Row[]) { const free = count(l, from, 'available'); if (!free) continue; const g = by.get(l.sku) ?? { sku: l, lots: [], free: 0 }; g.lots.push({ id: l.id, code: l.code, expiry: l.expiry, free }); g.free += free; by.set(l.sku, g) } return by }, [lots.data, from])
+  const goods = useMemo(() => { const by = new Map<string, { sku: Row; lots: { id: string; code: string; expiry: number | null; free: number }[]; free: number }>(); for (const l of (lots.data?.items ?? []) as Row[]) { const free = count(l, from, 'available'); if (!free || tooLate(l)) continue; const g = by.get(l.sku) ?? { sku: l, lots: [], free: 0 }; g.lots.push({ id: l.id, code: l.code, expiry: l.expiry, free }); g.free += free; by.set(l.sku, g) } return by }, [lots.data, from])
   // Two weeks until the next shipment and one week to spare, the same sum as on the reorder page.
   const wish = useMemo(() => new Map(((short.data?.items ?? []) as Row[]).filter(r => r.location === to).map(r => [r.sku as string, Math.max(0, Math.ceil(r.demand / 28 * 21) - r.free - r.transit)])), [short.data, to])
   const rows = [...goods].map(([id, g]) => ({ id, ...g, want: Math.min(g.free, wish.get(id) ?? 0) })).sort((a, b) => b.want - a.want || skuName(a.sku).localeCompare(skuName(b.sku))), asked = (r: typeof rows[number]) => typed[r.id] ?? (r.want ? String(r.want) : ''), over = rows.filter(r => +asked(r) > r.free), sent = rows.flatMap(r => +asked(r) > 0 ? shares(r.lots, +asked(r)) : []), units = sent.reduce((a, l) => a + l.qty, 0)
