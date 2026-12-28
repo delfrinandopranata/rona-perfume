@@ -22,7 +22,10 @@ steps:
   - waitFor: Scan the first product.
   - tap: Bara 50 ml
   - waitFor: One more Bara 50 ml
+  # The figures beside the menu are read again shortly after the sale. Lost, they put a notice on top, which can move the button under the total.
+  - wait: 2s
   - network: offline
+  - scrollTo: One more Bara 50 ml
   - tap: One more Bara 50 ml
   - waitFor: No connection, so this could not be loaded.
   - network: online
