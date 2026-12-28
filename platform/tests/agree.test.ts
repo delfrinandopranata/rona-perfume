@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { disagree, days } from './days.ts'
-import { open } from './rig.ts'
+import { open, refuses } from './rig.ts'
 
 for (const [seed, m] of [[4, 'ID'], [11, 'MY']] as const) test(`R034 R060 R112 stock, payments and books agree through a random day in ${m}`, async () => {
   const r = await days(seed, 160, m); assert.deepEqual(r.found, [], r.log.slice(-8).join('\n')); assert(Object.values(r.did).reduce((a, x) => a + x[0], 0) > 70, 'too little happened')
@@ -14,6 +14,22 @@ test('R055 goods can come back when the buyer earned points that do not divide e
     const line = (await t.db.one('SELECT id FROM order_line WHERE order_id=?', o.id))!.id, points = async () => (await t.db.one('SELECT sum(delta) n FROM points WHERE entity=?', w.entity))!.n, earned = await points(); assert(earned % 3, 'the share has to be uneven')
     for (let i = 0; i < 3; i++) { const r = await t.do('ID', 'manager', 'rma.open', { order: o.id, line, qty: 1, reason: 'Unwanted', seal: 'sealed' }); await t.do('ID', 'warehouse', 'rma.receive', { id: r.id, lot: w.lot.S01, location: w.store, seal: 'sealed' }) }
     assert.equal(await points(), 0); assert.deepEqual(await disagree(t, 'ID'), [])
+  } finally { await t.close() }
+})
+test('R037 two merges allowed at the same moment leave one profile that holds the points once', async () => {
+  const t = await open(), w = t.w.MY, make = async (n: number) => { const { o, q } = await t.web('MY', [{ sku: w.sku.S01, qty: 1 }], {}, { contact: `twin${n}@example.test`, contact_kind: 'email', name: 'Buyer' }); await t.pay('MY', o.id, q.total); await t.pick('MY', o.id); await t.do('MY', 'manager', 'order.collect', { order: o.id, exception: 'Known' }); const id = (await t.db.one('SELECT customer FROM orders WHERE id=?', o.id))!.customer as string; await t.do('MY', 'manager', 'customer.verify', { id, evidence: 'Seen' }); return id }
+  try {
+    const a = await make(1), b = await make(2), points = (await t.db.one('SELECT sum(delta) n FROM points WHERE entity=?', w.entity))!.n; assert(points > 0)
+    const asks = [[a, b], [b, a]].map(([from, into]) => t.do('MY', 'care', 'customer.merge', { from, into, evidence: 'Same person' })), done = await Promise.allSettled((await Promise.all(asks)).map(x => t.do('MY', 'manager', 'approval.decide', { id: x.pending, accept: true, reason: 'Checked' })))
+    assert.deepEqual(done.map(x => x.status).sort(), ['fulfilled', 'rejected']); assert.equal((done.find(x => x.status === 'rejected') as PromiseRejectedResult).reason.code, 'CUSTOMER')
+    const left = await t.db.all("SELECT id FROM customer WHERE entity=? AND state='active'", w.entity); assert.equal(left.length, 1); assert.equal((await t.db.one('SELECT sum(delta) n FROM points WHERE customer=?', left[0].id))!.n, points); assert.deepEqual(await disagree(t, 'MY'), [])
+  } finally { await t.close() }
+})
+test('goods beyond what a purchase order waits for are refused in words, also when two people receive at once', async () => {
+  const t = await open(), w = t.w.ID, po = (await t.do('ID', 'buyer', 'po.save', { supplier: w.doc['supplier.ember'], lines: [{ sku: w.sku.P01, ordered: 10, unit_cost: 500 }] })).id
+  const get = (code: string, good: number) => t.do('ID', 'warehouse', 'lot.receive', { location: w.warehouse, sku: w.sku.P01, code, po, ownership: 'purchased', expiry: '2028-06-01', good, damaged: 0 })
+  try {
+    await refuses(get('A', 11), 'OVER_ORDER'); const two = await Promise.allSettled([get('B', 6), get('C', 6)]); assert.deepEqual(two.map(x => x.status === 'fulfilled' ? 'in' : x.reason.code).sort(), ['OVER_ORDER', 'in']); await get('D', 4); assert.deepEqual(await disagree(t, 'ID'), [])
   } finally { await t.close() }
 })
 test('R112 the stock check leaves out open testers and waiting returns, and a month keeps its own value', async () => {

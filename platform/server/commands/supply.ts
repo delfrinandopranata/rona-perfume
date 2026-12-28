@@ -274,9 +274,11 @@ define({
       need((k.hk === 'own') === (i.ownership === 'own'), 'OWNERSHIP')
       let cost = i.unit_cost ?? 0, supplier = i.supplier ?? ''
       if (i.po) {
-        const p = await c.db.must('PO', "SELECT p.*,l.unit_cost FROM po p JOIN po_line l ON l.po=p.id WHERE p.id=? AND p.entity=? AND l.sku=? AND p.state='open'", i.po, c.entity, i.sku)
+        const p = await c.db.must('PO', "SELECT p.*,l.unit_cost,l.ordered-l.received due FROM po p JOIN po_line l ON l.po=p.id WHERE p.id=? AND p.entity=? AND l.sku=? AND p.state='open'", i.po, c.entity, i.sku)
         cost = p.unit_cost; supplier = p.supplier
+        need(total <= p.due, 'OVER_ORDER', 409, { sku: i.sku })
         c.guard('PO', "EXISTS(SELECT 1 FROM po WHERE id=? AND state='open')", i.po)
+        c.guard('OVER_ORDER', 'EXISTS(SELECT 1 FROM po_line WHERE po=? AND sku=? AND ordered-received>=?)', i.po, i.sku, total)
         c.add('UPDATE po_line SET received=received+? WHERE po=? AND sku=?', total, i.po, i.sku)
         c.add("UPDATE po SET state='closed' WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM po_line WHERE po=?1 AND received<ordered)", i.po)
       } else need(i.unit_cost !== undefined, 'COST', 400)

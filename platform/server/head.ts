@@ -4,12 +4,12 @@ import { Fail } from './core.ts'
 import type { Env, Row } from './core.ts'
 import { closed, journal } from './public.ts'
 import { headOf, missing } from '../web/src/shop/lib/head.ts'
-import { alternates, codes, href, indexable, parse } from '../web/src/shop/lib/route.ts'
+import { alternates, codes, href, indexable, mend, parse } from '../web/src/shop/lib/route.ts'
 import type { Route } from '../web/src/shop/lib/route.ts'
 import { copy } from '../web/src/shop/copy.ts'
 
 /** Addresses that reach the Worker before the static files, exactly as in wrangler.example.jsonc. Bag, checkout, orders and staff pages stay static and cost no request. */
-export const first = ['/api/*', '/', '/robots.txt', '/sitemap.txt', '/sitemap.xml', ...['id', 'my'].flatMap(m => [...codes.map(l => `/${m}/${l}`), ...['collection', 'sets', 'journal', 'journal/*', 'scent/*'].map(p => `/${m}/*/${p}`)])]
+export const first = ['/api/*', '/', '/robots.txt', '/sitemap.txt', '/sitemap.xml', ...['id', 'my'].flatMap(m => [`/${m}`, ...codes.map(l => `/${m}/${l}`), ...['collection', 'sets', 'journal', 'journal/*', 'scent/*'].map(p => `/${m}/*/${p}`)])]
 const firsts = first.map(p => new RegExp('^' + p.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$'))
 export const workerFirst = (path: string) => firsts.some(r => r.test(path))
 /** The same as the first block of web/public/_headers, which covers static files only. A test compares the two. */
@@ -69,7 +69,10 @@ export async function page(req: Request, env: Env, now: number, list: (market: s
   if (path === '/sitemap.xml') return synthetic ? say('', 404, 'text/plain') : say('', 301, 'text/plain', { location: origin + '/sitemap.txt' })
   if (path === '/sitemap.txt') return synthetic ? say('', 404, 'text/plain') : say(await sitemap(env, origin, now, list), 200, 'text/plain', { 'cache-control': 'public, max-age=3600' })
   const file = await env.ASSETS!.fetch(new Request(url.origin + '/')), html = await file.text(); if (!file.ok) return new Response(html, { status: file.status, headers: secure })
-  const route = parse(path)
+  // `/my` names no language, so it stays as it is and the browser picks one. A preview shows the page in the country's own language.
+  const bare = /^\/(id|my)$/.exec(path)?.[1], route = bare ? parse(`/${bare}/${bare === 'my' ? 'ms' : 'id'}`) : parse(path)
+  // A link copied together with the full stop of its sentence, or in capitals, goes to the page it means.
+  const right = route ? null : mend(path, { market: 'ID', lang: 0 }); if (right) return say('', 302, 'text/plain', { location: right + url.search })
   // A preview is never worth a page that does not open, so without the database the shop's own page goes out as it is.
   try { const { head, lang, status } = await describe(env, route, origin, now, list, Math.max(0, (codes as readonly string[]).indexOf(path.split('/')[2] ?? ''))); return say(fill(html, head, lang), status, 'text/html') } catch (e) {
     if (!(e instanceof Fail)) console.error(JSON.stringify({ at: now, path: 'page', type: (e as Error).name })); return say(html, 200, 'text/html')
