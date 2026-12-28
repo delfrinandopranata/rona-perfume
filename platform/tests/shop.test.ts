@@ -10,7 +10,7 @@ import { emptyBaskets, quoteChanges, setQty, stale } from '../web/src/shop/lib/b
 import * as device from '../web/src/shop/lib/device.ts'
 import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
-import { alternates, href, indexable, parse } from '../web/src/shop/lib/route.ts'
+import { alternates, href, indexable, mend, parse } from '../web/src/shop/lib/route.ts'
 import { near, sameSet, steps } from '../web/src/shop/lib/near.ts'
 import { facets, fromQuery, noFilters, search, slips, toQuery } from '../web/src/shop/lib/search.ts'
 import type { Filters } from '../web/src/shop/lib/search.ts'
@@ -44,7 +44,7 @@ test('R048 a house not released in a country appears in no result, filter or cho
 })
 test('R048 everyday searches for a person, a gift, a size or a low price lead somewhere', () => {
   for (const q of ['parfum pria', 'minyak wangi lelaki', 'perfume for women']) assert.equal(find(q).length, all.ID.length, q)
-  for (const q of ['hadiah', 'kado', 'gift']) assert.deepEqual(find(q), ['trio'], q)
+  for (const q of ['hadiah', 'kado', 'gift', 'hadiah ibu', 'kado untuk pacar', 'gift for my wife']) assert.deepEqual(find(q), ['trio'], q)
   for (const q of ['30ml', '30 ml', 'parfum 30 ml']) { const got = find(q); assert(got.includes('pagi') && got.every(k => all.ID.find(x => x.slug === k)!.items.some(i => i.ml === 30)), q) }
   const price = (k: string) => all.ID.find(x => x.slug === k)!.items[0]!.price
   for (const q of ['murah', 'cheap perfume']) { const got = find(q).map(price); assert.equal(got.length, all.ID.length, q); assert.deepEqual(got, [...got].sort((a, b) => a - b), q) }
@@ -111,6 +111,11 @@ test('R052 order keys stay for this visit unless the customer agrees, and are fo
 test('country and language are separate parts of an address', () => {
   const r = parse('/my/en/scent/pagi')!; assert.equal(r.market, 'MY'); assert.equal(r.lang, 2); assert.equal(href(r, 'scent', 'pagi'), '/my/en/scent/pagi')
   assert.equal(parse('/xx/en'), null); assert.equal(parse('/my/en/scent/<x>'), null); assert(indexable(r)); assert(!indexable(parse('/my/en/order')!)); assert(!indexable(parse('/my/en/member')!)); assert.equal(alternates(r).length, 3)
+})
+test('an address typed in capitals, cut short or with a full stop behind it still leads to its page', () => {
+  const at = { market: 'MY', lang: 2 } as const
+  for (const [typed, leads] of [['/id', '/id/en'], ['/my', '/my/en'], ['/MY/MS', '/my/ms'], ['/ID/EN/scent/Pagi', '/id/en/scent/pagi'], ['/my/en/scent/pagi.', '/my/en/scent/pagi'], ['/scent/pagi', '/my/en/scent/pagi'], ['/collection', '/my/en/collection'], ['/en', '/my/en']] as const) assert.equal(mend(typed, at), leads, typed)
+  for (const lost of ['/xx/yy', '/id/id/nope', '/my/en/scent/a/b', '/my/en/scent/<x>']) assert.equal(mend(lost, at), null, lost)
 })
 test('price per ml is for comparison and never fractional', () => { assert.equal(perMl(99000, 2), 49500); assert.equal(perMl(389000, 30), 12967); assert.throws(() => perMl(1, 0)) })
 test('the first visit opens on the store that has stock', () => { assert.equal(bestStore(cat.ID), t.w.ID.store); assert.equal(bestStore({ stores: [], items: [] }), ''); assert.equal(all.ID.filter(isSet).length, 1) })
