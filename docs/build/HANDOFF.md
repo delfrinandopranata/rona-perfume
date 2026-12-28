@@ -255,6 +255,17 @@ The shop opens again at once. Everyone signs in afresh with the access key and c
 - Accounts are not tied to the address. `owner.ts` uses the address of the last deployment. What a browser holds is tied to it: people sign in again, turn on order notices again and add Rona to the Home Screen again.
 - Marketplace apps name the callback and push address exactly. None is registered yet, so register them with the new address (docs/commerce/SELLER_ACCESS.md).
 
+## Publishing from Cloudflare
+
+Not connected yet; it waits for the owner's decision. `npm run platform:deploy` can run on Cloudflare's own build machine (Workers Builds), so no personal computer is needed. The Free plan includes [3,000 build minutes a month](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
+
+1. In the dashboard: Workers & Pages, `rona`, Settings, Builds, Connect, and choose this repository. Production branch `release/live`, builds for other branches off, build command empty, deploy command `npm run platform:deploy`, root directory empty.
+2. The build key that Cloudflare makes has no access to D1. Add Account, D1, Edit to it. This key reaches every Worker and database of the account, not only Rona's.
+3. Run all checks on a round, then push that commit to `release/live`. `platform/tools/cloud.ts` refuses every other branch.
+4. The build log shows the restore point, the plan proof and the look at the live site. It shows no key and no invitation.
+
+The build machine sets `WRANGLER_CI_OVERRIDE_NAME`, which wins over every configuration file. The deployment takes it out, because its test of the plan would otherwise go to the live Worker.
+
 ## Random shop days
 
 `node platform/tests/days.ts [first seed] [how many] [steps]` plays random days of sales, returns, counts, transfers, gift value, consignment, recalls, trade orders, purchase orders, corrected costs and merged customers, some at the same moment. After them stock, payments, points, gift value and the books must agree. `SHOW=1` prints what was done and refused. Two short days are part of the regular tests (`platform/tests/agree.test.ts`). A failure prints the seed that repeats it.
