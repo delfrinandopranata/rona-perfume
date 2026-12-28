@@ -113,6 +113,12 @@ export const useQuery = () => Object.fromEntries(new URLSearchParams(location.se
 export function download(name: string, body: string, type = 'text/csv') { const url = URL.createObjectURL(new Blob([body], { type: type + ';charset=utf-8' })), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }
 /** Quotes every cell and defuses anything a spreadsheet would run as a formula. */
 export const csv = (rows: Row[]) => { if (!rows.length) return ''; const cols = Object.keys(rows[0]), cell = (v: unknown) => { const x = v == null ? '' : String(v); return '"' + (typeof v !== 'number' && /^[=+\-@\t\r]/.test(x) ? "'" + x : x).replaceAll('"', '""') + '"' }; return [cols.map(cell).join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n') }
+/** A page with one long list among its other facts: `rows` names the list, and `long` goes to <More>, which asks for a hundred rows more. */
+export function useGrown(name: string, q: Row, rows: string) {
+  const [n, set] = useState(0), d = useView(name, n ? { ...q, n } : q), last = useRef<Row | null>(null); if (d.data) last.current = d.data
+  const data = d.data ?? (n ? last.current : null), have = (data?.[rows] as Row[] | undefined)?.length ?? 0
+  return { ...d, data, long: { ...d, data: data && { items: data[rows], more: data.more }, growing: n > 0 && !d.data && !d.error, ...(data?.more && have < 1000 ? { grow: () => set(have + 100) } : {}) } }
+}
 /** A list as a file, with every row of it. The page itself shows only the first ones, so the file is loaded in parts. */
 export function Export({ view, q, name, row }: { view: string; q: Record<string, string>; name: string; row: (r: Row) => Row }) {
   const [busy, set] = useState(false), [error, fail] = useState<ApiError | null>(null)

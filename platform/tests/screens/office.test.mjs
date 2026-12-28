@@ -402,3 +402,8 @@ test('a long list is exported whole, though the page shows its first rows', asyn
   await f.goto(base + '/staff/books/' + day(0).slice(0, 7) + '/cash'); await f.getByText('300 rows are shown. There are more.').waitFor(); await wide(f); await button(f, 'Show more').click(); await f.getByText('400 rows are shown. There are more.').waitFor(); const saves = []; f.on('download', d => saves.push(d))
   await button(f, 'Download CSV').click(); await f.locator('main [role=alert]').waitFor(); assert.equal(saves.length, 0, 'half a file is never saved'); const next = f.waitForEvent('download'); await button(f, 'Download CSV').click(); const rows = (await readFile(await (await next).path(), 'utf8')).split('\r\n'); assert.equal(rows.length, 1101); assert.match(rows.at(-1), /R-1099/); await f.context().close()
 })
+test('payments to check go on past the first sixty when asked', async () => {
+  const f = await person('finance', '/staff', 390), all = Array.from({ length: 90 }, (_, i) => ({ id: 'tn' + i, kind: 'transfer', amount: 100 + i, currency: 'MYR', reference: 'PAY-' + i, state: 'review', note: 'unverified', order_id: null, person: 'x', at: Date.now() - i }))
+  await f.route(/api\/v1\/staff\/tenders/, r => { const n = +(new URL(r.request().url()).searchParams.get('n') ?? 60); return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ review: all.slice(0, n), refunds: [], unbanked: [], ...(n < all.length ? { more: true } : {}) }) }) })
+  await f.goto(base + '/staff/payments'); await f.getByText('60 rows are shown. There are more.').waitFor(); await wide(f); await button(f, 'Show more').click(); await f.getByText('PAY-89').first().waitFor(); assert.equal(await f.getByText('There are more.').count(), 0); await f.context().close()
+})

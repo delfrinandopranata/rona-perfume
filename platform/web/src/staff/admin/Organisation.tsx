@@ -1,10 +1,10 @@
 // The seller of record in this market: outlets, payment accounts, rules and codes that clash.
 import { useState } from 'react'
-import { useView } from '../../lib/api.ts'
+import { useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { Badge, Facts, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
+import { Badge, Facts, More, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
 import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { useMe } from '../me.ts'
 import { Act, Limited, key, one, text, whole, word } from '../office/parts.tsx'
@@ -27,6 +27,6 @@ export default function Organisation() {
 const Asleep = ({ on, after }: { on: boolean; after: () => void }) => <Section title={t('og.push')}><p className="max-w-prose text-sm">{t('og.push.lead')}</p><p><Badge tone={on ? 'good' : undefined}>{t(on ? 'og.push.is.on' : 'og.push.is.off')}</Badge></p><div className="empty:hidden"><Act key={String(on)} op="push.allow" size="md" label={t(on ? 'og.push.stop' : 'og.push.allow')} title={t('og.push')} lead={on ? <p>{t('og.push.stop.lead')}</p> : undefined} shapes={{ reason: text() }} fixed={{ on: !on }} after={after} /></div></Section>
 /** Codes that point at two things. Nothing is merged until a person picks one. */
 function Codes() {
-  const d = useView('aliases')
-  return <Ready of={d} empty={x => !x.items.length && t('og.codes.none')}>{x => { const groups = new Map<string, Row[]>(); for (const a of x.items as Row[]) { const g = a.kind + ':' + a.value; groups.set(g, [...groups.get(g) ?? [], a]) } return <div className="grid gap-5">{[...groups].map(([g, list]) => <Section key={g} title={word('alias', list[0].kind) + ' ' + list[0].value}><Facts items={list.map(a => [a.label, <Act op="alias.resolve" label={t('og.codes.keep')} title={t('og.codes.keep')} lead={<p>{t('og.codes.lead', { code: a.value, target: a.label })}</p>} shapes={{ reason: text() }} fixed={{ keep: a.id }} after={d.reload} />])} /></Section>)}</div> }}</Ready>
+  const d = useLong('aliases')
+  return <><Ready of={d} empty={x => !x.items.length && t('og.codes.none')}>{x => { const groups = new Map<string, Row[]>(); for (const a of x.items as Row[]) { const g = a.kind + ':' + a.value; groups.set(g, [...groups.get(g) ?? [], a]) } return <div className="grid gap-5">{[...groups].map(([g, list]) => <Section key={g} title={word('alias', list[0].kind) + ' ' + list[0].value}><Facts items={list.map(a => [a.label, <Act op="alias.resolve" label={t('og.codes.keep')} title={t('og.codes.keep')} lead={<p>{t('og.codes.lead', { code: a.value, target: a.label })}</p>} shapes={{ reason: text() }} fixed={{ keep: a.id }} after={d.reload} />])} /></Section>)}</div> }}</Ready><More of={d} /></>
 }
