@@ -52,6 +52,11 @@ export function useVials() {
     if (vials.length === 3) setSets([...sets, vials.map(v => v.id)]); say(s('added', { x: vials.length === 3 ? s('own_set', { x: names }) : names }))
   }
 }
+/** Nobody should pay more for the same three vials, or miss the credit, because they picked them one by one. */
+export function SameSet({ kit, sum, names, onTake }: { kit: Item; sum: number; names: string; onTake: () => void }) {
+  const { currency, cat } = useShop(), a = money(kit.price, currency)
+  return <div data-same className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 bg-wash p-5"><div className="grid min-w-0 flex-1 basis-60 gap-1"><b>{s('same_t', { x: names })}</b><p className="text-sm">{s('same_b', { a, b: money(sum, currency) })}</p></div><Button className="min-h-13 text-base" disabled={!cat.checkout} onClick={onTake}>{s('same_go', { x: a })}</Button></div>
+}
 export function PerMl({ item }: { item: Item }) { const { currency } = useShop(); return <span className="text-sm text-soft tabular-nums">{s('per_ml', { x: money(perMl(item.price, item.ml), currency) })}</span> }
 /** With `quiet` the page itself says what the change of store did to the stock. */
 export function StorePick({ className, quiet }: { className?: string; quiet?: boolean }) {

@@ -7,7 +7,7 @@ import { useField, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import type { Key } from '../lang.ts'
 import { isSet, level } from '../lib/catalogue.ts'
-import { near } from '../lib/near.ts'
+import { sameSet } from '../lib/near.ts'
 import { allNotes, common, answered, recommend } from '../lib/quiz.ts'
 import type { Answers, Match } from '../lib/quiz.ts'
 import type { Family } from '../lib/types.ts'
@@ -67,7 +67,7 @@ function Try({ ranked }: { ranked: Match[] }) {
   const { scents, store, currency, cat } = useShop(), add = useVials()
   const picks = ranked.filter(m => !m.reasons.some(r => r.kind === 'disliked')).flatMap(({ scent }) => { const vial = scent.items.find(i => i.kind === 'vial' && level(i, store) !== 'none'); return vial ? [{ scent, vial }] : [] }).slice(0, 3)
   if (picks.length < 2) return null
-  const names = picks.map(p => p.scent.name).join(', '), kit = scents.find(x => isSet(x) && level(x.items[0]!, store) !== 'none' && picks.length === 3 && near(scents, x).length === 3 && near(scents, x).every(y => picks.some(p => p.scent.slug === y.slug)))?.items[0], sum = picks.reduce((a, p) => a + p.vial.price, 0), set = kit && kit.price <= sum ? kit : undefined
+  const names = picks.map(p => p.scent.name).join(', '), sum = picks.reduce((a, p) => a + p.vial.price, 0), set = sameSet(scents, picks.map(p => p.vial.id), store)?.kit
   return <section aria-labelledby="try" className="mt-12 grid items-center gap-x-10 gap-y-5 border-y border-line py-6 sm:grid-cols-[auto_minmax(0,1fr)_auto] lg:mt-16"><div className="flex gap-2">{picks.map(p => <Thumb key={p.scent.slug} scent={p.scent} kind="vial" className="w-20" />)}</div>
     <div className="grid gap-2"><h2 id="try" className={sub}>{s('try_t')}</h2><p>{s(set ? 'try_set' : 'try_b', { x: names })}</p></div>
     {set ? <AddButton item={set} label={s('try_kit', { x: money(set.price, currency) })} className="min-h-13 text-base" /> : <Button className="min-h-13 text-base" disabled={!cat.checkout} onClick={() => add(picks.map(p => p.vial))}>{s('try_go', { n: picks.length, x: money(sum, currency) })}</Button>}</section>
