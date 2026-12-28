@@ -24,13 +24,13 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 
 ## Safari
 
-`.github/workflows/safari.yml` opens 39 staff pages as an iPhone in Safari's engine on each pull request and makes one sale at the till. It does not hold up the merge. The steps are in `platform/tests/flows/staff.yaml`, for the owner's own tool open-simulator. By hand, on a machine that has the engine:
+`.github/workflows/safari.yml` works as an iPhone in Safari's engine on each pull request and does not hold up the merge. `platform/tests/flows/staff.yaml` opens 39 staff pages and makes one sale. `iphone.yaml` scans a product with the camera, loses the connection in a sale, brings in a price list and saves a file. Both are for the owner's own tool open-simulator. By hand, on a machine that has the engine:
 
     openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/tls/key.pem -out /tmp/tls/cert.pem -days 2 -subj /CN=localhost
     npm run platform:build && TLS=/tmp/tls PORT=5443 node platform/tools/dev.ts --dist
     npx -y github:delfrinandopranata/open-simulator#v1 run platform/tests/flows/staff.yaml
 
-Add `--engine chromium` where Safari's engine can't be installed. The sale opens the till, so start the server again before a second run. The engine is not the whole of an iPhone: the camera, the Home Screen and printing still need a real one.
+Add `--engine chromium` where Safari's engine can't be installed. The sale opens the till, so start the server again before a second run. The engine is not the whole of an iPhone: a real lens, the Home Screen and printing still need a real one.
 
 ## Store limits
 

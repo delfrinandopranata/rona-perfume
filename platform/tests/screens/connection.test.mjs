@@ -69,6 +69,10 @@ test('sale: a dropped connection keeps the basket and says nothing was saved', a
   const n = await sales(); await basket(); await cut(c, 'pos.sale'); await pay(); await dialog(c).getByText('It was not saved').waitFor(); assert.equal(await sales(), n)
   await pay(); await see(c, 'Sale complete'); assert.equal(await sales(), n + 1)
 })
+test('sale: a price that can not be loaded says so, speaks of no saving, and comes by itself', async () => {
+  await c.goto(base + '/staff/till'); await c.getByRole('button', { name: /Pagi 30 ml/ }).first().click(); await c.locator('#till-pay:enabled').waitFor(); await c.context().setOffline(true); await c.getByRole('button', { name: /^One more/ }).first().click(); await see(c, 'No connection, so this could not be loaded.'); assert.equal(await c.getByText('may not have been saved').count(), 0); assert.ok(await button(c, 'Take payment').isDisabled())
+  await c.context().setOffline(false); await c.locator('#till-pay:enabled').waitFor({ timeout: 20000 }); await button(c, 'Clear').click()
+})
 test('sale: scans made without a connection wait and join the basket when it returns', async () => {
   await c.goto(base + '/staff/till'); const f = c.locator('#till-find'); await f.waitFor(); const light = await dark(c)
   for (let i = 0; i < 2; i++) { await f.fill(s.barcode); await f.press('Enter'); await c.waitForTimeout(400) }

@@ -98,7 +98,7 @@ export default function Shell() {
   useEffect(() => { const n = navigator as { setAppBadge?: (n: number) => Promise<void> }; n.setAppBadge?.(waiting).catch(() => {}) }, [waiting])
   // The shortcut stays out of the way while another dialog is open, so a half-filled form is never left by accident.
   useEffect(() => { if (!me) { setFind(false); return } const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) setFind(true) } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [me])
-  if (down) return <main className="mx-auto max-w-lg p-6"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={enter}>{t('retry')}</Button>}>{t('err.OFFLINE')}</Notice></main>
+  if (down) return <main className="mx-auto max-w-lg p-6"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={enter}>{t('retry')}</Button>}>{t('err.LOST')}</Notice></main>
   if (me === undefined) return null
   if (!me) return <Door onIn={enter} />
   const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!
