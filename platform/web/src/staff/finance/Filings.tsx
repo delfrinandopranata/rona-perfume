@@ -33,7 +33,7 @@ export function filingForm(market: string, month: boolean, picks: Picks = {}) {
 export default function Filings() {
   useLang(); const me = useMe(), [tab, setTab] = useKept('tab', partOf(useUrl()) === 'seller' ? 'seller' : 'docs'), ym = new URLSearchParams(useUrl().split('?')[1]).get('ym') ?? undefined, d = useView('docs', { kind: 'filing', n: 500 }), orders = useFound('orders', {}, { label: t('py.find'), none: t('or.none') }, () => true, o => o.number), trade = useView('trade'), ID = me.market === 'ID'
   const open = (r: Row) => r.id ? go('/staff/filings/' + encodeURIComponent(r.id)) : d.reload()
-  const picks = { order: orders.options, parcel: ((trade.data?.parcels ?? []) as Row[]).filter(p => ['sent', 'purged'].includes(p.state)).map(p => ({ value: p.id, label: `T-${p.id.slice(-8).toUpperCase()} · ${p.name} × ${p.qty}` })) }
+  const picks = { order: orders.options, parcel: ((trade.data?.parcels ?? []) as Row[]).filter(p => ['sent', 'purged'].includes(p.state) && p.problem !== 'RELEASED').map(p => ({ value: p.id, label: `T-${p.id.slice(-8).toUpperCase()} · ${p.name} × ${p.qty}` })) }
   // Coming from the month path, the form already names that month.
   const base = filingForm(me.market, true), forMonth = ym && (base.picks.month as { value: string }[]).some(m => m.value === ym) ? { ...base, initial: { ...base.initial, month: ym } } : base
   return <Page title={t('nav.filings')} lead={t('fl.lead')} action={tab === 'docs' && <div className="flex flex-wrap gap-2"><Edit {...forMonth} label={t('fl.new.month')} look={ym ? 'primary' : 'plain'} size="md" after={open} /><Edit {...filingForm(me.market, false, picks)} find={orders.find} label={t('fl.new')} look={ym ? 'plain' : 'primary'} size="md" after={open} /></div>}><MonthStep at="file" ym={ym}>

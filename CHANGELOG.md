@@ -12,6 +12,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Finance can record a payment on a trade quote that is already closed. The quote keeps showing what is still to be paid.
 - The total of a trade quote counts parcels at the price they were sent for, also when later parcels reach a lower price. A quote that is closed or out of date comes to what the buyer took.
 - A supplier's delivery counts as late from midnight in its country. Before, that was at 07:00 or 08:00.
+- A refund counts in the month it is paid, in Performance, Margin and the tax file, as it does in the books. Before, a refund asked for on the last day of a month and paid on the first counted in the month before.
+- The tax file of a month names the parcels sent to trade customers that have no tax invoice of their own yet. A new tax document no longer offers parcels that were released and never sent.
+- The books say "Owed by Lazada" instead of "receivable lazada", and the list of months shows "closed" in full.
 
 ## [0.29.0] - 2026-12-28
 

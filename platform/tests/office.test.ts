@@ -205,6 +205,22 @@ test('launch, code, picker, audit and capacity reads show what is held and stay 
     const cap = await r.view('ID', 'manager', 'capacity'); assert.equal(cap.mode, 'AUTO'); assert.equal(cap.measured, 'NORMAL'); await refuses(r.view('ID', 'cashier', 'capacity'), 'FORBIDDEN')
   } finally { await r.close() }
 })
+for (const m of markets) test(`${m}: the month's tax file names trade parcels without an invoice, and a refund counts on the day it was paid`, async () => {
+  const r = await open(), jan = T0 + 26 * DAY; try {
+    const file = async (month: string) => r.view(m, 'finance', 'filing', { id: (await r.do(m, 'finance', 'doc.save', { kind: 'filing', data: { template: m === 'ID' ? 'coretax_retail' : 'myinvois_month', template_version: '1', applicability: 'Consumers', month } })).id }), n = (f: Row, code: string) => f.findings.find((x: Row) => x.code === code)
+    const q = await quote(r, m, await account(r, m)); await send(r, m, q, [1, 2]); const parcels = (await r.view(m, 'warehouse', 'trade')).parcels as Row[]; for (const p of parcels) await r.do(m, 'warehouse', 'trade.dispatch', { parcel: p.id, evidence: 'Signed' })
+    const own = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data: { template: m === 'ID' ? 'coretax' : 'myinvois', template_version: '1', applicability: 'Hotel', parcel: parcels[0].id } }); await r.do(m, 'controller', 'doc.move', { id: own.id, rev: 1, to: 'approved', reason: 'Checked' })
+    const s = await r.sale(m, r.w[m].sku.S01), paid = await r.web(m, [{ sku: r.w[m].sku.S02, qty: 1 }]); await r.pay(m, paid.o.id, paid.q.total); const o = await r.view(m, 'manager', 'order', { id: s.id }), web = await r.view(m, 'manager', 'order', { id: paid.o.id }), lot = (await r.db.one("SELECT lot FROM hold WHERE order_id=? AND state='done'", s.id))!.lot
+    const back = await r.do(m, 'manager', 'rma.open', { order: s.id, line: o.lines[0].id, qty: 1, reason: 'Unwanted', seal: 'sealed' }); await r.do(m, 'manager', 'rma.receive', { id: back.id, lot, location: r.w[m].store, seal: 'sealed' })
+    const ask = await r.dual(m, 'finance', 'controller', 'refund.request', { order: s.id, tender: o.tenders[0].id, amount: o.total, rma: back.id, reason: 'Unwanted' })
+    await r.do(m, 'manager', 'order.cancel', { id: paid.o.id, reason: 'Asked' }); const never = await r.dual(m, 'finance', 'controller', 'refund.request', { order: paid.o.id, tender: web.tenders[0].id, amount: paid.q.total, reason: 'Cancelled' }).catch(async () => (await r.db.one("SELECT id FROM refund WHERE order_id=?", paid.o.id))!)
+    await r.db.all('UPDATE session SET expires=expires+8640000000'); r.now = jan
+    await r.do(m, 'cashier', 'refund.confirm', { id: ask.id, outcome: 'confirmed', shift: s.shift }); await r.do(m, 'finance', 'refund.confirm', { id: never.id, outcome: 'confirmed', reference: 'BACK-1' })
+    const dec = await file('2026-12'), late = await file('2027-01'); assert.deepEqual([n(dec, 'TRADE_SALES')?.n, n(dec, 'TRADE_SALES')?.list], [1, ['T-' + parcels[1].id.slice(-8).toUpperCase()]]); assert.equal(n(late, 'TRADE_SALES'), undefined)
+    assert.deepEqual([n(dec, 'REFUNDS')?.n, n(late, 'REFUNDS')?.n], [undefined, 1], 'one return, paid back in January')
+    const span = (from: string, to: string) => r.view(m, 'finance', 'report', { from, to }); assert.deepEqual([(await span('2026-12-01', '2026-12-31')).refunds, (await span('2027-01-01', '2027-01-31')).refunds], [0, o.total + paid.q.total]); await r.balanced()
+  } finally { await r.close() }
+})
 test('every audited command has a plain name in three languages', async () => {
   // A computed path keeps the browser code out of the server type check.
   const at = (p: string) => new URL(p, import.meta.url).pathname, { actWords } = await import(at('../web/src/staff/office/acts.ts')), files = readdirSync(at('../server'), { recursive: true }).map(String).filter(f => f.endsWith('.ts')).map(f => readFileSync(at('../server/' + f), 'utf8')).join('\n')

@@ -65,19 +65,24 @@ async function sales(c: Ctx, d: Row, find: (code: string, stop: boolean, more?: 
       const market = kept.filter(r => !['pos', 'web'].includes(r.origin)); if (market.length) find('PLATFORM_SALES', false, numbers(market))
       kept = kept.filter(r => ['pos', 'web'].includes(r.origin)); const big = kept.filter(r => r.total > OVER); if (big.length) find('OVER_LIMIT', true, numbers(big)); kept = kept.filter(r => r.total <= OVER)
     }
-    const back = await c.db.one("SELECT count(*) n FROM refund WHERE entity=? AND state='confirmed' AND substr(day,1,7)=?", c.entity, d.month); if (back!.n) find('REFUNDS', false, { n: back!.n })
+    // A business buyer needs an invoice of its own for each parcel, so the parcels without one are named here.
+    const trade = await c.db.all("SELECT p.id FROM journal j JOIN trade_parcel p ON p.id=substr(j.ref,7) WHERE j.entity=?1 AND j.day BETWEEN ?2||'-01' AND ?2||'-31' AND j.ref LIKE 'trade:%' AND NOT EXISTS(SELECT 1 FROM doc f WHERE f.entity=?1 AND f.kind='filing' AND f.state IN ('approved','pending','acknowledged','rejected') AND json_extract(f.data,'$.template') IN ('coretax','myinvois') AND json_extract(f.data,'$.parcel')=p.id) ORDER BY j.day,p.id", c.entity, d.month)
+    if (trade.length) find('TRADE_SALES', false, { n: trade.length, list: trade.slice(0, 20).map(p => tradeNumber(p.id)) })
+    // Money for goods that never left was never on a tax document, so its way back needs no note.
+    const back = await c.db.one("SELECT count(*) n FROM refund WHERE entity=? AND state='confirmed' AND rma IS NOT NULL AND substr(day,1,7)=?", c.entity, d.month); if (back!.n) find('REFUNDS', false, { n: back!.n })
     const sum = (k: string) => kept.reduce((a, r) => a + r[k], 0)
     return { document: { number: d.month, day: d.month + '-01', currency: c.actor.currency, total: sum('net') + sum('fee'), tax: sum('tax'), fee: sum('fee') }, lines: kept.map(r => ({ number: r.number, day: r.day, name: r.number, code: r.origin, qty: 1, cancelled: 0, unit: r.net, discount: 0, net: r.net, tax: r.tax, fee: r.fee, rounded: r.rounded })) }
   }
   if (d.parcel) {
     const p = await c.db.one(`SELECT p.id,p.qty,k.code,s.name,j.day,-sum(CASE WHEN l.account IN ('revenue:trade','tax_payable') THEN l.amount ELSE 0 END) net,-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END) tax FROM trade_parcel p JOIN sku k ON k.id=p.sku JOIN scent s ON s.id=k.scent JOIN journal j ON j.entity=p.entity AND j.ref='trade:'||p.id JOIN journal_line l ON l.journal=j.id WHERE p.id=? AND p.entity=? GROUP BY p.id`, d.parcel, c.entity)
     if (!p) { find('NOT_SENT', true); return { document: null, lines: [] } }
-    return { document: { id: p.id, number: 'T-' + p.id.slice(-8).toUpperCase(), day: p.day, currency: c.actor.currency, total: p.net, tax: p.tax, fee: 0, state: 'sent' }, lines: [{ code: p.code, name: p.name, qty: p.qty, cancelled: 0, unit: p.net / p.qty, discount: 0, net: p.net, tax: p.tax }] }
+    return { document: { id: p.id, number: tradeNumber(p.id), day: p.day, currency: c.actor.currency, total: p.net, tax: p.tax, fee: 0, state: 'sent' }, lines: [{ code: p.code, name: p.name, qty: p.qty, cancelled: 0, unit: p.net / p.qty, discount: 0, net: p.net, tax: p.tax }] }
   }
   const o = d.order ? await c.db.one('SELECT id,number,day,currency,total,tax,fee,state FROM orders WHERE id=? AND entity=?', d.order, c.entity) : null; if (!o) return { document: null, lines: [] }
   const lines = (await c.db.all('SELECT snapshot,qty,cancelled,unit,discount,net,tax FROM order_line WHERE order_id=? ORDER BY id', o.id)).map(({ snapshot, ...l }): Row => { const s = JSON.parse(snapshot), left = l.qty - l.cancelled; return { code: s.code, name: s.name, tax_rule: s.taxRule, ...l, net: part(l.net, l.qty, left), tax: part(l.tax, l.qty, left), discount: part(l.discount, l.qty, left) } })
   return { document: o, lines: lines.filter(l => l.qty > l.cancelled) }
 }
+const tradeNumber = (parcel: string) => 'T-' + parcel.slice(-8).toUpperCase()
 const needs = (o: Row | null, keys: string[]) => keys.filter(k => !String(o?.[k] ?? '').trim())
 
 export async function packet(c: Ctx, d: Row, self: { id: string; state: string }): Promise<Packet> {
