@@ -1,5 +1,6 @@
 # Walks the shop as a customer in Indonesia and in Malaysia, from finding a scent to placing an order and cancelling it, for open-simulator (https://github.com/delfrinandopranata/open-simulator).
 # .github/workflows/safari.yml runs it in the engine of Safari. By hand, in any engine: see docs/build/HANDOFF.md, "Safari".
+# A page that has just opened is waited for by something at its top: a scrollTo started on its outline passes its target, or takes a link in the foot for it.
 # Passed over: the certificate of the local server, a viewport word that only Chrome knows, and the membership of an order without contact details, which the page explains.
 target: browser
 device: iPhone 17
@@ -7,6 +8,7 @@ engine: webkit
 steps:
   # Indonesia
   - open: https://localhost:5443/id/id
+  - waitFor: "Sela"
   - scrollTo: "Cari aromamu"
   - assertLabels
   - scrollTo: "Cari aromamu"
@@ -48,18 +50,19 @@ steps:
   - assertLabels
   - scrollTo: "Lanjut ke pemesanan"
   - tap: "Lanjut ke pemesanan"
+  - waitFor: "Cara menerima"
   - scrollTo: { matches: "Pesan,\\ .*" }
   - assertLabels
   - scrollTo: { matches: "Pesan,\\ .*" }
   - tap: { matches: "Pesan,\\ .*" }
-  - scrollTo: "Menunggu pembayaran"
+  - waitFor: "Menunggu pembayaran"
   - assertLabels
   - scrollTo: "Ingat di perangkat ini"
   - tap: "Ingat di perangkat ini"
   - open: https://localhost:5443/id/id
-  - scrollTo: "Lihat pesanan"
+  - waitFor: "Lihat pesanan"
   - tap: "Lihat pesanan"
-  - scrollTo: "Menunggu pembayaran"
+  - waitFor: "Menunggu pembayaran"
   - scrollTo: "Batalkan pesanan"
   - tap: "Batalkan pesanan"
   - scrollTo: "Tidak jadi"
@@ -79,6 +82,7 @@ steps:
   - assertNoErrors: { except: [certificate, interactive-widget, shop/profile] }
   # Malaysia. The scents saved for comparing are still there.
   - open: https://localhost:5443/my/ms
+  - waitFor: "Sela"
   - scrollTo: "Cari haruman anda"
   - assertLabels
   - scrollTo: "Cari haruman anda"
@@ -116,18 +120,19 @@ steps:
   - assertLabels
   - scrollTo: "Teruskan ke pesanan"
   - tap: "Teruskan ke pesanan"
+  - waitFor: "Cara menerima"
   - scrollTo: { matches: "Pesan,\\ .*" }
   - assertLabels
   - scrollTo: { matches: "Pesan,\\ .*" }
   - tap: { matches: "Pesan,\\ .*" }
-  - scrollTo: "Menunggu bayaran"
+  - waitFor: "Menunggu bayaran"
   - assertLabels
   - scrollTo: "Ingat pada peranti ini"
   - tap: "Ingat pada peranti ini"
   - open: https://localhost:5443/my/ms
-  - scrollTo: "Lihat pesanan"
+  - waitFor: "Lihat pesanan"
   - tap: "Lihat pesanan"
-  - scrollTo: "Menunggu bayaran"
+  - waitFor: "Menunggu bayaran"
   - scrollTo: "Batalkan pesanan"
   - tap: "Batalkan pesanan"
   - scrollTo: "Tidak jadi"

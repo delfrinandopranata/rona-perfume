@@ -15,7 +15,7 @@ import { count, emptyBaskets, fit, noSets, setQty } from './lib/basket.ts'
 import { bestStore, group } from './lib/catalogue.ts'
 import * as device from './lib/device.ts'
 import { headOf } from './lib/head.ts'
-import { alternates, href, indexable, parse } from './lib/route.ts'
+import { alternates, codes, href, indexable, mend, parse } from './lib/route.ts'
 import type { Page, Route } from './lib/route.ts'
 import type { Catalogue, Market } from './lib/types.ts'
 import { Collection } from './browse/Collection.tsx'
@@ -69,9 +69,10 @@ function keepFocus() {
 }
 export default function ShopShell() {
   const url = useUrl(), [path = '/', query = ''] = url.split('?'), current = useLang(), route = parse(path, query, { market: device.loadMarket(kept), lang: lang() })
-  const market: Market = route?.market ?? (path.startsWith('/my') ? 'MY' : 'ID')
+  const market: Market = route?.market ?? (path.startsWith('/my') ? 'MY' : 'ID'), mended = route ? null : mend(path, { market: device.loadMarket(kept), lang: current }), code = (codes as readonly string[]).indexOf(path.split('/')[2] ?? ''), tongue = route?.lang ?? (code < 0 ? current : code as Lang)
   useEffect(() => { if (path === '/') go(href({ market: device.loadMarket(kept), lang: current }), true) }, [path])
-  useEffect(() => { if (route && path !== '/' && route.lang !== current) setLang(route.lang) }, [route?.lang, path])
+  useLayoutEffect(() => { if (mended) go(mended + (query && '?' + query) + location.hash, true) }, [mended])
+  useEffect(() => { if (path !== '/' && tongue !== current) setLang(tongue) }, [tongue, path])
   const cat = useLoad<Catalogue>(() => shop.get('catalogue', market) as Promise<Catalogue>, [market])
   const [bags, setBags] = useState(() => device.loadBaskets(kept)), [groups, setGroups] = useState(() => device.loadSets(kept)), [list, setList] = useState(() => device.loadList(kept)), [keys, setKeys] = useState(() => device.loadKeys(visit, kept)), [stores, setStores] = useState(() => device.loadStores(kept))
   const [field, setField] = useState(''), [said, say] = useState<{ text: string; n: number; act?: Act }>({ text: '', n: 0 }), timer = useRef(0), draft = useRef<Record<string, any>>({})
@@ -94,10 +95,10 @@ export default function ShopShell() {
   const header = useRef<HTMLElement>(null), [gone, setGone] = useState(false), along = gone && count(bags[market]) > 0 && !!route && !['bag', 'checkout'].includes(route.page)
   useEffect(() => { if (!header.current) return; const o = new IntersectionObserver(([e]) => setGone(!e!.isIntersecting)); o.observe(header.current); return () => o.disconnect() }, [path === '/'])
   useEffect(() => { document.documentElement.style.scrollPaddingTop = along ? '4rem' : ''; return () => { document.documentElement.style.scrollPaddingTop = '' } }, [along])
-  if (path === '/') return null
+  if (path === '/' || mended) return null
   // A lost connection is about stock only where goods are chosen, not beside an order that is already placed.
   const goods = !route || (!stays.includes(route.page) && route.page !== 'journal')
-  const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
+  const at = { market, lang: tongue }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
   const store = data ? data.stores.find(x => x.id === stores[market])?.id ?? bestStore(data) : '', Screen = route ? screens[route.page] : null
   const value: Shop | null = data && route ? {
     route, market, currency: data.currency, cat: data, scents, reload: cat.reload, store, storeName: data.stores.find(x => x.id === store)?.name ?? '', setStore: id => setStores(x => ({ ...x, [market]: id })),
@@ -108,7 +109,7 @@ export default function ShopShell() {
   } : null
   const nav: [Page, string][] = [['collection', s('nav_collection')], ['sets', s('nav_sets')], ['finder', s('nav_finder')], ['journal', s('nav_journal')]]
   const swap = (m: Market, l: Lang) => { setLang(l); go(route ? href({ market: m, lang: l }, route.page, route.slug, m === market ? route.query : '') : href({ market: m, lang: l }), true) }
-  return <div className="flex min-h-dvh flex-col overflow-x-clip">
+  return <div data-shop-page className="flex min-h-dvh flex-col overflow-x-clip">
     <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-paper focus:p-3">{s('skip')}</a>
     {(!data || data.synthetic) && <aside aria-label={s('demo')} className="grid min-h-14 content-center bg-wine px-4 py-2 text-center text-sm text-paper sm:min-h-9">{s('demo')}</aside>}
     <div data-field={field || undefined} className="bg-(--field) text-(--on) transition-colors duration-700 ease-pour"><header ref={header} className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 max-[22.4rem]:gap-x-1.5 gap-y-1 px-4 pt-4 sm:gap-x-8 pb-2 sm:pb-4 sm:px-8">

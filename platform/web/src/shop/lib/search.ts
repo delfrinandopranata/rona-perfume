@@ -15,7 +15,7 @@ const words: Record<Family, string> = {
 const moments: Record<string, string> = { day: 'siang harian kantor kerja pejabat day daytime daily everyday office work', evening: 'malam evening night kencan date dinner', discovery: 'coba cuba try' }
 const power: Record<Strength, string> = { soft: 'lembut halus soft subtle gentle', medium: 'sedang sederhana medium moderate', strong: 'kuat strong bold intense' }
 /** Words of a whole sentence that say nothing about a scent. They never empty the list. */
-const filler = new Set('parfum perfume perfumes fragrance scent scents minyak wangi aroma bau yang untuk buat ke di dan atau dengan pada for a an the and or with to in of my i saya aku mau nak cari want something wangi wangian haruman pewangi botol bottle pria wanita lelaki perempuan cowok cewek laki unisex men man mens women woman womens male female him her'.split(' '))
+const filler = new Set('parfum perfume perfumes fragrance scent scents minyak wangi aroma bau yang untuk buat ke di dan atau dengan pada for a an the and or with to in of my i saya aku mau nak cari want something wangi wangian haruman pewangi botol bottle pria wanita lelaki perempuan cowok cewek laki unisex men man mens women woman womens male female him her ibu mama mak emak ayah bapak bapa papa suami istri isteri pacar kekasih teman kawan anak kakak adik mum mom mother dad father husband wife boyfriend girlfriend friend sister brother'.split(' '))
 /** Asking for a low price is no smell either. It puts the lowest price first. */
 const thrifty = new Set('murah termurah terjangkau hemat cheap cheapest affordable budget'.split(' '))
 // Names shoppers use for the same smell on either side of the strait.
