@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, dateTime, money, num } from '../../lib/format.ts'
@@ -10,6 +10,9 @@ import { MonthStep } from '../finance/Path.tsx'
 import { holds, useMe } from '../me.ts'
 import { say } from '../office/parts.tsx'
 import { Act, Company, Figures, Parts, Row2, To, one, partOf, ref, text, useChoices, whole, why } from '../parts/index.tsx'
+import { BankColumns, ReportFile } from '../parts/Report.tsx'
+import type { BankRows, Loaded } from '../parts/Report.tsx'
+import { parts, remember } from '../parts/report.ts'
 import { refundShapes, useShift } from './Order.tsx'
 import { BankUse } from './BankUse.tsx'
 import { pair, readBank } from './bank.ts'
@@ -55,6 +58,11 @@ function Match({ line, all, first, done }: { line: Row; all: ReturnType<typeof c
     {twins && <Notice tone="warn">{t('py.equal')}</Notice>}{chosen.length > 0 && <Notice tone={gap > 0 ? 'warn' : gap < 0 ? 'bad' : 'good'} title={t('bk.chosen', { amount: money(sum, me.currency) })}>{t(gap > 0 ? 'bk.fee' : gap < 0 ? 'bk.under' : 'bk.even2', { amount: money(Math.abs(gap), me.currency) })}</Notice>}{gap > 0 && <Field label={t('bk.feenote')}><Input maxLength={200} value={note} onChange={e => setNote(e.target.value)} /></Field>}<Outcome of={act} /><Button type="submit" className={thumb} busy={act.busy} disabled={chosen.length > 0 && gap < 0} need={[!chosen.length && t('bk.which'), gap > 0 && !note.trim() && t('bk.feenote')]}>{t('py.match')}</Button></form>
 }
 function Import({ done }: { done: () => void }) {
-  const me = useMe(), [v, set] = useState(''), [account, setAccount] = useState(''), act = useDo(x => { say(t(x.kept ? 'bk.loaded.some' : 'bk.loaded', { n: num(x.added ?? 0), kept: num(x.kept ?? 0) })); done() }), r = readBank(v, me.currency), sum = r.rows.reduce((a, x) => a + x.amount, 0)
-  return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); act.run('bank.import', { account: account.trim(), rows: r.rows }) }}><p className="text-sm">{t('bk.import.what')}</p><Field label={t('f.account')} hint={t('bk.account')}><Input maxLength={80} autoComplete="off" value={account} onChange={e => setAccount(e.target.value)} /></Field><Field label={t('bk.paste')} hint={t('bk.format', { example: me.currency === 'IDR' ? '2026-12-24; TRF-1001; 389.000' : '2026-12-24; TRF-1001; 119.00' })} error={r.bad.length ? t('bk.bad', { lines: r.bad.join(', ') }) : undefined}><Textarea rows={7} value={v} onChange={e => set(e.target.value)} /></Field>{r.rows.length > 0 && <p className="font-bold">{t('bk.sum', { n: r.rows.length, amount: money(sum, me.currency) })}</p>}{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" busy={act.busy} need={[!/^[A-Za-z0-9][\w.:-]*$/.test(account.trim()) && t('f.account'), (!r.rows.length || r.bad.length > 0) && t('bk.paste')]}>{t('bk.import')}</Button></form>
+  const me = useMe(), [v, set] = useState(''), [account, setAccount] = useState(''), act = useDo(), [data, setData] = useState<Loaded | null>(null), [got, setGot] = useState<BankRows | null>(null), take = useCallback((r: BankRows) => setGot(r), []), r = data ? { rows: got?.rows ?? [], bad: [] } : readBank(v, me.currency), sum = r.rows.reduce((a, x) => a + x.amount, 0)
+  // A long statement goes in several requests. If one fails, sending the file again adds only what is still missing.
+  const send = async () => {
+    let added = 0, kept = 0; for (const rows of parts(r.rows)) { const x = await act.run('bank.import', { account: account.trim(), rows }); if (!x) return; added += x.added ?? 0; kept += x.kept ?? 0 }
+    if (data && got) remember('bank', got.head, got.map); say(t(kept ? 'bk.loaded.some' : 'bk.loaded', { n: num(added), kept: num(kept) })); done()
+  }
+  return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); send() }}><p className="text-sm">{t('bk.import.what')}</p><Field label={t('f.account')} hint={t('bk.account')}><Input maxLength={80} autoComplete="off" value={account} onChange={e => setAccount(e.target.value)} /></Field><ReportFile onData={setData} />{data ? <BankColumns data={data} currency={me.currency} onRows={take} /> : <Field label={t('bk.paste')} hint={t('bk.format', { example: me.currency === 'IDR' ? '2026-12-24; TRF-1001; 389.000' : '2026-12-24; TRF-1001; 119.00' })} error={r.bad.length ? t('bk.bad', { lines: r.bad.join(', ') }) : undefined}><Textarea rows={7} value={v} onChange={e => set(e.target.value)} /></Field>}{!data && r.rows.length > 0 && <p className="font-bold">{t('bk.sum', { n: r.rows.length, amount: money(sum, me.currency) })}</p>}{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" busy={act.busy} need={[!/^[A-Za-z0-9][\w.:-]*$/.test(account.trim()) && t('f.account'), (data ? !got?.ready : !r.rows.length || r.bad.length > 0) && t('bk.paste')]}>{t('bk.import')}</Button></form>
 }

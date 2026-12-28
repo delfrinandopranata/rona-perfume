@@ -1,0 +1,79 @@
+// Bank and payout reports as they come: CSV in any layout and Excel, in both currencies. The layouts are made up in the shape such reports have. R060, R076, R084, R085, R087.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { deflateRawSync } from 'node:zlib'
+import { t } from './channel-rig.ts'
+import { iso, refuses, T0 } from './rig.ts'
+import type { Row } from '../server/core.ts'
+
+// The screen's own code, which expects a page around it. The path is put together here because the server's type check knows no page.
+Object.assign(globalThis, { document: { documentElement: {} } })
+const { amountOf, bankLines, bankMap, dayOf, headerOf, orderOf, parts, payLines, payMap, readReport, readText } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
+const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
+/** A small Excel file: the parts of the archive, compressed, with a list of them at the end. */
+function zip(files: Record<string, string>): ArrayBuffer {
+  const body: Buffer[] = [], list: Buffer[] = []; let at = 0
+  for (const [name, text] of Object.entries(files)) {
+    const raw = Buffer.from(text), pack = deflateRawSync(raw), n = Buffer.from(name), h = Buffer.alloc(30), c = Buffer.alloc(46)
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(8, 8); h.writeUInt32LE(pack.length, 18); h.writeUInt32LE(raw.length, 22); h.writeUInt16LE(n.length, 26)
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(8, 10); c.writeUInt32LE(pack.length, 20); c.writeUInt32LE(raw.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(at, 42)
+    body.push(h, n, pack); list.push(c, n); at += 30 + n.length + pack.length
+  }
+  const dir = Buffer.concat(list), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(list.length / 2, 8); end.writeUInt16LE(list.length / 2, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16)
+  const all = Buffer.concat([...body, dir, end]); return all.buffer.slice(all.byteOffset, all.byteOffset + all.length) as ArrayBuffer
+}
+const book = (rows: string) => zip({
+  'xl/workbook.xml': '<workbook><sheets><sheet name="Income &amp; fees" sheetId="1" r:id="rId1"/></sheets></workbook>', 'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>',
+  'xl/sharedStrings.xml': '<sst><si><t>Order ID</t></si><si><r><t>Product </t></r><r><t xml:space="preserve">price</t></r></si><si><t>Paid on</t></si></sst>',
+  'xl/styles.xml': '<styleSheet><numFmts><numFmt numFmtId="170" formatCode="dd/mm/yyyy"/></numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="170"/></cellXfs></styleSheet>', 'xl/worksheets/sheet1.xml': `<worksheet><sheetData>${rows}</sheetData></worksheet>`
+})
+
+test('amounts are read as banks write them, and never guessed', () => {
+  for (const [v, n] of [['100,000.00 CR', 100000], ['100,000.00 DB', -100000], ['1.250.000,00', 1250000], ['(75.000)', -75000], ['Rp 75.000', 75000], ['-Rp75.000', -75000], ['5.000-', -5000], [389123, 389123]] as const) assert.equal(amountOf(v, 'IDR'), n, String(v))
+  for (const [v, n] of [['1,234.50', 123450], ['RM 12.50', 1250], ['(12.50)', -1250], ['12.50 DR', -1250], [12.5, 1250], [0.29, 29]] as const) assert.equal(amountOf(v, 'MYR'), n, String(v))
+  for (const v of ['', 'abc', '12.5.0', '1,234.56']) assert.equal(amountOf(v, 'IDR'), null, v); assert.equal(amountOf(12.505, 'MYR'), null)
+})
+test('dates are read in both orders, and a column that does not tell is said to be unclear', () => {
+  assert.equal(orderOf(['03/04/2026', '25/12/2026']), 'dmy'); assert.equal(orderOf(['12/25/2026']), 'mdy'); assert.equal(orderOf(['03/04/2026']), '')
+  for (const v of ['24/12/2026', '24-12-26', '2026-12-24 10:00', '24 Des 2026', '24 Disember 2026', 'Dec 24, 2026', '20261224']) assert.equal(dayOf(v, 'dmy'), '2026-12-24', v)
+  assert.equal(dayOf('12/24/2026', 'mdy'), '2026-12-24'); assert.equal(dayOf('31/02/2026', 'dmy'), null); assert.equal(dayOf('PEND', 'dmy'), null)
+})
+test('a bank file with lines above and below the table gives its lines, and shows the rest', async () => {
+  const [{ rows }] = await readReport(bytes('Account No,:,000111\nName,:,"Example, PT"\n\nDate,Description,Branch,Amount,,Balance\n24/12/2026,"TRSF E-BANKING CR, 77",0000,"75,000.00",CR,"175,000.00"\n24/12/2026,BIAYA ADM,0000,"5,000.00",DB,"170,000.00"\nPEND,NOT YET,0000,"1,000.00",CR,\nOpening balance,:,"100,000.00"\n'))
+  const from = headerOf(rows); assert.deepEqual(rows[from].slice(0, 2), ['Date', 'Description'])
+  const got = bankLines(rows, from + 1, { ...bankMap, day: 0, ref: 1, amount: 3, mark: 4 }, 'dmy', 'IDR')
+  assert.deepEqual(got.rows, [{ day: '2026-12-24', reference: 'TRSF E-BANKING CR, 77', amount: 75000 }, { day: '2026-12-24', reference: 'BIAYA ADM', amount: -5000 }]); assert.equal(got.left.length, 2)
+})
+test('money in and money out can stand in separate columns, with semicolons or tabs', () => {
+  for (const by of [';', '\t']) {
+    const [{ rows }] = readText([['Tarikh', 'Butiran', 'Debit', 'Kredit'], ['24-12-2026', 'DUITNOW 9', '', '1,234.50'], ['24-12-2026', 'FEE', '0.50', '0.00'], ['24-12-2026', 'BOTH', '1.00', '2.00']].map(r => r.join(by)).join('\r\n')), got = bankLines(rows, 1, { ...bankMap, day: 0, ref: 1, out: 2, into: 3 }, 'dmy', 'MYR')
+    assert.deepEqual(got.rows.map((r: Row) => r.amount), [123450, -50]); assert.deepEqual(got.left.map((l: Row) => l.text.split(' · ')[1]), ['BOTH'])
+  }
+})
+test('equal bank lines stay in one part, so the server can count them', () => {
+  const line = (reference: string) => ({ day: '2026-12-24', reference, amount: 1 }), rows = [...Array.from({ length: 199 }, (_, i) => line('L' + i)), line('SAME'), line('X'), line('SAME')], got = parts(rows)
+  assert.deepEqual(got.map((p: Row[]) => p.length), [199, 3]); assert.equal(got[1].filter((r: Row) => r.reference === 'SAME').length, 2)
+})
+test('an Excel report keeps its numbers, dates and long order numbers', async () => {
+  const [s] = await readReport(book('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="D1" t="s"><v>2</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>581234567890123456</t></is></c><c r="B2"><v>389.5</v></c><c r="C2"/><c r="D2" s="1"><v>46380</v></c></row><row r="3"><c r="A3"><v>581234567890123456</v></c><c r="B3"><v>1</v></c></row>'))
+  assert.equal(s.name, 'Income & fees'); assert.deepEqual(s.rows[0], ['Order ID', 'Product price', '', 'Paid on']); assert.deepEqual(s.rows[1], ['581234567890123456', 389.5, '', '2026-12-24'])
+  // Excel has already lost the last digits of the second one, so it is shown and not sent.
+  const got = payLines(s.rows, 1, { ...payMap, order: 0, kinds: { 1: 'item_gross' } }, true, 'MYR'); assert.deepEqual(got.lines, [{ order: '581234567890123456', kind: 'item_gross', amount: 38950 }]); assert.equal(got.left.length, 1)
+})
+test('a file that is no table is refused', async () => {
+  for (const x of ['%PDF-1.7', '<html><table></table></html>', '', 'PK\u0003\u0004 broken']) await assert.rejects(readReport(bytes(x)), Error, 'read: ' + x.slice(0, 9))
+  await assert.rejects(readReport(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0]).buffer))
+})
+test('payout reports with a column or a row for each fee give the same lines', () => {
+  const wide = readText('Order ID,Price,Commission,Total\nA-1,"100,000","10,000","90,000"\nA-2,"50,000",0,"50,000"')[0].rows, long = readText('Order ID,Type,Amount\nA-1,Sale,"100,000"\nA-1,Commission,"-10,000"\nA-2,Sale,"50,000"\nA-2,Odd fee,-500')[0].rows
+  const a = payLines(wide, 1, { ...payMap, order: 0, kinds: { 1: 'item_gross', 2: 'commission' }, minus: true }, true, 'IDR'), b = payLines(long, 1, { ...payMap, order: 0, type: 1, amount: 2, types: { Sale: 'item_gross', Commission: 'commission' } }, false, 'IDR')
+  assert.deepEqual(a.lines, b.lines.slice(0, 3)); assert.deepEqual(b.lines[3], { order: 'A-2', kind: 'Odd fee', amount: -500 }); assert.deepEqual([a.left, b.left], [[], []])
+})
+test('a payout of 1,200 lines is booked in one request, and lines nobody knows wait for a person', async () => {
+  const c = t.w.ID.conn['shopee-id'], lines: Row[] = Array.from({ length: 1200 }, (_, i) => ({ order: 'BIG-' + (i >> 1), kind: i % 2 ? 'commission' : i === 1198 ? 'Odd fee' : 'item_gross', amount: i % 2 ? -1000 : 10000 })), declared = lines.reduce((a, l) => a + l.amount, 0), send = { connection: c, ext: 'BIG-1', day: iso(T0), declared, lines }
+  const r = await t.do('ID', 'finance', 'statement.import', send); assert.equal(r.net, declared); assert.equal(r.difference, 0); await t.balanced()
+  const kept = await t.db.one("SELECT count(*) n,sum(amount) s,min(n) a,max(n) z FROM statement_line WHERE statement=?", r.id); assert.deepEqual({ ...kept }, { n: 1200, s: declared, a: 1, z: 1200 })
+  const odd = await t.db.one("SELECT note,amount,typeof(amount) k,typeof(due) d FROM variance WHERE kind='statement_line' AND ref LIKE '%:BIG-1:1199'"); assert.deepEqual({ ...odd }, { note: 'Unknown line type', amount: 10000, k: 'integer', d: 'integer' })
+  assert.equal((await t.do('ID', 'finance', 'statement.import', send)).repeat, true); await refuses(t.do('ID', 'finance', 'statement.import', { ...send, ext: 'BIG-2', lines: [...lines, lines[0]] }), 'INPUT')
+})

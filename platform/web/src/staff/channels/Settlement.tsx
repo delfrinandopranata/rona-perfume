@@ -1,5 +1,5 @@
 // Marketplace payouts: read or import a statement, compare it with the orders, then with the bank.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, dayAt, money, num, parseMoney } from '../../lib/format.ts'
@@ -10,6 +10,9 @@ import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { MoneyInput } from '../../ui/form.tsx'
 import { MonthStep } from '../finance/Path.tsx'
 import { useMe } from '../me.ts'
+import { PayColumns, ReportFile } from '../parts/Report.tsx'
+import type { Loaded, PayRows } from '../parts/Report.tsx'
+import { remember } from '../parts/report.ts'
 import { originName, shopName } from './parts.tsx'
 
 const kindName = (k: string) => has('ch.kind.' + k) ? t('ch.kind.' + k) : t('ch.kind.unknown', { code: k })
@@ -54,6 +57,8 @@ function Found({ q, onDone, onPage }: { q: Record<string, string>; onDone: () =>
   return <Ready of={d} empty={x => !x.statements.length && t('st.nothing')}>{x => <div className="grid gap-4">{(x.statements as Row[]).map(s => <section key={s.ext} className="grid gap-2 border-t border-line pt-3"><h3 className="flex flex-wrap items-center justify-between gap-2 font-bold"><span className="break-all">{s.ext}</span><span>{money(s.declared, me.currency)}</span></h3><Bridge lines={s.lines} currency={me.currency} />{s.cut ? <Notice tone="warn">{t('st.cut')}</Notice> : <Button size="sm" look={s.imported ? 'plain' : 'primary'} className="justify-self-start" busy={act.busy} disabled={!s.lines.length} onClick={() => act.run('statement.import', { connection: q.connection, ext: s.ext, day: s.day, declared: s.declared, lines: s.lines })}>{t(s.imported ? 'st.again' : 'st.book')}</Button>}</section>)}<Outcome of={act} />{x.more && <Button look="plain" className="justify-self-start" onClick={() => onPage(x.cursor)}>{t('st.more')}</Button>}</div>}</Ready>
 }
 const kinds = ['item_gross', 'platform_reimbursement', 'seller_discount', 'buyer_shipping', 'carrier_fee', 'commission', 'service_fee', 'affiliate_fee', 'tax', 'refund', 'reserve', 'reserve_release']
+/** Lines that one statement can hold. The server has the same limit. */
+const most = 1200
 /** Rows of order,line,kind,amount. The first bad row is named, and nothing is sent. */
 export function parseLines(text: string, currency: string): { lines: Row[]; bad: number } {
   const rows = text.trim().split(/\r?\n/).map(r => r.split(/[\t;,](?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c => c.trim().replace(/^"|"$/g, ''))), from = /^order$/i.test(rows[0]?.[0] ?? '') ? 1 : 0, lines: Row[] = []
@@ -61,12 +66,13 @@ export function parseLines(text: string, currency: string): { lines: Row[]; bad:
   return { lines, bad: 0 }
 }
 function File({ open, shops, onClose, onDone }: { open: boolean; shops: Row[]; onClose: () => void; onDone: () => void }) {
-  const me = useMe(), act = useDo(onDone), [v, set] = useState<Row>({ connection: '', ext: '', day: today(), declared: null, text: '' }), got = parseLines(v.text, me.currency), sum = got.lines.reduce((a, l) => a + l.amount, 0), filled = v.text.trim() !== ''
-  return <Dialog open={open} onClose={() => { act.clear(); onClose() }} title={t('st.file')}>{act.result ? <><Outcome of={act} done={act.result.repeat ? t('st.repeat') : act.result.difference ? t('st.saved.gap', { amount: money(act.result.difference, me.currency) }) : t('st.saved')} /><Button look="plain" className="justify-self-start" onClick={() => { act.clear(); onClose() }}>{t('close')}</Button></> : <form className="grid gap-4" onSubmit={e => { e.preventDefault(); act.run('statement.import', { connection: v.connection, ext: v.ext.trim(), day: v.day, declared: v.declared, lines: got.lines }) }}>
+  const me = useMe(), act = useDo(onDone), [v, set] = useState<Row>({ connection: '', ext: '', day: today(), declared: null, text: '' }), [data, setData] = useState<Loaded | null>(null), [read, setRead] = useState<PayRows | null>(null), take = useCallback((r: PayRows) => setRead(r), [])
+  const got = data ? { lines: (read?.lines ?? []) as Row[], bad: 0 } : parseLines(v.text, me.currency), sum = got.lines.reduce((a, l) => a + l.amount, 0), filled = data ? got.lines.length > 0 : v.text.trim() !== '', over = got.lines.length > most
+  return <Dialog open={open} onClose={() => { act.clear(); setData(null); onClose() }} title={t('st.file')}>{act.result ? <><Outcome of={act} done={act.result.repeat ? t('st.repeat') : act.result.difference ? t('st.saved.gap', { amount: money(act.result.difference, me.currency) }) : t('st.saved')} /><Button look="plain" className="justify-self-start" onClick={() => { act.clear(); onClose() }}>{t('close')}</Button></> : <form className="grid gap-4" onSubmit={async e => { e.preventDefault(); if (await act.run('statement.import', { connection: v.connection, ext: v.ext.trim(), day: v.day, declared: v.declared, lines: got.lines }) && data && read) { remember('payout', read.head, read.map); setData(null) } }}>
     <Field label={t('ch.shop')}><Select value={v.connection} onChange={e => set({ ...v, connection: e.target.value })}><option value="">{t('choose')}</option>{shops.map(s => <option key={s.id} value={s.id}>{shopName(s)}</option>)}</Select></Field><div className="grid gap-4 sm:grid-cols-2"><Field label={t('st.number')}><Input value={v.ext} onChange={e => set({ ...v, ext: e.target.value })} /></Field><Field label={t('st.day')}><Input type="date" value={v.day} onChange={e => set({ ...v, day: e.target.value })} /></Field></div>
     <Field label={t('st.declared')} hint={t('st.declared.hint')}><MoneyInput value={v.declared} currency={me.currency} onChange={declared => set({ ...v, declared })} /></Field>
-    <Field label={t('st.lines')} hint={t('st.lines.hint')} error={filled && got.bad ? t('st.badrow', { n: got.bad }) : undefined}><Textarea rows={6} spellCheck={false} value={v.text} onChange={e => set({ ...v, text: e.target.value })} /></Field><details className="text-sm"><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{t('st.kinds')}</summary><Facts items={kinds.map(k => [<code>{k}</code>, kindName(k)])} /></details>
-    {filled && !got.bad && <Notice tone={v.declared !== null && sum !== v.declared ? 'warn' : 'plain'}>{t('st.sum', { n: got.lines.length, amount: money(sum, me.currency) })}{v.declared !== null && sum !== v.declared && ' ' + t('st.sum.gap', { amount: money(v.declared - sum, me.currency) })}</Notice>}{act.error && <Outcome of={act} />}<Button type="submit" busy={act.busy} need={[!v.connection && t('ch.shop'), !v.ext.trim() && t('st.number'), !v.day && t('st.day'), v.declared === null && t('st.declared'), (!got.lines.length || !!got.bad) && t('st.lines')]} className="justify-self-start">{t('st.book')}</Button></form>}</Dialog>
+    <ReportFile onData={setData} />{data ? <PayColumns data={data} currency={me.currency} kinds={kinds.map(k => [k, kindName(k)])} onRows={take} /> : <><Field label={t('st.lines')} hint={t('st.lines.hint')} error={filled && got.bad ? t('st.badrow', { n: got.bad }) : undefined}><Textarea rows={6} spellCheck={false} value={v.text} onChange={e => set({ ...v, text: e.target.value })} /></Field><details className="text-sm"><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{t('st.kinds')}</summary><Facts items={kinds.map(k => [<code>{k}</code>, kindName(k)])} /></details></>}{over && <Notice tone="bad">{t('rp.toomany', { n: num(got.lines.length), max: num(most) })}</Notice>}
+    {filled && !got.bad && <Notice tone={v.declared !== null && sum !== v.declared ? 'warn' : 'plain'}>{t('st.sum', { n: got.lines.length, amount: money(sum, me.currency) })}{v.declared !== null && sum !== v.declared && ' ' + t('st.sum.gap', { amount: money(v.declared - sum, me.currency) })}</Notice>}{act.error && <Outcome of={act} />}<Button type="submit" busy={act.busy} need={[!v.connection && t('ch.shop'), !v.ext.trim() && t('st.number'), !v.day && t('st.day'), v.declared === null && t('st.declared'), (!got.lines.length || !!got.bad || over || !!data && !read?.ready) && t('st.lines')]} className="justify-self-start">{t('st.book')}</Button></form>}</Dialog>
 }
 function Bank({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone: () => void }) {
   const me = useMe(), act = useDo(onDone), [v, set] = useState<Row>({ account: '', reference: '', amount: null, day: today() })
