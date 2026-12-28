@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- On a laptop the big scent name on the first page no longer covers the choice of scent.
+- Shop pages stay readable when a person widens letters, words and lines: the menu, the set of three and long titles keep to the screen.
 - A name, a note or a question that a customer sends while staff erase or merge their profile is refused, so it does not come back into the records.
 - A marketplace shop that is paused while it is answering takes in no order. The order comes in when the shop runs again.
 
@@ -27,8 +29,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
-- On a laptop the big scent name on the first page no longer covers the choice of scent.
-- Shop pages stay readable when a person widens letters, words and lines: the menu, the set of three and long titles keep to the screen.
 - Staff screens for people who use a screen reader or high contrast colours: lists stay tables on a phone, a mistake in a tick box or a group is read out with it, and the chosen page or tab stands out.
 - Example text in empty fields is dark enough to read, and the link to a shipping label says that it opens a new tab.
 - A marketplace order in which two lines of one product are both short keeps both cases. Before, cancelling one line closed the other's case too, so the order could be sent with bottles missing, and bottles found later all went to the first line.
