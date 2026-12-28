@@ -31,6 +31,26 @@ test('work that needs a second person is listed for that person and not for the 
     const i = find(await work('warehouse'), 'issue'); assert.deepEqual([i.n, i.late], [was.n + 1, was.late + 1]); assert.equal((await work('warehouse'))[0].late > 0, true, 'late work comes first')
   } finally { await t.close() }
 })
+test('the start page shows refunds to whoever can pay them, and leaves out a payment that already waits for a second person', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, n = async (who: string, id: string) => find((await t.view('ID', who, 'console')).work, id)?.n ?? 0, was = { finance: await n('finance', 'refund'), manager: await n('manager', 'payback') }
+    const s = await t.sale('ID', w.sku.S02), line = (await t.view('ID', 'cashier', 'order', { id: s.id })).lines[0].id, back = await t.do('ID', 'cashier', 'rma.open', { order: s.id, line, qty: 1, reason: 'Changed mind', seal: 'sealed' })
+    await t.db.batch([t.db.q("INSERT INTO refund(id,entity,order_id,tender,rma,amount,reason,state,day,at) SELECT 'rf_cash',entity,order_id,id,?,1000,'Example','pending','2026-12-01',? FROM tender WHERE order_id=? LIMIT 1", back.id, t.now, s.id)])
+    assert.equal(await n('finance', 'refund'), was.finance, 'finance has no drawer to pay cash from'); assert.equal(await n('manager', 'payback'), was.manager + 1); assert.equal(await n('cashier', 'payback'), was.manager + 1)
+    const late = await n('controller', 'payment'), { id } = await t.do('ID', 'finance', 'tender.record', { kind: 'transfer', amount: 5000, reference: 'LOOSE-9', location: w.store, evidence: 'provider_confirmed' }); assert.equal(await n('controller', 'payment'), late + 1)
+    assert((await t.do('ID', 'controller', 'tender.return', { id, reference: 'BACK-9', reason: 'Sent back' })).pending); assert.equal(await n('controller', 'payment'), late)
+    await t.do('ID', 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference: 'LINE-9', amount: 700, day: '2026-12-01' }] }); assert.equal(await n('finance', 'match'), 1); assert.equal(await n('manager', 'match'), 0)
+  } finally { await t.close() }
+})
+test('the start page counts stock as the stock screen does', async () => {
+  const t = await open()
+  try {
+    const w = t.w.MY, look = async () => { const { available, blocked } = (await t.view('MY', 'warehouse', 'console')).stock; return [available ?? 0, blocked ?? 0] }, was = await look(), lot = w.lot.S01, on = (await t.db.one("SELECT sum(qty) n FROM stock WHERE lot=? AND bucket='available'", lot))!.n
+    await t.do('MY', 'warehouse', 'stock.move', { lot, location: w.store, from: 'available', to: 'damaged', qty: 1, reason: 'Dropped' }); assert.deepEqual(await look(), [was[0] - 1, was[1] + 1], 'a damaged unit is on hold')
+    await t.db.batch([t.db.q('UPDATE lot SET expiry=? WHERE id=?', Date.now() + 20 * DAY, lot)]); assert.deepEqual(await look(), [was[0] - on, was[1] + on], 'no till sells a lot this close to its end')
+  } finally { await t.close() }
+})
 test('an open till from an earlier day, a late return and a record to review are named', async () => {
   const t = await open()
   try {
@@ -46,7 +66,7 @@ test('every role in both markets gets a list, and every link opens for the role 
   const t = await open(), web = import.meta.dirname + '/../web/src/staff/', routes: any[] = []
   for (const a of readdirSync(web, { withFileTypes: true })) if (a.isDirectory()) try { routes.push(...(await import(web + a.name + '/routes.ts')).routes) } catch (e: any) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e }
   assert(routes.length > 30)
-  const acts: Record<string, string> = { recall: 'recall.resolve', oversell: 'oversell.resolve', held: 'order.unhold', pick: 'pick.confirm', pack: 'parcel.pack', parcel: 'parcel.update', till: 'shift.close', payment: 'tender.match', refund: 'refund.confirm', payback: 'refund.confirm', visit: 'booking.attend', rma: 'rma.receive', inspect: 'rma.close', arrive: 'lot.receive', overdue: 'po.save', bill: 'po.invoice_fix', transfer: 'transfer.receive', lot: 'lot.release', count: 'count.approve', tester: 'tester.close', shift: 'shift.approve', bank: 'variance.explain', shop: 'connection.retry', trade: 'trade.dispatch', setup: 'location.save' }
+  const acts: Record<string, string> = { recall: 'recall.resolve', oversell: 'oversell.resolve', held: 'order.unhold', pick: 'pick.confirm', pack: 'parcel.pack', parcel: 'parcel.update', till: 'shift.close', payment: 'tender.match', refund: 'refund.confirm', payback: 'refund.confirm', visit: 'booking.attend', rma: 'rma.receive', inspect: 'rma.close', arrive: 'lot.receive', overdue: 'po.save', bill: 'po.invoice_fix', transfer: 'transfer.receive', lot: 'lot.release', count: 'count.approve', tester: 'tester.close', shift: 'shift.approve', bank: 'variance.explain', match: 'bank.match', shop: 'connection.retry', trade: 'trade.dispatch', setup: 'location.save' }
   for (const j of jobs) {
     const r = routes.find(r => r.path === j.href.split('?')[0].replace(/records\/.*/, 'records/:kind')); assert(r, j.href); if (r.roles) assert.deepEqual(j.who.filter(x => !r.roles.includes(x)), [], j.id + ' leads to a closed screen')
     if (['approval', 'refused', 'renew'].includes(j.id)) continue

@@ -116,7 +116,8 @@ export const views: Record<string, View> = {
       const f = scoped(c, all, 'o.location'), g = scoped(c, all, 'l.id')
       const [orders, stock, holds, dep, conns, cases, over, ap] = await Promise.all([
         c.db.one(`SELECT count(*) n,sum(o.state='held') held,sum(o.ready_at IS NULL) waiting,min(o.at) oldest FROM orders o WHERE o.entity=? AND o.state IN ('open','held') AND (${f.sql})`, c.entity, f.arg),
-        c.db.one(`SELECT sum(CASE WHEN s.bucket='available' THEN s.qty END) available,sum(CASE WHEN s.bucket='reserved' THEN s.qty END) reserved,sum(CASE WHEN s.bucket IN ('quarantine','recall','exception') THEN s.qty END) blocked FROM location l CROSS JOIN stock s INDEXED BY stock_place ON s.entity=l.entity AND s.location=l.id AND s.bucket IN ('available','reserved','quarantine','recall','exception') WHERE l.entity=?1 AND (${g.sql.replace('?', '?2')})`, c.entity, g.arg),
+// The same two figures as above the lot list: what can be sold, and what is on a shelf or set aside and can't.
+        c.db.one(`SELECT sum(CASE WHEN good THEN qty END) available,sum(CASE WHEN NOT good THEN qty END) blocked FROM (SELECT s.qty,s.bucket='available' AND y.state='released' AND ${lasts('y')} good FROM location l CROSS JOIN stock s INDEXED BY stock_place ON s.entity=l.entity AND s.location=l.id AND s.bucket IN ('available','quarantine','damaged','recall','exception') AND s.qty>0 CROSS JOIN lot y ON y.id=s.lot WHERE l.entity=?1 AND (${g.sql.replace('?', '?2')}))`, c.entity, g.arg),
         c.has(...back) ? c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 50', c.entity) : [],
         c.wide('finance', 'owner', 'manager') ? c.db.one("SELECT -COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key='deposits'", c.entity) : null,
         c.has(...back) ? c.db.all('SELECT id,route,shop,mode,last_ok,last_error FROM connection WHERE entity=? ORDER BY route', c.entity) : [],
