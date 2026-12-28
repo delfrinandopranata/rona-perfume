@@ -32,7 +32,7 @@ A file that ended counts as missing.
 
 | What | Without it |
 | --- | --- |
-| Picture (`media`): file, rights owner, countries, channels, and a description in three languages | The shop draws a bottle in its place |
+| Picture (`media`): file, rights owner, countries, channels, and a description in three languages | The scent page shows no photograph of it |
 | Claims (`claim`): text in three languages with evidence | The claim is not shown |
 | Carrier (`lane`): contract, dangerous goods class, largest bottle, fee and accepted by the carrier | Customers can only collect in a store |
 

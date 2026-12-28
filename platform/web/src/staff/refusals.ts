@@ -76,6 +76,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   COMMISSION: ['Isi komisi hanya untuk persentase penjualan.', 'Isi komisen hanya untuk peratusan jualan.', 'Enter a commission for a share of the sale, and only then.'],
   RETURN_WINDOW: ['Batas waktu pengembalian ke pemasok sudah lewat.', 'Tempoh pemulangan kepada pembekal sudah tamat.', 'The time for returning this to the supplier has passed.'],
   ALLOCATED: ['Stok ini sudah dijanjikan untuk pesanan lain.', 'Stok ini sudah diperuntukkan untuk pesanan lain.', 'This stock is promised to another order.'],
+  SPLIT_MIXED: ['Set ini berisi vial dari beberapa lot yang sama jenisnya. Bongkar semua set dari lot ini sekaligus.', 'Set ini mengandungi vial sama jenis daripada beberapa lot. Leraikan semua set daripada lot ini sekali gus.', 'These sets hold the same vial from more than one lot. Take all sets of this lot apart at once.'],
   LOT_HELD: ['Lot ini ditahan. Pisahkan dan hubungi bagian keamanan produk.', 'Lot ini ditahan. Asingkan dan hubungi bahagian keselamatan produk.', 'This lot is on hold. Set it aside and tell product safety.'],
   PICK_CHANGED: ['Daftar ambil berubah. Muat ulang.', 'Senarai ambil berubah. Muat semula.', 'The pick list changed. Reload.'],
   PICKUP_CODE: ['Kode ambil salah.', 'Kod ambilan salah.', 'Wrong pickup code.'], 
