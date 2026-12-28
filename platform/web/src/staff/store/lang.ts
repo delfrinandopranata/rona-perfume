@@ -54,6 +54,7 @@ export const words: Pack = {
   'bu.bills.gap': ['Tagihan yang dipilih berjumlah {sum}. Itu harus sama dengan {amount}.', 'Bil yang dipilih berjumlah {sum}. Ia mesti sama dengan {amount}.', 'The chosen bills add up to {sum}. That has to be {amount}.'],
   'bu.bills.no': ['Tanpa tagihan, tulis di catatan untuk apa uangnya.', 'Tanpa bil, tulis dalam nota untuk apa wang itu.', 'Without a bill, say in the note what the money was for.'],
   'rc.got': ['Uang diterima', 'Wang diterima', 'Cash received'], 'rc.change': ['Kembalian', 'Baki', 'Change'],
+  'bu.credits': ['Nota kredit yang dibayar kembali', 'Nota kredit yang dibayar balik', 'Credit notes it pays back'],
   'err.BILL_TWICE': ['Tagihan dengan nomor ini baru saja dicatat.', 'Bil dengan nombor ini baru sahaja direkodkan.', 'A bill with this number was recorded a moment ago.'], 'err.BILL_PAID': ['Tagihan ini sudah dibayar.', 'Bil ini sudah dibayar.', 'This bill is already paid.'], 'err.BILL': ['Tagihan ini tidak ada lagi.', 'Bil ini tiada lagi.', 'This bill is no longer there.'],
   'bu.owner': ['Pemilik', 'Pemilik', 'Owner'],
   'bu.owner.in': ['Modal yang dimasukkan pemilik. Ini bukan penjualan.', 'Modal yang dimasukkan pemilik. Ini bukan jualan.', 'Money the owner put in. It is not a sale.'],

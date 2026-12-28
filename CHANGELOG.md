@@ -15,6 +15,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Refills that nobody finished show on the start page of advisers and managers.
 - When a size sells out, the bag and the checkout name it and offer the other sizes of that scent with their price, fewer pieces, another store, or taking it out. Nothing is ordered until the customer presses the order button again.
 - Assembled sets can be taken apart again on the page of their lot. The vials go back into stock under the lots they came from, and the books follow.
+- A supplier's credit note can be recorded. It lowers the next payment to that supplier, or a bank line shows that the supplier paid it back. Goods that went back after their bill was paid are listed until their credit note is here.
 
 ### Fixed
 
@@ -36,6 +37,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A tester is checked no later than its lot expires.
 - Units of a lot on hold can no longer be counted back into stock for sale. An earlier count of such a lot can only be rejected.
 - A transfer that is received at the moment its lot is recalled no longer puts the units back on sale.
+- Beside a supplier's bill stands what the goods cost when they came, what went back, and nothing on consignment. Before, goods sent back still counted as owed, and a later price change also changed what had already arrived.
+- The cost of a lot from a purchase order can be put right while all its units are still here, for example when the order had an old price.
+- An open order says when the approval of its supplier has ended. It can then be made smaller or closed, but not bigger.
 - A time that has just begun can still be withdrawn from the screen. A refill without a passed inspection says what is missing instead of offering a button that is refused.
 - On a phone, a title of two lines no longer runs into the line below it.
 
