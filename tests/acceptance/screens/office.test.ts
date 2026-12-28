@@ -47,3 +47,10 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   assert.equal(await asked.getByRole('link', { name: 'Return waits for approval' }).getAttribute('href'), '/staff/approvals'); assert.equal(await asked.getByRole('button', { name: /^Send back/ }).count(), 0); assert.equal(await free.getByRole('button', { name: /^Send back/ }).count(), 1)
   assert.equal(await free.getByRole('link', { name: 'R-000077' }).count(), 1); assert.deepEqual(await sound(p, 'payments'), [])
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: money that marketplaces paid before the handover is not shown as a negative debt`, async () => {
+  const p = await x.staff('finance', market, '/staff', size); await setLang(p, 2); let owed = -83401800
+  await p.route('**/api/v1/staff/settlements*', async (r: any) => { const a = await r.fetch(); await r.fulfill({ response: a, json: { ...await a.json(), owed } }) })
+  await p.goto(x.base + '/staff/settlement'); const box = p.locator('main dl').first(); await box.getByText('Paid ahead by marketplaces').waitFor()
+  const said = await box.innerText(); assert.ok(!/[-−]/.test(said) && !said.includes('Still owed'), said); assert.deepEqual(await sound(p, 'settlement'), [])
+  owed = 5000; await p.reload(); await box.getByText('Still owed by marketplaces').waitFor()
+})

@@ -17,6 +17,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A journal piece comes out at midnight in its country. Before, it came out at 07:00 or 08:00. A return or a question sent at night is no longer due a day early.
 - Performance, Margin and the price list show what a partner is really owed for consigned goods. When a partner is paid a share of the sale, they showed the unit cost typed on arrival, so the margin did not match the books.
 - A payment that somebody asked to send back says that it waits for approval, and its order is named by its number.
+- Marketplace payouts: "Still owed by marketplaces" no longer counts what trade customers owe. Money that a marketplace paid before the parcel left is called "Paid ahead by marketplaces" instead of a negative debt.
+- Margin and Performance count a marketplace fee of an unknown kind once finance has said which fee it is.
 
 ## [0.28.0] - 2026-12-28
 

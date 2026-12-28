@@ -104,6 +104,22 @@ test('R084 and R085 a corrected payout keeps the money that came in, and its exp
   await imp([gross]); for (const a of ['suspense', 'fees:service']) assert.equal(await moved(a), 0, a); assert.equal((await open()).length, 0); await t.balanced()
   await refuses(t.do('ID', 'finance', 'bank.match', { bank, targets: [{ kind: 'statement', id: s.id, amount: 1 }] }), 'BANK')
 })
+test('R084 the payout screen leaves out what trade customers owe, and a reviewed unknown fee counts in the margin once', async () => {
+  await fresh(); const w = t.w.ID, c = w.conn['shopee-id'], gross = { order: 'F1', kind: 'item_gross', amount: 389000 }
+  await load('ID', 'shopee-id', ['shopee-id,alpha,F1,1,I1,1,389000,IDR,,,,1,new,']); const o = (await t.db.one("SELECT order_id id FROM ext_line WHERE ext_order='F1'"))!.id; await t.pick('ID', o)
+  const lane = await t.approve('ID', 'warehouse', 'safety', 'lane', '', { carrier: 'Example', service: 'Road', direction: 'outward', mode: 'road', from: 'A', to: 'B', max_ml: 100, max_units: 10, fee: 0, classification: 'Example', contract: 'Example', accepted: true, promise_days: 3, expires: '2027-06-01' })
+  const p = await t.do('ID', 'warehouse', 'parcel.pack', { order: o, holds: (await t.db.all('SELECT id FROM hold WHERE order_id=?', o)).map(h => h.id), lane, documents: 'Synthetic' }); for (const to of ['labelled', 'accepted']) await t.do('ID', 'warehouse', 'parcel.update', { id: p.id, to, tracking: 'TRACK-1', evidence: 'Handed over' })
+  // A trade customer who has not paid yet stands under receivables too.
+  await t.db.batch([t.db.q("INSERT INTO running(entity,kind,key,period,amount,n) VALUES(?,'ledger','receivable:trade:hotel','2026-12',70000,1)", w.entity)])
+  const owed = async () => (await t.view('ID', 'finance', 'settlements')).owed, fees = async () => (await t.view('ID', 'finance', 'margin')).store.find((x: Row) => x.key.startsWith('shopee'))!.fees
+  assert.equal(await owed(), 389000)
+  const imp = (odd: number) => t.do('ID', 'finance', 'statement.import', { connection: c, ext: 'F-1', day: iso(t.now), declared: 389000 - 14000 + odd, lines: [gross, { order: 'F1', kind: 'commission', amount: -14000 }, { order: 'F1', kind: 'new_fee', amount: odd }] })
+  const explain = async (account?: string) => t.do('ID', 'finance', 'variance.explain', { id: (await t.view('ID', 'finance', 'settlements')).variances[0].id, note: 'Seen in the seller centre', ...(account ? { account } : {}) })
+  await imp(-700); assert.equal(await owed(), 0); assert.equal(await fees(), -14000, 'nobody has said what the line is'); await explain('fees:service'); assert.equal(await fees(), -14700)
+  // The marketplace corrects its paper. The earlier answer no longer counts.
+  t.now += 1000; await imp(-900); assert.equal(await fees(), -14000); await explain(); assert.equal(await fees(), -14000, 'explained, but not as a fee')
+  t.now += 1000; await imp(-950); await explain('fees:service'); assert.equal(await fees(), -14950); assert.equal(await t.account('ID', 'fees:service') + await t.account('ID', 'fees:commission'), 14950)
+})
 test('R065 a shop paused while it answers takes in no order, and the same order comes in once it runs again', async () => {
   await fresh(); const v = vendor('shopee', 'alpha', 'ID'), id = await live('ID', 'shopee-id'), f = transports.shopee!, page = f.page, get = f.getOrder; v.orders = [{ ext: 'PAUSE-1', origin: 'shopee', currency: 'IDR', lines: [line('1')] }]
   let pauses = 0; const orders = async () => (await t.db.one("SELECT count(*) n FROM ext_line WHERE ext_order LIKE 'PAUSE-%'"))!.n, pause = async () => { await t.do('ID', 'channels', 'connection.mode', { id, to: 'paused', ops: [], reason: 'Festival' }).catch(e => { throw Error('not paused: ' + e.code) }); pauses++ }, inbox = async (state: string) => (await t.db.one('SELECT count(*) n FROM inbox WHERE connection=? AND state=?', id, state))!.n
