@@ -183,6 +183,13 @@ test('the payments behind one bank line are ticked from the provider\'s report',
   await see(d, '2 payments ticked'); await see(d, 'No waiting payment has the reference: NOT-OURS'); assert.equal(await d.locator('fieldset input:checked').count(), 2); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/paid.png' })
   await d.locator('label').filter({ hasText: /fee/i }).last().waitFor(); await f.unroute('**/api/v1/staff/tenders*')
 })
+test('a price list shows the largest changes before it is used', async () => {
+  const f = await as('finance', '/staff/prices', 'MY', 360), k = (await api(f, 'prices')).items.find(x => x.code === 'S03'), was = k.prices.find(p => p.location === '*' && p.channel === '*').amount
+  await button(f, 'Bring in a price list').click(); const d = dialog(f); await d.locator('input[type=file]').setInputFiles({ name: 'prices.csv', mimeType: 'text/csv', buffer: Buffer.from(`SKU,Harga\nS03,${((was + 1000) / 100).toFixed(2)}\n`) })
+  await see(d, '1 prices change, 0 stay the same.'); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/prices.png' })
+  await fill(d, { Reason: 'January list' }); await button(d, 'Bring in a price list').click(); await see(d, '1 prices are set.'); assert.equal((await api(f, 'prices')).items.find(x => x.code === 'S03').prices[0].amount, was + 1000)
+  await f.evaluate(async ({ sku, amount }) => fetch('/api/v1/staff/do/price.set', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sku, amount, reason: 'Back' }) }), { sku: k.id, amount: was })
+})
 /** Payment seen in the bank, then every lot scanned: pack, lot label, seal, leak. */
 async function payAndPick(order) {
   const m = await as('manager', '/staff/orders/' + order.id, 'MY'); await button(m, 'Record payment').click(); await fill(dialog(m), { Kind: 'Bank transfer', Evidence: 'Seen in the bank or provider app', Reference: 'TRF-' + order.id.slice(-6) }); await button(dialog(m), 'Record payment').click(); await m.locator('header').getByText('paid', { exact: true }).waitFor()

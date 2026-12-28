@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { date, fromWall, homeZone, money, num, volume } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
-import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderOf, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
-import type { BankMap, Cell, Goods, GoodsMap, Left, Order, PayMap, SaleMap, Sheet } from './report.ts'
+import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderOf, priceLines, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
+import type { BankMap, Cell, Goods, GoodsMap, Left, Order, PayMap, Priced, SaleMap, Sheet } from './report.ts'
 
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
 /** The file, its sheet and the row with the column names. */
@@ -128,4 +128,18 @@ export function PaidColumns({ data, paid, currency, onIds }: { data: Loaded; pai
   const some = (xs: string[]) => xs.slice(0, 8).join(', ') + (xs.length > 8 ? ' ' + t('rp.others', { n: num(xs.length - 8) }) : '')
   return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.payref')} head={head} value={map.ref} onChange={ref => setMap(m => ({ ...m, ref }))} /><Column label={t('rp.paygross')} optional head={head} value={map.amount} onChange={amount => setMap(m => ({ ...m, amount }))} /></div>
     {got && <Notice tone={got.unknown.length || got.differ.length ? 'warn' : 'good'} title={t('rp.ticked', { n: num(got.ids.length) })}>{got.unknown.length > 0 && <p className="break-words">{t('rp.payunknown', { list: some(got.unknown) })}</p>}{got.differ.length > 0 && <p className="break-words">{t('rp.paydiffer', { list: some(got.differ) })}</p>}</Notice>}</>
+}
+
+export interface PriceRows { changes: (Priced & { amount: number })[]; ready: boolean; head: string[]; map: unknown }
+/** A price list. The largest changes come first, because a slip in a column or a zero shows there. */
+export function PriceColumns({ data, items, currency, name, onRows }: { data: Loaded; items: Priced[]; currency: string; name: (id: string) => string; onRows: (r: PriceRows) => void }) {
+  const { rows, from, head } = data, [map, setMap] = useState({ code: -1, price: -1 }), [ok, setOk] = useState(false), put = (o: Partial<typeof map>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
+  useEffect(() => { setOk(false); setMap(recall<typeof map>('prices', head) ?? { code: suggest(head, /\b(sku|kode|kod|code)\b/i), price: suggest(head, /harga|price/i) }) }, [data])
+  const set = map.code >= 0 && map.price >= 0, got = useMemo(() => set ? priceLines(rows, from, map, items, currency) : { changes: [], same: 0, left: [] }, [data, map, set, items, currency]), ready = set && got.changes.length > 0 && (ok || !got.left.length)
+  useEffect(() => onRows({ changes: got.changes, ready, head, map }), [got, ready])
+  const far = (c: Priced & { amount: number }) => c.now ? Math.abs(Math.log(c.amount / c.now)) : Infinity
+  return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.code')} head={head} value={map.code} onChange={code => put({ code })} /><Column label={t('f.price')} head={head} value={map.price} onChange={price => put({ price })} /></div>
+    {set && <p className="font-bold">{t('rp.prices', { n: num(got.changes.length), same: num(got.same) })}</p>}
+    {got.changes.length > 0 && <Table caption={t('rp.far')} rows={[...got.changes].sort((a, b) => far(b) - far(a)).slice(0, 10)} id={c => c.id} cols={[{ at: 'lead', head: t('f.name'), cell: c => name(c.id) }, { at: 'note', head: t('rp.was'), cell: c => c.now ? money(c.now, currency) : t('none') }, { at: 'side', head: t('f.price'), num: true, cell: c => <b>{money(c.amount, currency)}</b> }]} />}
+    <LeftOut left={got.left} ok={ok} onOk={setOk} /></>
 }
