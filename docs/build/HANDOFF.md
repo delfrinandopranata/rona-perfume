@@ -205,6 +205,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Empty lists.** An empty list names what is missing (`none.*` in `web/src/staff/office/lang.ts`). A list that is empty because of a choice above it says how many records that choice hides. Use the plain `none` only inside a detail that already has its own heading. The state of the marketplace shops on Today shows only to roles that can open the marketplace page.
 
+**Which price counts.** The `sku` view gives each approved price a `stage`: `now`, `later` or `over`. A price is over when it ended or a later one for the same place and channel started. Only prices in use have a margin line.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
