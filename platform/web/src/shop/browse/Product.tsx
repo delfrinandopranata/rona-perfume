@@ -13,6 +13,8 @@ import { AddButton, Elsewhere, Head, PerMl, Section, Stock, StorePick, Vial, kin
 import { Bottle, Spot, Word, fieldOf, useOpened } from '../stage.tsx'
 import { Poster } from '../tile.tsx'
 
+/** The campaign picture also exists at half its width, which is a quarter of the download on a phone. */
+const smaller = (path: string) => path === '/assets/rona-campaign.webp' ? { srcSet: '/assets/rona-campaign-768.webp 768w, /assets/rona-campaign.webp 1536w', sizes: '(min-width: 1024px) 38rem, calc(100vw - 2rem)' } : {}
 export function Product() {
   const { scents, route, to } = useShop(), scent = scents.find(x => x.slug === route.slug)
   // A withdrawn or unpriced scent is absent from the catalogue, so an old link ends here with nothing to buy.
@@ -56,7 +58,7 @@ function Page({ scent }: { scent: Scent }) {
       <div className={cn('grid min-w-0 gap-10', !scent.media && scent.own && !isSet(scent) && 'lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-center lg:gap-16')}>{scent.own && <div className="grid min-w-0 gap-3"><Vial scent={scent} lang={l} large /><p className="text-sm text-soft">{s('impression')}</p></div>}
         {!isSet(scent) && <div data-field={scent.family} className="grid gap-5"><h2 className={sub}>{s('scale_t')}</h2><ul className={cn('grid gap-6', !scent.own && 'md:grid-cols-3 md:gap-12')}>
           <Scale name={s('intensity')} from={s('int_soft')} to={s('int_strong')} n={scent.intensity} /><Scale from={s('a_deep')} to={s('a_bright')} n={scent.brightness} /><Scale from={s('a_cool')} to={s('a_warm')} n={scent.warmth} /></ul></div>}</div>
-      {scent.media && <img src={scent.media.path} alt={scent.media.alt[l]} width={1536} height={1024} loading="lazy" className="h-auto w-full" />}
+      {scent.media && <img src={scent.media.path} {...smaller(scent.media.path)} alt={scent.media.alt[l]} width={1536} height={1024} loading="lazy" className="h-auto w-full" />}
     </section>
     <div className="grid gap-x-12 gap-y-10 md:grid-cols-2 lg:grid-cols-3">
       <Section title={s('details')}><Facts items={[[s('f_family'), s(`fam_${scent.family}`)], [s('intensity'), s(`int_${strength(scent.intensity)}`)], [s('concentration'), scent.concentration], ...(isKey(occ) ? [[s('occasion'), s(occ)] as [string, string]] : []), ...(scent.perfumer ? [[s('perfumer'), scent.perfumer] as [string, string]] : [])]} /></Section>

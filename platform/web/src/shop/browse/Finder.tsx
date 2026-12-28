@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { money } from '../../lib/format.ts'
 import { Link } from '../../lib/router.tsx'
@@ -6,11 +6,12 @@ import { Button, cn } from '../../ui/index.tsx'
 import { useField, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import type { Key } from '../lang.ts'
-import { isSet } from '../lib/catalogue.ts'
+import { isSet, level } from '../lib/catalogue.ts'
+import { near } from '../lib/near.ts'
 import { allNotes, common, answered, recommend } from '../lib/quiz.ts'
 import type { Answers, Match } from '../lib/quiz.ts'
 import type { Family } from '../lib/types.ts'
-import { AddButton, CompareBar, Stock, kindName, sub, title } from '../parts.tsx'
+import { AddButton, CompareBar, Stock, kindName, sub, title, useVials } from '../parts.tsx'
 import { Bottle, Spot, Thumb, Word, card, fieldOf, onField, onFieldPlain } from '../stage.tsx'
 import { ScentTile, Steps } from '../tile.tsx'
 
@@ -20,8 +21,10 @@ function Ask<V extends string>({ title, name, value, options, onPick }: { title:
   return <fieldset className="min-w-0"><legend className="pb-2 font-bold">{title}</legend><div className="flex flex-wrap gap-2">{[...options, [undefined, s('no_pref')] as const].map(([v, label]) => <label key={v ?? '-'} className={cn(chip, v ? 'min-w-20 has-checked:border-wine has-checked:bg-wine has-checked:font-bold has-checked:text-paper' : 'border-transparent bg-transparent text-soft has-checked:text-ink has-checked:underline has-checked:underline-offset-4')}><input type="radio" name={name} className="absolute inset-0 cursor-pointer opacity-0" checked={value === v} onChange={() => onPick(v)} />{label}</label>)}</div></fieldset>
 }
 export function Finder() {
-  const { scents, route, to, currency } = useShop(), [a, setA] = useState<Answers>({ dislikes: [] }), set = (p: Partial<Answers>) => setA(x => ({ ...x, ...p })), ranked = recommend(scents, a), any = answered(a), match = useRef<HTMLHeadingElement>(null)
+  const { scents, route, to, currency, draft } = useShop(), [a, setA] = useState<Answers>(draft.current.finder ?? { dislikes: [] }), set = (p: Partial<Answers>) => setA(x => ({ ...x, ...p })), ranked = recommend(scents, a), any = answered(a), match = useRef<HTMLHeadingElement>(null)
   const families = [...new Set(scents.map(x => x.family))].filter(f => f !== 'mixed'), every = allNotes(scents, route.lang), [allOf, setAllOf] = useState(false), notes = allOf ? every : common(every, a.dislikes), kit = scents.find(x => x.own && isSet(x)), best = any ? ranked[0] : undefined, top = best?.scent, main = top?.items[0], level = best ? ranked.slice(1).filter(m => m.score === best.score) : []
+  // Coming back from a scent finds the answers again. They live in the open page only and are gone once it is closed.
+  useEffect(() => { draft.current.finder = a }, [a])
   // The page takes the colour of the best match as the answers come in.
   const field = top ? fieldOf(top) : kit ? 'mixed' : 'house'; useField(field)
   const reason = (m: Match) => {
@@ -55,6 +58,17 @@ export function Finder() {
       </section> : kit && <section className="grid min-w-0 content-start justify-items-center gap-6 pt-10 pb-12 lg:sticky lg:top-0 lg:h-svh lg:max-h-[58rem] lg:content-center lg:self-start">
         <Bottle scent={kit} eager sizes="30vw" className="h-[min(40svh,80vw)] lg:h-[min(56svh,36vw)]" /><div className="grid justify-items-center gap-4 text-center"><h2 className={cn(sub, 'text-current')}>{s('home_t')}</h2><Button asChild look="plain" className={onFieldPlain}><Link href={to('sets')}>{s('home_cta')}</Link></Button></div></section>}
     </div></section>
+    {any && <Try ranked={ranked} />}
     <section className="pt-12 lg:pt-20"><h2 className={cn(sub, 'pb-8')}>{s(any ? 'quiz_next' : 'quiz_all')}</h2><Steps of={JSON.stringify(a)} rows={ranked.slice(any ? 1 : 0)} className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{m => <ScentTile key={m.scent.slug} scent={m.scent} heading="h3" note={reason(m)} />}</Steps><CompareBar /></section>
   </>
+}
+/** Smelling decides, so the closest scents can be worn first: their vials in one press, or the ready-made set where it holds the same ones. */
+function Try({ ranked }: { ranked: Match[] }) {
+  const { scents, store, currency, cat } = useShop(), add = useVials()
+  const picks = ranked.filter(m => !m.reasons.some(r => r.kind === 'disliked')).flatMap(({ scent }) => { const vial = scent.items.find(i => i.kind === 'vial' && level(i, store) !== 'none'); return vial ? [{ scent, vial }] : [] }).slice(0, 3)
+  if (picks.length < 2) return null
+  const names = picks.map(p => p.scent.name).join(', '), kit = scents.find(x => isSet(x) && level(x.items[0]!, store) !== 'none' && picks.length === 3 && near(scents, x).length === 3 && near(scents, x).every(y => picks.some(p => p.scent.slug === y.slug)))?.items[0], sum = picks.reduce((a, p) => a + p.vial.price, 0), set = kit && kit.price <= sum ? kit : undefined
+  return <section aria-labelledby="try" className="mt-12 grid items-center gap-x-10 gap-y-5 border-y border-line py-6 sm:grid-cols-[auto_minmax(0,1fr)_auto] lg:mt-16"><div className="flex gap-2">{picks.map(p => <Thumb key={p.scent.slug} scent={p.scent} kind="vial" className="w-20" />)}</div>
+    <div className="grid gap-2"><h2 id="try" className={sub}>{s('try_t')}</h2><p>{s(set ? 'try_set' : 'try_b', { x: names })}</p></div>
+    {set ? <AddButton item={set} label={s('try_kit', { x: money(set.price, currency) })} className="min-h-13 text-base" /> : <Button className="min-h-13 text-base" disabled={!cat.checkout} onClick={() => add(picks.map(p => p.vial))}>{s('try_go', { n: picks.length, x: money(sum, currency) })}</Button>}</section>
 }

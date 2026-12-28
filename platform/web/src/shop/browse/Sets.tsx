@@ -4,13 +4,13 @@ import { Button } from '../../ui/index.tsx'
 import { useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import { isSet, level } from '../lib/catalogue.ts'
-import { AddButton, Stock, StorePick, kindName, sub, title } from '../parts.tsx'
+import { AddButton, Stock, StorePick, kindName, sub, title, useVials } from '../parts.tsx'
 import { Band, Bottle, Thumb, fieldOf, onField } from '../stage.tsx'
 
 export function Sets() {
-  const { scents, route, currency, store, bags, market, setQty, say, cat, sets: mine, setSets } = useShop(), [picked, setPicked] = useState<string[]>([])
+  const { scents, route, currency, store, cat } = useShop(), [picked, setPicked] = useState<string[]>([])
   const sets = scents.filter(isSet), vials = scents.flatMap(x => x.items.filter(i => i.kind === 'vial')), of = (id: string) => vials.find(v => v.id === id)!, scentOf = (id: string) => scents.find(x => x.slug === of(id).slug)!, shown = sets.find(x => x.own)
-  const addAll = () => { for (const id of new Set(picked)) setQty(id, (bags[market].find(l => l.sku === id)?.qty ?? 0) + picked.filter(p => p === id).length); if (picked.length === 3) setSets([...mine, picked]); say(s('added', { x: picked.length === 3 ? s('own_set', { x: picked.map(p => of(p).name).join(', ') }) : picked.map(p => of(p).name).join(', ') })); setPicked([]) }
+  const add = useVials(), addAll = () => { add(picked.map(of)); setPicked([]) }
   return <><Band field="mixed" name={s('sets_t')} lead={s('sets_b')} art={shown && <Bottle scent={shown} eager sizes="40vw" className="mx-auto w-[min(38vw,18rem)] lg:w-[min(26vw,20rem)]" />}>
       {sets.map(x => <article key={x.slug} className="grid w-full max-w-md gap-4 border-t border-current/30 pt-5"><h2 className="font-display text-4xl text-(--word)">{x.name}</h2><p>{x.copy[route.lang]!.story}</p><p className="flex flex-wrap items-baseline justify-between gap-x-3"><span>{kindName(x.items[0]!)}</span><b className="text-2xl tabular-nums">{money(x.items[0]!.price, currency)}</b></p><Stock item={x.items[0]!} /><AddButton item={x.items[0]!} className={`${onField} min-h-13 text-base`} /></article>)}<StorePick /></Band>
     <div className="grid items-start gap-x-16 gap-y-14 pt-14 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:pt-20">
