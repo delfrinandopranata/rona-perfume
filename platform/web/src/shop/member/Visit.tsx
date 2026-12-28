@@ -6,6 +6,7 @@ import { Badge, Button, Check, Dialog, Field, Input, Notice, Select, cn } from '
 import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import { isSet } from '../lib/catalogue.ts'
+import { calendar } from '../lib/calendar.ts'
 import * as device from '../lib/device.ts'
 import type { Slot, Visit as Booked } from '../lib/types.ts'
 import { Copy, Section, Wait, sub, useWide } from '../parts.tsx'
@@ -33,7 +34,7 @@ export function Visit() {
   const own = scents.filter(x => x.own && !isSet(x)).slice(0, 3)
   return <><Band field="floral" name={s('vi_t')} lead={s('vi_b')} art={own.length > 0 && <div className="flex items-end justify-center gap-[3%]">{own.map(x => <Bottle key={x.slug} scent={x} quiet eager sizes="(min-width: 1024px) 10vw, 28vw" className="w-[30%] max-w-32" />)}</div>} /><div className="grid gap-12 pt-12">
     {here.length > 0 && <Section title={s('vi_mine')}>{here.map(k => <Card key={k.key} secret={k.key} onChange={got.reload} />)}</Section>}
-    {!got.data ? got.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice> : <Wait /> : !items.length ? <div className="grid justify-items-start gap-4"><p className="text-lg">{s('vi_none')}</p><Button asChild><Link href={to('finder')}>{s('nav_finder')}</Link></Button></div>
+    {!got.data ? got.error ? <Notice tone="bad" action={<Button look="plain" size="sm" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice> : <Wait /> : !items.length ? <div className="grid justify-items-start gap-4"><p className="text-lg">{s(here.length ? 'vi_more' : 'vi_none')}</p><Button asChild look={here.length ? 'plain' : 'primary'}><Link href={to('finder')}>{s('nav_finder')}</Link></Button></div>
       : <form noValidate className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_24rem]" onSubmit={e => { e.preventDefault(); book() }}><fieldset id="visit-times" tabIndex={-1} aria-describedby={need && !slot ? 'visit-need' : undefined} className="grid min-w-0 gap-6"><legend className={`pb-3 ${sub}`}>{s('vi_pick')}</legend>
           {need && !slot && <p id="visit-need" className="text-sm font-bold text-bad">{s('vi_need_slot')}</p>}{same && <p className="text-soft">{about(times[0]!)}</p>}
           {stores.length > 1 && <Field label={s('store')} className="max-w-sm"><Select value={at} onChange={e => { setStore(e.target.value); setSlot('') }}><option value="">{s('vi_all')}</option>{stores.map(x => <option key={x}>{x}</option>)}</Select></Field>}
@@ -45,10 +46,11 @@ export function Visit() {
 function Card({ secret, onChange }: { secret: string; onChange: () => void }) {
   const got = useLoad<Booked>(() => shop.post('book', { secret }) as Promise<Booked>, [secret]), [ask, setAsk] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false), v = got.data
   async function cancel() { setBusy(true); setError(''); try { await shop.post('unbook', { secret }); got.reload(); onChange() } catch (e) { setError(explain(asError(e))) } finally { setBusy(false); setAsk(false) } }
+  function note() { const u = URL.createObjectURL(new Blob([calendar({ starts: v!.starts, title: `RONA, ${s(`vi_${v!.service}`)}`, store: `RONA ${v!.store}` }, Date.now())], { type: 'text/calendar;charset=utf-8' })), a = document.createElement('a'); a.href = u; a.download = 'rona-visit.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000) }
   if (!v) return got.error ? <Notice tone="bad">{explain(got.error)}</Notice> : <p role="status" className="min-h-64">{s('loading')}</p>
   const off = v.state === 'cancelled'
   return <article className="grid max-w-3xl bg-wash sm:grid-cols-[14rem_minmax(0,1fr)]"><div data-field={off ? 'house' : 'mixed'} className={cn('grid content-center gap-1 bg-(--field) p-5 text-(--on) sm:p-6', off && 'border border-line')}><p className="text-lg">{day(v.starts, v.tz)}</p><p className={cn('font-display text-6xl leading-none text-(--word)', off && 'line-through decoration-2')}>{hour(v.starts, v.tz)}</p><p className="font-bold">{v.store}</p></div>
     <div className="grid min-w-0 content-center gap-3 p-5 sm:p-6"><p className="flex flex-wrap items-center gap-3"><b className="text-lg">{s(`vi_${v.service}`)}</b><Badge tone={off ? 'plain' : 'good'}>{s(`vs_${v.state}`)}</Badge></p>
-    {v.state === 'confirmed' && <><p className="text-sm">{s('vi_keep')}</p><span className="flex flex-wrap items-center gap-3"><code className="min-w-0 font-sans font-bold tracking-wider break-words" data-visit>{device.showKey(secret)}</code><Copy text={device.showKey(secret)} label={s('vi_key')} /></span>{v.starts > Date.now() && <Button look="plain" className="justify-self-start" onClick={() => setAsk(true)}>{s('vi_cancel')}</Button>}</>}{error && <Notice tone="bad">{error}</Notice>}</div>
+    {v.state === 'confirmed' && <><p className="text-sm">{s('vi_keep')}</p><span className="flex flex-wrap items-center gap-3"><code className="min-w-0 font-sans font-bold tracking-wider break-words" data-visit>{device.showKey(secret)}</code><Copy text={device.showKey(secret)} label={s('vi_key')} /></span>{v.starts > Date.now() && <div className="flex flex-wrap gap-3"><Button onClick={note}>{s('vi_cal')}</Button><Button look="plain" onClick={() => setAsk(true)}>{s('vi_cancel')}</Button></div>}</>}{error && <Notice tone="bad">{error}</Notice>}</div>
     <Dialog open={ask} onClose={() => setAsk(false)} title={s('vi_cancel')}><p>{s('vi_sure')}</p><div className="flex flex-wrap gap-3"><Button look="danger" busy={busy} onClick={cancel}>{s('vi_cancel')}</Button><Button look="plain" onClick={() => setAsk(false)}>{s('cancel_no')}</Button></div></Dialog></article>
 }

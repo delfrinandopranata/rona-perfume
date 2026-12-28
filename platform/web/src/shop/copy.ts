@@ -160,6 +160,7 @@ export const copy = {
   vi_t: ['Kunjungi toko', 'Lawati kedai', 'Visit a store'],
   vi_b: ['Pesan waktu dengan penasihat aroma. Tidak perlu akun atau pembayaran.', 'Tempah masa dengan penasihat haruman. Tiada akaun atau bayaran diperlukan.', 'Book a time with a scent adviser. No account or payment needed.'],
   vi_mine: ['Kunjunganmu', 'Lawatan anda', 'Your visits'],
+  vi_more: ['Tidak ada waktu lain yang terbuka saat ini.', 'Tiada masa lain yang dibuka sekarang.', 'No other times are open right now.'], vi_cal: ['Simpan ke kalender', 'Simpan ke kalendar', 'Add to calendar'],
   vi_none: ['Belum ada waktu yang tersedia di negara ini.', 'Belum ada masa yang tersedia di negara ini.', 'No times are open in this country yet.'],
   vi_all: ['Semua toko', 'Semua kedai', 'All stores'], vi_pick: ['Pilih waktu', 'Pilih masa', 'Choose a time'],
   vi_consultation: ['Konsultasi aroma', 'Konsultasi haruman', 'Scent consultation'],
