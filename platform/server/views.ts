@@ -51,8 +51,8 @@ const pointers: Record<string, string> = {
   extcancel: "SELECT t.id,o.id 'order',o.number FROM json_each(?2) j CROSS JOIN order_line t ON t.id=j.value JOIN orders o ON o.id=t.order_id AND o.entity=?1"
 }
 async function pointed(c: Ctx, rows: Row[]) {
-  // A care request names an order and a customer by key. The list of the newest ones does not hold an old one, so the names come with the request.
-  const care = rows.filter(r => r.kind === 'care' && (r.data.order || r.data.customer)), keys = (f: string) => JSON.stringify([...new Set(care.map(r => r.data[f]).filter(Boolean))])
+  // A care request names an order and a customer by key, and a tax document an order. The list of the newest ones does not hold an old one, so the names come with the request.
+  const care = rows.filter(r => ['care', 'filing'].includes(r.kind) && (r.data.order || r.data.customer)), keys = (f: string) => JSON.stringify([...new Set(care.map(r => r.data[f]).filter(Boolean))])
   if (care.length) {
     const [orders, people] = await Promise.all([c.db.all('SELECT o.id,o.number name FROM json_each(?2) j CROSS JOIN orders o ON o.id=j.value AND o.entity=?1', c.entity, keys('order')), c.db.all("SELECT p.id,p.name FROM json_each(?2) j CROSS JOIN customer p ON p.id=j.value AND p.entity=?1 WHERE p.state<>'erased'", c.entity, keys('customer'))]), names = new Map([...orders, ...people].map(x => [x.id as string, x.name as string]))
     for (const r of care) r.named = Object.fromEntries(['order', 'customer'].filter(f => names.get(r.data[f])).map(f => [f, names.get(r.data[f])]))

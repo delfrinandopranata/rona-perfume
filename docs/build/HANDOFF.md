@@ -183,7 +183,7 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Care requests** start from the page of the order or customer they are about. A request keeps the number and name of an old order or customer, which the lists of the newest ones no longer hold.
 
-**Older records in forms.** Matching a payment finds any order that still waits for money by its number, and merging a double profile finds the other profile by name. Both lists show the newest first. What was chosen stays chosen while someone searches on.
+**Older records in forms.** Matching a payment finds any order that still waits for money by its number, and merging a double profile finds the other profile by name. Counting stock, authenticity files and lot files find any lot by its number, product or barcode, and a tax document finds any order by its number. The lists show the newest first. What was chosen stays chosen while someone searches on.
 
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
