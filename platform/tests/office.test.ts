@@ -348,3 +348,11 @@ test('long spans are drawn in weeks and nothing before gives no percentage', () 
   const days = Array.from({ length: 90 }, (_, i) => ({ day: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), units: 1, sales: 10 })), b = bars(days); assert.equal(b.length, 13); assert.deepEqual(b[0], { from: '2026-01-01', to: '2026-01-07', units: 7, sales: 70 }); assert.equal(b.at(-1)!.units, 6); assert.equal(bars(days.slice(0, 30)).length, 30); assert.deepEqual(bars([]), [])
   assert.equal(change(5, 0), null); assert.equal(change(15, 10), 50); assert.equal(change(0, 10), -100)
 })
+
+test('a care request keeps the number and the name of an old order and customer', async () => {
+  const r = await open(); try {
+    const w = r.w.ID, sale = await r.sale('ID', w.sku.S01), number = (await r.db.one('SELECT number FROM orders WHERE id=?', sale.id))!.number, cu = 'cu_named', find = async (id: string, who = 'care') => (await r.view('ID', who, 'docs', { kind: 'care' })).items.find((x: Row) => x.id === id)
+    await r.db.batch([r.db.q("INSERT INTO customer(id,entity,name,at) VALUES(?,?,'Sari Dewi',?)", cu, w.entity, r.now)]); const file = (data: Row) => r.do('ID', 'care', 'doc.save', { kind: 'care', data: { topic: 'Late parcel', location: w.store, note: 'Call back', due: '2027-01-20', ...data } }), one = await file({ order: sale.id, customer: cu }), plain = await file({})
+    assert.deepEqual((await find(one.id)).named, { order: number, customer: 'Sari Dewi' }); assert.equal('named' in (await find(plain.id)), false); await r.db.batch([r.db.q("UPDATE customer SET state='erased' WHERE id=?", cu)]); assert.deepEqual((await find(one.id)).named, { order: number })
+  } finally { await r.close() }
+})

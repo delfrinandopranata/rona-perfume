@@ -181,6 +181,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Finding orders and lots.** Orders are narrowed by store, payment and days besides number, status and channel. Under stock and lots, "Expires within 90 days" lists every lot in hand that runs out or has run out, soonest first, however old the delivery is.
 
+**Care requests** start from the page of the order or customer they are about. A request keeps the number and name of an old order or customer, which the lists of the newest ones no longer hold.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
