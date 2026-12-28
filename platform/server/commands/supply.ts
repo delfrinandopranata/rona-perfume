@@ -506,6 +506,9 @@ define({
       const k = await skuOf(c, i.kit); need(k.kind === 'kit', 'KIND')
       for (const x of i.components) { const y = await skuOf(c, x.sku); need(['vial', 'packaging'].includes(y.kind), 'COMPONENT_KIND') }
       const e = ((await c.db.one('SELECT max(edition) e FROM recipe WHERE entity=? AND kit=?', c.entity, i.kit))?.e ?? 0) + 1
+      need(new Set(i.components.map((x: Row) => x.sku)).size === i.components.length, 'TWICE', 400)
+      // Two people who save at once would otherwise fill one edition together.
+      c.guard('STALE', 'NOT EXISTS(SELECT 1 FROM recipe WHERE entity=? AND kit=? AND edition>=?)', c.entity, i.kit, e)
       for (const x of i.components) c.add('INSERT INTO recipe(entity,kit,edition,component,units) VALUES(?,?,?,?,?)', c.entity, i.kit, e, x.sku, x.units)
       c.object = i.kit; c.revision = e; return { edition: e }
     }

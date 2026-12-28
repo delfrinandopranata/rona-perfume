@@ -137,3 +137,8 @@ check('R004.1', 'a paper that moves on while a colleague saves it does not fall 
   fresh(r); const data = { topic: 'Broken cap', customer: '', location: r.w.ID.store, note: 'Call back', due: '2027-01-20' }, id = (await r.do('ID', 'care', 'doc.save', { kind: 'care', data })).id
   const x = await meet(r, act(r, 'ID', 'care', 'doc.save', { id, rev: 1, kind: 'care', data: { ...data, note: 'Called' } }), act(r, 'ID', 'manager', 'doc.move', { id, rev: 1, to: 'working', reason: 'Mine' })); assert.equal(x.second.code, 'done', x.codes.join()); assert.equal(x.first.code, 'STALE'); assert.equal((await one(r, 'SELECT state FROM doc WHERE id=?', id)).state, 'working')
 })
+check('R037.1', 'two people who save the contents of one set at once do not mix their lists', async r => {
+  fresh(r); const { sku } = r.w.ID, save = (who: string, components: Row[]) => act(r, 'ID', who, 'recipe.save', { kit: sku.D01, components }), last = () => r.db.all('SELECT component,units FROM recipe WHERE kit=?1 AND edition=(SELECT max(edition) FROM recipe WHERE kit=?1)', sku.D01)
+  const parts = await last(); assert(parts.length > 1); const x = await meet(r, save('studio', [{ sku: parts[0].component, units: 2 }]), save('buyer', [{ sku: parts[1].component, units: 3 }])); assert.equal(x.second.code, 'done', x.codes.join()); assert.equal(x.first.code, 'STALE'); assert.deepEqual((await last()).map(y => [y.component, y.units]), [[parts[1].component, 3]])
+  assert.equal((await settle(save('studio', [{ sku: parts[0].component, units: 1 }, { sku: parts[0].component, units: 1 }])(r.env, r.now))).code, 'TWICE')
+})
