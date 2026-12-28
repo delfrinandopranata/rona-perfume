@@ -19,9 +19,12 @@ define({
       need(i.from !== i.into, 'SAME', 400); const a = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state='active'", i.from, c.entity), b = await c.db.must('CUSTOMER', "SELECT * FROM customer WHERE id=? AND entity=? AND state='active'", i.into, c.entity)
       // A shared phone number proves nothing. Both profiles need their own verification first.
       need(a.verified && b.verified, 'NOT_VERIFIED'); c.object = i.into
+      // Two merges at the same moment could point two profiles at each other, or hand the same points on twice.
+      c.guard('CUSTOMER', "(SELECT count(*) FROM customer WHERE id IN (?,?) AND state='active')=2", i.from, i.into)
       // Receipts and permissions stay on the original profile. Only points move, as visible entries.
       c.add("UPDATE customer SET state='merged',merged_into=?,token_hash=NULL WHERE id=?", i.into, i.from)
       const n = (await c.db.one('SELECT COALESCE(sum(delta),0) n FROM points WHERE entity=? AND customer=?', c.entity, i.from))!.n
+      c.guard('STALE', 'COALESCE((SELECT sum(delta) FROM points WHERE entity=? AND customer=?),0)=?', c.entity, i.from, n)
       if (n > 0) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?),(?,?,?,'earned',?,?)", c.entity, i.from, -n, 'merge:' + i.from, c.now, c.entity, i.into, n, 'merge:' + i.from, c.now)
     }
   },
