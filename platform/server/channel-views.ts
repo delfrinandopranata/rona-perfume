@@ -11,12 +11,14 @@ import type { View } from './views.ts'
 const stuck = "state IN ('unknown','blocked','dead','manual')"
 
 const DAY = 86400000
+/** What the handed-over units of an order line cost, as booked. Consigned goods cost what their owner is owed, which can be a share of the sale. */
+export const costOf = "(SELECT COALESCE(sum(CASE WHEN t.ownership='consignment' THEN (SELECT i.amount FROM consign_item i WHERE i.ref=q.id) ELSE q.qty*t.unit_cost END),0) FROM hold q JOIN lot t ON t.id=q.lot WHERE q.line=l.id AND q.state='done')"
 /** Order lines handed over, for one seller. Cost comes from the lots actually handed over, and returned goods take back their own share. */
 export const sold = `SELECT l.id,l.order_id,o.origin||' / '||w.name store,h.name house,k.code sku,l.net,l.tax,l.qty,l.fulfilled,
         CASE WHEN EXISTS(SELECT 1 FROM benefit b WHERE b.used_order=o.id AND b.kind='discovery') THEN 'discovery' WHEN o.customer IS NOT NULL AND EXISTS(SELECT 1 FROM sample_event s WHERE s.entity=o.entity AND s.subject=o.customer AND s.day<=o.day) THEN 'sampled' WHEN o.customer IS NULL THEN 'unknown' ELSE 'none' END cohort,
-        (SELECT COALESCE(sum(q.qty*t.unit_cost),0) FROM hold q JOIN lot t ON t.id=q.lot WHERE q.line=l.id AND q.state='done') cost,
+        ${costOf} cost,
         (SELECT COALESCE(sum(r.value),0) FROM rma r WHERE r.line=l.id AND r.state IN ('received','closed')) back,l.returned,o.pay='external' external,
-        (SELECT COALESCE(sum(r.qty*t.unit_cost),0) FROM rma r JOIN lot t ON t.id=r.lot WHERE r.line=l.id AND r.state='closed' AND r.disposition IN ('restock','supplier')) back_cost
+        (SELECT COALESCE(sum(CASE WHEN t.ownership='consignment' THEN -(SELECT i.amount FROM consign_item i WHERE i.ref=r.id) ELSE r.qty*t.unit_cost END),0) FROM rma r JOIN lot t ON t.id=r.lot WHERE r.line=l.id AND r.state='closed' AND r.disposition IN ('restock','supplier')) back_cost
         FROM order_line l JOIN orders o ON o.id=l.order_id JOIN location w ON w.id=o.location JOIN sku k ON k.id=l.sku JOIN scent n ON n.id=k.scent JOIN house h ON h.id=n.house WHERE o.entity=? AND l.fulfilled>0`
 /** Marketplace fees booked for each order, from matched statement lines. */
 export const feesOf = async (c: Ctx, ids: string) => new Map((await c.db.all("SELECT x.order_id,sum(x.amount) n FROM statement_line x JOIN statement s ON s.id=x.statement WHERE s.entity=? AND s.state='current' AND x.state='matched' AND x.kind IN ('seller_discount','carrier_fee','commission','service_fee','affiliate_fee') AND x.order_id IN (SELECT value FROM json_each(?)) GROUP BY x.order_id", c.entity, ids)).map(x => [x.order_id as string, x.n as number]))

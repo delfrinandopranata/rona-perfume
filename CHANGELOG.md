@@ -15,6 +15,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A name, a note or a question that a customer sends while staff erase or merge their profile is refused, so it does not come back into the records.
 - A marketplace shop that is paused while it is answering takes in no order. The order comes in when the shop runs again.
 - A journal piece comes out at midnight in its country. Before, it came out at 07:00 or 08:00. A return or a question sent at night is no longer due a day early.
+- Performance, Margin and the price list show what a partner is really owed for consigned goods. When a partner is paid a share of the sale, they showed the unit cost typed on arrival, so the margin did not match the books.
+- A payment that somebody asked to send back says that it waits for approval, and its order is named by its number.
 
 ## [0.28.0] - 2026-12-28
 

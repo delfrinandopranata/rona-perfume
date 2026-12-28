@@ -11,7 +11,7 @@ import { asTable, markOf, pastEntries, plan, status, withPast } from './archive.
 import { packet } from './filing.ts'
 import { withSubjects } from './entries.ts'
 import type { Packet } from './filing.ts'
-import { earned, feesOf, sold } from './channel-views.ts'
+import { costOf, earned, feesOf, sold } from './channel-views.ts'
 import { approvedValue, giftSums } from './gift-value.ts'
 import { limits, modeFor } from './usage.ts'
 
@@ -40,7 +40,6 @@ const served = (c: Ctx) => { const w = within(c, carers, 'v.location'); return {
 const field = "CASE h.kind WHEN 'own' THEN s.family ELSE 'house' END"
 const tradeSales = `SELECT h.name house,p.quote,p.id parcel,p.sku,s.name,k.code,p.qty,j.day,-sum(CASE WHEN l.account IN ('revenue:trade','tax_payable') THEN l.amount ELSE 0 END) sales,-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END) tax,sum(CASE WHEN l.account='cogs' THEN l.amount ELSE 0 END) cost
  FROM trade_parcel p JOIN journal j ON j.entity=p.entity AND j.ref='trade:'||p.id JOIN journal_line l ON l.journal=j.id JOIN sku k ON k.id=p.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE p.entity=? AND j.day BETWEEN ? AND ? AND `
-const costOf = "(SELECT COALESCE(sum(q.qty*t.unit_cost),0) FROM hold q JOIN lot t ON t.id=q.lot WHERE q.line=l.id AND q.state='done')"
 
 /** What an entry of the trail is about, by the name people use. Only the looked-up kind is read. Customers and their messages stay without a name. */
 const orderOf = (table: string) => `(SELECT o.number FROM ${table} x JOIN orders o ON o.id=x.order_id WHERE x.id=v AND o.entity=?1)`, lotOf = (table: string) => `(SELECT l.code FROM ${table} x JOIN lot l ON l.id=x.lot WHERE x.id=v AND x.entity=?1)`
