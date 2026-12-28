@@ -2,6 +2,9 @@
 import { DAY, bool, id, int, list, localDay, need, newId, oneOf, opt, s, seal, time, sha } from '../core.ts'
 import { nextSeal } from '../archive.ts'
 import { define } from '../bus.ts'
+import type { Ctx } from '../bus.ts'
+import type { Row } from '../core.ts'
+import { receives } from '../today.ts'
 import { creditCode, move, post } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
@@ -11,6 +14,8 @@ const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.pur
 const zone = { ID: 'Asia/Jakarta', MY: 'Asia/Kuala_Lumpur' }
 /** Reminders are prepared between nine in the morning and eight in the evening, which also suits the hours further east. */
 const awake = (tz: string, now: number) => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(now)); return h >= 9 && h < 20 }
+/** Whoever is put on a visit has to receive visitors in that store. */
+const host = (c: Ctx, i: Row) => c.db.must('OPERATOR', `SELECT 1 FROM staff WHERE id=?1 AND entity=?2 AND ${receives('?1', '?3')}`, i.operator, c.entity, i.location)
 define({
   'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); const at = c.places('care', 'adviser', 'manager'); need(!at || await c.db.one('SELECT 1 FROM orders WHERE customer=? AND location IN (SELECT value FROM json_each(?)) LIMIT 1', i.id, JSON.stringify(at)), 'LOCATION', 403); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
   'customer.merge': {
@@ -87,8 +92,9 @@ define({
   'slot.save': {
     roles: ['manager', 'adviser'], place: i => i.location, input: { id: opt(id), location: id, service: oneOf('consultation', 'refill'), starts: time, langs: s(20), operator: id, capacity: int(1, 50) },
     async run(c, i) {
-      await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await c.db.must('OPERATOR', "SELECT 1 FROM staff WHERE id=? AND entity=? AND state='active'", i.operator, c.entity)
+      await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await host(c, i)
       if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, i.starts, i.location, c.actor.market), 'REFILL_NOT_APPROVED')
+      c.guard('SLOT_TWICE', "NOT EXISTS(SELECT 1 FROM slot WHERE entity=? AND operator=? AND starts=? AND state='open' AND id<>?)", c.entity, i.operator, i.starts, i.id ?? '')
       if (i.id) {
         const was = await c.db.must('SLOT', "SELECT * FROM slot WHERE id=? AND entity=? AND location=? AND state='open' AND starts>?", i.id, c.entity, i.location, c.now); c.detail = { was: { service: was.service, starts: was.starts, langs: was.langs, operator: was.operator, capacity: was.capacity } }
         c.guard('SLOT_BOOKED', "EXISTS(SELECT 1 FROM slot WHERE id=?1 AND state='open' AND booked<=?2 AND (booked=0 OR (starts=?3 AND service=?4)))", i.id, i.capacity, i.starts, i.service)
@@ -102,7 +108,7 @@ define({
     roles: ['manager', 'adviser'], place: i => i.location, input: { location: id, service: oneOf('consultation', 'refill'), starts: list(time, 200, 1), minutes: int(15, 480), langs: s(20), operator: id, capacity: int(1, 50) },
     async run(c, i) {
       const starts = [...new Set(i.starts as number[])].sort((a, b) => a - b); await c.location(i.location); need(starts[0] > c.now, 'PAST', 400); need(starts.every((x, n) => !n || x - starts[n - 1] >= i.minutes * 60000), 'INPUT', 400, { field: 'starts' })
-      await c.db.must('OPERATOR', "SELECT 1 FROM staff WHERE id=? AND entity=? AND state='active'", i.operator, c.entity)
+      await host(c, i)
       if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, starts.at(-1), i.location, c.actor.market), 'REFILL_NOT_APPROVED')
       const taken = (await c.db.all("SELECT starts FROM slot WHERE entity=? AND operator=? AND state='open' AND starts>? AND starts<?", c.entity, i.operator, starts[0] - i.minutes * 60000, starts.at(-1)! + i.minutes * 60000)).map(x => x.starts as number), free = starts.filter(x => !taken.some(y => Math.abs(x - y) < i.minutes * 60000))
       c.object = i.location; c.detail = { rows: free.length }
@@ -137,6 +143,26 @@ define({
     async run(c, i) {
       const from = i.undo ? 'attended' : 'confirmed', b = await c.db.must('BOOKING', 'SELECT s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state=?', i.id, c.entity, from); c.at(b.location, 'adviser', 'manager')
       c.guard('BOOKING', 'EXISTS(SELECT 1 FROM booking WHERE id=? AND state=?)', i.id, from); c.add('UPDATE booking SET state=? WHERE id=?', i.undo ? 'confirmed' : 'attended', i.id)
+    }
+  },
+  /** For a guest who stayed away once the visit has begun. The place is free again. `undo` takes it back while the place is still free. */
+  'booking.missed': {
+    roles: ['adviser', 'manager'], input: { id, undo: opt(bool, false) },
+    async run(c, i) {
+      const from = i.undo ? "state='cancelled' AND missed=1" : "state='confirmed'", b = await c.db.must('BOOKING', `SELECT b.slot,s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.${from} AND s.starts<=?`, i.id, c.entity, c.now); c.at(b.location, 'adviser', 'manager')
+      c.guard('BOOKING', `EXISTS(SELECT 1 FROM booking WHERE id=? AND ${from})`, i.id)
+      if (i.undo) c.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", b.slot).add('UPDATE slot SET booked=booked+1 WHERE id=?', b.slot)
+      c.add('UPDATE booking SET state=?,missed=? WHERE id=?', i.undo ? 'confirmed' : 'cancelled', i.undo ? 0 : 1, i.id)
+    }
+  },
+  /** For a guest who can only come at another time, or whose adviser is ill. The booking and the guest's own key stay. */
+  'booking.move': {
+    roles: ['adviser', 'manager', 'care'], input: { id, slot: id },
+    async run(c, i) {
+      const b = await c.db.must('BOOKING', "SELECT b.slot,s.location,s.service FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager', 'care'); need(b.slot !== i.slot, 'BOOKING_SAME')
+      const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND service=? AND state='open' AND starts>?", i.slot, c.entity, b.service, c.now - 3600000); c.at(x.location, 'adviser', 'manager', 'care'); c.detail = { was: { slot: b.slot } }
+      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND slot=? AND state='confirmed')", i.id, b.slot).guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", i.slot)
+      c.add('UPDATE booking SET slot=? WHERE id=?', i.slot, i.id).add('UPDATE slot SET booked=booked-1 WHERE id=?', b.slot).add('UPDATE slot SET booked=booked+1 WHERE id=?', i.slot); return { id: i.id }
     }
   },
   /** For a guest who calls or writes to the store. The place is free again at once. */

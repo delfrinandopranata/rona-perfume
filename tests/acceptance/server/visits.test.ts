@@ -5,7 +5,9 @@ import { act, meet } from '../lib/meet.ts'
 import * as pub from '../../../platform/server/public.ts'
 
 type M = 'ID' | 'MY'
-const slot = async (r: Rig, m: M, capacity: number, location = r.w[m].store, by = 'manager') => (await r.do(m, by, 'slot.save', { location, service: 'consultation', starts: r.now + 7200000, langs: '0,2', operator: r.w[m].who.adviser.staff, capacity })).id as string
+let hour = 0
+/** Each at an hour of its own, because nobody receives two visits at once. */
+const slot = async (r: Rig, m: M, capacity: number, location = r.w[m].store, by = 'manager') => (await r.do(m, by, 'slot.save', { location, service: 'consultation', starts: r.now + 7200000 + hour++ * 3600000, langs: '0,2', operator: r.w[m].who.adviser.staff, capacity })).id as string
 const other = async (r: Rig, m: M) => r.w[m].second ?? (await r.do(m, 'owner', 'location.save', { name: 'Second store', kind: 'store', tz: m === 'MY' ? 'Asia/Kuala_Lumpur' : 'Asia/Jakarta' })).id as string
 
 for (const m of ['ID', 'MY'] as M[]) {

@@ -182,5 +182,5 @@ export const storeViews: Record<string, View> = {
     }
   },
   /** Who can run a visit. Names only. */
-  operators: { roles: ['adviser', 'manager', 'care'], run: async c => ({ items: await c.db.all("SELECT DISTINCT t.id,t.name FROM staff t JOIN staff_grant g ON g.staff=t.id WHERE t.entity=? AND t.state='active' AND g.role IN ('adviser','manager') ORDER BY t.name", c.entity) }) }
+  operators: { roles: ['adviser', 'manager', 'care'], run: async c => ({ items: (await c.db.all("SELECT t.id,t.name,json_group_array(DISTINCT g.location) at FROM staff t JOIN staff_grant g ON g.staff=t.id WHERE t.entity=? AND t.state='active' AND g.role IN ('adviser','manager') GROUP BY t.id ORDER BY t.name", c.entity)).map(x => ({ ...x, at: JSON.parse(x.at) })) }) }
 }
