@@ -1,6 +1,6 @@
 import { startTransition, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { money } from '../../lib/format.ts'
-import { go } from '../../lib/router.tsx'
+import { Link, go } from '../../lib/router.tsx'
 import { Button, Check, Field, Input, Select, cn } from '../../ui/index.tsx'
 import { useShop } from '../context.tsx'
 import { s } from '../lang.ts'
@@ -38,7 +38,7 @@ export function Collection() {
       <Check label={s('f_stock')} checked={f.available} onChange={e => set({ available: e.target.checked })} /></div></div>
     </form>
     <div className="flex flex-wrap items-center gap-3 pb-6"><p ref={count} tabIndex={-1} role="status" className="font-bold">{s('results', { n: found.length })}</p>{active.length > 0 && found.length > 0 && active.map(([name, p]) => <Button key={name} look="plain" size="sm" className="min-h-11" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}<StorePick className="ml-auto" /></div>
-    {found.length ? <Steps of={q} rows={all ? found : found.slice(0, 3)} className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{(x, i) => <ScentTile key={x.slug} scent={x} eager={i < 3} />}</Steps> : <section className="grid justify-items-start gap-4 border-t border-line py-12"><h2 className="font-display text-4xl text-wine">{s('none_t')}</h2>{active.length > 0 && <><p>{s('none_b')}</p><div className="flex flex-wrap gap-2">{active.map(([name, p]) => <Button key={name} look="plain" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}</div><Button onClick={() => drop({ ...noFilters, sort: f.sort })}>{s('clear')}</Button></>}</section>}
+    {found.length ? <Steps of={q} rows={all ? found : found.slice(0, 3)} className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{(x, i) => <ScentTile key={x.slug} scent={x} eager={i < 3} />}</Steps> : <section className="grid justify-items-start gap-4 border-t border-line py-12"><h2 className="font-display text-4xl text-wine">{s('none_t')}</h2>{active.length > 0 && <><p>{s('none_b')}</p><div className="flex flex-wrap gap-2">{active.map(([name, p]) => <Button key={name} look="plain" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}</div><Button onClick={() => drop({ ...noFilters, sort: f.sort })}>{s('clear')}</Button></>}<Link href={to('finder')} className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{s('home_quiz')}</Link></section>}
     <CompareBar />
   </>
 }
