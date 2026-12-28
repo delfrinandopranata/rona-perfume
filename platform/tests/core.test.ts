@@ -1,5 +1,6 @@
 // M01, M02 and M04: entities, access, dual control, audit, quota, rollout.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { base32, totp } from '../server/auth.ts'
 import { day, meter } from '../server/core.ts'
@@ -147,6 +148,9 @@ test('R016 the health check names the build that answers and the release on reco
 test('R006 suspending an entity ends every session and closes its shop at once', async () => {
   await t.do('MY', 'owner', 'entity.state', { state: 'suspended', reason: 'Ownership check' }); await refuses(t.do('MY', 'buyer', 'house.save', { name: 'After', kind: 'partner' }), 'SESSION')
   await refuses(pub.catalogue(t.env, 'MY', t.now), 'MARKET'); assert((await pub.catalogue(t.env, 'ID', t.now)).items.length > 0)
+  // The way back that the handover describes: the same line, word for word.
+  const line = /--command "(UPDATE entity[^"]+)"/.exec(String(readFileSync(import.meta.dirname + '/../../docs/build/HANDOFF.md')))![1]; await t.env.DB.exec(line)
+  assert((await pub.catalogue(t.env, 'MY', t.now)).items.length > 0)
 })
 test('a day that does not exist, or lies in the year 26, is refused with the name of its field', async () => {
   for (const v of ['2026-02-30', '2026-02-29', '2026-13-01', '2026-00-10', '0026-12-10', '2026-1-1', '']) assert.throws(() => day(v, 'due'), (e: any) => e.code === 'INPUT' && e.detail.field === 'due', v)
