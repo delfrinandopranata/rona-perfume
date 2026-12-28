@@ -109,7 +109,7 @@ test('R062 a warehouse worker picks with a handheld scanner and never touches th
   await post(m, 'tender.record', { order: o.id, kind: 'transfer', amount: q.total, evidence: 'provider_confirmed', reference: 'TRF-PICK-1' })
   const w = await person(plain, 'warehouse', '/staff/dispatch', 'MY', 390), v = await api(w, 'order?id=' + o.id); await w.locator('main tr, main li').filter({ hasText: v.number }).first().getByRole('link', { name: 'Start picking' }).click(); const d = dialog(w); await see(d, 'Lot 1 of 2')
   for (const h of v.holds) { const code = my[v.lines.find(l => l.id === h.line).code]; await d.getByText('Scan the pack').or(d.getByLabel(/pack/i)).first().waitFor(); await beam(w, code); await d.getByLabel('Scan or type the lot number').waitFor(); await beam(w, h.lot_code); await button(d, h === v.holds.at(-1) ? 'Sealed, no leak. Goods are ready' : 'Sealed, no leak').click() }
-  await d.waitFor({ state: 'detached' }); await w.waitForURL(/staff\/dispatch$/); assert.ok((await api(w, 'order?id=' + o.id)).holds.every(h => h.state === 'picked'))
+  await d.waitFor({ state: 'detached' }); await w.waitForURL(u => u.pathname === '/staff/dispatch' && u.searchParams.get('did') === 'pick' && u.searchParams.get('order') === o.id); assert.ok((await api(w, 'order?id=' + o.id)).holds.every(h => h.state === 'picked'))
   await w.goto(base + '/staff/orders/' + o.id); assert.match(await w.locator('[aria-current=step]').innerText(), /Handed over/)
 })
 test('R104 a personal label is previewed, approved by someone else, printed alone and printed again', async () => {

@@ -114,15 +114,24 @@ export const storeViews: Record<string, View> = {
       }
     }
   },
+  /** What to fetch for all orders that can be picked now: one line for each lot, with the orders it is for. */
+  round: {
+    roles: dispatchRoles, async run(c) {
+      const f = within(c, dispatchRoles, 'o.location')
+      const rows = await c.db.all(`SELECT h.location,n.name place,h.lot,l.code,l.expiry,l.state,k.code sku_code,k.volume_ul,s.name,${ground('s')},sum(h.qty) units,json_group_array(json_object('id',o.id,'number',o.number,'qty',h.qty)) orders FROM orders o INDEXED BY orders_open CROSS JOIN hold h ON h.order_id=o.id AND h.state='held' JOIN location n ON n.id=h.location JOIN lot l ON l.id=h.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE o.entity=? AND o.state='open' AND o.pay IN ('paid','external') AND ${f.sql} GROUP BY h.location,h.lot ORDER BY n.name,s.name,k.volume_ul,l.expiry LIMIT 1000`, c.entity, f.arg)
+      return { items: rows.map((r): Row => ({ ...r, orders: JSON.parse(r.orders) })) }
+    }
+  },
   dispatch: {
     roles: dispatchRoles, async run(c) {
       const f = within(c, dispatchRoles, 'o.location')
+      // The soonest deadline comes first. An order without one is due two days after it was placed.
       const [orders, parcels, lanes] = await Promise.all([
-        c.db.all(`SELECT o.id,o.number,o.location,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY o.at LIMIT 301`, c.entity, f.arg),
+        c.db.all(`SELECT o.id,o.number,o.location,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,json_group_array(h.id) FILTER (WHERE h.state='picked' AND h.parcel IS NULL) loose,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY COALESCE(deadline,o.expires,o.at+172800000),o.at LIMIT 301`, c.entity, f.arg),
         // Parcels that wait for someone here come first. Those on their way only wait for the carrier, however old they are.
         c.db.all(`SELECT p.id,p.order_id,p.state,p.tracking,p.at,o.number,o.location,o.origin,(SELECT group_concat(DISTINCT x.ext_order) FROM ext_line x WHERE x.order_id=o.id) ext,json_extract(d.data,'$.carrier') carrier FROM parcel p JOIN orders o ON o.id=p.order_id LEFT JOIN doc d ON d.id=p.lane WHERE p.entity=? AND p.state NOT IN ('cancelled','delivered') AND ${f.sql} ORDER BY CASE p.state WHEN 'accepted' THEN 1 WHEN 'claim' THEN 2 ELSE 0 END,p.at LIMIT 301`, c.entity, f.arg),
         c.db.all("SELECT id,expires,json_extract(data,'$.carrier') carrier,json_extract(data,'$.service') service,json_extract(data,'$.mode') mode,json_extract(data,'$.from') origin,json_extract(data,'$.to') destination FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' LIMIT 60", c.entity, c.now)])
-      return { now: c.now, orders: orders.slice(0, 300), parcels: parcels.slice(0, 300), more: orders.length > 300 || parcels.length > 300, lanes }
+      return { now: c.now, orders: orders.slice(0, 300).map((o): Row => ({ ...o, loose: JSON.parse(o.loose) })), parcels: parcels.slice(0, 300), more: orders.length > 300 || parcels.length > 300, lanes }
     }
   },
   returns: {
