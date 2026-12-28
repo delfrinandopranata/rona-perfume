@@ -47,6 +47,19 @@ async function unblock(c: Ctx, orderId: string | null, tenderId: string) {
 }
 /** A product whose market dossier is no longer approved stays in the building, even when it is already paid. */
 const cleared = (c: Ctx, orderId: string) => c.guard('DOSSIER_BLOCKED', "NOT EXISTS(SELECT 1 FROM order_line x WHERE x.order_id=?1 AND x.cancelled+x.fulfilled<x.qty AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=x.entity AND d.subject=x.sku AND d.kind='dossier.'||?2 AND d.state='approved' AND d.expires>?3))", orderId, c.actor.market, c.now)
+/** What a line's returns took so far, as units:value. Param: line */
+const OPEN = "(SELECT COALESCE(sum(qty),0)||':'||COALESCE(sum(value),0) FROM rma WHERE line=? AND state<>'refused')"
+/** Units the buyer no longer has: their discovery credits end and their share of the points goes back. */
+async function undo(c: Ctx, o: Row, day: string, taken: { line: string; rma: string; qty: number }[]) {
+  const left = new Map<string, number>(); for (const x of taken) { c.add('UPDATE order_line SET returned=returned+? WHERE id=?', x.qty, x.line); left.set(x.line, (left.get(x.line) ?? 0) + x.qty) }
+  for (const b of await c.db.all("SELECT * FROM benefit WHERE source_line IN (SELECT value FROM json_each(?)) AND state IN ('granted','redeemed') ORDER BY source_line,state,unit_no", JSON.stringify([...left.keys()]))) {
+    const n = left.get(b.source_line)!; if (!n) continue; left.set(b.source_line, n - 1)
+    if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', o.id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order, day)
+  }
+  const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
+  // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
+  if (o.customer) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, await memberOf(c, o.customer), taken.at(-1)!.rma, c.now, o.id, base)
+}
 /** Goods inside a live parcel are not on the shelf, so they cannot be freed or swapped. */
 const noParcel = (c: Ctx, where: string, arg: string) => c.guard('PARCEL_OPEN', `NOT EXISTS(SELECT 1 FROM hold h JOIN parcel p ON p.id=h.parcel WHERE ${where} AND h.state IN ('held','picked') AND p.state IN ('packed','label_unknown','labelled'))`, arg)
 const basketLines = list(obj({ sku: id, qty: int(1, 99) }), 30, 1)
@@ -285,8 +298,9 @@ define({
     roles: ['warehouse', 'manager'], input: { id, to: oneOf('label_unknown', 'labelled', 'accepted', 'delivered', 'failed', 'claim', 'cancelled'), tracking: opt(s(80)), evidence: s(300) },
     async run(c, i) {
       const p = await c.db.must('PARCEL', 'SELECT p.*,o.location FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=?', i.id, c.entity); c.at(p.location, 'warehouse', 'manager')
-      const next: Record<string, string[]> = { packed: ['label_unknown', 'labelled', 'cancelled'], label_unknown: ['labelled', 'cancelled'], labelled: ['accepted', 'cancelled'], accepted: ['delivered', 'failed', 'claim'], failed: ['delivered', 'claim'], delivered: ['claim'], claim: [], cancelled: [] }
-      need(next[p.state].includes(i.to), 'TRANSITION'); c.guard('PARCEL', 'EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=?)', p.id, p.state)
+      const next: Record<string, string[]> = { packed: ['label_unknown', 'labelled', 'cancelled'], label_unknown: ['labelled', 'cancelled'], labelled: ['accepted', 'cancelled'], accepted: ['delivered', 'failed', 'claim'], failed: ['delivered', 'claim'], delivered: ['claim'], claim: ['delivered'], cancelled: [] }
+      // A claimed parcel can still turn up. Once it was given up as lost, its buyer may have the money back already.
+      need(next[p.state].includes(i.to) && !(p.state === 'claim' && JSON.parse(p.evidence).lost), 'TRANSITION'); if (p.state === 'claim') c.guard('PARCEL', "EXISTS(SELECT 1 FROM parcel WHERE id=? AND json_extract(evidence,'$.lost') IS NULL)", p.id); c.guard('PARCEL', 'EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=?)', p.id, p.state)
       c.add('UPDATE parcel SET state=?,tracking=COALESCE(?,tracking),evidence=? WHERE id=?', i.to, i.tracking ?? null, JSON.stringify({ ...JSON.parse(p.evidence), [i.to]: i.evidence }), p.id)
       // Goods count as dispatched only when the carrier has accepted them.
       if (i.to === 'accepted') { need(i.tracking || p.tracking, 'TRACKING', 400); await fulfil(c, await order(c, p.order_id), await c.db.all("SELECT * FROM hold WHERE parcel=? AND state='picked'", p.id)) }
@@ -295,13 +309,33 @@ define({
       return { state: i.to }
     }
   },
+  // The carrier lost it. Nothing comes back, so each unit is written down as a return without goods, and the buyer can be paid back like after any other return. The cost stays a cost.
+  'parcel.lost': {
+    roles: ['manager'], input: { id, evidence: s(300) },
+    async run(c, i) {
+      const p = await c.db.must('PARCEL', "SELECT p.*,o.location FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=? AND p.state='claim' AND json_extract(p.evidence,'$.lost') IS NULL", i.id, c.entity); c.at(p.location, 'manager')
+      c.guard('PARCEL', "EXISTS(SELECT 1 FROM parcel WHERE id=? AND state='claim' AND json_extract(evidence,'$.lost') IS NULL)", p.id)
+      const o = await order(c, p.order_id), day = await c.day(o.location), sent = await c.db.all(`SELECT h.line,h.lot,h.location,sum(h.qty) qty,l.net,l.qty of,l.fulfilled,
+        (SELECT COALESCE(sum(qty),0) FROM rma WHERE line=h.line AND state<>'refused') asked,(SELECT COALESCE(sum(value),0) FROM rma WHERE line=h.line AND state<>'refused') given,(SELECT COALESCE(sum(qty),0) FROM rma WHERE line=h.line AND lot=h.lot AND state IN ('received','closed')) back
+        FROM hold h JOIN order_line l ON l.id=h.line WHERE h.parcel=? AND h.state='done' GROUP BY h.line,h.lot,h.location ORDER BY h.line,h.lot`, p.id)
+      const seen = new Map<string, { qty: number; value: number; was: string }>(), taken: { line: string; rma: string; qty: number }[] = []
+      for (const h of sent) {
+        const x = seen.get(h.line) ?? { qty: h.asked, value: h.given, was: `${h.asked}:${h.given}` }, n = Math.min(h.qty - h.back, h.fulfilled - x.qty); if (!seen.has(h.line)) c.guard('RETURN', OPEN + '=?', h.line, x.was); seen.set(h.line, x); if (n <= 0) continue
+        const r = newId('rm'), value = Math.max(0, Math.floor(h.net * (x.qty + n) / h.of) - x.value)
+        c.add("INSERT INTO rma(id,entity,order_id,line,lot,qty,reason,seal,state,disposition,value,due,at) VALUES(?,?,?,?,?,?,?,'unknown','closed','lost',?,?,?)", r, c.entity, o.id, h.line, h.lot, n, i.evidence, value, c.now, c.now)
+        move(c, h.lot, n, [h.location, 'sold'], [h.location, 'disposed'], 'parcel lost', r); taken.push({ line: h.line, rma: r, qty: n }); x.qty += n; x.value += value
+      }
+      // Someone asked for a return of these units before. That request is refused first, or the goods did arrive.
+      need(taken.length, 'RETURN_CEILING'); await undo(c, o, day, taken); c.add("UPDATE parcel SET evidence=json_set(evidence,'$.lost',?) WHERE id=?", i.evidence, p.id); c.object = p.id; return { id: p.id, units: taken.reduce((a, x) => a + x.qty, 0) }
+    }
+  },
   // Customers may bring goods back to any store. Turning them away is for the store that sold them.
   'rma.open': {
     roles: ['cashier', 'manager', 'care'], input: { order: id, line: id, qty: int(1, 500), reason: s(), seal: oneOf('sealed', 'opened', 'unknown'), window_days: opt(int(1, 90), 14) },
     async run(c, i) {
       const o = await order(c, i.order), l = await c.db.must('LINE', 'SELECT * FROM order_line WHERE id=? AND order_id=?', i.line, o.id)
       // Each return is worth what is still missing from the line's share, so all returns together never pass what was paid.
-      const OPEN = "(SELECT COALESCE(sum(qty),0)||':'||COALESCE(sum(value),0) FROM rma WHERE line=? AND state<>'refused')", seen = (await c.db.one(`SELECT ${OPEN} v`, l.id))!.v as string, [qty, given] = seen.split(':').map(Number)
+      const seen = (await c.db.one(`SELECT ${OPEN} v`, l.id))!.v as string, [qty, given] = seen.split(':').map(Number)
       const r = newId('rm'), value = Math.max(0, Math.floor(l.net * (qty + i.qty) / l.qty) - given)
       c.guard('RETURN', OPEN + '=?', l.id, seen)
       c.add("INSERT INTO rma(id,entity,order_id,line,lot,qty,reason,seal,state,disposition,value,due,at) VALUES(?,?,?,?,NULL,?,?,?,'requested',NULL,?,?,?)", r, c.entity, o.id, l.id, i.qty, i.reason, i.seal, value, c.now + i.window_days * DAY, c.now); c.object = r; return { id: r, value }
@@ -313,16 +347,11 @@ define({
       const r = await c.db.must('RETURN', "SELECT * FROM rma WHERE id=? AND entity=? AND state='requested'", i.id, c.entity), l = await c.db.must('LINE', 'SELECT * FROM order_line WHERE id=?', r.line)
       const h = await c.db.must('LOT_NOT_SOLD', "SELECT * FROM hold WHERE line=? AND lot=? AND state='done' AND qty>=?", r.line, i.lot, r.qty); await c.location(i.location)
       c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested')", r.id)
-      c.add("UPDATE rma SET state='received',lot=?,seal=? WHERE id=?", i.lot, i.seal, r.id).add('UPDATE order_line SET returned=returned+? WHERE id=?', r.qty, l.id)
+      c.add("UPDATE rma SET state='received',lot=?,seal=? WHERE id=?", i.lot, i.seal, r.id)
       c.guard('LOT_NOT_SOLD', "(SELECT sum(qty) FROM rma WHERE line=?1 AND lot=?2 AND state IN ('received','closed'))<=(SELECT sum(qty) FROM hold WHERE line=?1 AND lot=?2 AND state='done')", r.line, i.lot)
       // Every return waits in quarantine, whatever a marketplace has already refunded. A recalled lot goes straight to recall.
       move(c, i.lot, r.qty, [h.location, 'sold'], [i.location, (await lotOf(c, i.lot)).state === 'recalled' ? 'recall' : 'quarantine'], 'return', r.id)
-      const units = await c.db.all("SELECT * FROM benefit WHERE source_line=? AND state IN ('granted','redeemed') ORDER BY state,unit_no LIMIT ?", l.id, r.qty)
-      for (const b of units) if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', r.order_id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order, await c.day(i.location))
-      const o = await order(c, r.order_id)
-      const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
-      // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
-      if (o.customer) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, await memberOf(c, o.customer), r.id, c.now, o.id, base)
+      await undo(c, await order(c, r.order_id), await c.day(i.location), [{ line: l.id, rma: r.id, qty: r.qty }])
     }
   },
   'rma.close': {

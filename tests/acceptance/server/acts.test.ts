@@ -53,7 +53,8 @@ check('R006.3', 'orders, payments, returns and parcels of another store cannot b
     { op: 'order.address', input: { order: y.o.id } }, { op: 'parcel.pack', input: { order: y.o.id, holds: [hd.id], lane: way, documents: 'Form 1' } }, { op: 'parcel.update', input: parcel },
     { op: 'receipt.reprint', input: { id: s.id } }, /* rma.open is left out: goods may come back to any store. */
     { op: 'rma.receive', input: { id: q1.rma, lot: q1.lot, location: store, seal: 'sealed' } }, { op: 'rma.refuse', input: { id: q2.rma, reason: 'Too late' } }, { op: 'rma.close', input: { id: q3.rma, disposition: 'dispose', location: store, reason: 'Damaged box' } }])
-  assert.deepEqual(seen, none); await r.balanced()
+  const { id: gone } = await parcel(); for (const to of ['accepted', 'claim']) await r.do(m, 'warehouse', 'parcel.update', { id: gone, to, evidence: 'Carrier' })
+  assert.deepEqual([seen, await attempt(r, [{ op: 'parcel.lost', input: { id: gone, evidence: 'Carrier wrote' } }])], [none, none]); await r.balanced()
 })
 check('R006.3', 'stock, counts, tills and visits of another store cannot be changed', async r => {
   const m = 'ID', w = r.w.ID, { sku, lot, store, till } = w, second = w.second!, one = async (sql: string, ...a: unknown[]) => (await r.db.one(sql, ...a))!
