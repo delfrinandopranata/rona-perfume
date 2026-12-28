@@ -94,6 +94,8 @@ export async function handle(req: Request, env: Env, now = Date.now(), later: (p
   if (path === '/api/v1/login' && !get) return reply({ ok: true }, 200, { 'set-cookie': setCookie(await auth.login(env, await body(req), ip, now), 36000) })
   if (!path.startsWith('/api/v1/staff/')) throw new Fail('NOT_FOUND', 404)
   const actor = await auth.session(env, cookie(req), now); need(actor, 'SIGN_IN', 401); const act = path.slice(14)
+  // A page says whose it is. When another person has signed in on the device since, nothing is shown to it or done in their name.
+  const whose = req.headers.get('x-rona-staff'); need(!whose || whose === actor.staff, 'SIGN_IN', 401)
   if (get) return reply(await view(new Ctx(env, actor, now), act, Object.fromEntries(url.searchParams)))
   if (act === 'logout') { await auth.logout(env, actor); return reply({ ok: true }, 200, { 'set-cookie': setCookie('', 0), 'clear-site-data': '"cache", "storage"' }) }
   const b = await body(req)

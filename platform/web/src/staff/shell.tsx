@@ -1,7 +1,7 @@
 import { Bell, BellOff, Menu, MoonStar, Search } from 'lucide-react'
 import { Component, Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { contact, get, heard, held, hooks, post, staff } from '../lib/api.ts'
+import { contact, get, heard, held, hooks, page, post, staff } from '../lib/api.ts'
 import { dateTime, num, setHome } from '../lib/format.ts'
 import { has, langs, setLang, t, useLang } from '../lib/lang.ts'
 import type { Lang } from '../lib/lang.ts'
@@ -59,13 +59,16 @@ function StepUp() {
   const send = async () => { setBusy(true); try { await held(() => post('staff/step-up', { code })); settle.current(true); set(false) } catch (e) { setError(problem(e as any)) } setBusy(false) }
   return <Dialog open={open} onClose={() => { settle.current(false); set(false) }} title={t('su.title')}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); send() }}><p>{t('su.body')}</p><Field label={t('in.code')} error={error}><Input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e => setCode(e.target.value.replace(/\D/g, ''))} /></Field><Button type="submit" busy={busy} disabled={code.length !== 6}>{t('su.go')}</Button></form></Dialog>
 }
-/** The sign-in ran out. This covers the page, so nobody reads on, and keeps it underneath with everything typed. The same person goes on where they were; anyone else starts afresh. */
+/** Tells Rona's other tabs on this device who is signed in now, or '' for nobody. */
+const tabs = 'BroadcastChannel' in window ? new BroadcastChannel('rona.staff') : null
+/** The sign-in ran out, or another person took it over in a second tab. This covers the page, so nobody reads on, and keeps it underneath with everything typed. The same person goes on where they were; anyone else starts afresh. */
 function Again({ me, onBack }: { me: Me; onBack: (me: Me) => void }) {
   const [on, set] = useState(false), ref = useRef<HTMLDialogElement>(null), wait = useRef<Promise<boolean> | null>(null), settle = useRef<(ok: boolean) => void>(() => {}), from = useRef<Element | null>(null)
   useEffect(() => { hooks.signIn = () => wait.current ??= new Promise<boolean>(done => { settle.current = done; from.current = document.activeElement; set(true) }); return () => { hooks.signIn = async () => false } }, [])
   useEffect(() => { if (on) { ref.current?.showModal(); ref.current?.querySelector('input')?.focus() } else (from.current as HTMLElement | null)?.focus() }, [on])
   const back = async () => { const now: Me = await get('staff/me'); if (now.staff !== me.staff) { location.assign('/staff'); return } wait.current = null; set(false); onBack(now); settle.current(true) }
-  return on ? <dialog ref={ref} aria-label={t('in.back')} onCancel={e => e.preventDefault()} onClose={() => ref.current?.showModal()} className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink"><Door name={me.name} onIn={back} /></dialog> : null
+  useEffect(() => { const f = (e: MessageEvent<string>) => { if (e.data !== me.staff) hooks.signIn(); else if (wait.current) back().catch(() => {}) }; tabs?.addEventListener('message', f); return () => tabs?.removeEventListener('message', f) })
+  return on ? <dialog ref={ref} aria-label={t('in.back')} onCancel={e => e.preventDefault()} onClose={() => ref.current?.showModal()} className="m-0 h-dvh max-h-none w-full max-w-none bg-paper p-0 text-ink"><Door name={me.name} onIn={async () => { await back(); tabs?.postMessage(me.staff) }} /></dialog> : null
 }
 const PACK = '/staff/dispatch'
 /** An order came in. The packing page shows it itself. */
@@ -85,7 +88,7 @@ class Catch extends Component<{ children: ReactNode }, { broken: boolean }> { st
 
 export default function Shell() {
   const tongue = useLang(), path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false), [find, setFind] = useState(false), [turn, again] = useState(0)
-  const enter = () => get('staff/me').then(x => { setMe(x); setDown(false) }, e => { if (e.code === 'SIGN_IN') setMe(null); setDown(e.code !== 'SIGN_IN') })
+  const enter = () => get('staff/me').then(x => { page.of = x.staff; tabs?.postMessage(x.staff); setMe(x); setDown(false) }, e => { if (e.code === 'SIGN_IN') { page.of = ''; setMe(null) } setDown(e.code !== 'SIGN_IN') })
   useEffect(() => { enter() }, [])
   useEffect(() => setMenu(false), [path])
   // The menu is taller than most screens, so the page you are on is brought into view.
@@ -110,7 +113,7 @@ export default function Shell() {
   if (!me) return <Door onIn={enter} />
   const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!
   const nav = <nav aria-label={t('nav.main')} className="grid content-start gap-4">{groups.map(g => { const items = mine.filter(r => r.nav?.group === g).sort((a, b) => (a.nav!.order ?? 50) - (b.nav!.order ?? 50)); return items.length > 0 && <div key={g}><p className="px-3 pb-1 text-xs font-bold text-soft">{t('group.' + g)}</p><ul>{items.map(r => { const on = path === r.path || (r.path !== '/staff' && path.startsWith(r.path + '/')); return <li key={r.path}><Link href={r.path} aria-current={on ? 'page' : undefined} className={cn('flex min-h-11 items-center gap-2 rounded-md px-3 text-sm lg:min-h-9 pointer-coarse:min-h-11', on ? 'bg-wine font-bold text-paper' : 'hover:bg-line/50')}><span className="flex-1">{t(r.nav!.label)}</span><Count of={counts.get(r.path)} on={on} /></Link></li> })}</ul></div> })}</nav>
-  const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" />{packs && <><Sound /><Asleep me={me} /></>}<Button look="plain" onClick={async () => { await quitPush(); await post('staff/logout').catch(() => {}); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button>{app.install === 'ask' && <Button look="plain" onClick={install}>{t('app.install')}</Button>}{app.install === 'manual' && <p className="text-soft">{t('app.install.ios')}</p>}</div>
+  const who = <div className="grid gap-2 border-t border-line pt-4 text-sm"><p><b>{me.name}</b><br /><span className="text-soft">{me.entityName}</span></p><LangPicker className="w-full" />{packs && <><Sound /><Asleep me={me} /></>}<Button look="plain" onClick={async () => { await quitPush(); await post('staff/logout').catch(() => {}); tabs?.postMessage(''); setMe(null); go('/staff', true) }}>{t('nav.signout')}</Button>{app.install === 'ask' && <Button look="plain" onClick={install}>{t('app.install')}</Button>}{app.install === 'manual' && <p className="text-soft">{t('app.install.ios')}</p>}</div>
   keepFor(me.person); setHome(me.tz)
   return <MeContext.Provider value={me}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:p-3">{t('nav.skip')}</a>

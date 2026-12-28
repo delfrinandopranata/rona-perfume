@@ -1,6 +1,6 @@
 // The start page: what needs doing now, for the roles this person holds. Each entry leads to the screen where it is done.
 // Only work this person can finish is listed. Counts cover their outlets and leave out what a second person must decide.
-import { DAY, localDay } from './core.ts'
+import { DAY, dayIn } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
@@ -61,7 +61,7 @@ export const jobs: Job[] = [
 ]
 /** `requests` are those this person may decide or made. A no, or no answer in time, is news for a day. */
 export async function todo(c: Ctx, requests: Row[]): Promise<Task[]> {
-  const today = localDay(c.actor.market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
+  const today = dayIn(c.actor.market, c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
   const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), writes = Object.entries(kinds).filter(([, k]) => k.flow.review?.includes('draft') && c.has(...k.write)).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
   const res = await c.db.batch([
     c.db.q("SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (SELECT value FROM json_each(?2)) AND state='review' AND editor<>?3 GROUP BY kind", c.entity, JSON.stringify(reviews), c.actor.person),

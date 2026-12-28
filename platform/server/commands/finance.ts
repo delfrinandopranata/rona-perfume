@@ -1,6 +1,6 @@
 // Books: controlled adjustments, month close and tax document results.
 import { varianceMonth } from './shared.ts'
-import { Fail, bool, day, id, int, list, localDay, need, newId, obj, oneOf, opt, s, sha, unsettled } from '../core.ts'
+import { Fail, bool, day, dayIn, id, int, list, need, newId, obj, oneOf, opt, s, sha, unsettled } from '../core.ts'
 import type { Db, Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
@@ -13,7 +13,7 @@ const chart = ['cash', 'safe', 'bank', 'inventory', 'cogs', 'revenue', 'revenue:
 export const accountsOf = async (db: Db, entity: string) => [...new Set([...chart, ...(await db.all("SELECT DISTINCT key account FROM running WHERE entity=? AND kind='ledger'", entity)).map(x => x.account as string)])].sort()
 export const isMonth = (v: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v)
 /** The western-most zone of the market. Its day ends last, so a month is over everywhere once it is over there. */
-export const marketDay = (c: Ctx) => localDay(c.actor.market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', c.now)
+export const marketDay = (c: Ctx) => dayIn(c.actor.market, c.now)
 
 /** What still stops a month from closing. The close itself checks the same facts inside its batch. */
 export async function closeBlockers(c: Ctx, ym: string) {

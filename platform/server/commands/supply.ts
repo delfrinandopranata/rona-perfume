@@ -1,6 +1,6 @@
 // Entities, catalogue, reviewed records, supply and stock.
 import { routes } from '../adapters.ts'
-import { DAY, Fail, bool, day, id, int, list, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
+import { DAY, Fail, bool, day, dayIn, id, int, list, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
@@ -187,7 +187,7 @@ define({
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
       const data = JSON.parse(d.data), p = k.check?.(data, i.to); const at = await homeOf(c, d.kind, data); if (at !== undefined) c.at(at, ...who); need(!p, p!, 409)
       need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')
-      if (d.kind === 'season' && reviewed && data.cutoff < new Date(c.now).toISOString().slice(0, 10)) {
+      if (d.kind === 'season' && reviewed && data.cutoff < dayIn(c.actor.market, c.now)) {
         need(data.promise > data.cutoff && /moved|digeser|dipindah/i.test(data.promise_note), 'PROMISE_NOT_UPDATED')
       }
       if (d.kind === 'season' && reviewed) await c.db.must('IMAGERY', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='media' AND state='approved' AND expires>?", data.imagery, c.entity, c.now)

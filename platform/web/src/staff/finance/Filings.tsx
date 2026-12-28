@@ -2,7 +2,7 @@
 import { layouts, layoutsOf, monthly, taxCodes } from '../../../../server/layouts.ts'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { dateTime, num } from '../../lib/format.ts'
+import { dateTime, dayAt, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { go, useKept, useUrl } from '../../lib/router.tsx'
 import type { Picks, Shapes } from '../../ui/form.tsx'
@@ -17,7 +17,7 @@ import { MonthStep } from './Path.tsx'
 const answers = ['corrects', 'acknowledgement', 'rejection'], buyer = ['name', 'tin', 'id_type', 'id', 'branch', 'sst', 'address', 'city', 'postcode', 'state', 'country', 'phone', 'email'].map(x => 'buyer_' + x)
 /** State codes published by LHDN. The names are the same in every language. */
 export const states = ['Johor', 'Kedah', 'Kelantan', 'Melaka', 'Negeri Sembilan', 'Pahang', 'Pulau Pinang', 'Perak', 'Perlis', 'Selangor', 'Terengganu', 'Sabah', 'Sarawak', 'WP Kuala Lumpur', 'WP Labuan', 'WP Putrajaya'].map((label, i) => ({ value: String(i + 1).padStart(2, '0'), label }))
-const months = () => { const d = new Date(); return Array.from({ length: 12 }, (_, i) => { const x = new Date(Date.UTC(d.getFullYear(), d.getMonth() - i - 1, 1)).toISOString().slice(0, 7); return { value: x, label: monthName(x) } }) }
+const months = () => { const [y, m] = dayAt().split('-').map(Number); return Array.from({ length: 12 }, (_, i) => { const x = new Date(Date.UTC(y, m - i - 2, 1)).toISOString().slice(0, 7); return { value: x, label: monthName(x) } }) }
 /** Only the fields this market's template uses. The answer fields are filled by recording the result. */
 export function filingForm(market: string, month: boolean, picks: Picks = {}) {
   const ID = market === 'ID', main = layoutsOf(market).find(x => monthly(x) === month)!

@@ -71,6 +71,8 @@ test('R107 a late approval must move the promise and unlicensed imagery is refus
   const plan = { event: 'Hari Raya', event_day: iso(T0 + 60 * DAY), cutoff: iso(T0 - DAY), pack_capacity: 200, promise: iso(T0 - DAY), promise_note: 'As planned', imagery: t.w.ID.doc.media, fallback: 'Collect at Senopati' }
   const go = async (data: Row) => { const d = await t.do('ID', 'marketing', 'doc.save', { kind: 'season', data }); await t.do('ID', 'marketing', 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Ready' }); return t.do('ID', 'owner', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Checked' }) }
   await refuses(go(plan), 'PROMISE_NOT_UPDATED'); await refuses(go({ ...plan, cutoff: iso(T0 + DAY), imagery: 'unlicensed' }), 'IMAGERY')
+  // At 06:30 in Jakarta it is still yesterday in UTC. A cutoff of yesterday has passed all the same.
+  const was = t.now; t.now = Math.floor(T0 / DAY) * DAY + DAY - 30 * 60000; try { await refuses(go({ ...plan, cutoff: iso(t.now), promise: iso(t.now) }), 'PROMISE_NOT_UPDATED') } finally { t.now = was }
   assert.equal((await go({ ...plan, promise: iso(T0 + 9 * DAY), promise_note: 'Moved after late approval' })).state, 'approved')
 })
 test('R108 one bad address holds only its own parcel, and expired manifests lose their addresses', async () => {
@@ -220,7 +222,10 @@ test('R110 a month file holds each handover once and leaves out what has its own
       const data = { template: m === 'ID' ? 'coretax_retail' : 'myinvois_month', template_version: m === 'ID' ? '1.A5/1.A9/1.B' : '1.0', tax_code: m === 'ID' ? 'Normal' : 'MY06', applicability: 'Consumers', month }, saved = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data }), show = () => r.view(m, 'finance', 'filing', { id: saved.id })
       await refuses(r.do(m, 'finance', 'doc.save', { kind: 'filing', data: { ...data, month: '' } }), 'INPUT'); assert.ok((await show()).findings.some((f: Row) => f.code === 'MONTH_OPEN'))
       const own = await r.do(m, 'finance', 'doc.save', { kind: 'filing', data: { template: m === 'ID' ? 'coretax' : 'myinvois', template_version: '1', applicability: 'Own invoice', order: b.id } })
-      const start = r.now; r.now = T0 + 40 * DAY; const v = await show(); assert.deepEqual(v.findings.filter((f: Row) => f.stop), []); assert.equal(v.packet.document.total, a.total + b.total)
+      // The month is over at midnight in the company's own country: an hour earlier in Malaysia than in Indonesia.
+      const start = r.now, open = async (at: string) => { r.now = Date.parse(at); return (await show()).findings.some((f: Row) => f.code === 'MONTH_OPEN') }, end = m === 'ID' ? '2026-12-31T17:00:00Z' : '2026-12-31T16:00:00Z'
+      assert.deepEqual([await open(new Date(Date.parse(end) - 60000).toISOString()), await open(end)], [true, false])
+      r.now = T0 + 40 * DAY; const v = await show(); assert.deepEqual(v.findings.filter((f: Row) => f.stop), []); assert.equal(v.packet.document.total, a.total + b.total)
       if (m === 'ID') { const rows = v.file.text.trim().split('\r\n'); assert.equal(rows[0], 'TrxCode,BuyerName,BuyerIdOpt,BuyerIdNumber,GoodServiceOpt,SerialNo,TransactionDate,TaxBaseSellingPrice,OtherTaxBaseSellingPrice,VAT,STLG,Info'); assert.equal(rows.length, 3); assert.match(rows[1], /^Normal,-,NIK,0{16},A,[^,]+,\d\d\/\d\d\/\d{4},\d+,\d+,\d+,0,$/) }
       else { assert.ok(v.file.text.includes('EI00000000010') && v.file.text.includes('listID="CLASS">004<')); assert.equal(v.file.text.match(/<cac:InvoiceLine>/g).length, 1) }
       r.now = start; await r.do(m, 'controller', 'doc.move', { id: own.id, rev: 1, to: 'approved', reason: 'Checked' }); r.now = T0 + 40 * DAY; const less = await show(); assert.equal(less.packet.document.total, a.total); assert.ok(less.findings.some((f: Row) => f.code === 'OWN_DOCUMENT' && f.n === 1))
