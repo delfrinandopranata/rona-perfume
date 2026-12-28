@@ -27,7 +27,7 @@ export function Checkout() {
   const [way, setWay] = useState<{ fulfil: 'pickup' | 'delivery'; lane?: string }>({ fulfil: 'pickup' }), [codes, setCodes] = useState({ promo: '', credit: '' }), [used, setUsed] = useState(codes)
   const [who, setWho] = useState<{ name: string; kind: ContactKind | ''; contact: string; marketing: boolean }>(draft.current.who ?? { name: '', kind: '', contact: '', marketing: false }), [address, setAddress] = useState<string>(draft.current.address ?? ''), [gift, setGift] = useState<{ on: boolean; wrap: boolean; recipient: string; message: string; ask: boolean }>(draft.current.gift ?? { on: false, wrap: true, recipient: '', message: '', ask: false })
   const theirs = way.fulfil === 'delivery' && gift.on && gift.ask
-  const [bad, setBad] = useState<Record<string, string>>({}), [tried, setTried] = useState(false), [sending, setSending] = useState(false), [open, setOpen] = useState<Row | null>(null), turn = useRef(0), summary = useRef<HTMLDivElement>(null)
+  const [bad, setBad] = useState<Record<string, string>>({}), [tried, setTried] = useState(false), [sending, setSending] = useState(false), [open, setOpen] = useState<Row | null>(null), [keep, setKeep] = useState(false), turn = useRef(0), summary = useRef<HTMLDivElement>(null)
 
   async function price(mine: boolean) {
     const n = ++turn.current; setBusy(true); setError(null)
@@ -42,8 +42,8 @@ export function Checkout() {
   useEffect(() => { if (!quote) return; const h = setTimeout(() => setLate(true), Math.max(0, quote.expires - Date.now())); return () => clearTimeout(h) }, [quote])
   useEffect(() => { draft.current = { ...draft.current, who, address, gift } }, [who, address, gift])
   // A reload can happen between sending an order and hearing back. The key tells whether it was placed.
-  useEffect(() => { const p = device.loadPending(sessionStorage); if (!p || p.market !== market) return; shop.post('lookup', { secret: p.key }).then(() => finish(p.key)).catch(e => { if (asError(e).code === 'ORDER') device.savePending(sessionStorage, null) }) }, [])
-  function finish(key: string) { device.savePending(sessionStorage, null); draft.current = {}; hold(key, market, false); clearBag(); go(to('order'), true, true) }
+  useEffect(() => { const p = device.loadPending(sessionStorage); if (!p || p.market !== market) return; shop.post('lookup', { secret: p.key }).then(() => finish(p.key, p.keep === true)).catch(e => { if (asError(e).code === 'ORDER') device.savePending(sessionStorage, null) }) }, [])
+  function finish(key: string, kept: boolean) { device.savePending(sessionStorage, null); draft.current = {}; hold(key, market, kept); clearBag(); go(to('order'), true, true) }
 
   // The catalogue already names the ways to deliver, so they stand before the first price. The quote has the last word.
   const units = lines.reduce((a, l) => a + l.qty, 0), biggest = Math.max(0, ...lines.map(l => findItem(scents, l.sku)?.ml ?? 0)), lanes: Lane[] = quote?.options.lanes ?? (cat.lanes ?? []).filter(l => biggest <= l.max_ml && units <= l.max_units)
@@ -51,8 +51,8 @@ export function Checkout() {
   const place = (sku: string) => lines.findIndex(l => l.sku === sku), rows = quote ? [...quote.lines].sort((a, b) => place(a.sku) - place(b.sku)) : lines.map(l => ({ ...l, name: findItem(scents, l.sku)?.name ?? s('gone'), unit: null }))
   const changes = quote && read ? quoteChanges(read, quote) : []
   async function send(body: Row) {
-    setSending(true); setError(null); setOpen(body); device.savePending(sessionStorage, { key: body.secret, market })
-    try { await shop.post('order', body); finish(body.secret) } catch (x) {
+    setSending(true); setError(null); setOpen(body); device.savePending(sessionStorage, { key: body.secret, market, keep })
+    try { await shop.post('order', body); finish(body.secret, keep) } catch (x) {
       const e = asError(x); setError(e); setSending(false)
       if (unsure(e) && e.code !== 'CHECKOUT_PAUSED') return
       setOpen(null); device.savePending(sessionStorage, null)
@@ -119,6 +119,7 @@ export function Checkout() {
         {error && <Notice tone={open ? 'warn' : 'bad'}>{open ? s('unknown') : explain(error)}</Notice>}
         {late && !open && <Notice tone="warn">{s('e_QUOTE_EXPIRED')}</Notice>}
         {changes.length > 0 && !open && <Notice tone="warn" title={s('changed_t')}><ul>{changes.map(c => <li key={c.sku}>{s('changed', { x: c.name || s('total'), a: money(c.from, currency), b: money(c.to, currency) })}</li>)}</ul></Notice>}
+        {quote && !error && <Check label={<>{s('keep_o')}. <span className="text-soft">{s('key_shared')}</span></>} checked={keep} disabled={locked} onChange={e => setKeep(e.target.checked)} />}
         {refused ? <Button look="plain" onClick={() => { const c = { ...typed, [refused]: '' }; setCodes(c); setUsed(c) }}>{s('code_off')}</Button> : !open && (late || !quote) && !busy ? <Button look="plain" onClick={() => price(false)}>{s('refresh')}</Button> : changes.length > 0 && !open ? <Button look="plain" onClick={() => { setRead(quote); setError(null) }}>{s('accept')}</Button>
           : <Button type="submit" busy={sending || busy} className="min-h-13 text-base">{sending ? s('placing') : quote ? s('place', { x: money(quote.total, currency) }) : s('place', { x: '' }).replace(/, *$/, '')}</Button>}
         <p className="text-sm text-soft">{s('place_note')}</p>{!locked && <Link href={to('bag')} className="inline-flex min-h-11 items-center justify-self-start font-bold text-wine underline underline-offset-4">{s('co_edit')}</Link>}
