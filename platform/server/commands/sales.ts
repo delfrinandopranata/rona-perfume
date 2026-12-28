@@ -6,6 +6,7 @@ import type { Ctx } from '../bus.ts'
 import { priceQuote } from '../policy.ts'
 import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
+import { handled, leftOpen } from '../today.ts'
 import { openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
@@ -86,12 +87,15 @@ define({
   'shift.close': {
     roles: ['cashier', 'manager'], input: { shift: id, counted: int() },
     async run(c, i) {
-      const sh = await openShift(c, i.shift), expected = await expectedCash(c, sh), diff = i.counted - expected
+      // The cashier counts their own till. One that was left open is counted by a manager of that store, or it would block the till and the month for good.
+      const own = await c.db.one("SELECT * FROM shift WHERE id=? AND entity=? AND staff=? AND state='open'", i.shift, c.entity, c.actor.staff), sh = own ?? await c.db.must('SHIFT', "SELECT * FROM shift WHERE id=? AND entity=? AND state='open'", i.shift, c.entity)
+      if (!own) need(c.near(sh.location, 'manager') && await c.db.one(`SELECT 1 FROM shift s WHERE s.id=?1 AND ${leftOpen('?2')}`, sh.id, await c.day(sh.location)), 'SHIFT')
+      const expected = await expectedCash(c, sh), diff = i.counted - expected
       need(!(await c.db.one("SELECT 1 FROM refund WHERE shift=? AND state='pending'", sh.id)), 'REFUND_PENDING')
-      shiftGuard(c, i.shift)
+      c.guard('SHIFT', "EXISTS(SELECT 1 FROM shift WHERE id=? AND state='open')", sh.id)
       // Sales, refunds and cash movements all have to be the ones that were counted against.
       c.guard('SHIFT_MOVED', `${EXPECTED}=?2`, sh.id, expected)
-      c.add('UPDATE shift SET state=?,counted=?,expected=?,closed=? WHERE id=?', diff ? 'variance' : 'sealed', i.counted, expected, c.now, sh.id)
+      c.add('UPDATE shift SET state=?,counted=?,expected=?,closed=?,closer=? WHERE id=?', diff ? 'variance' : 'sealed', i.counted, expected, c.now, c.actor.staff, sh.id)
       if (diff) variance(c, 'till', sh.id, diff, 'Cash count differs', sh.day)
       return { state: diff ? 'variance' : 'sealed' }
     }
@@ -99,7 +103,7 @@ define({
   'shift.approve': {
     roles: ['manager', 'finance'], step: true, input: { shift: id, reason: s() },
     async run(c, i) {
-      const sh = await c.db.must('SHIFT', "SELECT * FROM shift WHERE id=? AND entity=? AND state='variance'", i.shift, c.entity); need(sh.staff !== c.actor.staff, 'SELF_APPROVAL', 403); c.at(sh.location, 'manager', 'finance')
+      const sh = await c.db.must('SHIFT', "SELECT * FROM shift WHERE id=? AND entity=? AND state='variance'", i.shift, c.entity); need(!await c.db.one(`SELECT 1 FROM shift s WHERE s.id=?1 AND ${handled('?2')}`, sh.id, c.actor.person), 'SELF_APPROVAL', 403); c.at(sh.location, 'manager', 'finance')
       const diff = sh.counted - sh.expected
       c.guard('SHIFT', "EXISTS(SELECT 1 FROM shift WHERE id=? AND state='variance')", sh.id); c.add("UPDATE shift SET state='sealed',note=? WHERE id=?", i.reason, sh.id)
       c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE entity=? AND kind='till' AND ref=?", c.actor.person, i.reason, c.entity, sh.id)

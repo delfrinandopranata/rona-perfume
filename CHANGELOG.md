@@ -7,6 +7,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - An order and a customer's profile show what the customer asked, with its date and a link to the request.
+- A manager can count and close a till that someone else left open: one from an earlier day, or one of a cashier who left or changed stores. It shows on the manager's start page. Someone who neither opened nor counted the till approves a difference. Before, such a till stayed blocked and its month could not be closed.
+- An owner or administrator can make a new sign-in link for a person whose invitation or recovery link ran out or got lost. The earlier link stops working at once.
 
 ### Fixed
 
@@ -15,6 +17,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Care requests and reviews start with the one due first, and the figures above the list count all of them. Before, a list of more than 100 left out the oldest.
 - What a customer asks in the shop reads in the language of the staff, with its reason and the state of the goods.
 - A review that opens at night is due two days later in its country. Before, it was due a day early. The same goes for the removal of expired content.
+- The last active owner for all stores can no longer lose that role or be revoked, so nobody is locked out of the company.
 - On a phone, a title of two lines no longer runs into the line below it.
 
 ## [0.30.0] - 2026-12-28

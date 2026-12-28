@@ -93,6 +93,11 @@ check('R005.1 R005.2 R005.3 X06', 'recovery ends sessions, works once and needs 
   assert.equal((await http(r, 'POST', '/api/v1/staff/do/merchant.save', { cookie: me.cookie, headers: { 'idempotency-key': key() }, body: change })).status, 401)
   assert.equal((await http(r, 'POST', '/api/v1/login', { body: { handle: me.handle, key: me.key, code: await totp(me.secret, Math.floor(Date.now() / 30000) + 1) } })).status, 403, 'the old key and factor are dead')
 })
+check('R005.1', 'a new link is shown once, to the person who made it', async r => {
+  const inv = await invite(r, ['finance']), c = await cookieFor(r, 'ID', 'owner', true), k = key(), ask = () => http(r, 'POST', '/api/v1/staff/do/staff.link', { cookie: c, headers: { 'idempotency-key': k }, body: { id: inv.id } }), a = await ask(); assert.equal(a.status, 200, a.text); assert.notEqual(a.json.invite, inv.invite)
+  const b = await ask(); assert.equal(b.status, 200); assert.equal(b.json.invite, undefined, 'the same request again shows nothing'); assert.equal((await http(r, 'POST', '/api/v1/enrol', { body: { invite: inv.invite } })).status, 403)
+  assert(!(await http(r, 'GET', '/api/v1/staff/staff', { cookie: c })).text.includes(a.json.invite)); assert.equal((await enrol(r, a.json.invite)).handle, 'new.person')
+})
 check('R005.4', 'idle, expired and signed-out sessions are refused', async r => {
   const c = await cookieFor(r, 'ID', 'manager'); assert.equal((await http(r, 'GET', '/api/v1/staff/me', { cookie: c })).status, 200)
   await http(r, 'POST', '/api/v1/staff/logout', { cookie: c }); assert.equal((await http(r, 'GET', '/api/v1/staff/me', { cookie: c })).status, 401)
