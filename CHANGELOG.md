@@ -11,6 +11,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - An owner or administrator can make a new sign-in link for a person whose invitation or recovery link ran out or got lost. The earlier link stops working at once.
 - A booked guest can be moved to another free time. The booking and the guest's key stay the same.
 - A guest who did not come can be marked with one press, which frees the place. It can be taken back while the place is free.
+- A visit page that is open shows the new time when the store moves the visit, and says so. The calendar entry says where to check the time.
 - Refills that nobody finished show on the start page of advisers and managers.
 
 ### Fixed
