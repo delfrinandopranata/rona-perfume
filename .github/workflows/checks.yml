@@ -1,54 +1,14 @@
-# Every pull request is checked here, and merged by itself once every check has passed.
-# Runs on GitHub's standard runners, which cost nothing for a public repository. It publishes nothing.
+# All checks on GitHub, started by hand only: Actions, Checks, Run workflow. No pull request waits for them, because the tests run where the work is done.
+# Runs on GitHub's standard runners, which cost nothing for a public repository. It publishes and merges nothing.
 name: Checks
 on:
-  pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.event.pull_request.number }}
+  group: checks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   checks:
     name: Checks
     uses: ./.github/workflows/suite.yml
-  merge:
-    name: Merge
-    needs: checks
-    # A pull request into master or from a copy of the repository is never merged by itself. A draft waits for its author:
-    # land.yml asks for that at the moment of merging, because a run that began on a draft may be the only one left after it is marked ready.
-    if: ${{ github.base_ref == 'build/platform' && github.event.pull_request.head.repo.full_name == github.repository }}
-    permissions:
-      contents: write
-      pull-requests: write
-    uses: ./.github/workflows/land.yml
-  # Another pull request was merged while this one was checked. The new result is checked once more in full, up to two times.
-  checks2:
-    name: Second checks
-    needs: merge
-    if: ${{ needs.merge.outputs.next }}
-    uses: ./.github/workflows/suite.yml
-    with: { base: "${{ needs.merge.outputs.next }}" }
-  merge2:
-    name: Second merge
-    needs: [merge, checks2]
-    permissions:
-      contents: write
-      pull-requests: write
-    uses: ./.github/workflows/land.yml
-    with: { base: "${{ needs.merge.outputs.next }}" }
-  checks3:
-    name: Third checks
-    needs: merge2
-    if: ${{ needs.merge2.outputs.next }}
-    uses: ./.github/workflows/suite.yml
-    with: { base: "${{ needs.merge2.outputs.next }}" }
-  merge3:
-    name: Third merge
-    needs: [merge2, checks3]
-    permissions:
-      contents: write
-      pull-requests: write
-    uses: ./.github/workflows/land.yml
-    with: { base: "${{ needs.merge2.outputs.next }}", last: true }

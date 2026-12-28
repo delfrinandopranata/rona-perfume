@@ -15,16 +15,16 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 
 ## Pull requests
 
-`.github/workflows/checks.yml` checks every pull request on GitHub: `npm run verify`, the recovery rehearsal, and all browser and phone tests in four parts. When all of them pass, a pull request into `build/platform` merges by itself. Nothing merges into `master` by itself.
+The owner asked on 2026-12-28 to skip the checks on GitHub, run the tests in the cloud container and merge every pull request once it is open. So nothing on GitHub starts or merges by itself.
 
-- Keep a pull request as a draft while it must not merge. Marking it ready runs the checks, about nine minutes, and merges it.
-- If the target branch moved while the checks ran, the merged result is checked again by itself, up to two times. Merge the target branch in and push only when the merge step fails, for example because of a conflict.
-- A pull request from a copy of the repository is checked but never merged by itself. A change to the workflow file itself merges like any other, so read it with care.
+- Before a pull request: merge the latest `build/platform` in, run the tests that the change touches, the typecheck, the build and `npm run platform:gate`. Then open it and merge it at once.
+- One pull request at a time. Whoever merges tells the other threads.
+- `.github/workflows/checks.yml` still holds the full run (`npm run verify`, the recovery rehearsal and all browser and phone tests), for a start by hand. GitHub offers that only once the file is also on the default branch, `master`, and it is not there today.
 - Merging publishes nothing. `npm run platform:deploy` stays a separate step.
 
 ## Safari
 
-`.github/workflows/safari.yml` works as an iPhone in Safari's engine on each pull request and does not hold up the merge. `platform/tests/flows/staff.yaml` opens 39 staff pages and makes one sale. `iphone.yaml` scans a product with the camera, loses the connection in a sale, brings in a price list and saves a file. `offline.yaml` opens Rona without a connection. `shop.yaml` walks the shop as a customer in both countries, from the finder to an order that is cancelled. All are for the owner's own tool open-simulator. By hand, on a machine that has the engine:
+`.github/workflows/safari.yml` works as an iPhone in Safari's engine, for a start by hand under the same condition. `platform/tests/flows/staff.yaml` opens 39 staff pages and makes one sale. `iphone.yaml` scans a product with the camera, loses the connection in a sale, brings in a price list and saves a file. `offline.yaml` opens Rona without a connection. `shop.yaml` walks the shop as a customer in both countries, from the finder to an order that is cancelled. All are for the owner's own tool open-simulator. By hand, on a machine that has the engine:
 
     openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/tls/key.pem -out /tmp/tls/cert.pem -days 2 -subj /CN=localhost
     npm run platform:build && TLS=/tmp/tls PORT=5443 node platform/tools/dev.ts --dist
