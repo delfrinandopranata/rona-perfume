@@ -117,10 +117,11 @@ export const storeViews: Record<string, View> = {
     roles: dispatchRoles, async run(c) {
       const f = within(c, dispatchRoles, 'o.location')
       const [orders, parcels, lanes] = await Promise.all([
-        c.db.all(`SELECT o.id,o.number,o.location,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY o.at LIMIT 100`, c.entity, f.arg),
-        c.db.all(`SELECT p.id,p.order_id,p.state,p.tracking,p.at,o.number,o.location,o.origin,json_extract(d.data,'$.carrier') carrier FROM parcel p JOIN orders o ON o.id=p.order_id LEFT JOIN doc d ON d.id=p.lane WHERE p.entity=? AND p.state NOT IN ('cancelled','delivered') AND ${f.sql} ORDER BY p.at LIMIT 100`, c.entity, f.arg),
+        c.db.all(`SELECT o.id,o.number,o.location,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY o.at LIMIT 301`, c.entity, f.arg),
+        // Parcels that wait for someone here come first. Those on their way only wait for the carrier, however old they are.
+        c.db.all(`SELECT p.id,p.order_id,p.state,p.tracking,p.at,o.number,o.location,o.origin,(SELECT group_concat(DISTINCT x.ext_order) FROM ext_line x WHERE x.order_id=o.id) ext,json_extract(d.data,'$.carrier') carrier FROM parcel p JOIN orders o ON o.id=p.order_id LEFT JOIN doc d ON d.id=p.lane WHERE p.entity=? AND p.state NOT IN ('cancelled','delivered') AND ${f.sql} ORDER BY CASE p.state WHEN 'accepted' THEN 1 WHEN 'claim' THEN 2 ELSE 0 END,p.at LIMIT 301`, c.entity, f.arg),
         c.db.all("SELECT id,expires,json_extract(data,'$.carrier') carrier,json_extract(data,'$.service') service,json_extract(data,'$.mode') mode,json_extract(data,'$.from') origin,json_extract(data,'$.to') destination FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' LIMIT 60", c.entity, c.now)])
-      return { now: c.now, orders, parcels, lanes }
+      return { now: c.now, orders: orders.slice(0, 300), parcels: parcels.slice(0, 300), more: orders.length > 300 || parcels.length > 300, lanes }
     }
   },
   returns: {

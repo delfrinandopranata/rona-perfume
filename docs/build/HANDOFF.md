@@ -165,6 +165,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Filling up a store** (`transfer.load`, 300 lots): quantities start at what the store runs short of in three weeks, and the lot that ends first goes first. Each lot is a transfer of its own. `transfer.take` receives everything that arrived in full; a short line is received alone.
 
+**Parcels in one go.** The dispatch page loads tracking numbers from a file (by our order number or the shop's), and marks many parcels as handed over or arrived with one note. Each parcel is still one `parcel.update`; the run stops at the first that is refused and names it. The list shows 300, with what waits for the store first.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.

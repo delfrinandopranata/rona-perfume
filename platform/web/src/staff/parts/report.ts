@@ -222,6 +222,18 @@ export function packLines(rows: Cell[][], from: number, map: PackMap, order: Ord
   const units = [...sum.values()].reduce((a, n) => a + n, 0)
   return { lots: [...lots.values()], left, over: items.filter(k => (sum.get(k.sku) ?? 0) > k.due).map(k => k.code), units, waits: items.reduce((a, k) => a + k.due, 0) - units }
 }
+/** Tracking numbers from a courier or a shop, by our order number or the shop's. An order with two open parcels, or a number that comes twice, is left to a person. */
+export function trackLines(rows: Cell[][], from: number, map: { order: number; tracking: number }, parcels: { id: string; number: string; ext?: string | null }[]): { lines: { id: string; number: string; tracking: string }[]; left: Left[] } {
+  const of = new Map<string, typeof parcels>(), used = new Map<string, number>(), lines: { id: string; number: string; tracking: string }[] = [], left: Left[] = [], seen = new Set<string>()
+  for (const p of parcels) for (const n of [p.number, ...(p.ext ?? '').split(',')]) if (n) of.set(n.toUpperCase(), [...of.get(n.toUpperCase()) ?? [], p])
+  for (const r of rows.slice(from)) { const n = exact(r[map.tracking]).toUpperCase(); used.set(n, (used.get(n) ?? 0) + 1) }
+  rows.slice(from).forEach((r, i) => {
+    const hit = of.get(exact(r[map.order]).toUpperCase()) ?? [], tracking = exact(r[map.tracking])
+    if (hit.length !== 1 || !/^[A-Za-z0-9][A-Za-z0-9 ./_-]{3,79}$/.test(tracking) || used.get(tracking.toUpperCase())! > 1 || seen.has(hit[0].id)) return void left.push({ row: from + i + 1, text: said(r) })
+    seen.add(hit[0].id); lines.push({ id: hit[0].id, number: hit[0].number, tracking })
+  })
+  return { lines, left }
+}
 /** What a status most likely means. A person confirms each one. */
 export const statusOf = (s: string) => /cancel|batal/i.test(s) ? 'cancelled' : /unpaid|belum (di)?bayar|menunggu (pem)?bayar/i.test(s) ? 'skip' : /to ship|ready.to.ship|awaiting shipment|(perlu|siap|untuk) di(kirim|hantar)|packed|di(kemas|bungkus)/i.test(s) ? 'new' : /shipped|delivered|completed|selesai|dikirim|dihantar/i.test(s) ? 'skip' : ''
 /** Suggestions from the column names. The person sees and changes them before anything is sent. */

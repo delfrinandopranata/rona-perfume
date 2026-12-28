@@ -243,6 +243,18 @@ test('a delivery order goes out only on an approved lane and leaves stock when t
   for (const [to, x] of [['Labelled', { 'Tracking code': 'TRK-1' }], ['Accepted by carrier', {}]]) { await button(w, 'Update').click(); d = dialog(w); await fill(d, { To: to, ...x, Evidence: 'Manifest 1' }); await button(d, 'Update').click(); await d.waitFor({ state: 'detached' }) }
   await see(w, 'With the carrier'); assert.equal((await api(w, 'order?id=' + o.id)).state, 'done')
 })
+test('many parcels get their tracking number from a file, leave with the courier and arrive in one go each', async () => {
+  const w = await as('warehouse', '/staff', 'MY'), m = await as('manager', '/staff', 'MY'), lane = (await api(w, 'dispatch')).lanes.find(l => l.carrier === 'Example Road').id, made = []
+  for (const n of [1, 2]) { const o = await shopOrder(m, 'delivery', { lane }, { address: n + ' Jalan Contoh, 59000 Kuala Lumpur' }), p = await payAndPick(o), full = await api(p, 'order?id=' + o.id); await post(w, 'staff/do/parcel.pack', { order: o.id, holds: full.holds.map(h => h.id), lane, documents: 'Example form ' + n }); made.push({ id: o.id, number: full.number }) }
+  const p = await as('warehouse', '/staff/dispatch?part=parcels', 'MY', 360); await p.getByRole('button', { name: /^Tracking numbers from a file/ }).click(); let d = dialog(p)
+  await d.locator('input[type=file]').setInputFiles({ name: 'resi.csv', mimeType: 'text/csv', buffer: Buffer.from('Order no,Tracking number\n' + made.map((o, i) => `${o.number},EXR-10${i}`).join('\n') + '\nNOPE-1,EXR-999\n') })
+  await see(d, '2 parcels get a tracking number.'); await d.getByRole('checkbox').check(); await fill(d, { Evidence: 'resi.csv' }); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); await button(d, 'Save 2 parcels').click(); await d.waitFor({ state: 'detached' })
+  for (const [name, words] of [[/^Handed to the courier/, 'Receipt 5'], [/^Arrived/, 'Tracking page']]) {
+    await p.getByRole('button', { name }).click(); d = dialog(p); for (const box of await d.getByRole('checkbox').all()) { const mine = await box.evaluate((e, ns) => ns.some(n => e.closest('label').textContent.includes(n)), made.map(o => o.number)); await box.setChecked(mine) }
+    await fill(d, { Evidence: words }); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/parcels.png' }); await button(d, 'Save 2 parcels').click(); await d.waitFor({ state: 'detached' })
+  }
+  for (const [i, o] of made.entries()) { const x = await api(w, 'order?id=' + o.id); assert.deepEqual([x.state, x.parcels[0].state, x.parcels[0].tracking], ['done', 'delivered', 'EXR-10' + i]) }
+})
 test('the start page names what is waiting for each role and every row opens the place to do it', async () => {
   const c = await as('cashier', '/staff'), sold = (await api(c, 'orders')).items.find(o => o.origin === 'pos' && o.state === 'done') ?? (await api(c, 'orders')).items.find(o => o.state === 'done'), line = (await api(c, 'order?id=' + sold.id)).lines.find(l => l.fulfilled > l.returned)
   await c.evaluate(async i => { const r = await fetch('/api/v1/staff/do/rma.open', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(i) }); if (!r.ok) throw Error(await r.text()) }, { order: sold.id, line: line.id, qty: 1, reason: 'Changed mind', seal: 'sealed' })
