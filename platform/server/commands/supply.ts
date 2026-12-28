@@ -208,7 +208,9 @@ define({
   'po.save': {
     roles: ['buyer'], input: { id: opt(id), rev: opt(int(1)), supplier: id, terms: opt(s(300), ''), reason: opt(s(), ''), lines: list(obj({ sku: id, ordered: int(1, 1000000), unit_cost: int(), min_units: opt(int(1, 1000000), 1), schedule: opt(list(obj({ day, units: int(1, 1000000) }), 24), []) }), 300, 1) },
     async run(c, i) {
-      const d = await c.db.must('SUPPLIER', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='supplier' AND state='approved' AND expires>?", i.supplier, c.entity, c.now)
+      const d = await c.db.must('SUPPLIER', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='supplier'", i.supplier, c.entity), live = d.state === 'approved' && d.expires > c.now
+      // Once the approval has ended nothing more is ordered. An order on its way can still become smaller.
+      if (!live) { const had = i.id ? new Map((await c.db.all('SELECT l.sku,l.ordered,l.unit_cost FROM po_line l JOIN po p ON p.id=l.po WHERE p.id=? AND p.entity=?', i.id, c.entity)).map(l => [l.sku, l])) : null; need(had && i.lines.every((l: Row) => l.ordered <= (had.get(l.sku)?.ordered ?? 0) && l.unit_cost <= had.get(l.sku)!.unit_cost), 'SUPPLIER_LAPSED') }
       need(JSON.parse(d.data).markets.includes(c.actor.market), 'SUPPLIER_TERRITORY')
       const skus = i.lines.map((l: Row) => l.sku), lines = JSON.stringify(i.lines)
       need(new Set(skus).size === skus.length, 'DUPLICATE_LINE', 400)
@@ -248,22 +250,25 @@ define({
       c.add("INSERT INTO po_rev(po,rev,state,body,reason,person,at) SELECT p.id,p.rev,p.state,COALESCE((SELECT body FROM po_rev r WHERE r.po=p.id ORDER BY r.rev DESC LIMIT 1),'{}'),?,?,? FROM po p WHERE p.id=?", i.reason, c.actor.person, c.now, p.id); return { id: p.id, state, short: p.short }
     }
   },
+  // A credit note is a bill with a minus: it lowers a payment to the same supplier, or the supplier pays it back.
   'po.invoice': {
-    roles: ['finance', 'buyer'], wide: true, input: { po: id, number: s(64), amount: int(1), due: opt(day) },
+    roles: ['finance', 'buyer'], wide: true, input: { po: id, number: s(64), amount: int(1), due: opt(day), credit: opt(bool, false) },
     async run(c, i) {
       const p = await c.db.must('PO', 'SELECT * FROM po WHERE id=? AND entity=?', i.po, c.entity)
       // "INV-7" and "inv - 7" are one paper. Dashes count, because 1-11 and 11-1 are two.
       const same = "EXISTS(SELECT 1 FROM supplier_invoice WHERE entity=? AND supplier=? AND upper(replace(number,' ',''))=upper(replace(?,' ','')))"
       if ((await c.db.one(`SELECT ${same} ok`, c.entity, p.supplier, i.number))!.ok) { await openIssue(c, 'Duplicate supplier invoice ' + i.number, `invoice:${p.supplier}:${i.number}`); return { duplicate: true } }
-      const n = newId('si'); c.object = n; c.guard('BILL_TWICE', 'NOT ' + same, c.entity, p.supplier, i.number); c.add('INSERT INTO supplier_invoice(id,entity,supplier,number,po,amount,due,at) VALUES(?,?,?,?,?,?,?,?)', n, c.entity, p.supplier, i.number, i.po, i.amount, i.due ?? null, c.now); return { id: n, duplicate: false }
+      if (i.credit) c.guard('CREDIT_OVER', 'COALESCE((SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND po=?),0)>=?', c.entity, p.id, i.amount)
+      const n = newId('si'); c.object = n; c.guard('BILL_TWICE', 'NOT ' + same, c.entity, p.supplier, i.number); c.add('INSERT INTO supplier_invoice(id,entity,supplier,number,po,amount,due,at) VALUES(?,?,?,?,?,?,?,?)', n, c.entity, p.supplier, i.number, i.po, i.credit ? -i.amount : i.amount, i.credit ? null : i.due ?? null, c.now); return { id: n, duplicate: false }
     }
   },
   // A bill typed wrongly is put right until it is paid. An amount of 0 withdraws it, and its number stays taken.
   'po.invoice_fix': {
     roles: ['finance'], wide: true, input: { id, amount: int(), due: opt(day), reason: s() },
     async run(c, i) {
-      const b = await c.db.must('BILL', 'SELECT id,paid FROM supplier_invoice WHERE id=? AND entity=?', i.id, c.entity); need(!b.paid, 'BILL_PAID'); c.object = b.id
-      c.guard('BILL_PAID', 'EXISTS(SELECT 1 FROM supplier_invoice WHERE id=? AND paid IS NULL)', b.id); c.add('UPDATE supplier_invoice SET amount=?,due=? WHERE id=?', i.amount, i.due ?? null, b.id)
+      const b = await c.db.must('BILL', 'SELECT id,po,amount,paid FROM supplier_invoice WHERE id=? AND entity=?', i.id, c.entity); need(!b.paid, 'BILL_PAID'); c.object = b.id
+      c.guard('BILL_PAID', 'EXISTS(SELECT 1 FROM supplier_invoice WHERE id=? AND paid IS NULL)', b.id); const credit = b.amount < 0; if (credit) c.guard('CREDIT_OVER', 'COALESCE((SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND po=? AND id<>?),0)>=?', c.entity, b.po, b.id, i.amount)
+      c.add('UPDATE supplier_invoice SET amount=?,due=? WHERE id=?', credit ? -i.amount : i.amount, credit ? null : i.due ?? null, b.id)
     }
   },
   'lot.receive': {
@@ -342,7 +347,7 @@ define({
     // Only while every unit received is still here. What has left was already booked at the old cost.
     roles: ['finance', 'buyer'], wide: true, dual: () => ['finance', 'owner'], input: { id, unit_cost: int(), reason: s() },
     async run(c, i) {
-      const l = await lotOf(c, i.id); need(l.unit_cost !== i.unit_cost, 'SAME_FACTS'); need(l.ownership !== 'consignment' && !l.po, 'COST_FIXED')
+      const l = await lotOf(c, i.id); need(l.unit_cost !== i.unit_cost, 'SAME_FACTS'); need(l.ownership !== 'consignment', 'COST_FIXED')
       const from = await c.db.must('COST_FIXED', "SELECT to_loc FROM movement WHERE entity=? AND lot=? AND reason='receive' ORDER BY seq LIMIT 1", c.entity, l.id), n = (await c.db.one("SELECT sum(qty) n FROM stock WHERE entity=? AND lot=? AND bucket IN ('available','reserved','picked','transit','quarantine','damaged','exception','recall')", c.entity, l.id))?.n ?? 0
       c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.revision = l.rev + 1; c.detail = { was: { unit_cost: l.unit_cost } }
       c.guard('COST_FIXED', "EXISTS(SELECT 1 FROM journal WHERE entity=?1 AND ref='receive:'||?2) AND NOT EXISTS(SELECT 1 FROM stock WHERE entity=?1 AND lot=?2 AND qty>0 AND bucket NOT IN ('available','reserved','picked','transit','quarantine','damaged','exception','recall')) AND NOT EXISTS(SELECT 1 FROM rma WHERE entity=?1 AND lot=?2)", c.entity, l.id)
