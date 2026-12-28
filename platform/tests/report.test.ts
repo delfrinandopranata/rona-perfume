@@ -6,11 +6,12 @@ import { deflateRawSync } from 'node:zlib'
 import { load, t } from './channel-rig.ts'
 import { parseOrders } from '../server/commands/channels.ts'
 import { iso, refuses, T0 } from './rig.ts'
+import { meter } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
 
 // The screen's own code, which expects a page around it. The path is put together here because the server's type check knows no page.
 Object.assign(globalThis, { document: { documentElement: {} } })
-const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, orderOf, parts, payLines, payMap, readReport, readText, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
+const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, named, orderOf, parts, payLines, payMap, readReport, readText, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
 const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
 /** A small Excel file: the parts of the archive, compressed, with a list of them at the end. */
 function zip(files: Record<string, string>): ArrayBuffer {
@@ -122,4 +123,19 @@ test('a shop\'s product list is matched by our code and the size, and never undo
 test('any sheet comes out under our column names, with sums and days the check can read', () => {
   const rows = [['Kode', 'Nama, lengkap', 'Harga', 'Exp'], ['A1', 'Pagi, "besar"', 389.5, '24/12/2027'], ['A2', 'Malam', 'RM 1,200.00', 'soon']]
   assert.equal(renamed(rows, 1, { key: 0, name: 1, price: 2, expiry: 3, lot: -1 }, { price: 'cash', expiry: 'day' }, 'dmy', 'MYR'), 'key,name,price,expiry\nA1,"Pagi, ""besar""",389.50,2027-12-24\nA2,Malam,1200.00,soon')
+})
+
+test('a provider\'s report names the payments behind one bank line, and a wrong amount is told apart', () => {
+  const paid = [['a', 'QR-1001', 5000], ['b', 'QR-1002', 7000], ['c', 'QR-1003', 9000]].map(([id, reference, amount]) => ({ id, reference, amount })), rows = readText('RRN,Gross,MDR\nqr1001,"5,000",35\nQR-1002,"7,500",50\nQR-9,"1,000",7\nTotal,"13,500",92')[0].rows
+  assert.deepEqual(named(rows, 1, { ref: 0, amount: 1 }, paid, 'IDR'), { ids: ['a'], unknown: ['QR-9', 'Total'], differ: ['QR-1002'] })
+})
+test('a day of 200 payments is matched to one bank line in one request', async () => {
+  const x = await t.web('ID', [{ sku: t.w.ID.sku.S01, qty: 1 }]); await t.pay('ID', x.o.id, x.q.total); const from = (await t.db.one('SELECT * FROM tender WHERE order_id=?', x.o.id))!
+  await t.db.batch(Array.from({ length: 200 }, (_, i) => t.db.q("INSERT INTO tender(id,entity,order_id,merchant,kind,amount,currency,reference,state,day,person,at) VALUES(?,?,NULL,?,'transfer',1000,'IDR',?,'confirmed',?,?,?)", 'tn_m' + i, from.entity, from.merchant, 'MANY-' + i, iso(T0), from.person, T0 + i)))
+  await t.do('ID', 'finance', 'bank.import', { account: 'main', rows: [{ reference: 'QRIS DAY', amount: 198600, day: iso(T0) }, { reference: 'QRIS AGAIN', amount: 1000, day: iso(T0) }] }); const bank = async (r: string) => (await t.db.one('SELECT id FROM bank_entry WHERE reference=?', r))!.id
+  const targets = Array.from({ length: 200 }, (_, i) => ({ kind: 'tender', id: 'tn_m' + i, amount: 1000 })), send = { bank: await bank('QRIS DAY'), targets, fee: 1400, note: 'MDR' }
+  await refuses(t.do('ID', 'finance', 'bank.match', { ...send, targets: [...targets, targets[0]] }), 'TWICE'); await refuses(t.do('ID', 'finance', 'bank.match', { ...send, targets: [...targets.slice(1), { kind: 'tender', id: 'tn_none', amount: 1000 }] }), 'TARGET')
+  const calls = meter.calls; await t.do('ID', 'finance', 'bank.match', send); assert.ok(meter.calls - calls < 20, String(meter.calls - calls)); await t.balanced()
+  assert.equal((await t.db.one("SELECT sum(banked) n FROM tender WHERE id LIKE 'tn_m%'"))!.n, 200000)
+  await refuses(t.do('ID', 'finance', 'bank.match', { bank: await bank('QRIS AGAIN'), targets: [targets[0]] }), 'OVER_MATCHED')
 })

@@ -161,6 +161,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Marketplaces, Orders** reads an order export the same way, up to 250 lines. A person says what each status means, and an order with one unreadable row stays out whole. Only the chosen columns go to the server, so buyer names and addresses stay on the device. An export without line numbers gets line names that start with `row.`. When the shop's API later sends the same order, `ingest` matches the lines by product, quantity and price and takes over the shop's own numbers. If they do not match, the order is held as `LINE_SOURCE` and not booked twice.
 
+One bank line can stand for up to 500 payments (`bank.match`). A payment provider's report ticks the payments that it names by reference, and shows the ones RONA does not know or whose amount differs. The difference to the bank line is the stated fee.
+
 A supplier invoice (`po.invoice`) stays on **Suppliers and partners, Bills** until a bank line pays it. One line can pay several bills of one supplier, each in full and once. The list shows what arrived on the order next to what was billed, and **Today** names bills due within 3 days. Finance corrects or withdraws a wrong bill (`po.invoice_fix`) until it is paid.
 
 Products and opening stock can come from sheets on **Opening data**. `onboard.apply` turns the accepted rows into products with prices, or into lots in quarantine, after a second person agrees. Opening stock is booked against `opening_balance`, never as a debt to a supplier. Supplier and pending order sheets are only checked.

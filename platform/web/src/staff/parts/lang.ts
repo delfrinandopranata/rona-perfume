@@ -2,6 +2,8 @@
 import type { Pack } from '../../lib/lang.ts'
 export const words: Pack = {
   // Reading a report file
+  'rp.payref': ['Referensi pembayaran', 'Rujukan bayaran', 'Payment reference'], 'rp.paygross': ['Jumlah sebelum biaya', 'Jumlah sebelum caj', 'Amount before the fee'], 'rp.ticked': ['{n} pembayaran dicentang', '{n} bayaran ditandakan', '{n} payments ticked'],
+  'rp.payunknown': ['Tidak ada pembayaran yang menunggu dengan referensi: {list}', 'Tiada bayaran yang menunggu dengan rujukan: {list}', 'No waiting payment has the reference: {list}'], 'rp.paydiffer': ['Jumlahnya berbeda: {list}', 'Jumlahnya berbeza: {list}', 'The amount differs: {list}'], 'rp.paid': ['Centang dari laporan penyedia', 'Tandakan daripada laporan penyedia', 'Tick them from the provider\'s report'],
   'rp.option': ['Nama variasi', 'Nama variasi', 'Variation name'], 'rp.code': ['Kode SKU kita', 'Kod SKU kita', 'Our SKU code'], 'rp.size': ['Ukuran', 'Saiz', 'Size'],
   'rp.item': ['Kode produk di toko', 'Kod produk di kedai', 'Product code in the shop'], 'rp.variation': ['Kode variasi', 'Kod variasi', 'Variation code'], 'rp.units': ['Jumlah barang', 'Kuantiti barang', 'Quantity'], 'rp.price': ['Harga setelah diskon penjual', 'Harga selepas diskaun penjual', 'Price after the seller\'s discount'],
   'rp.priceof': ['Harga ini untuk', 'Harga ini untuk', 'This price is for'], 'rp.perunit': ['Satu barang', 'Satu barang', 'One item'], 'rp.perrow': ['Seluruh baris', 'Seluruh baris', 'The whole row'], 'rp.line': ['Nomor baris pesanan', 'Nombor baris pesanan', 'Order line number'], 'rp.due': ['Batas waktu kirim', 'Had masa penghantaran', 'Ship by'],

@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { date, fromWall, homeZone, money, num, volume } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
-import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, orderOf, payLines, payMap, readReport, recall, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
+import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderOf, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
 import type { BankMap, Cell, Goods, GoodsMap, Left, Order, PayMap, SaleMap, Sheet } from './report.ts'
 
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
@@ -118,4 +118,14 @@ export function AnyColumns({ data, use, wanted, currency, onText }: { data: Load
   const dated = wanted.find(w => w.form === 'day'), [days, slash] = dates(rows, from, dated ? map[dated.name] ?? -1 : -1, order), text = useMemo(() => renamed(rows, from, map, Object.fromEntries(wanted.flatMap(w => w.form ? [[w.name, w.form]] : [])), days, currency), [data, map, days, currency, use])
   useEffect(() => onText(text, map), [text])
   return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{wanted.map(w => <Column key={w.name} label={w.label} optional={!w.needed} head={head} value={map[w.name] ?? -1} onChange={n => setMap(m => ({ ...m, [w.name]: n }))} />)}{slash && <Days value={order} onChange={setOrder} />}</div>
+}
+
+/** A payment provider's report ticks the payments that it names. */
+export function PaidColumns({ data, paid, currency, onIds }: { data: Loaded; paid: { id: string; reference: string; amount: number }[]; currency: string; onIds: (ids: string[]) => void }) {
+  const { rows, from, head } = data, [map, setMap] = useState({ ref: -1, amount: -1 }), got = useMemo(() => map.ref < 0 ? null : named(rows, from, map, paid, currency), [data, map, currency])
+  useEffect(() => setMap(recall<typeof map>('paid', head) ?? { ref: suggest(head, /\b(rrn|reference|referensi|rujukan|ref)\b/i), amount: suggest(head, /^(?!.*(net|bersih|fee|mdr|biaya)).*(amount|nominal|jumlah|amaun|gross)/i) }), [data])
+  useEffect(() => { if (got) { onIds(got.ids); if (got.ids.length) remember('paid', head, map) } }, [got])
+  const some = (xs: string[]) => xs.slice(0, 8).join(', ') + (xs.length > 8 ? ' ' + t('rp.others', { n: num(xs.length - 8) }) : '')
+  return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.payref')} head={head} value={map.ref} onChange={ref => setMap(m => ({ ...m, ref }))} /><Column label={t('rp.paygross')} optional head={head} value={map.amount} onChange={amount => setMap(m => ({ ...m, amount }))} /></div>
+    {got && <Notice tone={got.unknown.length || got.differ.length ? 'warn' : 'good'} title={t('rp.ticked', { n: num(got.ids.length) })}>{got.unknown.length > 0 && <p className="break-words">{t('rp.payunknown', { list: some(got.unknown) })}</p>}{got.differ.length > 0 && <p className="break-words">{t('rp.paydiffer', { list: some(got.differ) })}</p>}</Notice>}</>
 }
