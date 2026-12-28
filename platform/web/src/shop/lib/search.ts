@@ -1,5 +1,5 @@
 import type { Family, Item, Market, Scent } from './types.ts'
-import { level } from './catalogue.ts'
+import { isSet, level } from './catalogue.ts'
 
 export type Format = 'bottle' | 'vial' | 'kit'
 export type Strength = 'soft' | 'medium' | 'strong'
@@ -11,6 +11,11 @@ export const strength = (n: number): Strength => (n <= 2 ? 'soft' : n === 3 ? 'm
 const words: Record<Family, string> = {
   fresh: 'segar fresh ringan light', floral: 'bunga floral flower', woody: 'kayu woody wood', amber: 'amber damar resin hangat warm', mixed: 'sampel sample set discovery',
 }
+// How people say when they wear it and how strong it is. No word here promises how long it lasts.
+const moments: Record<string, string> = { day: 'siang harian kantor kerja pejabat day daytime daily everyday office work', evening: 'malam evening night kencan date dinner', discovery: 'coba cuba try' }
+const power: Record<Strength, string> = { soft: 'lembut halus soft subtle gentle', medium: 'sedang sederhana medium moderate', strong: 'kuat strong bold intense' }
+/** Words of a whole sentence that say nothing about a scent. They never empty the list. */
+const filler = new Set('parfum perfume perfumes fragrance scent scents minyak wangi aroma bau yang untuk buat ke di dan atau dengan pada for a an the and or with to in of my i saya aku mau nak cari want something'.split(' '))
 // Names shoppers use for the same smell on either side of the strait.
 const same = [['melati', 'melur', 'jasmine', 'sambac'], ['cendana', 'sandalwood', 'santal'], ['vetiver', 'vetivert', 'akar wangi'], ['musk', 'kesturi', 'kasturi'], ['jeruk', 'limau', 'citrus', 'sitrus', 'oren', 'orange'], ['teh', 'tea'], ['pir', 'pear'], ['vial', 'sampel', 'sample', 'tester']]
 
@@ -43,7 +48,7 @@ const cache = new WeakMap<Scent, string[]>()
 function index(s: Scent): string[] {
   let own = cache.get(s)
   if (!own) {
-    const text = ' ' + fold([s.name, s.house, words[s.family], ...s.copy.flatMap(c => [c.opening, c.heart, c.drydown, c.synonyms])].join(' ')) + ' '
+    const text = ' ' + fold([s.name, s.house, words[s.family], moments[s.occasion] ?? '', isSet(s) ? '' : power[strength(s.intensity)], ...s.copy.flatMap(c => [c.opening, c.heart, c.drydown, c.synonyms])].join(' ')) + ' '
     own = [...new Set((text + same.filter(g => g.some(w => text.includes(` ${w} `))).flat().join(' ')).split(' ').filter(Boolean))]
     cache.set(s, own)
   }
@@ -51,7 +56,7 @@ function index(s: Scent): string[] {
 }
 /** Every word typed must match something. Zero means no match. */
 export function relevance(s: Scent, q: string): number {
-  const terms = fold(q).split(' ').filter(Boolean)
+  const terms = fold(q).split(' ').filter(t => t && !filler.has(t))
   if (!terms.length) return 1
   const own = index(s), name = fold(s.name).split(' ')
   let score = 0

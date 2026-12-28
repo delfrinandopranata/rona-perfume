@@ -168,6 +168,10 @@ test('an order stays on the device after the browser closes only when its owner 
   // The next visit: a new tab knows nothing of the last one, and still finds the order.
   await page.close(); const next = await ctx.newPage(); await next.goto(`${x.base}/id/en`); await next.getByRole('link', { name: s('or_see'), exact: true }).waitFor(); assert.deepEqual(wrong, []); await ctx.close()
 })
+test('a sentence finds a scent, and a search with no match leads to the finder', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(0); await page.goto(`${x.base}/id/id/collection`); await ready(page); const box = page.getByLabel(s('search')); await box.fill('parfum segar untuk siang'); await page.getByText(s('results', { n: 1 }), { exact: true }).waitFor(); assert.equal(await page.locator('[data-scent]').count(), 1)
+  await box.fill('xyzzy'); await page.getByRole('heading', { name: s('none_t') }).waitFor(); await sound(page, 'search-none@390'); await page.locator('main').getByRole('link', { name: s('home_quiz'), exact: true }).click(); await page.waitForURL('**/finder'); assert.deepEqual(wrong, []); await ctx.close()
+})
 test('a set shows every scent inside it on a phone, and a single size is no choice', { skip }, async () => {
   const { ctx, page, wrong } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/trio`); await ready(page)
   const inside = page.locator('section', { has: page.getByRole('heading', { name: s('inside'), exact: true }) }); assert.deepEqual((await inside.getByRole('heading', { level: 3 }).allTextContents()).map(n => n.trim()), ['Pagi', 'Sela', 'Bara']); assert.equal(await page.locator('main form input[type=radio]').count(), 0); await sound(page, 'set-inside@390')
