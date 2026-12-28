@@ -3,7 +3,7 @@
 import { Db, Fail, id, int, list, mac, need, newId, oneOf, opt, s, seal, secret, sha, unseal, DAY } from './core.ts'
 import type { Env, Row } from './core.ts'
 import { define, loadActor, roles } from './bus.ts'
-import type { Actor } from './bus.ts'
+import type { Actor, Ctx } from './bus.ts'
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 export function base32(bytes: Uint8Array) { let bits = 0, v = 0, out = ''; for (const b of bytes) { v = (v << 8) | b; bits += 8; while (bits >= 5) { out += alphabet[(v >>> (bits - 5)) & 31]; bits -= 5 } v &= 255 } if (bits) out += alphabet[(v << (5 - bits)) & 31]; return out }
@@ -104,6 +104,8 @@ export async function stepUp(env: Env, actor: Actor, code: string, now: number) 
   return { until: now + 5 * 60000 }
 }
 
+/** Stands after the change in the same batch, so two owners who remove each other at once can't both succeed. */
+const anOwner = (c: Ctx) => c.guard('LAST_OWNER', "EXISTS(SELECT 1 FROM staff t JOIN staff_grant g ON g.staff=t.id WHERE t.entity=? AND t.state='active' AND g.role='owner' AND g.location='*')", c.entity)
 const grantShape = list((v, p) => { const [r, l = '*'] = String(v).split('@'); if (!roles.includes(r as any)) throw new Fail('INPUT', 400, { field: p }); return { role: r, location: l } }, 20, 1)
 define({
   'staff.invite': {
@@ -123,12 +125,25 @@ define({
       return { id: sid }
     }
   },
+  // An invitation runs out after two days and a recovery link after an hour. The account and its access stay, so only the link is made again.
+  'staff.link': {
+    roles: ['owner', 'admin'], wide: true, step: true, input: { id },
+    async run(c, i) {
+      const t = await c.db.must('STAFF', 'SELECT * FROM staff WHERE id=? AND entity=?', i.id, c.entity); need(t.person !== c.actor.person, 'SELF_LINK', 403)
+      need(c.has('owner') || !await c.db.one("SELECT 1 FROM staff_grant WHERE staff=? AND role IN ('owner','admin')", i.id), 'FORBIDDEN', 403); need(['invited', 'recovering'].includes(t.state), 'NO_LINK')
+      const invite = secret(24), link = newId('ln')
+      c.guard('NO_LINK', 'EXISTS(SELECT 1 FROM staff WHERE id=? AND state=?)', t.id, t.state)
+      c.add('UPDATE invite SET used=1 WHERE staff=? AND used=0', t.id).add('INSERT INTO invite(hash,staff,expires) VALUES(?,?,?)', await sha(invite), t.id, c.now + (t.state === 'invited' ? 2 * DAY : 3600000))
+      once.set(link, invite); return { id: t.id, link }
+    }
+  },
   'staff.suspend': {
     roles: ['owner', 'admin'], wide: true, step: true, input: { id, reason: s() },
     async run(c, i) {
       const t = await c.db.must('STAFF', 'SELECT * FROM staff WHERE id=? AND entity=?', i.id, c.entity)
-      need(t.person !== c.actor.person, 'SELF', 403); need(c.has('owner') || !await c.db.one("SELECT 1 FROM staff_grant WHERE staff=? AND role='owner'", i.id), 'FORBIDDEN', 403)
+      need(t.person !== c.actor.person, 'SELF', 403); const owns = await c.db.one("SELECT 1 FROM staff_grant WHERE staff=? AND role='owner'", i.id); need(c.has('owner') || !owns, 'FORBIDDEN', 403)
       c.add("UPDATE staff SET state='suspended',key_hash=NULL WHERE id=?", i.id).add('UPDATE session SET revoked=1 WHERE staff=?', i.id).add('UPDATE invite SET used=1 WHERE staff=?', i.id)
+      if (owns) anOwner(c)
       return { id: i.id }
     }
   },
@@ -139,7 +154,7 @@ define({
       for (const g of i.grants) if (g.location !== '*') await c.location(g.location)
       c.add('DELETE FROM staff_grant WHERE staff=?', i.id)
       for (const g of i.grants) c.add('INSERT INTO staff_grant(staff,role,location) VALUES(?,?,?)', i.id, g.role, g.location)
-      return { id: i.id }
+      anOwner(c); return { id: i.id }
     }
   },
   'entity.state': {

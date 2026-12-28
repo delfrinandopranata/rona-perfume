@@ -18,6 +18,10 @@ interface Job {
 const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier']
 /** Nobody holds this care request (d.id) or review (d.name): it names no one, or someone who left or no longer works there. */
 export const unheld = (kind: 'care' | 'issue', d = 'd') => `NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.entity=${d}.entity AND w.${kind === 'care' ? 'id' : 'name'}=json_extract(${d}.data,'$.owner') AND w.state='active' AND g.role IN (${kinds[kind].write.map(r => `'${r}'`)})${kind === 'care' ? ` AND g.location IN ('*',json_extract(${d}.data,'$.location'))` : ''})`
+/** An open shift (s) that its cashier will not close by now: it is from an earlier day, or they left or no longer hold a till there. */
+export const leftOpen = (today: string) => `(s.day<${today} OR NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=s.staff AND w.state='active' AND g.role IN ('cashier','manager') AND g.location IN ('*',s.location)))`
+/** Whether this person opened or counted the shift (s), also with another account. */
+export const handled = (person: string) => `EXISTS(SELECT 1 FROM staff w WHERE w.id IN (s.staff,s.closer) AND w.person=${person})`
 const mine = "json_extract(d.data,'$.owner')", past = "json_extract(d.data,'$.due')<?6"
 const scheduled = (by: string) => `po p WHERE p.entity=?1 AND p.state='open' AND EXISTS(SELECT 1 FROM po_line l WHERE l.po=p.id AND l.received<(SELECT sum(json_extract(j.value,'$.units')) FROM json_each(l.schedule) j WHERE json_extract(j.value,'$.day')${by}?6))`
 const held = "EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='held')"
@@ -32,6 +36,7 @@ export const jobs: Job[] = [
   { id: 'pack', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND o.fulfil IN ('delivery','marketplace') AND NOT ${held} AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='picked' AND h.parcel IS NULL)`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2', since: 'o.at' },
   { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: "parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND p.state IN ('label_unknown','failed','claim') AND json_extract(p.evidence,'$.lost') IS NULL", since: 'p.at' },
   { id: 'till', href: '/staff/till', who: ['cashier', 'manager'], from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff=?4 AND s.day<?6", late: '1', since: 's.opened' },
+  { id: 'left', href: '/staff/shifts', who: ['manager'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff<>?4 AND ${leftOpen('?6')}`, late: '1', since: 's.opened' },
   { id: 'approval', href: '/staff/approvals', who: [], from: '' },
   { id: 'refused', href: '/staff/approvals', who: [], from: '' },
   { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3 AND NOT EXISTS(SELECT 1 FROM approval a WHERE a.entity=t.entity AND a.op='tender.return' AND a.state='pending' AND a.expires>?2 AND a.object=t.id)", since: 't.at' },
@@ -49,7 +54,7 @@ export const jobs: Job[] = [
   { id: 'lot', href: '/staff/lots', who: ['safety'], from: "lot l WHERE l.entity=?1 AND l.state='quarantine'", since: 'l.received_at' },
   { id: 'count', href: '/staff/transfers?part=counts', who: ['manager', 'finance'], place: 'x.location', from: "stock_count x WHERE x.entity=?1 AND x.state='open' AND x.person<>?3", since: 'x.at' },
   { id: 'tester', href: '/staff/discovery?part=testers', who: ['manager', 'adviser'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND x.check_at<?2", late: '1' },
-  { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND s.staff<>?4", since: 's.closed' },
+  { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND NOT ${handled('?3')}`, since: 's.closed' },
   { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },
   { id: 'match', href: '/staff/payments?part=bank', who: ['finance'], from: "bank_entry b WHERE b.entity=?1 AND b.state='open'" },
   { id: 'shop', href: '/staff/channels?tab=exceptions', who: ['channels'], from: `(SELECT max(last_try,COALESCE(last_ok,0)) at FROM connection WHERE entity=?1 AND (last_error<>'' OR mode='paused')

@@ -108,7 +108,7 @@ export async function handle(req: Request, env: Env, now = Date.now(), later: (p
       const db = new Db(env.DB); await db.batch([db.q("INSERT INTO shop_page(market,entity,at,body) VALUES(?,?,?,'') ON CONFLICT(market) DO UPDATE SET at=max(at,excluded.at),body=''", actor.market, actor.entity, now + Date.now() - began)]) }
     // Paid in full now, perhaps. Whoever packs it hears of it at once.
     if (['tender.record', 'tender.match'].includes(op) && b.order && !out.replay) later(tell(env, now, String(b.order)))
-    if (op === 'staff.invite' && auth.once.has(out.id)) { const invite = auth.once.get(out.id); auth.once.delete(out.id); return reply({ ...out, invite }) }
+    if (op === 'staff.invite' || op === 'staff.link') { const made = out.link ?? out.id, invite = auth.once.get(made); auth.once.delete(made); return reply(invite ? { ...out, invite } : out) }
     // Each look at an address is its own request with its own audit entry, so a used key opens nothing.
     if (['trade.address', 'order.address', 'shipment.label'].includes(op) && out.replay) throw new Fail('ASK_AGAIN', 409)
     if (op === 'trade.address') { const { unseal } = await import('./core.ts'), p = await new Db(env.DB).must('PARCEL', 'SELECT recipient_enc FROM trade_parcel WHERE id=? AND entity=?', b.parcel, actor.entity); return reply({ address: p.recipient_enc ? await unseal(env, 'address', p.recipient_enc) : null }) }
