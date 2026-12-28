@@ -124,3 +124,16 @@ for (const m of ['ID', 'MY'] as M[]) {
     const x = await meet(r, send, send, s => /INSERT INTO orders/.test(s)); assert.deepEqual(x.codes, ['done', 'done']); assert.equal(x.first.result!.id, x.second.result!.id); assert.equal(await r.free(sku), 0); await steady(r)
   })
 }
+check('R103.1', 'one refill finished by two people uses the stock once, and never from a lot that is held meanwhile', async r => {
+  fresh(r); const { store, sku } = r.w.ID, src = (await r.do('ID', 'warehouse', 'lot.receive', { location: store, sku: sku.R01, code: 'RF-FREE', ownership: 'own', unit_cost: 0, expiry: '2028-01-01', good: 500, damaged: 0 })).id
+  await r.approve('ID', 'studio', 'safety', 'lotfile', src, { batch: 'B', quality: 'pass', retention_sample: 'S', packaging_copy: '1', documents: ['x'] }); await r.do('ID', 'safety', 'lot.release', { id: src, reason: 'x' })
+  await r.approve('ID', 'manager', 'safety', 'refill', sku.S01, { market: 'ID', manufacturer_ok: true, process: 'x', safety_ok: true, location: store, evidence: ['x'], expires: '2027-06-01' })
+  const left = async () => (await one(r, "SELECT qty FROM stock WHERE lot=? AND bucket='available'", src)).qty, job = async () => (await r.do('ID', 'adviser', 'doc.save', { kind: 'refill_job', data: { sku: sku.S01, bottle_brand: 'own', bottle_ml: 30, condition: 'good', owner_confirmed: true, source_lot: src, bottle_lot: 'OLD', measured_ul: 30000, loss_ul: 0, inspection: 'pass' } })).id
+  const finish = (id: string, who: string) => act(r, 'ID', who, 'refill.finish', { job: id, rev: 1, location: store, pass: true, reason: 'x' })
+  const a = await job(), n = await left(), x = await meet(r, finish(a, 'adviser'), finish(a, 'manager')); assert.equal(x.second.code, 'done'); assert.equal(x.first.code, 'STALE'); assert.equal(await left(), n - 30)
+  const b = await job(), y = await meet(r, finish(b, 'adviser'), act(r, 'ID', 'safety', 'lot.hold', { id: src, reason: 'Smell' })); assert.equal(y.second.code, 'done'); assert.equal(y.first.code, 'LOT_HELD'); assert.equal((await one(r, "SELECT sum(qty) n FROM stock WHERE lot=? AND bucket='consumed'", src)).n, 30); await steady(r)
+})
+check('R004.1', 'a paper that moves on while a colleague saves it does not fall back', async r => {
+  fresh(r); const data = { topic: 'Broken cap', customer: '', location: r.w.ID.store, note: 'Call back', due: '2027-01-20' }, id = (await r.do('ID', 'care', 'doc.save', { kind: 'care', data })).id
+  const x = await meet(r, act(r, 'ID', 'care', 'doc.save', { id, rev: 1, kind: 'care', data: { ...data, note: 'Called' } }), act(r, 'ID', 'manager', 'doc.move', { id, rev: 1, to: 'working', reason: 'Mine' })); assert.equal(x.second.code, 'done', x.codes.join()); assert.equal(x.first.code, 'STALE'); assert.equal((await one(r, 'SELECT state FROM doc WHERE id=?', id)).state, 'working')
+})

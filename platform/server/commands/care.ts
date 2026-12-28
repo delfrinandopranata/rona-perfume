@@ -45,9 +45,11 @@ define({
       const mine = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind='review' AND json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group})`
       c.add(`UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id IN (${mine})`, c.entity, ids).add(`UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id IN (${mine})`, c.now, c.entity, ids)
       // What was written in a care request or on a personal label can name the person, so the words go and the record stays.
+      // The number goes up, so a form that was open meanwhile can't put the words back.
       const about = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind IN ('care','personal') AND (json_extract(d.data,'$.customer') IN ${group} OR json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group}))`
       const blank = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' THEN json_set(data,'$.note','-') ELSE json_set(data,'$.note','-','$.topic','-') END"
-      c.add(`UPDATE doc_rev SET ${blank} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${blank},updated=? WHERE id IN (${about})`, c.now, c.entity, ids, ids)
+      c.add(`UPDATE doc_rev SET ${blank} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${blank},live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1,updated=? WHERE id IN (${about})`, c.now, c.entity, ids, ids)
+        .add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,?,'erased',CAST(? AS INTEGER) FROM doc WHERE id IN (${about})`, c.actor.person, c.now, c.entity, ids, ids)
       return { kept: 'Receipts and tax records stay under financial retention' }
     }
   },
@@ -157,8 +159,9 @@ define({
       const l = await lotOf(c, j.source_lot), sk = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=?', l.sku); need(sk.kind === 'refill' && sk.scent === k.scent, 'SOURCE_MISMATCH'); need(l.state === 'released', 'LOT_HELD'); need(i.pass && j.inspection === 'pass', 'INSPECTION')
       const used = Math.ceil((j.measured_ul + j.loss_ul) / 1000), off = Math.abs(j.measured_ul - k.volume_ul)
       if (off * 50 > k.volume_ul || j.loss_ul * 50 > k.volume_ul) { need(j.variance_note, 'VARIANCE_NOTE'); await openIssue(c, 'Refill quantity variance', 'refill:' + d.id) }
+      c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id)
       move(c, l.id, used, [i.location, 'available'], [i.location, 'consumed'], 'refill', d.id); post(c, await c.day(i.location), 'refill:' + d.id, 'Refill consumption', [['cogs', used * l.unit_cost], ['inventory', -used * l.unit_cost]])
-      c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=?)', d.id, d.rev); c.add("UPDATE doc SET state='ready',updated=? WHERE id=?", c.now, d.id); return { used_ml: used }
+      c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state); c.add("UPDATE doc SET state='ready',updated=? WHERE id=?", c.now, d.id); return { used_ml: used }
     }
   },
 
