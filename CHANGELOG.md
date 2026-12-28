@@ -4,6 +4,16 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Trade units that came back or got lost on the way can be recorded. Their price leaves the invoice, the report and the tax, and sealed units wait in quarantine. Before, the customer kept owing them.
+- A trade customer who paid more than they took can get the rest back. A second person agrees, and the bank line settles it.
+
+### Fixed
+
+- A reserved trade parcel whose lot was stopped says so, and one press takes the units from another lot. Before, it could only be released and reserved again. A lot past its date no longer leaves with a trade parcel.
+- The parcels of a trade quote read well on a phone.
+
 ## [0.31.0] - 2026-12-28
 
 ### Added
@@ -18,8 +28,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - When a size sells out, the bag and the checkout name it and offer the other sizes of that scent with their price, fewer pieces, another store, or taking it out. Nothing is ordered until the customer presses the order button again.
 - Assembled sets can be taken apart again on the page of their lot. The vials go back into stock under the lots they came from, and the books follow.
 - A supplier's credit note can be recorded. It lowers the next payment to that supplier, or a bank line shows that the supplier paid it back. Goods that went back after their bill was paid are listed until their credit note is here.
-- Trade units that came back or got lost on the way can be recorded. Their price leaves the invoice, the report and the tax, and sealed units wait in quarantine. Before, the customer kept owing them.
-- A trade customer who paid more than they took can get the rest back. A second person agrees, and the bank line settles it.
 
 ### Fixed
 
@@ -46,8 +54,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - An open order says when the approval of its supplier has ended. It can then be made smaller or closed, but not bigger.
 - A time that has just begun can still be withdrawn from the screen. A refill without a passed inspection says what is missing instead of offering a button that is refused.
 - On a phone, a title of two lines no longer runs into the line below it.
-- A reserved trade parcel whose lot was stopped says so, and one press takes the units from another lot. Before, it could only be released and reserved again. A lot past its date no longer leaves with a trade parcel.
-- The parcels of a trade quote read well on a phone.
 
 ## [0.30.0] - 2026-12-28
 
