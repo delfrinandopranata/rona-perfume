@@ -15,7 +15,7 @@ import { AddButton, CompareBar, Stock, kindName, sub, title, useVials } from '..
 import { Bottle, Spot, Thumb, Word, card, fieldOf, onField, onFieldPlain } from '../stage.tsx'
 import { ScentTile, Steps } from '../tile.tsx'
 
-const chip = 'relative inline-flex min-h-11 cursor-pointer items-center justify-center overflow-clip rounded-md border border-edge bg-surface px-3 text-center text-sm transition-colors duration-200 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus sm:px-4'
+const chip = 'relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center overflow-clip rounded-md border border-edge bg-surface px-3 text-center text-sm transition-colors duration-200 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus sm:px-4'
 /** The open choice comes last and stays quiet, so only a real answer stands out. */
 function Ask<V extends string>({ title, name, value, options, onPick }: { title: string; name: string; value?: V; options: [V, ReactNode][]; onPick: (v?: V) => void }) {
   return <fieldset className="min-w-0"><legend className="pb-2 font-bold">{title}</legend><div className="flex flex-wrap gap-2">{[...options, [undefined, s('no_pref')] as const].map(([v, label]) => <label key={v ?? '-'} className={cn(chip, v ? 'min-w-20 has-checked:border-wine has-checked:bg-wine has-checked:font-bold has-checked:text-paper' : 'border-transparent bg-transparent text-soft has-checked:text-ink has-checked:underline has-checked:underline-offset-4')}><input type="radio" name={name} className="absolute inset-0 cursor-pointer opacity-0" checked={value === v} onChange={() => onPick(v)} />{label}</label>)}</div></fieldset>
