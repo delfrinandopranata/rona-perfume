@@ -24,6 +24,6 @@ export function ReturnForm({ lines, asks, tz, secret, onDone }: { lines: Line[];
       <Field label={s('rt_why')} error={need > 0 && !reason ? s('rt_need') : undefined}><Select id="return-reason" value={reason} onChange={e => setReason(e.target.value)}><option value="">{s('rv_pick')}</option>{reasons.map(x => <option key={x} value={x}>{s(`rt_${x}`)}</option>)}</Select></Field>
       {reason === 'reaction' && <Notice tone="warn">{s('ask_b')}</Notice>}
       <Field label={s('rt_seal')} error={need > 0 && !seal ? s('rt_need') : undefined}><Select id="return-seal" value={seal} onChange={e => setSeal(e.target.value)}><option value="">{s('rv_pick')}</option>{seals.map(x => <option key={x} value={x}>{s(`rt_${x}`)}</option>)}</Select></Field>
-      <Field label={s('rt_note')} optional hint={s('chars', { n: note.length, x: 500 })}><Textarea maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></Field>
+      <Field label={s('rt_note')} optional hint={s('chars', { n: note.length, x: 500 })}><Textarea autoComplete="off" maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></Field>
       {error && <Notice tone="bad">{error}</Notice>}<Button type="submit" busy={busy} className="justify-self-start">{s('rt_send')}</Button></form></details>}</Section>
 }

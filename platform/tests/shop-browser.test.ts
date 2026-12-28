@@ -19,8 +19,11 @@ async function visit(width: number, height = 900) {
   page.on('console', m => { if (m.type() === 'error' && !/status of (4\d\d|502)|ERR_INTERNET|ERR_FAILED/.test(m.text())) wrong.push(m.text()) }); page.on('pageerror', e => wrong.push(String(e)))
   return { ctx, page, wrong }
 }
+/** What is lower or narrower than a finger, 44 by 44. A link inside a sentence may be as high as its line. */
+const small = (page: Page) => page.evaluate(() => [...(globalThis as any).document.querySelectorAll('header a, header select, main a[href], main button, main select, main input, main textarea, main summary, dialog button')].filter((e: any) => e.checkVisibility()).flatMap((e: any) => { const r = (e.closest('label') ?? e).getBoundingClientRect(); return r.width > 2 && (r.width < 43.9 || r.height < 43.9) && !(e.tagName === 'A' && ['P', 'LI'].includes(e.parentElement.tagName)) ? [`small: ${e.getAttribute('aria-label') || e.textContent || e.type} ${Math.round(r.width)}x${Math.round(r.height)}`] : [] }))
 async function sound(page: Page, name: string) {
   const over = await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth'); assert(over <= 0, `${name}: ${over}px wider than the screen`)
+  assert.deepEqual(await small(page), [], name)
   await page.evaluate(axe); const bad = await page.evaluate<string[]>("axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }).then(r => r.violations.map(v => v.id + ': ' + v.nodes.slice(0, 3).map(n => n.html.slice(0, 160) + (n.any[0]?.data?.contrastRatio ? ` ${n.any[0].data.fgColor} on ${n.any[0].data.bgColor}` : '')).join(' | ')))"); assert.deepEqual(bad, [], name)
   if (shots) await page.screenshot({ path: `${shots}/${name.replace(/\W+/g, '-')}.png`, fullPage: true })
 }
@@ -219,10 +222,9 @@ test('every page keeps to the checklist of the A11Y Project', { skip }, async ()
       if (all('h1').filter(seen).length !== 1) out.push('one h1'); let last = 0; for (const h of all('h1,h2,h3,h4,h5,h6').filter(seen)) { const n = Number(h.tagName[1]); if (n > last + 1) out.push(`skips to ${h.tagName}: ${h.textContent}`); last = n }
       if (new Set(ids).size !== ids.length) out.push('an id twice'); if (d.querySelector('[autofocus], main [title], a[target=_blank], img:not([alt])')) out.push('autofocus, tooltip, new window or picture without words')
       for (const e of all('main input:not([type=radio],[type=checkbox],[type=search]), main textarea')) if (!e.autocomplete) out.push(`no autocomplete: ${e.id}`)
-      // A link inside a sentence may be as high as its line.
-      for (const e of all('main a[href], main button, main select, main input, main textarea, main summary').filter(seen)) { const r = (e.closest('label') ?? e).getBoundingClientRect(); if (r.width > 2 && (r.width < 43.9 || r.height < 43.9) && !(e.tagName === 'A' && e.parentElement.tagName === 'P')) out.push(`small: ${e.textContent || e.type} ${Math.round(r.width)}x${Math.round(r.height)}`) }
       return out
     }), [], path)
+    assert.deepEqual(await small(page), [], path)
     // Turned on its side, the page keeps to the screen and what sticks to an edge leaves room to read.
     await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(100)
     assert.deepEqual(await page.evaluate(() => { const g = globalThis as any, stuck = [...g.document.querySelectorAll('main *, header')].filter((e: any) => /fixed|sticky/.test(g.getComputedStyle(e).position) && e.checkVisibility()).map((e: any) => e.getBoundingClientRect()).filter((r: any) => r.width > 400 && r.height > 195 && r.top >= 0 && r.bottom <= g.innerHeight); return [g.document.documentElement.scrollWidth > g.innerWidth, stuck.length] }), [false, 0], `${path} on its side`)
