@@ -1,5 +1,5 @@
 // The marketplace control centre: one shop at a time, or all of them.
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { held, post, useDo, useView } from '../../lib/api.ts'
 import type { ApiError, Loaded, Row } from '../../lib/api.ts'
@@ -10,6 +10,9 @@ import { Badge, Button, Check, Dialog, Facts, Field, Input, Notice, Outcome, Pag
 import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { MoneyInput } from '../../ui/form.tsx'
 import { holds, useMe } from '../me.ts'
+import { ReportFile, SaleColumns } from '../parts/Report.tsx'
+import type { Loaded as Report, SaleRows } from '../parts/Report.tsx'
+import { remember, saleColumns } from '../parts/report.ts'
 import { HOUR, health, live, needs, risks, undated, urgent } from './health.ts'
 import type { Act, Health } from './health.ts'
 import { Ask, Trail, originName, shopName, why } from './parts.tsx'
@@ -135,12 +138,15 @@ function Orders({ shop, rows, batches, reload }: { shop: Row | null; rows: Row[]
     <Import open={file} onClose={() => setFile(false)} shops={shop ? [shop] : rows} onStaged={id => { setFile(false); reload(); setBatch(id) }} />
     <Dialog side open={!!batch} onClose={() => setBatch(null)} title={t('ch.preview')}>{batch && <Batch id={batch} onDone={() => { reload(); d.reload(); held.reload() }} />}</Dialog></div>
 }
-const columns = 'route,shop,order,line,listing,units,unit_amount,currency,variation,pickup_point,attribution,revision,status,deadline'
+/** Lines that one order file can hold. The server has the same limit. */
+const most = 250
 function Import({ open, onClose, shops, onStaged }: { open: boolean; onClose: () => void; shops: Row[]; onStaged: (id: string) => void }) {
-  const act = useDo(r => onStaged(r.id)), [conn, set] = useState(''), [csv, setCsv] = useState(''), id = shops.length === 1 ? shops[0].id : conn
-  return <Dialog open={open} onClose={() => { act.clear(); setCsv(''); onClose() }} title={t('ch.import')}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); act.run('import.stage', { connection: id, csv }) }}><p className="text-sm">{t('ch.import.body')}</p><details className="text-sm"><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{t('ch.columns')}</summary><p>{t('ch.columns.body')}</p><code className="block break-all">{columns}</code></details>
+  const me = useMe(), act = useDo(r => onStaged(r.id)), [conn, set] = useState(''), [paste, setPaste] = useState(''), [data, setData] = useState<Report | null>(null), [read, setRead] = useState<SaleRows | null>(null), take = useCallback((r: SaleRows) => setRead(r), []), id = shops.length === 1 ? shops[0].id : conn, shop = shops.find(s => s.id === id)
+  // A file that already has RONA's own columns goes as it is.
+  const own = data?.head[0] === 'route' && data.head[1] === 'shop', csv = !data ? paste : own ? data.rows.slice(data.from - 1).map(r => data.head.map((_, i) => r[i] ?? '').join(',')).join('\n') + '\n' : read?.csv ?? '', over = !!data && !own && (read?.lines ?? 0) > most, reset = () => { setPaste(''); setData(null); setRead(null) }
+  return <Dialog open={open} onClose={() => { act.clear(); reset(); onClose() }} title={t('ch.import')}><form className="grid gap-4" onSubmit={async e => { e.preventDefault(); if (await act.run('import.stage', { connection: id, csv })) { if (data && !own && read) remember((read.map as { use: string }).use, read.head, read.map); reset() } }}><p className="text-sm">{t('ch.import.body')}</p>
     {shops.length !== 1 && <Field label={t('ch.shop')}><Select value={conn} onChange={e => set(e.target.value)}><option value="">{t('choose')}</option>{shops.filter(s => s.mode !== 'disabled').map(s => <option key={s.id} value={s.id}>{shopName(s)}</option>)}</Select></Field>}
-    <Field label={t('ch.file')}><Input type="file" accept=".csv,text/csv" className="py-2" onChange={async e => setCsv(await e.target.files?.[0]?.text() ?? '')} /></Field><Field label={t('ch.paste')} optional><Textarea rows={5} spellCheck={false} value={csv} onChange={e => setCsv(e.target.value)} /></Field>{act.error && <Outcome of={act} />}<Button type="submit" busy={act.busy} need={[!id && t('ch.shop'), !csv.trim() && t('ch.file')]} className="justify-self-start">{t('ch.check')}</Button></form></Dialog>
+    <ReportFile onData={setData} />{data ? !own && shop && <SaleColumns key={id} data={data} shop={shop as { route: string; shop: string; provider: string } & Row} currency={me.currency} onRows={take} /> : <><Field label={t('ch.paste')} optional><Textarea rows={5} spellCheck={false} value={paste} onChange={e => setPaste(e.target.value)} /></Field><details className="text-sm"><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{t('ch.columns')}</summary><p>{t('ch.columns.body')}</p><code className="block break-all">{saleColumns}</code></details></>}{over && <Notice tone="bad">{t('rp.toomany', { n: num(read!.lines), max: num(most) })}</Notice>}{act.error && <Outcome of={act} />}<Button type="submit" busy={act.busy} need={[!id && t('ch.shop'), (!csv.trim() || over || !!data && !own && !read?.ready) && t('rp.file')]} className="justify-self-start">{t('ch.check')}</Button></form></Dialog>
 }
 /** Nothing is reserved until Accept is pressed. Orders are then taken one by one, so a stop halfway leaves whole orders. */
 function Batch({ id, onDone }: { id: string; onDone: Reload }) {

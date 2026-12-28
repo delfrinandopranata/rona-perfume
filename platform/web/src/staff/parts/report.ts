@@ -128,6 +128,37 @@ export function payLines(rows: Cell[][], from: number, map: PayMap, wide: boolea
   })
   return { lines, left }
 }
+export interface SaleMap { order: number; item: number; variation: number; units: number; amount: number; whole: boolean; line: number; pickup: number; status: number; statuses: Record<string, string>; due: number }
+export const saleMap: SaleMap = { order: -1, item: -1, variation: -1, units: -1, amount: -1, whole: false, line: -1, pickup: -1, status: -1, statuses: {}, due: -1 }
+export interface Sale { order: string; line: string; item: string; units: number; amount: number; variation: string; pickup: string; status: string; due: string }
+const code = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/, exact = (c: Cell | undefined) => (typeof c === 'number' && !Number.isSafeInteger(c) ? '?' : String(c ?? '')).trim().replace(/^['#]/, '')
+/** A last moment to ship as "2026-12-30T23:59". A day without a time lasts until its end. */
+export function timeOf(c: Cell, order: Order): string | null {
+  const day = dayOf(c, order), x = /(\d{1,2}):(\d\d)(?::\d\d)?\s*([ap]m)?/i.exec(String(c)); if (!day) return null; if (!x) return day + 'T23:59'
+  const h = x[3] ? +x[1] % 12 + (/p/i.test(x[3]) ? 12 : 0) : +x[1]; return h > 23 || +x[2] > 59 ? null : `${day}T${String(h).padStart(2, '0')}:${x[2]}`
+}
+/** Order lines from an export. An order with one row that can't be read stays out whole, because half an order would reserve the wrong stock. Buyer details are never picked up: only the chosen columns leave this device. */
+export function saleLines(rows: Cell[][], from: number, map: SaleMap, order: Order, currency: string, pickup: boolean, moment: (wall: string) => string): { lines: Sale[]; left: Left[]; skipped: number } {
+  const all = new Map<string, { row: number; text: string; sale: Sale | null }[]>(), left: Left[] = []; let skipped = 0
+  rows.slice(from).forEach((r, i) => {
+    const at = { row: from + i + 1, text: said(r) }, id = exact(r[map.order]); if (!code.test(id)) return void left.push(at)
+    const status = map.statuses[String(r[map.status] ?? '').trim()]; if (status === 'skip') return void skipped++
+    const item = exact(r[map.item]), variation = filled(r, map.variation) ? exact(r[map.variation]) : '', line = map.line >= 0 ? exact(r[map.line]) : `row.${item}.${variation || '0'}`, place = pickup ? exact(r[map.pickup]) : '', units = Number(r[map.units] || NaN), paid = filled(r, map.amount) ? amountOf(r[map.amount], currency) : null
+    const amount = paid !== null && map.whole ? paid / units : paid, wall = filled(r, map.due) ? timeOf(r[map.due], order) : '', fine = !!status && [item, line].every(x => code.test(x)) && [variation, place].every(x => !x || code.test(x)) && (!pickup || !!place) && Number.isInteger(units) && units > 0 && units <= 500 && amount !== null && Number.isInteger(amount) && amount > 0 && wall !== null
+    all.set(id, [...all.get(id) ?? [], { ...at, sale: fine ? { order: id, line, item, units, amount, variation, pickup: place, status, due: wall && moment(wall) } : null }])
+  })
+  const lines: Sale[] = []
+  for (const group of all.values()) {
+    if (group.some(x => !x.sale)) { left.push(...group.map(({ row, text }) => ({ row, text }))); continue }
+    // Two rows of one product get a number, by size and price, so another order of the rows gives the same names.
+    const seen = new Map<string, number>(); for (const s of group.map(x => x.sale!).sort((a, b) => a.units - b.units || a.amount - b.amount)) { const n = (seen.get(s.line) ?? 0) + 1; seen.set(s.line, n); lines.push(n > 1 && map.line < 0 ? { ...s, line: s.line + '.' + n } : s) }
+  }
+  return { lines, left: left.sort((a, b) => a.row - b.row), skipped }
+}
+export const saleColumns = 'route,shop,order,line,listing,units,unit_amount,currency,variation,pickup_point,attribution,revision,status,deadline'
+export const saleFile = (route: string, shop: string, currency: string, lines: Sale[]) => [saleColumns, ...lines.map(l => [route, shop, l.order, l.line, l.item, l.units, l.amount, currency, l.variation, l.pickup, '', '', l.status, l.due].join(','))].join('\n') + '\n'
+/** What a status most likely means. A person confirms each one. */
+export const statusOf = (s: string) => /cancel|batal/i.test(s) ? 'cancelled' : /unpaid|belum (di)?bayar|menunggu (pem)?bayar/i.test(s) ? 'skip' : /to ship|ready.to.ship|awaiting shipment|(perlu|siap|untuk) di(kirim|hantar)|packed|di(kemas|bungkus)/i.test(s) ? 'new' : /shipped|delivered|completed|selesai|dikirim|dihantar/i.test(s) ? 'skip' : ''
 /** Suggestions from the column names. The person sees and changes them before anything is sent. */
 export function suggest(head: string[], what: RegExp): number { return head.findIndex(h => what.test(h)) }
 /** The columns a person chose for a report with these column names. They stay on this device, and never hold anything from the rows. */

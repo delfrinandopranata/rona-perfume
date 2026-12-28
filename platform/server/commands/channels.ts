@@ -33,9 +33,13 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
   const booked = byId(ends.length ? await many('SELECT * FROM order_line WHERE entity=? AND id IN (SELECT value FROM json_each(?))', ends.map(x => x.line), c.entity) : []), placedBefore = byId(ends.length ? await many('SELECT * FROM orders WHERE entity=? AND id IN (SELECT value FROM json_each(?))', ends.map(x => x.order_id), c.entity) : [])
   const listings = new Map((await many('SELECT * FROM listing WHERE connection=? AND item IN (SELECT value FROM json_each(?))', o.lines.map(l => l.item), conn.id)).map(x => [x.item + '\n' + x.variation, x]))
   const drop = new Map<string, Map<string, number>>()
+  // An export without line numbers gets names that start with "row.". When the shop later sends the same order with its own numbers, the lines are matched by what they say, so the order is not booked twice.
+  const filed = (line: string) => line.startsWith('row.'), used = new Set(o.lines.map(l => l.line))
   const fresh: (ExtLine & { sku: string; fp: string })[] = []; let duplicates = 0, cancelled = 0, stale = 0; const gone = new Set<string>(), touched = new Map<string, { ro: Row; sent: boolean }>()
   for (const l of o.lines) {
-    const fp = JSON.stringify([conn.origin, l.item, l.variation, l.units, l.amount, o.currency]), was = seen.find(x => x.ext_line === l.line)
+    const fp = JSON.stringify([conn.origin, l.item, l.variation, l.units, l.amount, o.currency]), other = seen.filter(x => filed(x.ext_line) !== filed(l.line) && !used.has(x.ext_line)), exact = seen.find(x => x.ext_line === l.line), was = exact ?? other.find(x => x.fingerprint === fp)
+    if (!was && other.length) throw new Fail('LINE_SOURCE', 409, { line: l.line })
+    if (was && !exact) { used.add(was.ext_line); if (filed(was.ext_line)) c.add('UPDATE ext_line SET ext_line=? WHERE order_id=? AND line=?', l.line, was.order_id, was.line) }
     if (was) {
       if (was.origin !== conn.origin) throw new Fail('ORIGIN_CONFLICT', 409, { line: l.line })
       if (l.revision < was.revision || (was.state === 'cancelled' && l.status === 'new')) { stale++; continue }

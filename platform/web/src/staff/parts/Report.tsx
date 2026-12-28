@@ -1,11 +1,11 @@
 // Choosing a report file and saying which of its columns is what. The first lines and the totals show what will be sent.
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { date, money, num } from '../../lib/format.ts'
+import { date, fromWall, homeZone, money, num } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
-import { amountOf, bankLines, bankMap, costs, dayOf, headerOf, orderOf, payLines, payMap, readReport, recall, suggest } from './report.ts'
-import type { BankMap, Cell, Left, Order, PayMap, Sheet } from './report.ts'
+import { amountOf, bankLines, bankMap, costs, dayOf, headerOf, orderOf, payLines, payMap, readReport, recall, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
+import type { BankMap, Cell, Left, Order, PayMap, SaleMap, Sheet } from './report.ts'
 
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
 /** The file, its sheet and the row with the column names. */
@@ -18,6 +18,9 @@ export function ReportFile({ onData }: { onData: (d: Loaded | null) => void }) {
       <Field label={t('rp.head')}><Select value={top} onChange={e => show(sheets, at, +e.target.value)}>{rows.slice(0, 40).map((r, i) => <option key={i} value={i}>{i + 1}: {r.filter(c => c !== '').join(', ').slice(0, 60)}</option>)}</Select></Field></div>}</>
 }
 const Column = ({ label, head, value, onChange, optional }: { label: ReactNode; head: string[]; value: number; onChange: (n: number) => void; optional?: boolean }) => <Field label={label} optional={optional}><Select value={value} onChange={e => onChange(+e.target.value)}><option value={-1}>{t('choose')}</option>{head.map((h, i) => <option key={i} value={i}>{h || t('rp.column', { n: i + 1 })}</option>)}</Select></Field>
+const Days = ({ value, onChange }: { value: Order; onChange: (o: Order) => void }) => <Field label={t('rp.order')}><Select value={value} onChange={e => onChange(e.target.value as Order)}><option value="dmy">{t('rp.dmy')}</option><option value="mdy">{t('rp.mdy')}</option></Select></Field>
+/** The order of day and month, and whether only a person can tell. */
+const dates = (rows: Cell[][], from: number, at: number, chosen: Order): [Order, boolean] => { const c = at < 0 ? [] : rows.slice(from).map(r => r[at] ?? ''), known = orderOf(c); return [known || chosen, !known && c.some(x => dayOf(x, 'dmy') !== dayOf(x, 'mdy'))] }
 /** Rows that will not be sent are shown, and a person has to agree to leave them out. */
 function LeftOut({ left, ok, onOk }: { left: Left[]; ok: boolean; onOk: (v: boolean) => void }) {
   if (!left.length) return null
@@ -32,13 +35,13 @@ export function BankColumns({ data, currency, onRows }: { data: Loaded; currency
     const into = suggest(head, /kredit|credit|masuk|deposit/i), out = suggest(head, /debi?t|debet|keluar|withdraw/i), both = into >= 0 && out >= 0 && into !== out; setTwo(both); setOrder('dmy')
     setMap({ day: suggest(head, /\b(tgl|tanggal|tarikh|date)\b/i), ref: suggest(head, /keterangan|uraian|deskripsi|description|butiran|remark|detail|reference|referensi|rujukan/i), amount: both ? -1 : suggest(head, /^(?!.*(saldo|balance|baki)).*(mutasi|nominal|jumlah|amount|amaun)/i), mark: both ? -1 : into === out ? into : -1, into: both ? into : -1, out: both ? out : -1 })
   }, [data])
-  const asked = map.day >= 0 ? orderOf(rows.slice(from).map(r => r[map.day] ?? '')) : 'dmy', use = asked || order, slash = !asked && rows.slice(from).some(r => dayOf(r[map.day] ?? '', 'dmy') !== dayOf(r[map.day] ?? '', 'mdy'))
+  const [use, slash] = dates(rows, from, map.day, order)
   const set = map.day >= 0 && map.ref >= 0 && (two ? map.into >= 0 && map.out >= 0 : map.amount >= 0), got = useMemo(() => set ? bankLines(rows, from, map, use, currency) : { rows: [], left: [] }, [data, map, use, set, currency]), ready = set && got.rows.length > 0 && (ok || !got.left.length)
   useEffect(() => onRows({ rows: got.rows, ready, head, map: { two, map, order } }), [got, ready])
   return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('of.day')} head={head} value={map.day} onChange={day => put({ day })} /><Column label={t('rp.words')} head={head} value={map.ref} onChange={ref => put({ ref })} />
     <Field label={t('rp.how')} className="sm:col-span-2"><Select value={two ? 2 : 1} onChange={e => { setTwo(e.target.value === '2'); put({ amount: -1, mark: -1, into: -1, out: -1 }) }}><option value={1}>{t('rp.one')}</option><option value={2}>{t('rp.two')}</option></Select></Field>
     {two ? <><Column label={t('rp.into')} head={head} value={map.into} onChange={into => put({ into })} /><Column label={t('rp.out')} head={head} value={map.out} onChange={out => put({ out })} /></> : <><Column label={t('f.amount')} head={head} value={map.amount} onChange={amount => put({ amount })} /><Column label={t('rp.mark')} optional head={head} value={map.mark} onChange={mark => put({ mark })} /></>}
-    {slash && <Field label={t('rp.order')}><Select value={order} onChange={e => { setOk(false); setOrder(e.target.value as Order) }}><option value="dmy">{t('rp.dmy')}</option><option value="mdy">{t('rp.mdy')}</option></Select></Field>}</div>
+    {slash && <Days value={order} onChange={o => { setOk(false); setOrder(o) }} />}</div>
     {got.rows.length > 0 && <><Table caption={t('rp.first')} rows={got.rows.slice(0, 3).map((r, i) => ({ ...r, i }))} id={r => String(r.i)} cols={[{ at: 'lead', head: t('rp.words'), cell: r => r.reference }, { at: 'note', head: t('of.day'), cell: r => date(r.day) }, { at: 'side', head: t('f.amount'), num: true, cell: r => money(r.amount, currency) }]} />
       <p className="font-bold">{t('rp.sum', { n: num(got.rows.length), into: money(got.rows.reduce((a, r) => a + Math.max(0, r.amount), 0), currency), out: money(got.rows.reduce((a, r) => a - Math.min(0, r.amount), 0), currency) })}</p></>}
     <LeftOut left={got.left} ok={ok} onOk={setOk} /></>
@@ -61,5 +64,29 @@ export function PayColumns({ data, currency, kinds, onRows }: { data: Loaded; cu
     {!wide && <><Column label={t('f.kind')} head={head} value={map.type} onChange={type => put({ type, types: {} })} /><Column label={t('f.amount')} head={head} value={map.amount} onChange={amount => put({ amount })} /></>}</div>
     {map.order >= 0 && (wide ? sums.length > 0 : types.length > 0) && <fieldset className="grid gap-3 border-t border-line pt-3"><legend className="sr-only">{t('rp.each')}</legend><p className="text-sm text-soft" aria-hidden>{t('rp.each')}</p><div className="grid gap-4 sm:grid-cols-2">{wide ? sums.map(c => <div key={c.i}>{Kind({ name: c.name, note: t('rp.colsum', { amount: money(c.sum, currency) }), value: map.kinds[c.i] ?? '', onChange: v => put({ kinds: { ...map.kinds, [c.i]: v } }) })}</div>) : types.map(x => <div key={x}>{Kind({ name: x, value: map.types[x] ?? '', onChange: v => put({ types: { ...map.types, [x]: v } }) })}</div>)}</div></fieldset>}
     {got.lines.some(l => costs.has(l.kind)) && <Check label={t('rp.minus')} checked={map.minus} onChange={e => put({ minus: e.target.checked })} />}
+    <LeftOut left={got.left} ok={ok} onOk={setOk} /></>
+}
+
+export interface SaleRows { csv: string; lines: number; ready: boolean; head: string[]; map: unknown }
+/** An order export. The file for the server is made here from the chosen columns, so names, phones and addresses of buyers stay on this device. */
+export function SaleColumns({ data, shop, currency, onRows }: { data: Loaded; shop: { route: string; shop: string; provider: string }; currency: string; onRows: (r: SaleRows) => void }) {
+  const { rows, from, head } = data, [map, setMap] = useState<SaleMap>(saleMap), [order, setOrder] = useState<Order>('dmy'), [ok, setOk] = useState(false), put = (o: Partial<SaleMap>) => { setOk(false); setMap(m => ({ ...m, ...o })) }, pickup = shop.provider === 'blibli', use = 'orders.' + shop.provider
+  const told = (at: number) => at < 0 ? [] : [...new Set(rows.slice(from).map(r => String(r[at] ?? '').trim()).filter(Boolean))].slice(0, 40), guess = (at: number, was: Record<string, string> = {}) => Object.fromEntries(told(at).map(s => [s, was[s] ?? statusOf(s)]))
+  useEffect(() => {
+    const was = recall<{ map: SaleMap; order: Order }>(use, head); setOk(false); if (was) { setMap({ ...was.map, statuses: guess(was.map.status, was.map.statuses) }); setOrder(was.order); return }
+    const status = suggest(head, /^(order )?status|status (pesanan|order)/i); setOrder('dmy')
+    setMap({ ...saleMap, status, statuses: guess(status), order: suggest(head, /(pesanan|order).*(id|no|number|sn)\b|(no|nomor|nombor|id)\b.*(pesanan|order)/i), item: suggest(head, /(product|item|produk).*(id|sku)\b|\bsku\b/i), variation: suggest(head, /(variation|variasi|sku|model).*\bid\b/i), units: suggest(head, /quantity|jumlah|kuantiti|\bqty\b/i), due: suggest(head, /ship.*(by|before|deadline)|(batas|tarikh akhir|sebelum).*(kirim|hantar)/i), pickup: pickup ? suggest(head, /pick ?up/i) : -1 })
+  }, [data, shop.provider])
+  const states = told(map.status), [days, slash] = dates(rows, from, map.due, order), set = map.order >= 0 && map.item >= 0 && map.units >= 0 && map.amount >= 0 && map.status >= 0 && (!pickup || map.pickup >= 0) && states.every(s => map.statuses[s])
+  const got = useMemo(() => set ? saleLines(rows, from, map, days, currency, pickup, w => new Date(fromWall(w, homeZone())).toISOString()) : { lines: [], left: [], skipped: 0 }, [data, map, days, set, currency, pickup]), ready = set && got.lines.length > 0 && (ok || !got.left.length)
+  useEffect(() => onRows({ csv: got.lines.length ? saleFile(shop.route, shop.shop, currency, got.lines) : '', lines: got.lines.length, ready, head, map: { use, map, order } }), [got, ready])
+  const col = (k: 'order' | 'item' | 'variation' | 'units' | 'amount' | 'line' | 'pickup' | 'due', label: string, optional = false) => <Column label={label} optional={optional} head={head} value={map[k]} onChange={n => put({ [k]: n })} />
+  return <><div className="grid gap-4 sm:grid-cols-2">{col('order', t('rp.orderno'))}{col('item', t('rp.item'))}{col('variation', t('rp.variation'), true)}{col('units', t('rp.units'))}{col('amount', t('rp.price'))}
+    <Field label={t('rp.priceof')}><Select value={map.whole ? 1 : 0} onChange={e => put({ whole: e.target.value === '1' })}><option value={0}>{t('rp.perunit')}</option><option value={1}>{t('rp.perrow')}</option></Select></Field>
+    {pickup && col('pickup', t('ch.pickup'))}{col('line', t('rp.line'), true)}{col('due', t('rp.due'), true)}{slash && <Days value={order} onChange={o => { setOk(false); setOrder(o) }} />}
+    <Column label={t('rp.status')} head={head} value={map.status} onChange={status => put({ status, statuses: guess(status) })} /></div>
+    {states.length > 0 && <fieldset className="grid gap-3 border-t border-line pt-3"><legend className="sr-only">{t('rp.states')}</legend><p className="text-sm text-soft" aria-hidden>{t('rp.states')}</p><div className="grid gap-4 sm:grid-cols-2">{states.map(s => <Field key={s} label={s}><Select value={map.statuses[s] ?? ''} onChange={e => put({ statuses: { ...map.statuses, [s]: e.target.value } })}><option value="">{t('choose')}</option><option value="new">{t('rp.take')}</option><option value="cancelled">{t('rp.cancelled')}</option><option value="skip">{t('rp.leaveout')}</option></Select></Field>)}</div></fieldset>}
+    {got.lines.length > 0 && <><Table caption={t('rp.first')} rows={got.lines.slice(0, 3)} id={l => l.order + l.line} cols={[{ at: 'lead', head: t('rp.orderno'), cell: l => l.order }, { at: 'note', head: t('rp.item'), cell: l => `${l.item}${l.variation && ' / ' + l.variation} × ${num(l.units)}` }, { at: 'side', head: t('rp.perunit'), num: true, cell: l => money(l.amount, currency) }]} />
+      <p className="font-bold">{t('rp.sales', { n: num(got.lines.length), orders: num(new Set(got.lines.map(l => l.order)).size), skipped: num(got.skipped) })}</p></>}
     <LeftOut left={got.left} ok={ok} onOk={setOk} /></>
 }

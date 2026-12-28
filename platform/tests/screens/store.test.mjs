@@ -156,6 +156,15 @@ test('a payout report is booked from its own columns', async () => {
   assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/payout.png' })
   await button(d, 'Book').click(); await see(d, 'Close'); const s = (await api(f, 'settlements')).statements.find(x => x.ext === 'FILE-PAY'); assert.equal(s.net, 94500); assert.equal(s.declared, 94500)
 })
+test('a marketplace order export is read from its own columns, and buyer details stay on the device', async () => {
+  const p = await as('channels', '/staff/channels?tab=orders', 'MY', 360), all = await api(p, 'channels'), l = all.listings.find(x => x.state === 'mapped'), shop = all.connections.find(x => x.id === l.connection), csv = `Order ID,Order Status,Product ID,Variation ID,Quantity,Deal price,Buyer\nXF-1,To ship,${l.item},${l.variation},1,199.00,Example Buyer\nXF-2,Unpaid,${l.item},${l.variation},1,199.00,Example Buyer\nXF-3,Strange,${l.item},${l.variation},1,199.00,Example Buyer\n`
+  await button(p, 'Bring in an order file').click(); const d = dialog(p); await d.getByLabel('Shop', { exact: true }).selectOption(shop.id); await d.locator('input[type=file]').setInputFiles({ name: 'orders.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  assert.equal(await d.getByLabel('Order number', { exact: true }).inputValue(), '0'); assert.equal(await d.getByLabel('To ship', { exact: true }).inputValue(), 'new'); assert.equal(await d.getByLabel('Unpaid', { exact: true }).inputValue(), 'skip')
+  await d.getByLabel("Price after the seller's discount").selectOption('5'); await d.getByLabel('Strange', { exact: true }).selectOption('skip'); await see(d, '1 lines from 1 orders. 2 rows left out by status.')
+  assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/orders.png' })
+  const sent = p.waitForRequest(r => /import/.test(r.url() + r.postData()) && r.method() === 'POST'); await button(d, 'Check the file').click(); const body = (await sent).postData(); assert.match(body, /XF-1/); assert.doesNotMatch(body, /Example Buyer|XF-2/)
+  await button(dialog(p), 'Accept the orders').waitFor(); assert.match(await dialog(p).innerText(), new RegExp(l.item))
+})
 /** Payment seen in the bank, then every lot scanned: pack, lot label, seal, leak. */
 async function payAndPick(order) {
   const m = await as('manager', '/staff/orders/' + order.id, 'MY'); await button(m, 'Record payment').click(); await fill(dialog(m), { Kind: 'Bank transfer', Evidence: 'Seen in the bank or provider app', Reference: 'TRF-' + order.id.slice(-6) }); await button(dialog(m), 'Record payment').click(); await m.locator('header').getByText('paid', { exact: true }).waitFor()

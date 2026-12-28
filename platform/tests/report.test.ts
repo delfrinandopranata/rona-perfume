@@ -3,13 +3,14 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { deflateRawSync } from 'node:zlib'
-import { t } from './channel-rig.ts'
+import { load, t } from './channel-rig.ts'
+import { parseOrders } from '../server/commands/channels.ts'
 import { iso, refuses, T0 } from './rig.ts'
 import type { Row } from '../server/core.ts'
 
 // The screen's own code, which expects a page around it. The path is put together here because the server's type check knows no page.
 Object.assign(globalThis, { document: { documentElement: {} } })
-const { amountOf, bankLines, bankMap, dayOf, headerOf, orderOf, parts, payLines, payMap, readReport, readText } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
+const { amountOf, bankLines, bankMap, dayOf, headerOf, orderOf, parts, payLines, payMap, readReport, readText, saleFile, saleLines, saleMap, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
 const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
 /** A small Excel file: the parts of the archive, compressed, with a list of them at the end. */
 function zip(files: Record<string, string>): ArrayBuffer {
@@ -76,4 +77,33 @@ test('a payout of 1,200 lines is booked in one request, and lines nobody knows w
   const kept = await t.db.one("SELECT count(*) n,sum(amount) s,min(n) a,max(n) z FROM statement_line WHERE statement=?", r.id); assert.deepEqual({ ...kept }, { n: 1200, s: declared, a: 1, z: 1200 })
   const odd = await t.db.one("SELECT note,amount,typeof(amount) k,typeof(due) d FROM variance WHERE kind='statement_line' AND ref LIKE '%:BIG-1:1199'"); assert.deepEqual({ ...odd }, { note: 'Unknown line type', amount: 10000, k: 'integer', d: 'integer' })
   assert.equal((await t.do('ID', 'finance', 'statement.import', send)).repeat, true); await refuses(t.do('ID', 'finance', 'statement.import', { ...send, ext: 'BIG-2', lines: [...lines, lines[0]] }), 'INPUT')
+})
+
+const sales = 'Order ID,Order Status,Product ID,Variation ID,Quantity,Price,Ship by,Buyer,Phone\nS-1,To ship,P1,V1,2,"389,000",30/12/2026 17:00,Example Buyer,0800000000\nS-1,To ship,P2,,1,"100,000",30/12/2026 17:00,Example Buyer,0800000000\nS-2,Unpaid,P1,V1,1,"389,000",,Example Buyer,0800000000\nS-3,Cancelled,P1,V1,1,"389,000",,Example Buyer,0800000000\nS-4,To ship,P1,V1,1,"389,000",,Example Buyer,0800000000\nS-4,To ship,P2,,0,"100,000",,Example Buyer,0800000000'
+const chosen = { ...saleMap, order: 0, status: 1, item: 2, variation: 3, units: 4, amount: 5, due: 6, statuses: { 'To ship': 'new', Unpaid: 'skip', Cancelled: 'cancelled' } }, jakarta = (w: string) => new Date(w + '+07:00').toISOString()
+test('an order export becomes a file the server accepts, without buyer details and without half orders', () => {
+  const got = saleLines(readText(sales)[0].rows, 1, chosen, 'dmy', 'IDR', false, jakarta), csv = saleFile('shopee-id', 'SHOP-1', 'IDR', got.lines)
+  assert.deepEqual(got.lines.map((l: Row) => [l.order, l.line, l.units, l.amount, l.status]), [['S-1', 'row.P2.0', 1, 100000, 'new'], ['S-1', 'row.P1.V1', 2, 389000, 'new'], ['S-3', 'row.P1.V1', 1, 389000, 'cancelled']]); assert.equal(got.skipped, 1); assert.equal(got.left.length, 2)
+  assert.doesNotMatch(csv, /Example|0800/); const read = parseOrders(csv); assert.deepEqual(read.map(r => r.error), ['', '', '']); assert.equal(read[0].body!.line.deadline, Date.parse('2026-12-30T10:00:00Z'))
+})
+test('a price for the whole row is split, and one that does not divide is left out', () => {
+  const rows = readText('Order,Status,Item,Qty,Total\nA,To ship,P1,3,30.00\nB,To ship,P1,3,10.00\nC,Strange,P1,1,10.00')[0].rows, got = saleLines(rows, 1, { ...saleMap, order: 0, status: 1, item: 2, units: 3, amount: 4, whole: true, statuses: { 'To ship': 'new' } }, 'dmy', 'MYR', false, jakarta)
+  assert.deepEqual(got.lines.map((l: Row) => [l.order, l.amount]), [['A', 1000]]); assert.deepEqual(got.left.map((l: Row) => l.text[0]), ['B', 'C'])
+})
+test('two rows of one product keep their names when the export changes their order', () => {
+  const names = (body: string) => saleLines(readText('Order,Status,Item,Qty,Price\n' + body)[0].rows, 1, { ...saleMap, order: 0, status: 1, item: 2, units: 3, amount: 4, statuses: { 'To ship': 'new' } }, 'dmy', 'IDR', false, jakarta).lines
+  assert.deepEqual(names('A,To ship,P1,1,5000\nA,To ship,P1,2,5000'), names('A,To ship,P1,2,5000\nA,To ship,P1,1,5000'))
+})
+test('status words and times', () => {
+  assert.deepEqual(['To ship', 'Perlu Dikirim', 'Untuk dihantar', 'Batal', 'Belum Bayar', 'Selesai', 'Shipped', 'Other'].map(statusOf), ['new', 'new', 'new', 'cancelled', 'skip', 'skip', 'skip', ''])
+  assert.equal(timeOf('30/12/2026 05:30 PM', 'dmy'), '2026-12-30T17:30'); assert.equal(timeOf('2026-12-30', 'dmy'), '2026-12-30T23:59'); assert.equal(timeOf('30/12/2026 25:00', 'dmy'), null)
+})
+test('an order from an export is not booked again when it comes with the shop\'s own line numbers', async () => {
+  const row = (order: string, line: string, units = 1, status = '', rev = 1) => `shopee-id,${conn.shop},${order},${line},I1,${units},389000,IDR,,,,${rev},${status},`, conn = await t.db.one('SELECT * FROM connection WHERE id=?', t.w.ID.conn['shopee-id']) as Row, item = await t.db.one("SELECT item,variation FROM listing WHERE connection=? AND state='mapped'", conn.id) as Row
+  const of = async (order: string) => (await t.db.all('SELECT ext_line,state,order_id FROM ext_line WHERE ext_order=?', order)), send = (...a: Parameters<typeof row>) => load('ID', 'shopee-id', [row(...a).replace(',I1,', `,${item.item},`).replace(',IDR,,', `,IDR,${item.variation},`)])
+  await send('DUP-1', 'row.X.0'); const [first] = await of('DUP-1'); assert.equal(first.ext_line, 'row.X.0')
+  assert.deepEqual((await send('DUP-1', '900.0', 1, '', 5)).outcomes, { duplicate: 1 }); assert.deepEqual((await of('DUP-1')).map(x => ({ ...x })), [{ ...first, ext_line: '900.0' }])
+  assert.deepEqual((await send('DUP-1', 'row.X.0', 1, '', 2)).outcomes, { duplicate: 1 }); assert.equal((await of('DUP-1')).length, 1)
+  assert.deepEqual((await send('DUP-1', '900.0', 1, 'cancelled', 6)).outcomes, { cancelled: 1 })
+  await send('DUP-2', 'row.X.0'); assert.deepEqual((await send('DUP-2', '901.0', 2, '', 5)).outcomes, { 'held:LINE_SOURCE': 1 }); assert.equal((await of('DUP-2')).length, 1)
 })
