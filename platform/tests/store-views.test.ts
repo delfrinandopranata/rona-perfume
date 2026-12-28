@@ -29,8 +29,12 @@ test('dispatch, returns and shifts follow one pickup order and one counter sale'
   try {
     const w = t.w.ID, { o } = await t.web('ID', [{ sku: w.sku.S01, qty: 2 }])
     const row = () => t.view('ID', 'warehouse', 'dispatch').then(d => d.orders.find((x: any) => x.id === o.id))
-    assert.equal((await row()).to_pick, 2)
-    await t.pay('ID', o.id, 778000); await t.pick('ID', o.id); assert.deepEqual([(await row()).to_pick, (await row()).picked], [0, 2])
+    assert.equal((await row()).to_pick, 2); const walk = async (who = 'warehouse') => (await t.view('ID', who as any, 'round')).items; assert.equal((await walk()).length, 0, 'an unpaid order is not fetched')
+    await t.pay('ID', o.id, 778000)
+    // One line for a lot, however many orders need it. The soonest deadline is on top of the packing list.
+    const { o: next, q } = await t.web('ID', [{ sku: w.sku.S01, qty: 1 }]); await t.pay('ID', next.id, q.total); const [line1, ...rest] = await walk(); assert.equal(rest.length, 0); assert.equal(line1.units, 3); assert.deepEqual(line1.orders.map((x: any) => x.qty).sort(), [1, 2]); assert.equal((await walk('cashier2')).length, 0)
+    await t.db.batch([t.db.q('UPDATE orders SET expires=? WHERE id=?', t.now + 1000, next.id)]); assert.equal((await t.view('ID', 'warehouse', 'dispatch')).orders[0].id, next.id)
+    await t.pick('ID', o.id); assert.deepEqual((await walk()).map((x: any) => x.units), [1]); assert.equal((await row()).loose.length, 1); assert.deepEqual([(await row()).to_pick, (await row()).picked], [0, 2])
     // The second store's cashier has no view of the first store's work.
     assert.equal((await t.view('ID', 'cashier2', 'dispatch')).orders.length, 0)
     const s = await t.sale('ID', w.sku.S02), line = (await t.view('ID', 'cashier', 'order', { id: s.id })).lines[0].id
