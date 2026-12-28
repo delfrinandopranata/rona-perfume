@@ -263,7 +263,8 @@ export async function profile(env: Env, raw: any, now: number) {
   if (i.action === 'rename') { need(i.name, 'INPUT', 400); stmts.push(db.q('UPDATE customer SET name=? WHERE id=?', i.name, u.id)) }
   if (i.action === 'ask') { need(i.topic && i.note, 'INPUT', 400); await care('Customer: ' + i.topic, i.note, i.topic === 'reaction' ? 0 : 2) }
   if (i.action === 'erase' && !(await db.one("SELECT 1 FROM doc WHERE entity=? AND kind='care' AND state<>'closed' AND json_extract(data,'$.customer')=? AND json_extract(data,'$.topic')='Erasure request'", u.entity, u.id))) await care('Erasure request', 'Verify access, check retention, then erase', 3)
-  if (stmts.length) await db.batch(stmts)
+  // Staff may erase or merge this profile meanwhile. Nothing is written into one that is gone.
+  if (stmts.length) await db.batch([db.guard('PROFILE', "EXISTS(SELECT 1 FROM customer WHERE id=? AND state='active')", u.id), ...stmts])
   const [sums, entries, open, unit, credits, consents, saved, requests] = await Promise.all([
     db.all('SELECT kind,sum(delta) n FROM points WHERE entity=? AND customer=? GROUP BY kind', u.entity, u.id),
     db.all('SELECT delta,kind,at FROM points WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 20', u.entity, u.id),

@@ -1,7 +1,7 @@
 // Two people act on the same thing at once. Each pair is tried in both orders, with the first stopped just before its write.
 import { sweep } from '../../../platform/server/jobs.ts'
 import { DAY } from '../../../platform/server/core.ts'
-import { cancel, quote, submit } from '../../../platform/server/public.ts'
+import { cancel, profile, quote, submit } from '../../../platform/server/public.ts'
 import { applyImport } from '../../../platform/server/commands/channels.ts'
 import { act, meet, meetEarly, settle } from '../lib/meet.ts'
 import type { Act } from '../lib/meet.ts'
@@ -168,4 +168,13 @@ check('R103.1', 'two people who set the same hours of one adviser at once set th
 check('R004.1', 'two answers to one doubled barcode: the first stands and the second is told', async r => {
   fresh(r); const { sku } = r.w.ID, value = '8990000999991', add = async (target: string) => (await r.do('ID', 'buyer', 'alias.add', { kind: 'barcode', value, target })).id, a = await add(sku.S01), b = await add(sku.S02), keep = (who: string, id: string) => act(r, 'ID', who, 'alias.resolve', { keep: id, reason: 'Checked' })
   const x = await meet(r, keep('buyer', a), keep('studio', b)); assert.equal(x.second.code, 'done'); assert.equal(x.first.code, 'STALE'); assert.deepEqual((await r.db.all('SELECT id FROM alias WHERE value=? AND state=\'active\'', value)).map(y => y.id), [b])
+})
+check('R005.1', 'a customer who writes in the profile while it is erased leaves nothing behind', async r => {
+  fresh(r); const w = r.w.ID
+  for (const [n, body] of [{ action: 'rename', name: 'Ayu Lestari' }, { action: 'save', note: 'For my sister Dewi' }, { action: 'ask', topic: 'other', note: 'Call me, Ayu' }].entries()) {
+    const x = await r.web('ID', [{ sku: w.sku.S02, qty: 1 }], {}, { ...buyer, contact: `ayu${n}@example.test` }), secret = x.secret as string, id = (await one(r, 'SELECT customer FROM orders WHERE id=?', x.o.id)).customer, slug = (await one(r, 'SELECT slug FROM scent WHERE entity=? AND state=\'published\'', w.entity)).slug
+    await profile(r.env, { secret, action: 'consent', purpose: 'journal', channel: 'none', grant: true }, r.now)
+    const y = await meet(r, (env, now) => profile(env, { secret, ...body, ...(body.action === 'save' ? { slug } : {}) }, now), act(r, 'ID', 'care', 'customer.erase', { id, basis: 'Asked by phone' })); assert.equal(y.second.code, 'done', y.codes.join()); assert.equal(y.first.code, 'PROFILE')
+    assert.equal((await one(r, 'SELECT name FROM customer WHERE id=?', id)).name, ''); assert.equal((await one(r, "SELECT count(*) n FROM wear_note WHERE customer=? AND note<>''", id)).n, 0); assert.equal((await one(r, "SELECT count(*) n FROM doc WHERE kind='care' AND data LIKE '%Ayu%'")).n, 0)
+  }
 })
