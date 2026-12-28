@@ -2,14 +2,15 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { money } from '../lib/format.ts'
 import { Link } from '../lib/router.tsx'
-import { Badge, Button, cn } from '../ui/index.tsx'
+import { Badge, Button, cn, Notice } from '../ui/index.tsx'
 import { useShop } from './context.tsx'
 import { s } from './lang.ts'
 import type { Key } from './lang.ts'
+import { maxQty } from './lib/basket.ts'
 import { isSet, level, findItem } from './lib/catalogue.ts'
 import { perMl } from './lib/money.ts'
 import { strength } from './lib/search.ts'
-import type { Family, Item, Lang, Scent } from './lib/types.ts'
+import type { Family, Item, Lang, Line, Scent } from './lib/types.ts'
 
 // The liquid darkens from opening to dry-down. Every band also carries its name in text.
 export const liquid: Record<Family, [string, string, string]> = {
@@ -68,6 +69,16 @@ export function StorePick({ className, quiet }: { className?: string; quiet?: bo
 export function Elsewhere({ skus }: { skus: string[] }) {
   const { cat, scents, store, setStore } = useShop(), has = (at: string) => skus.every(k => { const i = findItem(scents, k); return i && level(i, at) !== 'none' }), other = !skus.length || has(store) ? undefined : cat.stores.find(x => has(x.id))
   return other ? <Button look="plain" className="justify-self-start" onClick={() => setStore(other.id)}>{s('else_at', { x: other.name })}</Button> : null
+}
+/** What to do about a line of the bag that this store cannot give: another size of the same scent with its own price, fewer, another store, or without it. Nothing changes until one is pressed, and every choice is priced again. */
+export function Instead({ line, withdrawn, quiet }: { line: Line; withdrawn?: boolean; quiet?: boolean }) {
+  const { scents, bags, market, store, storeName, currency, setQty, say } = useShop(), i = findItem(scents, line.sku), name = i ? `${i.name}, ${kindName(i)}` : s('gone'), have = (id: string) => bags[market].find(l => l.sku === id)?.qty ?? 0
+  const sizes = i ? scents.find(x => x.slug === i.slug)!.items.filter(x => x.id !== i.id && level(x, store) !== 'none' && have(x.id) + line.qty <= maxQty) : []
+  // The pressed button goes away with the fault, so the summary or the page takes the focus.
+  const done = () => (document.getElementById('sum') ?? document.getElementById('main'))?.focus()
+  const act = <div className="flex flex-wrap gap-2">{sizes.map(x => <Button key={x.id} look="plain" onClick={() => { setQty(line.sku, 0); setQty(x.id, have(x.id) + line.qty); say(s('swapped', { x: name, y: kindName(x) })); done() }}>{s('swap', { x: kindName(x), y: money(x.price * line.qty, currency) })}</Button>)}
+    {!quiet && <>{!withdrawn && line.qty > 1 && <Button look="plain" onClick={() => { setQty(line.sku, line.qty - 1); done() }}>{s('fewer', { n: line.qty - 1 })}</Button>}{!withdrawn && <Elsewhere skus={bags[market].map(l => l.sku)} />}<Button look="plain" onClick={() => { setQty(line.sku, 0); done() }}>{s('take_out', { x: name })}</Button></>}</div>
+  return quiet ? sizes.length > 0 && act : <Notice tone="bad" title={withdrawn ? s('out_gone', { x: name }) : s('out_t', { x: name, y: storeName })}><div className="grid gap-3"><p>{s('out_b')}</p>{act}</div></Notice>
 }
 /** Keeps the saved scents and the way to compare them on screen while the visitor is still choosing. */
 export function CompareBar() {

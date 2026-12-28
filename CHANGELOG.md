@@ -13,11 +13,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A guest who did not come can be marked with one press, which frees the place. It can be taken back while the place is free.
 - A visit page that is open shows the new time when the store moves the visit, and says so. The calendar entry says where to check the time.
 - Refills that nobody finished show on the start page of advisers and managers.
+- When a size sells out, the bag and the checkout name it and offer the other sizes of that scent with their price, fewer pieces, another store, or taking it out. Nothing is ordered until the customer presses the order button again.
 - Assembled sets can be taken apart again on the page of their lot. The vials go back into stock under the lots they came from, and the books follow.
 - A supplier's credit note can be recorded. It lowers the next payment to that supplier, or a bank line shows that the supplier paid it back. Goods that went back after their bill was paid are listed until their credit note is here.
 
 ### Fixed
 
+- A page that was reloaded while an order had no answer no longer sends a second order. It waits until the shop has said whether the first one arrived.
+- A bag no longer shows a product as in stock after the checkout has refused it for want of stock.
 - A manager can mark a claimed parcel as lost by the carrier. The buyer can then be paid back although nothing comes back, and the claim leaves the start page. A claimed parcel that turns up after all can be marked as delivered. Before, neither was possible.
 - A care request or a review goes back to everyone's start page when the person who took it has left or changed jobs. Before, nobody saw it any more.
 - Care requests and reviews start with the one due first, and the figures above the list count all of them. Before, a list of more than 100 left out the oldest.

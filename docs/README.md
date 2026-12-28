@@ -15,6 +15,7 @@ Every page, sorted by what you need it for. The four kinds come from [Diátaxis]
 - [Move old records out of the main database](build/HANDOFF.md#old-records)
 - [Publish from Cloudflare's build machine](build/HANDOFF.md#publishing-from-cloudflare)
 - [Test in Safari's engine](build/HANDOFF.md#safari)
+- [Show the returning shopper on a phone](operations/RETURNING_SHOPPER.md): a demo with made-up goods
 - [Run the release exercises](operations/ACCEPTANCE.md)
 - [Contribute a change](../CONTRIBUTING.md)
 
@@ -22,6 +23,7 @@ Every page, sorted by what you need it for. The four kinds come from [Diátaxis]
 
 - [Command line tools](reference/command-line.md)
 - [Accessibility checklist](reference/accessibility.md)
+- [What a real catalogue needs](reference/catalogue.md): what must exist before a scent can be sold in the web shop
 - [Platform contracts](platform/CONTRACTS.md): every command, read and record kind
 - [Delivery register](build/BACKLOG.md): the 30 modules, each with its brief
 - [Marketplace API facts](commerce/VENDOR_APIS.md)

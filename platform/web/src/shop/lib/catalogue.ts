@@ -12,6 +12,11 @@ export function group(items: Item[]): Scent[] {
   for (const s of out.values()) s.items.sort((a, b) => b.ml - a.ml)
   return [...out.values()]
 }
+/** A product that the server just refused for want of stock, in one store. */
+export interface Refused { sku: string; store: string; level: Level }
+/** How old the server's list of products may be, in milliseconds. */
+export const LIST_AGE = 600000
+export const corrected = (items: Item[], refused: Refused[]): Item[] => !refused.length ? items : items.map(i => { const mine = refused.filter(x => x.sku === i.id); return mine.length ? { ...i, stock: i.stock.map(x => ({ ...x, level: mine.find(y => y.store === x.store)?.level ?? x.level })) } : i })
 export const level = (item: Item, store: string): Level => item.stock.find(s => s.store === store)?.level ?? 'none'
 export const findItem = (all: Scent[], sku: string): Item | null => all.flatMap(s => s.items).find(i => i.id === sku) ?? null
 export const isSet = (s: Pick<Scent, 'family' | 'items'>): boolean => s.items.some(i => i.kind === 'kit')

@@ -42,9 +42,12 @@ export function addKey(visit: Store, kept: Store, h: Held, keep: boolean, ring: 
   write(to, names[ring], [h, ...held(read(to, names[ring])).filter(x => x.key !== h.key)])
 }
 /** An order that was sent but not yet answered. Only its key is kept, never the form. */
-export interface Pending { key: string; market: Market; /** The customer asked to keep the key on this device. */ keep?: boolean }
-export const loadPending = (visit: Store): Pending | null => { const p = read(visit, names.pending) as Pending | null; return p && typeof p.key === 'string' && readKey(p.key) ? p : null }
-export const savePending = (visit: Store, p: Pending | null) => write(visit, names.pending, p)
+export interface Pending { key: string; market: Market; /** The customer asked to keep the key on this device. */ keep?: boolean; /** When it was sent. */ at?: number }
+/** How long an order may still arrive after the page that sent it has gone. Until then "no such order" is not yet an answer. */
+export const landing = 15000
+/** Stays with the tab. Only when the customer asked to keep the key does it also outlive the tab, as the key itself would. */
+export const loadPending = (visit: Store, kept: Store): Pending | null => { for (const s of [visit, kept]) { const p = read(s, names.pending) as Pending | null; if (p && typeof p.key === 'string' && readKey(p.key)) return p } return null }
+export const savePending = (visit: Store, kept: Store, p: Pending | null) => { write(visit, names.pending, p); write(kept, names.pending, p?.keep ? p : null) }
 /** The country last visited, so opening the app again lands in the same shop. */
 export const loadMarket = (s: Store): Market => (read(s, names.market) === 'MY' ? 'MY' : 'ID')
 export const saveMarket = (s: Store, m: Market) => write(s, names.market, m === 'MY' ? m : null)
