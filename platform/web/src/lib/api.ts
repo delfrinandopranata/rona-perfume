@@ -17,7 +17,7 @@ const patience = (path: string) => /^staff\/(do\/(bank|import|connection|shipmen
 async function call(path: string, init?: RequestInit): Promise<any> {
   // The limit covers the whole answer. One that stops half-way is as lost as one that never came.
   const stop = new AbortController(), limit = setTimeout(() => stop.abort(), patience(path)); let r: Response, body: any
-  try { const url = '/api/v1/' + path; r = await ((!init && early(url)) || fetch(url, { credentials: 'same-origin', signal: stop.signal, ...init })); const text = await r.text(); try { body = JSON.parse(text) } catch { if (r.ok) throw Error('Cut off'); body = {} } } catch { heard(false); throw new ApiError('OFFLINE') } finally { clearTimeout(limit) }
+  try { const url = '/api/v1/' + path; r = await ((!init && early(url)) || fetch(url, { credentials: 'same-origin', signal: stop.signal, ...init })); const text = await r.text(); try { body = JSON.parse(text) } catch { if (r.ok) throw Error('Cut off'); body = {} } } catch { heard(false); throw new ApiError('OFFLINE', 0, { read: !init }) } finally { clearTimeout(limit) }
   heard(true); if (!r.ok) throw new ApiError(body.code ?? 'UNAVAILABLE', r.status, body.detail ?? { ref: body.ref }); return body
 }
 export const get = (path: string, q: Record<string, string | number | undefined> = {}) => { const s = new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString(); return call(path + (s ? '?' + s : '')) }

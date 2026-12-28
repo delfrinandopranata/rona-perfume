@@ -1,4 +1,4 @@
-# Opens the staff pages and makes one sale in the engine of Safari, as an iPhone, on the example company.
+# Opens the staff pages and works with them in the engine of Safari, as an iPhone, on the example company.
 # It runs beside the checks of a pull request and does not hold up its merge.
 # GitHub's standard runners cost nothing for a public repository. The simulator stops by itself if the repository is private.
 name: Safari
@@ -14,9 +14,12 @@ concurrency:
   cancel-in-progress: true
 jobs:
   staff:
-    name: Staff pages in Safari's engine
+    name: Safari's engine, ${{ matrix.flow }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix: { flow: [staff, iphone, offline] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -29,8 +32,9 @@ jobs:
       - name: Start the example company
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost
+          sudo cp "$RUNNER_TEMP/cert.pem" /usr/local/share/ca-certificates/rona-local.crt && sudo update-ca-certificates
           TLS="$RUNNER_TEMP" PORT=5443 nohup node platform/tools/dev.ts --dist > "$RUNNER_TEMP/server.log" 2>&1 &
           # The port is held before the company is filled, and a request made too early never gets an answer.
           for i in $(seq 60); do curl -ks -m 3 -o /dev/null https://localhost:5443/ && exit 0; sleep 2; done; cat "$RUNNER_TEMP/server.log"; exit 1
       - uses: delfrinandopranata/open-simulator@cdd07c18c4d8d3333f4287c007f2d5a6422e6b6c # v1
-        with: { target: browser, flow: platform/tests/flows/staff.yaml, retention-days: '7' }
+        with: { target: browser, flow: 'platform/tests/flows/${{ matrix.flow }}.yaml', artifact: 'open-simulator-${{ matrix.flow }}', retention-days: '7' }

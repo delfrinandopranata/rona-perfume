@@ -47,6 +47,10 @@ test('opening: the start page says the till is shut, and a half-finished count s
 test('the start page keeps its jobs in reach when the figures can not be read', async () => {
   const p = await person('cashier'); await p.route('**/api/v1/staff/console**', r => r.abort()); await p.reload(); await p.getByRole('navigation', { name: 'Start' }).getByRole('link', { name: 'Take goods back' }).waitFor(); await button(p, 'Try again').waitFor(); await wide(p); await p.context().close()
 })
+test('Rona opened without a server says what to do at the counter, and opens by itself when the server is back', async () => {
+  const p = await person('cashier'); await p.route('**/api/**', r => r.abort()); await p.reload(); await p.getByRole('heading', { name: 'Rona can’t be reached' }).waitFor(); assert.equal(await p.locator('main ol li').count(), 4); await wide(p)
+  await button(p, 'Try again').click(); await p.getByRole('heading', { name: 'Rona can’t be reached' }).waitFor(); await p.unroute('**/api/**'); await p.getByRole('navigation', { name: 'Start' }).waitFor({ timeout: 12000 }); await p.context().close()
+})
 for (const width of [390, 1024]) test(`a web order at ${width} px is announced, rings once the sound is on, and counts on the tab`, async () => {
   const f = await person('finance'), item = { market: 'MY', location: s.at, lines: [{ sku: s.sku, qty: 1 }], fulfil: 'pickup' }
   const order = async () => { const q = await send(f, 'shop/quote', item), o = await send(f, 'shop/order', { quote: q.id, secret: crypto.randomUUID() + crypto.randomUUID(), total: q.total, lang: 2, name: 'Aina', contact: 'aina@example.com', contact_kind: 'email' }); assert.ok(o.id, JSON.stringify([q, o])); const paid = await send(f, 'staff/do/tender.record', { order: o.id, kind: 'transfer', amount: q.total, reference: 'AL-' + o.id, evidence: 'provider_confirmed' }); assert.ok(paid.id ?? paid.ok ?? !paid.code, JSON.stringify(paid)) }

@@ -1,0 +1,48 @@
+# Work that a phone's own parts take part in, for open-simulator, in the engine of Safari: the camera, a list file, a pop-up with a day, a lost connection and a saved file.
+# .github/workflows/safari.yml runs it on a server of its own. Passed over: the certificate of the local server, and a viewport word that only Chrome knows.
+target: browser
+device: iPhone 17
+engine: webkit
+steps:
+  - language: en-GB
+  # A product is scanned with the camera, on a browser without a barcode reader of its own.
+  - open: https://localhost:5443/__dev/login?as=cashier&market=ID&to=/staff/till
+  - type: { text: '500000', into: Cash in the drawer, reveal: true }
+  - tap: { text: Open the till }
+  - waitFor: Scan the first product.
+  - camera: platform/tests/flows/sela-30.png
+  - tap: Scan with the camera
+  - waitFor: One more Sela 30 ml
+  - tap: Done scanning
+  - tap: Cash, exact amount
+  - tap: Complete sale
+  - waitFor: Sale complete
+  # Without a connection the till says so and keeps what it holds.
+  - tap: Next sale
+  - waitFor: Scan the first product.
+  - tap: Bara 50 ml
+  - waitFor: One more Bara 50 ml
+  - network: offline
+  - tap: One more Bara 50 ml
+  - waitFor: No connection, so this could not be loaded.
+  - network: online
+  - waitFor: { text: Rp 1.378.000, timeout: 20000 }
+  # Requests that were lost while the connection was off.
+  - assertNoErrors: { except: [certificate, interactive-widget, /api/v1/staff/, INTERNET_DISCONNECTED] }
+  # A price list from a file, for a day to come.
+  - open: https://localhost:5443/__dev/login?as=finance&market=ID&to=/staff/prices
+  - tap: Bring in a price list
+  - upload: { text: File, file: platform/tests/flows/prices.csv }
+  - waitFor: 2 prices change, 0 stay the same.
+  - scrollTo: Reason
+  - type: { text: New season, into: Reason, reveal: true }
+  - type: { text: 2030-01-02T08:00, into: Takes effect, reveal: true }
+  - tap: { text: Reason }
+  - key: enter
+  - waitFor: 2 prices are set.
+  # The sale is in the figures, and they can be saved as a file.
+  - open: https://localhost:5443/staff/performance
+  - scrollTo: Sales by channel
+  - download: { text: Download CSV, contains: '429000' }
+  - assertNoErrors: { except: [certificate, interactive-widget] }
+  - screenshot: performance

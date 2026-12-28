@@ -1,5 +1,5 @@
 // Choosing a report file and saying which of its columns is what. The first lines and the totals show what will be sent.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { date, fromWall, homeZone, money, num, volume } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
@@ -7,6 +7,7 @@ import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
 import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, packLines, priceLines, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest, trackLines } from './report.ts'
 import type { BankMap, Cell, Goods, GoodsMap, Left, Order, Pack, PackMap, PayMap, Priced, SaleMap, Sheet, Wish } from './report.ts'
 
+// Each form below guesses its columns in a layout effect, so the person never sees them empty for a moment first.
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
 /** The file, its sheet and the row with the column names. */
 export function ReportFile({ onData, what }: { onData: (d: Loaded | null) => void; what?: string }) {
@@ -30,7 +31,7 @@ function LeftOut({ left, ok, onOk }: { left: Left[]; ok: boolean; onOk: (v: bool
 export interface BankRows { rows: { day: string; reference: string; amount: number }[]; ready: boolean; head: string[]; map: unknown }
 export function BankColumns({ data, currency, onRows }: { data: Loaded; currency: string; onRows: (r: BankRows) => void }) {
   const { rows, from, head } = data, [two, setTwo] = useState(false), [map, setMap] = useState<BankMap>(bankMap), [order, setOrder] = useState<Order>('dmy'), [ok, setOk] = useState(false), put = (o: Partial<BankMap>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const was = recall<{ two: boolean; map: BankMap; order: Order }>('bank', head); setOk(false); if (was) { setTwo(was.two); setMap(was.map); setOrder(was.order); return }
     const into = suggest(head, /kredit|credit|masuk|deposit/i), out = suggest(head, /debi?t|debet|keluar|withdraw/i), both = into >= 0 && out >= 0 && into !== out; setTwo(both); setOrder('dmy')
     setMap({ day: suggest(head, /\b(tgl|tanggal|tarikh|date)\b/i), ref: suggest(head, /keterangan|uraian|deskripsi|description|butiran|remark|detail|reference|referensi|rujukan/i), amount: both ? -1 : suggest(head, /^(?!.*(saldo|balance|baki)).*(mutasi|nominal|jumlah|amount|amaun)/i), mark: both ? -1 : into === out ? into : -1, into: both ? into : -1, out: both ? out : -1 })
@@ -50,7 +51,7 @@ export function BankColumns({ data, currency, onRows }: { data: Loaded; currency
 export interface PayRows { lines: { order: string; kind: string; amount: number }[]; ready: boolean; head: string[]; map: unknown }
 export function PayColumns({ data, currency, kinds, onRows }: { data: Loaded; currency: string; kinds: [string, string][]; onRows: (r: PayRows) => void }) {
   const { rows, from, head } = data, [wide, setWide] = useState(true), [map, setMap] = useState<PayMap>(payMap), [ok, setOk] = useState(false), put = (o: Partial<PayMap>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const was = recall<{ wide: boolean; map: PayMap }>('payout', head); setOk(false); if (was) { setWide(was.wide); setMap(was.map); return }
     const type = suggest(head, /fee name|transaction type|jenis|tipe|\btype\b/i), amount = suggest(head, /^(jumlah|amount|nominal|amaun)\b/i), long = type >= 0 && amount >= 0
     setWide(!long); setMap({ ...payMap, order: suggest(head, /(pesanan|order).*(id|no|number|sn)\b|(no|nomor|nombor|id)\b.*(pesanan|order)|^pesanan$|^order$/i), ...(long ? { type, amount } : {}) })
@@ -72,7 +73,7 @@ export interface SaleRows { csv: string; lines: number; ready: boolean; head: st
 export function SaleColumns({ data, shop, currency, onRows }: { data: Loaded; shop: { route: string; shop: string; provider: string }; currency: string; onRows: (r: SaleRows) => void }) {
   const { rows, from, head } = data, [map, setMap] = useState<SaleMap>(saleMap), [order, setOrder] = useState<Order>('dmy'), [ok, setOk] = useState(false), put = (o: Partial<SaleMap>) => { setOk(false); setMap(m => ({ ...m, ...o })) }, pickup = shop.provider === 'blibli', use = 'orders.' + shop.provider
   const told = (at: number) => at < 0 ? [] : [...new Set(rows.slice(from).map(r => String(r[at] ?? '').trim()).filter(Boolean))].slice(0, 40), guess = (at: number, was: Record<string, string> = {}) => Object.fromEntries(told(at).map(s => [s, was[s] ?? statusOf(s)]))
-  useEffect(() => {
+  useLayoutEffect(() => {
     const was = recall<{ map: SaleMap; order: Order }>(use, head); setOk(false); if (was) { setMap({ ...was.map, statuses: guess(was.map.status, was.map.statuses) }); setOrder(was.order); return }
     const status = suggest(head, /^(order )?status|status (pesanan|order)/i); setOrder('dmy')
     setMap({ ...saleMap, status, statuses: guess(status), order: suggest(head, /(pesanan|order).*(id|no|number|sn)\b|(no|nomor|nombor|id)\b.*(pesanan|order)/i), item: suggest(head, /(product|item|produk).*(id|sku)\b|\bsku\b/i), variation: suggest(head, /(variation|variasi|sku|model).*\bid\b/i), units: suggest(head, /quantity|jumlah|kuantiti|\bqty\b/i), due: suggest(head, /ship.*(by|before|deadline)|(batas|tarikh akhir|sebelum).*(kirim|hantar)/i), pickup: pickup ? suggest(head, /pick ?up/i) : -1 })
@@ -95,7 +96,7 @@ export interface GoodsRows { lines: Goods[]; ready: boolean; head: string[]; map
 /** A shop's product list, with our own code beside each item. */
 export function GoodsColumns({ data, provider, currency, onRows }: { data: Loaded; provider: string; currency: string; onRows: (r: GoodsRows) => void }) {
   const { rows, from, head } = data, [map, setMap] = useState<GoodsMap>(goodsMap), [ok, setOk] = useState(false), use = 'goods.' + provider, pickup = provider === 'blibli'
-  useEffect(() => {
+  useLayoutEffect(() => {
     setOk(false); setMap(recall<GoodsMap>(use, head) ?? { ...goodsMap, item: suggest(head, /(product|produk|item).*\bid\b/i), variation: suggest(head, /(variation|variasi|\bsku|model).*\bid\b/i), title: suggest(head, /(product|produk|item).*(name|nama)|nama (produk|barang)/i), option: suggest(head, /(variation|variasi|model).*(name|nama)|nama variasi/i), code: suggest(head, /seller ?sku|sku (penjual|induk|ref)|kod(e)? variasi/i), price: suggest(head, /price|harga/i), pickup: pickup ? suggest(head, /pick ?up/i) : -1 })
   }, [data, provider])
   const set = map.item >= 0 && map.code >= 0 && map.title >= 0, got = useMemo(() => set ? goodsLines(rows, from, map, currency) : { lines: [], left: [] }, [data, map, set, currency]), ready = set && got.lines.length > 0 && (ok || !got.left.length)
@@ -110,7 +111,7 @@ export interface Wanted { name: string; label: string; needed: boolean; form?: '
 /** Any sheet, with its columns under our names. */
 export function AnyColumns({ data, use, wanted, currency, onText }: { data: Loaded; use: string; wanted: Wanted[]; currency: string; onText: (text: string, map: unknown) => void }) {
   const { rows, from, head } = data, [map, setMap] = useState<Record<string, number>>({}), [order, setOrder] = useState<Order>('dmy'), plain = (x: string) => x.toLowerCase().replace(/[^\p{L}\d]+/gu, '_')
-  useEffect(() => {
+  useLayoutEffect(() => {
     const was = recall<Record<string, number>>(use, head); if (was) return setMap(was); const taken = new Set<number>(), take = (i: number) => { const n = taken.has(i) ? -1 : i; taken.add(n); return n }
     // Our own names and labels first, so that a likeness never takes a column that is named exactly.
     const exact = Object.fromEntries(wanted.map(w => [w.name, take(head.findIndex(h => [w.name, plain(w.label)].includes(plain(h))))])); setMap(Object.fromEntries(wanted.map(w => [w.name, exact[w.name] >= 0 || !w.like ? exact[w.name] : take(suggest(head, w.like))])))
@@ -123,7 +124,7 @@ export function AnyColumns({ data, use, wanted, currency, onText }: { data: Load
 /** A payment provider's report ticks the payments that it names. */
 export function PaidColumns({ data, paid, currency, onIds }: { data: Loaded; paid: { id: string; reference: string; amount: number }[]; currency: string; onIds: (ids: string[]) => void }) {
   const { rows, from, head } = data, [map, setMap] = useState({ ref: -1, amount: -1 }), got = useMemo(() => map.ref < 0 ? null : named(rows, from, map, paid, currency), [data, map, currency])
-  useEffect(() => setMap(recall<typeof map>('paid', head) ?? { ref: suggest(head, /\b(rrn|reference|referensi|rujukan|ref)\b/i), amount: suggest(head, /^(?!.*(net|bersih|fee|mdr|biaya)).*(amount|nominal|jumlah|amaun|gross)/i) }), [data])
+  useLayoutEffect(() => setMap(recall<typeof map>('paid', head) ?? { ref: suggest(head, /\b(rrn|reference|referensi|rujukan|ref)\b/i), amount: suggest(head, /^(?!.*(net|bersih|fee|mdr|biaya)).*(amount|nominal|jumlah|amaun|gross)/i) }), [data])
   useEffect(() => { if (got) { onIds(got.ids); if (got.ids.length) remember('paid', head, map) } }, [got])
   const some = (xs: string[]) => xs.slice(0, 8).join(', ') + (xs.length > 8 ? ' ' + t('rp.others', { n: num(xs.length - 8) }) : '')
   return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.payref')} head={head} value={map.ref} onChange={ref => setMap(m => ({ ...m, ref }))} /><Column label={t('rp.paygross')} optional head={head} value={map.amount} onChange={amount => setMap(m => ({ ...m, amount }))} /></div>
@@ -134,7 +135,7 @@ export interface PriceRows { changes: (Priced & { amount: number })[]; ready: bo
 /** A price list. The largest changes come first, because a slip in a column or a zero shows there. */
 export function PriceColumns({ data, items, currency, name, onRows }: { data: Loaded; items: Priced[]; currency: string; name: (id: string) => string; onRows: (r: PriceRows) => void }) {
   const { rows, from, head } = data, [map, setMap] = useState({ code: -1, price: -1 }), [ok, setOk] = useState(false), put = (o: Partial<typeof map>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
-  useEffect(() => { setOk(false); setMap(recall<typeof map>('prices', head) ?? { code: suggest(head, /\b(sku|kode|kod|code)\b/i), price: suggest(head, /harga|price/i) }) }, [data])
+  useLayoutEffect(() => { setOk(false); setMap(recall<typeof map>('prices', head) ?? { code: suggest(head, /\b(sku|kode|kod|code)\b/i), price: suggest(head, /harga|price/i) }) }, [data])
   const set = map.code >= 0 && map.price >= 0, got = useMemo(() => set ? priceLines(rows, from, map, items, currency) : { changes: [], same: 0, left: [] }, [data, map, set, items, currency]), ready = set && got.changes.length > 0 && (ok || !got.left.length)
   useEffect(() => onRows({ changes: got.changes, ready, head, map }), [got, ready])
   const far = (c: Priced & { amount: number }) => c.now ? Math.abs(Math.log(c.amount / c.now)) : Infinity
@@ -146,7 +147,7 @@ export function PriceColumns({ data, items, currency, name, onRows }: { data: Lo
 /** An order sheet: product, quantity and, where it has one, the cost. */
 export function OrderColumns({ data, items, currency, onRows }: { data: Loaded; items: { id: string; code: string }[]; currency: string; onRows: (r: { lines: Wish[]; ready: boolean; head: string[]; map: unknown }) => void }) {
   const { rows, from, head } = data, [map, setMap] = useState({ code: -1, units: -1, cost: -1 }), [ok, setOk] = useState(false), put = (o: Partial<typeof map>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
-  useEffect(() => { setOk(false); setMap(recall<typeof map>('order', head) ?? { code: suggest(head, /\b(sku|kode|kod|code)\b/i), units: suggest(head, /qty|jumlah|bilangan|kuantiti|quantity|units/i), cost: suggest(head, /biaya|modal|kos|cost|harga|price/i) }) }, [data])
+  useLayoutEffect(() => { setOk(false); setMap(recall<typeof map>('order', head) ?? { code: suggest(head, /\b(sku|kode|kod|code)\b/i), units: suggest(head, /qty|jumlah|bilangan|kuantiti|quantity|units/i), cost: suggest(head, /biaya|modal|kos|cost|harga|price/i) }) }, [data])
   const set = map.code >= 0 && map.units >= 0, got = useMemo(() => set ? orderLines(rows, from, map, items, currency) : { lines: [], left: [], skipped: 0 }, [data, map, set, items, currency]), many = got.lines.length > 300, ready = set && got.lines.length > 0 && !many && (ok || !got.left.length)
   useEffect(() => onRows({ lines: got.lines, ready, head, map }), [got, ready])
   return <><div className="grid gap-4 sm:grid-cols-3"><Column label={t('rp.code')} head={head} value={map.code} onChange={code => put({ code })} /><Column label={t('f.ordered')} head={head} value={map.units} onChange={units => put({ units })} /><Column label={t('f.unit_cost')} head={head} value={map.cost} onChange={cost => put({ cost })} optional /></div>
@@ -156,7 +157,7 @@ export function OrderColumns({ data, items, currency, onRows }: { data: Loaded; 
 /** A packing list for one order. More than the order waits for is never received. */
 export function PackColumns({ data, items, onRows }: { data: Loaded; items: { sku: string; code: string; due: number }[]; onRows: (r: { lots: Pack[]; ready: boolean; head: string[]; map: unknown }) => void }) {
   const { rows, from, head } = data, [map, setMap] = useState<PackMap>({ code: -1, lot: -1, good: -1, damaged: -1, expiry: -1 }), [order, setOrder] = useState<Order>('dmy'), [ok, setOk] = useState(false), put = (o: Partial<PackMap>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
-  useEffect(() => { setOk(false); setMap(recall<PackMap>('pack', head) ?? { code: suggest(head, /\bsku\b|(kode|kod|code).*(produk|product|item|barang)|(produk|product|item|barang).*(kode|kod|code)/i), lot: suggest(head, /\b(lot|batch|bets|kelompok)\b/i), damaged: suggest(head, /rusak|rosak|damage/i), good: head.findIndex(h => /qty|jumlah|bilangan|kuantiti|quantity|units|baik|good/i.test(h) && !/rusak|rosak|damage/i.test(h)), expiry: suggest(head, /expir|kedaluwarsa|kadaluarsa|luput|\bexp\b/i) }) }, [data])
+  useLayoutEffect(() => { setOk(false); setMap(recall<PackMap>('pack', head) ?? { code: suggest(head, /\bsku\b|(kode|kod|code).*(produk|product|item|barang)|(produk|product|item|barang).*(kode|kod|code)/i), lot: suggest(head, /\b(lot|batch|bets|kelompok)\b/i), damaged: suggest(head, /rusak|rosak|damage/i), good: head.findIndex(h => /qty|jumlah|bilangan|kuantiti|quantity|units|baik|good/i.test(h) && !/rusak|rosak|damage/i.test(h)), expiry: suggest(head, /expir|kedaluwarsa|kadaluarsa|luput|\bexp\b/i) }) }, [data])
   const [days, slash] = dates(rows, from, map.expiry, order), set = map.code >= 0 && map.lot >= 0 && map.good >= 0, got = useMemo(() => set ? packLines(rows, from, map, days, items) : null, [data, map, days, set, items]), many = !!got && got.lots.length > 300, ready = !!got?.lots.length && !many && !got.over.length && (ok || !got.left.length)
   useEffect(() => onRows({ lots: got?.lots ?? [], ready, head, map }), [got, ready])
   return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.code')} head={head} value={map.code} onChange={code => put({ code })} /><Column label={t('f.lot')} head={head} value={map.lot} onChange={lot => put({ lot })} /><Column label={t('rp.good')} head={head} value={map.good} onChange={good => put({ good })} /><Column label={t('rp.damaged')} head={head} value={map.damaged} onChange={damaged => put({ damaged })} optional /><Column label={t('f.expiry')} head={head} value={map.expiry} onChange={expiry => put({ expiry })} optional />{slash && <Days value={order} onChange={setOrder} />}</div>
@@ -166,7 +167,7 @@ export function PackColumns({ data, items, onRows }: { data: Loaded; items: { sk
 /** Tracking numbers. A shop's report usually lists every order, so rows without a waiting parcel are told but do not stop the rest. */
 export function TrackColumns({ data, parcels, onRows }: { data: Loaded; parcels: { id: string; number: string; ext?: string | null }[]; onRows: (r: { lines: { id: string; number: string; tracking: string }[]; ready: boolean; head: string[]; map: unknown }) => void }) {
   const { rows, from, head } = data, [map, setMap] = useState({ order: -1, tracking: -1 }), [ok, setOk] = useState(false), put = (o: Partial<typeof map>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
-  useEffect(() => { setOk(false); setMap(recall<typeof map>('track', head) ?? { order: suggest(head, /order|pesanan/i), tracking: suggest(head, /resi|tracking|awb|consignment|penjejakan/i) }) }, [data])
+  useLayoutEffect(() => { setOk(false); setMap(recall<typeof map>('track', head) ?? { order: suggest(head, /order|pesanan/i), tracking: suggest(head, /resi|tracking|awb|consignment|penjejakan/i) }) }, [data])
   const set = map.order >= 0 && map.tracking >= 0, got = useMemo(() => set ? trackLines(rows, from, map, parcels) : { lines: [], left: [] }, [data, map, set, parcels]), ready = set && got.lines.length > 0 && (ok || !got.left.length)
   useEffect(() => onRows({ lines: got.lines, ready, head, map }), [got, ready])
   return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.orderno')} head={head} value={map.order} onChange={order => put({ order })} /><Column label={t('f.tracking')} head={head} value={map.tracking} onChange={tracking => put({ tracking })} /></div>
