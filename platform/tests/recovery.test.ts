@@ -10,7 +10,8 @@ import { blank, open, statements } from './rig.ts'
 test('R013 a paid binding, a trial, an unknown host or an unproven plan stops the release', () => {
   const ok = parse(String(readFileSync(import.meta.dirname + '/../wrangler.example.jsonc'))); assert.deepEqual(checkConfig(ok), [])
   for (const extra of [{ r2_buckets: [] }, { ai: {} }, { queues: {} }, { limits: { cpu_ms: 50 } }, { observability: { logpush: true } }, { routes: ['shop.example'] }]) assert.equal(checkConfig({ ...ok, ...extra }).length, 1)
-  assert.equal(checkConfig({ ...ok, vars: { PROFILE: 'live' } }).length, 1); assert.equal(checkConfig({ ...ok, name: 'the-indo-kopi' }).length, 1)
+  assert.equal(checkConfig({ ...ok, vars: { PROFILE: 'live' } }).length, 1); for (const name of ['the-indo-kopi', 'rona-synthetic']) assert.equal(checkConfig({ ...ok, name }).length, 1)
+  assert.deepEqual(checkConfig({ ...ok, vars: { ...ok.vars, ORIGIN: 'https://rona.example.workers.dev' } }), []); assert.equal(checkConfig({ ...ok, vars: { ...ok.vars, ORIGIN: 'https://rona-synthetic.example.workers.dev' } }).length, 1)
   assert(checkSource('x', "await fetch('https://api.example.com')").length); assert(checkMigration('x', 'DROP TABLE stock').length)
   const now = Date.parse('2026-12-25T00:00:00Z'); assert(checkPlan(null, now).length); assert(checkPlan({ workers_plan: 'paid', checked_at: '2026-12-24' }, now).length); assert(checkPlan({ workers_plan: 'free', checked_at: '2026-12-01' }, now).length); assert.deepEqual(checkPlan({ workers_plan: 'free', checked_at: '2026-12-24' }, now), [])
 })
