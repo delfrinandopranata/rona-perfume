@@ -166,5 +166,6 @@ steps:
   - tap: Cash, exact amount
   - tap: Complete sale
   - waitFor: Sale complete
-  - screenshot: sale
   - assertNoErrors: { except: [certificate, interactive-widget] }
+  # Last, because in Safari's engine a screenshot adds a style of its own, which the site's policy refuses.
+  - screenshot: sale
