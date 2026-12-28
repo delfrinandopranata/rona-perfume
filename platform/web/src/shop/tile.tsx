@@ -7,21 +7,21 @@ import { useShop } from './context.tsx'
 import { s } from './lang.ts'
 import { isSet } from './lib/catalogue.ts'
 import { strength } from './lib/search.ts'
-import type { Scent } from './lib/types.ts'
+import type { Item, Scent } from './lib/types.ts'
 import { AddButton, Stock, Vial, kindName } from './parts.tsx'
 import { Bottle, Spot, Word, fieldOf } from './stage.tsx'
 
-export const Poster = ({ scent, eager, heading, className }: { scent: Scent; eager?: boolean; heading: 'h2' | 'h3'; className?: string }) => <Link href={useShop().to('scent', scent.slug)} data-field={fieldOf(scent)} className={cn('group @container relative block aspect-[5/4] overflow-clip bg-(--field) sm:aspect-[4/5]', className)}>
+export const Poster = ({ scent, kind, eager, heading, className }: { scent: Scent; kind?: Item['kind']; eager?: boolean; heading: 'h2' | 'h3'; className?: string }) => <Link href={useShop().to('scent', scent.slug)} data-field={fieldOf(scent)} className={cn('group @container relative block aspect-[5/4] overflow-clip bg-(--field) sm:aspect-[4/5]', className)}>
   {!scent.own && <Spot family={scent.family} className="top-[-14%] right-[-12%] w-[62%] transition-transform duration-700 ease-pour group-hover:scale-105" />}
   <Word as={heading} name={scent.name} share={92} high="100cqi" className={scent.own ? 'absolute inset-x-0 top-[6%]' : 'absolute bottom-[21%] left-[4%] tight:bottom-[34%]'} />
-  {scent.own ? <Bottle scent={scent} sizes="(min-width: 1024px) 24vw, (min-width: 640px) 36vw, 60vw" eager={eager} className={cn('absolute bottom-[7%] left-1/2 -translate-x-1/2 transition-transform duration-700 ease-pour group-hover:-translate-y-[3%]', isSet(scent) ? 'h-[74%]' : 'h-[70%] sm:h-[64%]')} />
+  {scent.own ? <Bottle scent={scent} kind={kind} sizes="(min-width: 1024px) 24vw, (min-width: 640px) 36vw, 60vw" eager={eager} className={cn('absolute bottom-[7%] left-1/2 -translate-x-1/2 transition-transform duration-700 ease-pour group-hover:-translate-y-[3%]', isSet(scent) ? 'h-[74%]' : 'h-[70%] sm:h-[64%]')} />
     : <span className="absolute bottom-[8%] left-[4%] text-(--on)">{scent.house}</span>}
 </Link>
 /** One scent in the collection: its colour and bottle, how it opens and settles, then what it costs. */
-export function ScentTile({ scent, eager, note, heading = 'h2' }: { scent: Scent; eager?: boolean; note?: ReactNode; heading?: 'h2' | 'h3' }) {
-  const { route, currency, list, toggle } = useShop(), main = scent.items[0]!, vial = scent.items.find(i => i.kind === 'vial'), on = list.includes(scent.slug)
+export function ScentTile({ scent, item, eager, note, heading = 'h2' }: { scent: Scent; /** The size it sells, where not the first. */ item?: Item; eager?: boolean; note?: ReactNode; heading?: 'h2' | 'h3' }) {
+  const { route, currency, list, toggle } = useShop(), main = item ?? scent.items[0]!, vial = scent.items.find(i => i.kind === 'vial'), on = list.includes(scent.slug)
   return <article data-scent={scent.slug} className="flex min-w-0 flex-col gap-4">
-    <Poster scent={scent} eager={eager} heading={heading} />
+    <Poster scent={scent} kind={main.kind} eager={eager} heading={heading} />
     {note}
     <Vial scent={scent} lang={route.lang} />
     <div className="mt-auto grid gap-2">
