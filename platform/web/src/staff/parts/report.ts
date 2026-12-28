@@ -171,6 +171,69 @@ export function goodsLines(rows: Cell[][], from: number, map: GoodsMap, currency
   })
   return { lines: [...lines.values()], left }
 }
+/** Rows of any sheet under our own column names, as text the setup page reads. A sum or a day that can't be read stays as it is, so the check names it. */
+export function renamed(rows: Cell[][], from: number, map: Record<string, number>, forms: Record<string, 'cash' | 'day'>, order: Order, currency: string): string {
+  const used = Object.entries(map).filter(([, i]) => i >= 0), quote = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v
+  const say = (name: string, c: Cell) => { if (c === '') return ''; const n = forms[name] === 'cash' ? amountOf(c, currency) : null; return forms[name] === 'day' ? dayOf(c, order) ?? String(c) : n === null ? String(c) : currency === 'IDR' ? String(n) : (n / 100).toFixed(2) }
+  return used.length ? [used.map(([k]) => k), ...rows.slice(from).map(r => used.map(([k, i]) => quote(say(k, r[i] ?? ''))))].map(r => r.join(',')).join('\n') : ''
+}
+/** The payments that a provider's report names. One whose amount differs is told apart and not taken. */
+export function named(rows: Cell[][], from: number, map: { ref: number; amount: number }, paid: { id: string; reference: string; amount: number }[], currency: string): { ids: string[]; unknown: string[]; differ: string[] } {
+  const plain = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, ''), of = new Map<string, typeof paid>(), ids = new Set<string>(), unknown = new Set<string>(), differ = new Set<string>(); for (const p of paid) { const k = plain(p.reference); if (k) of.set(k, [...of.get(k) ?? [], p]) }
+  for (const r of rows.slice(from)) {
+    const ref = exact(r[map.ref]); if (!plain(ref)) continue; const hits = of.get(plain(ref)) ?? [], n = map.amount >= 0 ? amountOf(r[map.amount] ?? '', currency) : null, fit = map.amount >= 0 ? hits.filter(p => p.amount === n) : hits
+    if (fit.length === 1) ids.add(fit[0].id); else (hits.length ? differ : unknown).add(ref)
+  }
+  return { ids: [...ids], unknown: [...unknown], differ: [...differ] }
+}
+export interface Priced { id: string; code: string; now: number | null }
+/** A price list against the prices that count now. Only changes are taken; a code that is not ours, comes twice or has no price that can be read is told. */
+export function priceLines(rows: Cell[][], from: number, map: { code: number; price: number }, items: Priced[], currency: string): { changes: (Priced & { amount: number })[]; same: number; left: Left[] } {
+  const of = new Map(items.map(k => [k.code.toUpperCase(), k])), changes: (Priced & { amount: number })[] = [], left: Left[] = [], seen = new Set<string>(); let same = 0
+  rows.slice(from).forEach((r, i) => {
+    const k = of.get(exact(r[map.code]).toUpperCase()), n = filled(r, map.price) ? amountOf(r[map.price], currency) : null
+    if (!k || !n || n < 0 || seen.has(k.id)) return void left.push({ row: from + i + 1, text: said(r) })
+    seen.add(k.id); if (n === k.now) same++; else changes.push({ ...k, amount: n })
+  })
+  return { changes, same, left }
+}
+export interface Wish { sku: string; ordered: number; unit_cost?: number }
+/** An order sheet. A supplier often lists every product, so a row without a quantity is passed over. A cost that is not in the sheet stays open. */
+export function orderLines(rows: Cell[][], from: number, map: { code: number; units: number; cost: number }, items: { id: string; code: string }[], currency: string): { lines: Wish[]; left: Left[]; skipped: number } {
+  const of = new Map(items.map(k => [k.code.toUpperCase(), k.id])), lines: Wish[] = [], left: Left[] = [], seen = new Set<string>(); let skipped = 0
+  rows.slice(from).forEach((r, i) => {
+    const units = filled(r, map.units) ? Number(r[map.units]) : 0; if (units === 0) return void skipped++
+    const sku = of.get(exact(r[map.code]).toUpperCase()), cost = filled(r, map.cost) ? amountOf(r[map.cost], currency) : undefined
+    if (!sku || seen.has(sku) || !Number.isInteger(units) || units < 0 || units > 1_000_000 || cost === null || cost! < 0) return void left.push({ row: from + i + 1, text: said(r) })
+    seen.add(sku); lines.push({ sku, ordered: units, ...(cost === undefined ? {} : { unit_cost: cost }) })
+  })
+  return { lines, left, skipped }
+}
+export interface PackMap { code: number; lot: number; good: number; damaged: number; expiry: number }
+export interface Pack { sku: string; code: string; good: number; damaged: number; expiry?: string }
+/** A packing list against what one order still waits for. Two cartons of one lot count together. A lot with two dates, or a product that the order does not wait for, is told. */
+export function packLines(rows: Cell[][], from: number, map: PackMap, order: Order, items: { sku: string; code: string; due: number }[]): { lots: Pack[]; left: Left[]; over: string[]; units: number; waits: number } {
+  const of = new Map(items.map(k => [k.code.toUpperCase(), k])), lots = new Map<string, Pack>(), left: Left[] = [], sum = new Map<string, number>()
+  rows.slice(from).forEach((r, i) => {
+    const k = of.get(exact(r[map.code]).toUpperCase()), code = exact(r[map.lot]), good = filled(r, map.good) ? Number(r[map.good]) : 0, damaged = filled(r, map.damaged) ? Number(r[map.damaged]) : 0, expiry = filled(r, map.expiry) ? dayOf(r[map.expiry], order) : undefined
+    const was = lots.get(k?.sku + ' ' + code); if (!k || !code || code.length > 64 || ![good, damaged].every(n => Number.isInteger(n) && n >= 0) || !(good + damaged) || expiry === null || was && was.expiry !== expiry) return void left.push({ row: from + i + 1, text: said(r) })
+    lots.set(k.sku + ' ' + code, { sku: k.sku, code, good: good + (was?.good ?? 0), damaged: damaged + (was?.damaged ?? 0), ...(expiry ? { expiry } : {}) }); sum.set(k.sku, (sum.get(k.sku) ?? 0) + good + damaged)
+  })
+  const units = [...sum.values()].reduce((a, n) => a + n, 0)
+  return { lots: [...lots.values()], left, over: items.filter(k => (sum.get(k.sku) ?? 0) > k.due).map(k => k.code), units, waits: items.reduce((a, k) => a + k.due, 0) - units }
+}
+/** Tracking numbers from a courier or a shop, by our order number or the shop's. An order with two open parcels, or a number that comes twice, is left to a person. */
+export function trackLines(rows: Cell[][], from: number, map: { order: number; tracking: number }, parcels: { id: string; number: string; ext?: string | null }[]): { lines: { id: string; number: string; tracking: string }[]; left: Left[] } {
+  const of = new Map<string, typeof parcels>(), used = new Map<string, number>(), lines: { id: string; number: string; tracking: string }[] = [], left: Left[] = [], seen = new Set<string>()
+  for (const p of parcels) for (const n of [p.number, ...(p.ext ?? '').split(',')]) if (n) of.set(n.toUpperCase(), [...of.get(n.toUpperCase()) ?? [], p])
+  for (const r of rows.slice(from)) { const n = exact(r[map.tracking]).toUpperCase(); used.set(n, (used.get(n) ?? 0) + 1) }
+  rows.slice(from).forEach((r, i) => {
+    const hit = of.get(exact(r[map.order]).toUpperCase()) ?? [], tracking = exact(r[map.tracking])
+    if (hit.length !== 1 || !/^[A-Za-z0-9][A-Za-z0-9 ./_-]{3,79}$/.test(tracking) || used.get(tracking.toUpperCase())! > 1 || seen.has(hit[0].id)) return void left.push({ row: from + i + 1, text: said(r) })
+    seen.add(hit[0].id); lines.push({ id: hit[0].id, number: hit[0].number, tracking })
+  })
+  return { lines, left }
+}
 /** What a status most likely means. A person confirms each one. */
 export const statusOf = (s: string) => /cancel|batal/i.test(s) ? 'cancelled' : /unpaid|belum (di)?bayar|menunggu (pem)?bayar/i.test(s) ? 'skip' : /to ship|ready.to.ship|awaiting shipment|(perlu|siap|untuk) di(kirim|hantar)|packed|di(kemas|bungkus)/i.test(s) ? 'new' : /shipped|delivered|completed|selesai|dikirim|dihantar/i.test(s) ? 'skip' : ''
 /** Suggestions from the column names. The person sees and changes them before anything is sent. */

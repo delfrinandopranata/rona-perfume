@@ -173,6 +173,56 @@ test('a whole product list is matched by our code and the size', async () => {
   await button(d, 'Bring in a product list').click(); await see(d, '1 matched, 1 to review, 0 unchanged.'); await see(d, 'The size differs from ours.')
   assert.deepEqual((await api(p, 'channels')).listings.filter(x => x.item.startsWith('PL-')).map(x => [x.item, x.state]).sort(), [['PL-1', 'mapped'], ['PL-2', 'review']])
 })
+test('the payments behind one bank line are ticked from the provider\'s report', async () => {
+  const f = await as('finance', '/staff/payments?part=bank', 'ID', 360), two = [['tn_x1', 'QR-7001', 50000], ['tn_x2', 'QR-7002', 80000]].map(([id, reference, amount]) => ({ id, reference, amount, kind: 'qris', day: '2026-12-24' })), sum = two.reduce((a, x) => a + x.amount, 0)
+  // The server side is tested with 200 payments; here the page gets two that wait.
+  await f.route('**/api/v1/staff/tenders*', async r => { const x = await r.fetch(), body = await x.json(); await r.fulfill({ response: x, json: { ...body, unbanked: [...body.unbanked, ...two] } }) }); await f.reload()
+  await button(f, 'Add bank lines').click(); let d = dialog(f); await fill(d, { Account: 'main', Lines: `2026-12-24; SETTLE-DAY; ${sum - 700}` }); await button(d, 'Add bank lines').click(); await d.waitFor({ state: 'detached' })
+  await f.locator('main tr').filter({ hasText: 'SETTLE-DAY' }).getByRole('button').last().click(); d = dialog(f); await d.getByText("Tick them from the provider's report").click()
+  await d.locator('input[type=file]').setInputFiles({ name: 'settle.csv', mimeType: 'text/csv', buffer: Buffer.from('Reference,Amount,Fee\n' + two.map(x => `${x.reference},"${x.amount}",350`).join('\n') + '\nNOT-OURS,1000,1\n') })
+  await see(d, '2 payments ticked'); await see(d, 'No waiting payment has the reference: NOT-OURS'); assert.equal(await d.locator('fieldset input:checked').count(), 2); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/paid.png' })
+  await d.locator('label').filter({ hasText: /fee/i }).last().waitFor(); await f.unroute('**/api/v1/staff/tenders*')
+})
+test('a price list shows the largest changes before it is used', async () => {
+  const f = await as('finance', '/staff/prices', 'MY', 360), k = (await api(f, 'prices')).items.find(x => x.code === 'S03'), was = k.prices.find(p => p.location === '*' && p.channel === '*').amount
+  await button(f, 'Bring in a price list').click(); const d = dialog(f); await d.locator('input[type=file]').setInputFiles({ name: 'prices.csv', mimeType: 'text/csv', buffer: Buffer.from(`SKU,Harga\nS03,${((was + 1000) / 100).toFixed(2)}\n`) })
+  await see(d, '1 prices change, 0 stay the same.'); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/prices.png' })
+  await fill(d, { Reason: 'January list' }); await button(d, 'Bring in a price list').click(); await see(d, '1 prices are set.'); assert.equal((await api(f, 'prices')).items.find(x => x.code === 'S03').prices[0].amount, was + 1000)
+  await post(f, 'staff/do/price.set', { sku: k.id, amount: was, reason: 'Back' })
+})
+test('a purchase order is filled in from a sheet, and only what is missing stays open', async () => {
+  const b = await as('buyer', '/staff/partners', 'MY', 360), items = (await api(b, 'catalogue')).items.slice(0, 10), x = await api(b, 'purchasing'), supplier = x.suppliers.find(s => s.state === 'approved' && s.expires > x.now).id; assert.ok(items.length > 9)
+  await button(b, 'New purchase order').click(); const d = dialog(b), who = d.getByLabel('Supplier'); if (await who.count()) await who.selectOption(supplier)
+  await button(d, 'Fill in from a file').click(); await d.locator('input[type=file]').setInputFiles({ name: 'order.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Qty,Cost\n' + items.map((k, i) => `${k.code},${i + 2},${i === 9 ? '' : '12.50'}`).join('\n')) })
+  await see(d, '10 products, 65 items. 0 rows without a quantity are passed over.'); await button(d, 'Use these lines').click(); await see(d, `2 × `); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0)
+  if (process.env.SHOTS) await b.screenshot({ path: process.env.SHOTS + '/order.png' })
+  const cost = d.getByLabel('Unit cost', { exact: true }); assert.equal(await cost.count(), 1, 'only the line without a cost is open'); if (!await cost.inputValue()) await cost.fill('9'); await button(d, 'Place order').click(); await d.waitFor({ state: 'detached' })
+  assert.deepEqual((await api(b, 'purchasing')).orders[0].lines.map(l => l.ordered).sort((a, c) => a - c), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); await post(b, 'staff/do/po.close', { id: (await api(b, 'purchasing')).orders[0].id, reason: 'Test' })
+})
+test('a delivery is received from its packing list, and the page says what the order still waits for', async () => {
+  const b = await as('buyer', '/staff', 'MY'), items = (await api(b, 'catalogue')).items, k = c => items.find(x => x.code === c).id, supplier = (await api(b, 'purchasing')).suppliers[0].id, po = (await post(b, 'staff/do/po.save', { supplier, lines: [{ sku: k('S01'), ordered: 12, unit_cost: 9000 }, { sku: k('P01'), ordered: 6, unit_cost: 5000 }] })).id
+  const w = await as('warehouse', '/staff/receive', 'MY', 360); await place(w, 'Bangsar'); await button(w, 'Receive from a packing list').click(); const d = dialog(w), which = d.getByLabel('Purchase order'); if (po) await which.selectOption(po)
+  await d.locator('input[type=file]').setInputFiles({ name: 'packing.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Batch,Qty,Expiry\nS01,PK-1,6,2029-01-31\nS01,PK-2,4,2029-02-28\nP01,PK-3,6,2029-03-31\n') })
+  await see(d, '3 lots, 16 units. The order then still waits for 2 units.'); await tick(d, 'Bought'); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await w.screenshot({ path: process.env.SHOTS + '/pack.png' })
+  await button(d, 'Receive into quarantine').click(); await see(d, '3 lots received, 16 units.'); const o = (await api(w, 'purchasing')).orders.find(x => x.id === po); assert.deepEqual(o.lines.map(l => l.received).sort((x, y) => x - y), [6, 10]); await post(b, 'staff/do/po.close', { id: po, reason: 'Test' })
+})
+test('the lots of one delivery are checked together by two people, and a lot can be left out', async () => {
+  const b = await as('buyer', '/staff', 'MY'), items = (await api(b, 'catalogue')).items, sku = items.find(x => x.code === 'P01').id, supplier = (await api(b, 'purchasing')).suppliers[0].id, po = (await post(b, 'staff/do/po.save', { supplier, lines: [{ sku, ordered: 9, unit_cost: 5000 }] })).id
+  const w = await as('warehouse', '/staff', 'MY'), location = (await api(w, 'organisation')).locations.find(l => l.name === 'Bangsar').id; await post(w, 'staff/do/lot.load', { location, po, ownership: 'purchased', rows: [1, 2, 3].map(n => ({ sku, code: 'TG-' + n, good: 3 })) })
+  await b.setViewportSize({ width: 360, height: 900 }); await b.goto(base + '/staff/lots'); await see(b, '3 lots of one delivery wait for an authenticity file'); const card = (p, words) => p.locator('main').getByText(words).locator('xpath=ancestor::*[.//button][1]').getByRole('button', { name: 'Check together' }); await card(b, '3 lots of one delivery').click()
+  let d = dialog(b); await d.getByRole('checkbox', { name: /TG-3/ }).uncheck(); await see(d, '2 of 3 lots chosen'); const fields = (await api(b, 'me')).kinds.find(k => k.kind === 'authenticity').fields; assert.ok(fields.packaging); if (process.env.SHOTS) await b.screenshot({ path: process.env.SHOTS + '/together.png' })
+  for (const el of await d.locator('select').all()) await el.selectOption('match'); for (const el of await d.locator('input[type=text], input:not([type]), textarea').all()) if (await el.isVisible()) await el.fill('Read on the cartons'); const yes = d.getByRole('checkbox', { name: /expiry/i }); if (await yes.count()) await yes.check()
+  assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); await button(d, 'Send the file for these lots').click(); await d.waitFor({ state: 'detached' })
+  const s = await as('safety', '/staff/lots', 'MY', 360); await card(s, '2 lots with the same file').click(); d = dialog(s); await see(d, 'Read on the cartons'); if (process.env.SHOTS) await s.screenshot({ path: process.env.SHOTS + '/release.png' }); await fill(d, { Reason: 'Read' }); await button(d, 'Approve and release these lots').click(); await d.waitFor({ state: 'detached' })
+  const all = (await api(s, 'lots')).items.filter(l => /^TG-/.test(l.code)).map(l => [l.code, l.state]).sort(); assert.deepEqual(all, [['TG-1', 'released'], ['TG-2', 'released'], ['TG-3', 'quarantine']])
+})
+test('a store is filled up in one shipment and receives it in one press', async () => {
+  const w = await as('warehouse', '/staff/transfers', 'MY', 360), places = (await api(w, 'organisation')).locations, from = places.find(l => /^Gudang/.test(l.name)), to = places.find(l => l.name === 'Bangsar'), has = (await api(w, 'lots?state=released&n=1000&at=' + from.id)).items.filter(l => l.stock.some(s => s.location === from.id && s.bucket === 'available'))
+  if (has.length < 2) { const back = (await api(w, 'lots?state=released&n=1000&at=' + to.id)).items.filter(l => /^[SV]0[12]$/.test(l.sku_code) && l.stock.some(s => s.location === to.id && s.bucket === 'available' && s.qty > 4)); for (const l of back.slice(0, 2)) await post(w, 'staff/do/transfer.take', { location: from.id, ids: [(await post(w, 'staff/do/transfer.send', { lot: l.id, from: to.id, to: from.id, qty: 2 })).id] }) }
+  const busy = (await api(w, 'lots')).transfers.length; await button(w, 'Fill up a store').click(); const d = dialog(w); await d.getByLabel('From').selectOption({ label: from.name }); const goal = d.getByLabel('To', { exact: true }); await goal.waitFor(); await goal.selectOption({ label: 'Bangsar' })
+  const f = d.getByRole('textbox', { name: /^Units: / }); await f.nth(1).waitFor(); for (let i = 0; i < await f.count(); i++) await f.nth(i).fill(i < 2 ? '1' : ''); await see(d, '2 lots, 2 units'); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await w.screenshot({ path: process.env.SHOTS + '/ship.png' })
+  await button(d, 'Send all of it').click(); await d.waitFor({ state: 'detached' }); await see(w, `${2 + busy} lots are on the way to Bangsar`); await button(w, 'All of it arrived').click(); await dialog(w).getByRole('button', { name: /^Receive \d+ units$/ }).click(); await dialog(w).waitFor({ state: 'detached' }); assert.equal((await api(w, 'lots')).transfers.filter(x => x.state === 'sent').length, 0)
+})
 /** Payment seen in the bank, then every lot scanned: pack, lot label, seal, leak. */
 async function payAndPick(order) {
   const m = await as('manager', '/staff/orders/' + order.id, 'MY'); await button(m, 'Record payment').click(); await fill(dialog(m), { Kind: 'Bank transfer', Evidence: 'Seen in the bank or provider app', Reference: 'TRF-' + order.id.slice(-6) }); await button(dialog(m), 'Record payment').click(); await m.locator('header').getByText('paid', { exact: true }).waitFor()
@@ -192,6 +242,18 @@ test('a delivery order goes out only on an approved lane and leaves stock when t
   const w = await payAndPick(o); await see(w, 'Selamat hari jadi'); await button(w, 'Pack a parcel').click(); let d = dialog(w); await fill(d, { 'Carrier lane': 1, 'Dangerous goods papers': 'Example form 1' }); await button(d, 'Pack a parcel').click(); await d.waitFor({ state: 'detached' })
   for (const [to, x] of [['Labelled', { 'Tracking code': 'TRK-1' }], ['Accepted by carrier', {}]]) { await button(w, 'Update').click(); d = dialog(w); await fill(d, { To: to, ...x, Evidence: 'Manifest 1' }); await button(d, 'Update').click(); await d.waitFor({ state: 'detached' }) }
   await see(w, 'With the carrier'); assert.equal((await api(w, 'order?id=' + o.id)).state, 'done')
+})
+test('many parcels get their tracking number from a file, leave with the courier and arrive in one go each', async () => {
+  const w = await as('warehouse', '/staff', 'MY'), m = await as('manager', '/staff', 'MY'), lane = (await api(w, 'dispatch')).lanes.find(l => l.carrier === 'Example Road').id, made = []
+  for (const n of [1, 2]) { const o = await shopOrder(m, 'delivery', { lane }, { address: n + ' Jalan Contoh, 59000 Kuala Lumpur' }), p = await payAndPick(o), full = await api(p, 'order?id=' + o.id); await post(w, 'staff/do/parcel.pack', { order: o.id, holds: full.holds.map(h => h.id), lane, documents: 'Example form ' + n }); made.push({ id: o.id, number: full.number }) }
+  const p = await as('warehouse', '/staff/dispatch?part=parcels', 'MY', 360); await p.getByRole('button', { name: /^Tracking numbers from a file/ }).click(); let d = dialog(p)
+  await d.locator('input[type=file]').setInputFiles({ name: 'resi.csv', mimeType: 'text/csv', buffer: Buffer.from('Order no,Tracking number\n' + made.map((o, i) => `${o.number},EXR-10${i}`).join('\n') + '\nNOPE-1,EXR-999\n') })
+  await see(d, '2 parcels get a tracking number.'); await d.getByRole('checkbox').check(); await fill(d, { Evidence: 'resi.csv' }); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); await button(d, 'Save 2 parcels').click(); await d.waitFor({ state: 'detached' })
+  for (const [name, words] of [[/^Handed to the courier/, 'Receipt 5'], [/^Arrived/, 'Tracking page']]) {
+    await p.getByRole('button', { name }).click(); d = dialog(p); for (const box of await d.getByRole('checkbox').all()) { const mine = await box.evaluate((e, ns) => ns.some(n => e.closest('label').textContent.includes(n)), made.map(o => o.number)); await box.setChecked(mine) }
+    await fill(d, { Evidence: words }); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/parcels.png' }); await button(d, 'Save 2 parcels').click(); await d.waitFor({ state: 'detached' })
+  }
+  for (const [i, o] of made.entries()) { const x = await api(w, 'order?id=' + o.id); assert.deepEqual([x.state, x.parcels[0].state, x.parcels[0].tracking], ['done', 'delivered', 'EXR-10' + i]) }
 })
 test('the start page names what is waiting for each role and every row opens the place to do it', async () => {
   const c = await as('cashier', '/staff'), sold = (await api(c, 'orders')).items.find(o => o.origin === 'pos' && o.state === 'done') ?? (await api(c, 'orders')).items.find(o => o.state === 'done'), line = (await api(c, 'order?id=' + sold.id)).lines.find(l => l.fulfilled > l.returned)

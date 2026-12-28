@@ -155,9 +155,27 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Payments, Bank** and **Settlement** read a report as it was downloaded, CSV or .xlsx (`web/src/staff/parts/report.ts`). A person says which column is what, and the browser remembers it for that layout. Rows that can't be read are shown and need a tick before they are left out. No layout of a real bank or marketplace is built in, and none has been tried yet. A payout holds up to 1,200 lines.
 
+**Prices** takes a whole price list (`price.load`, 500 a request) for one outlet and channel, now or from a chosen moment. The page shows the largest changes first. A price near or under cost is left out and named, because it needs a second person through `price.set`.
+
+**Purchase orders** can be filled in from an order sheet (300 products at most). Rows without a quantity are passed over, a missing cost takes the last one, and lines that are complete fold to one row.
+
+**Receiving** takes a packing list for one purchase order (`lot.load`, 300 lots a request). Each lot gets the same movements and journal as a single receipt. Two cartons of one lot are added up, more than the order waits for is refused, and everything goes to quarantine.
+
+**Releasing a delivery.** Partner lots of one order can share one authenticity paper (`lots.vouch`, 100 at most); each still gets a record of its own. Safety reads it once and releases them together (`lots.clear`), only when the papers say exactly the same. Self-approval, received-by-reviewer and stale checks are the same as for one lot. Rona's own batches keep a file each, because retention samples and quality results belong to one batch.
+
+**Filling up a store** (`transfer.load`, 300 lots): quantities start at what the store runs short of in three weeks, and the lot that ends first goes first. Each lot is a transfer of its own. `transfer.take` receives everything that arrived in full; a short line is received alone.
+
+**Parcels in one go.** The dispatch page loads tracking numbers from a file (by our order number or the shop's), and marks many parcels as handed over or arrived with one note. Each parcel is still one `parcel.update`; the run stops at the first that is refused and names it. The list shows 300, with what waits for the store first.
+
+**Waiting work stays on the list.** Marketplace orders that still have to be sent come first, the soonest deadline on top and overdue ones marked; the newest 100 follow. Messages that a shop refused or left unanswered, open returns, and cash shifts that are not sealed stay on their lists however many newer ones exist. Finished returns show the newest 100, not the oldest. The total of unpaid supplier bills counts all of them, also when the list stops at 300. Tests: `platform/tests/long-lists.test.ts`.
+
+**Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
+
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
 
 **Marketplaces, Orders** reads an order export the same way, up to 250 lines. A person says what each status means, and an order with one unreadable row stays out whole. Only the chosen columns go to the server, so buyer names and addresses stay on the device. An export without line numbers gets line names that start with `row.`. When the shop's API later sends the same order, `ingest` matches the lines by product, quantity and price and takes over the shop's own numbers. If they do not match, the order is held as `LINE_SOURCE` and not booked twice.
+
+One bank line can stand for up to 500 payments (`bank.match`). A payment provider's report ticks the payments that it names by reference, and shows the ones RONA does not know or whose amount differs. The difference to the bank line is the stated fee.
 
 A supplier invoice (`po.invoice`) stays on **Suppliers and partners, Bills** until a bank line pays it. One line can pay several bills of one supplier, each in full and once. The list shows what arrived on the order next to what was billed, and **Today** names bills due within 3 days. Finance corrects or withdraws a wrong bill (`po.invoice_fix`) until it is paid.
 

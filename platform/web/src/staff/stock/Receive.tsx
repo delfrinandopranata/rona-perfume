@@ -7,6 +7,7 @@ import { Fold, MoneyInput } from '../../ui/form.tsx'
 import { Button, Facts, Field, Input, Notice, Page, Ready, Select, Textarea, problem, thumb } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { Begin, Chips, Dyed, Places, To, skuName, useChoices, useDraft, usePlace } from '../parts/index.tsx'
+import { Packing } from './Packing.tsx'
 import { ScanBox } from '../store/ScanBox.tsx'
 
 const card = 'flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-line bg-surface px-3 py-2 has-checked:border-wine has-checked:bg-wash'
@@ -14,7 +15,7 @@ const blank = { sku: '', code: '', expiry: '', good: '', damaged: '0', note: '',
 /** The day the next part of a line is planned for, once what came earlier is taken off. */
 const nextDay = (l: Row) => { let n = 0; return ((typeof l.schedule === 'string' ? JSON.parse(l.schedule || '[]') : l.schedule ?? []) as Row[]).find(x => (n += x.units) > l.received)?.day as string | undefined }
 export default function Receive() {
-  useLang(); const me = useMe(), pick = useChoices(), buy = useView('purchasing'), { v, set, note, turn, draft } = useDraft('rona.draft.receive', blank, x => !!(x.sku || x.code || x.good || x.note || x.expiry || x.unit_cost !== null)), [last, setLast] = useState<Row | null>(null), [miss, setMiss] = useState(''), [all, setAll] = useState(false), odd = v.damaged !== '0' || !!v.note, [unfold, setUnfold] = useState(odd)
+  useLang(); const me = useMe(), pick = useChoices(), buy = useView('purchasing'), { v, set, note, turn, draft } = useDraft('rona.draft.receive', blank, x => !!(x.sku || x.code || x.good || x.note || x.expiry || x.unit_cost !== null)), [last, setLast] = useState<Row | null>(null), [miss, setMiss] = useState(''), [all, setAll] = useState(false), odd = v.damaged !== '0' || !!v.note, [unfold, setUnfold] = useState(odd), [pack, setPack] = useState(false)
   // Once open it stays open, also when the note is cleared again.
   useEffect(() => { if (odd) setUnfold(true) }, [odd])
   // The outcome stands at the top, and the button that brought it is at the bottom.
@@ -32,6 +33,7 @@ export default function Receive() {
     {last && <Notice tone={last.review ? 'warn' : 'good'} title={t('rv.done', { n: num(last.total), lot: last.code })}>{last.review && <p>{t('rv.repeat')}</p>}<To href={'/staff/lots/' + last.id}>{t('rv.next')}</To></Notice>}
     {note}<Ready of={buy} empty={() => pick.ready && (!pick.location.length ? <Begin step="place" /> : !pick.items.length && <Begin step="goods" />)}>{() => <form noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); if (ready) act.run('lot.receive', { location: here, sku: skuId, code: v.code.trim(), ownership, good, damaged, ...(v.expiry ? { expiry: v.expiry } : {}), ...(v.note.trim() ? { note: v.note } : {}), ...(po ? { po: po.id } : { unit_cost: v.unit_cost, ...(v.supplier ? { supplier: v.supplier } : {}) }) }) }}>
       <Places of={places} value={here} onChange={setPlace} />
+      {me.can.includes('lot.load') && orders.length > 0 && <Button look="plain" className="justify-self-start" need={[!here && t('f.location')]} onClick={() => setPack(true)}>{t('rk.title')}</Button>}
       <ScanBox does={t('scan.find')} onFound={k => { setMiss(''); set(s => ({ ...s, sku: k.id })) }} onProblem={setMiss} />{miss && <Notice tone="bad">{miss}</Notice>}
       <fieldset className="grid gap-2"><legend className="pb-2 text-sm font-bold">{t('rv.which')}</legend>{cards.map(o => <label key={o.id} className={card}><input type="radio" name="po" className="size-5 shrink-0 accent-wine" checked={po?.id === o.id} onChange={() => choose(o)} /><span className="grid min-w-0 flex-1 gap-1"><span className="text-sm text-soft">{o.number}{names.get(o.supplier) && ` · ${names.get(o.supplier)}`}</span>{due(o).slice(0, 4).map(l => <span key={l.sku} className="flex flex-wrap items-baseline justify-between gap-x-3"><Dyed field={pick.field(l.sku)}><b>{num(l.ordered - l.received)} × {skuName(l)}</b></Dyed>{nextDay(l) && <span className="text-sm text-soft">{date(nextDay(l)!)}</span>}</span>)}{due(o).length > 4 && <span className="text-sm text-soft">{t('rv.more', { n: num(due(o).length - 4) })}</span>}</span></label>)}
         {listed.length > cards.length && <Button look="plain" className="justify-self-start" onClick={() => setAll(true)}>{t('rv.all', { n: num(listed.length) })}</Button>}
@@ -46,5 +48,5 @@ export default function Receive() {
         <div className="grid gap-3"><Field label={t('rv.good')} error={over ? t('rv.over', { n: num(line.ordered - line.received) }) : undefined}><Input inputMode="numeric" {...f('good')} /></Field>{rest > 0 && v.good === '' && <Button look="plain" className="justify-self-start" onClick={() => set({ ...v, good: String(rest) })}>{t('tr.all', { n: num(rest) })}</Button>}</div></div>
       <div><Fold key={`${last?.id}-${turn}`} label={t('rv.odd')} open={unfold}><Field label={t('rv.damaged')} hint={t('rv.damaged.what')}><Input inputMode="numeric" {...f('damaged')} /></Field><Field label={t('f.note')} optional><Textarea maxLength={300} {...f('note')} /></Field></Fold></div>
       {units > 0 && <Facts items={[[t('rv.total'), num(units)], [t('bucket.quarantine'), num(good)], [t('bucket.damaged'), num(damaged)], ...(line ? [[t('pt.due'), num(line.ordered - line.received - units)] as [string, string]] : [])]} />}
-      {act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<div className="sticky bottom-0 grid bg-paper py-3"><Button type="submit" busy={act.busy} disabled={!ready} className={thumb}>{t('rv.go')}</Button></div></form>}</Ready></Page>
+      {act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<div className="sticky bottom-0 grid bg-paper py-3"><Button type="submit" busy={act.busy} disabled={!ready} className={thumb}>{t('rv.go')}</Button></div></form>}</Ready><Packing open={pack} onClose={() => setPack(false)} orders={orders} names={names} place={here} places={places} done={buy.reload} /></Page>
 }
