@@ -171,6 +171,12 @@ export function goodsLines(rows: Cell[][], from: number, map: GoodsMap, currency
   })
   return { lines: [...lines.values()], left }
 }
+/** Rows of any sheet under our own column names, as text the setup page reads. A sum or a day that can't be read stays as it is, so the check names it. */
+export function renamed(rows: Cell[][], from: number, map: Record<string, number>, forms: Record<string, 'cash' | 'day'>, order: Order, currency: string): string {
+  const used = Object.entries(map).filter(([, i]) => i >= 0), quote = (v: string) => /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v
+  const say = (name: string, c: Cell) => { if (c === '') return ''; const n = forms[name] === 'cash' ? amountOf(c, currency) : null; return forms[name] === 'day' ? dayOf(c, order) ?? String(c) : n === null ? String(c) : currency === 'IDR' ? String(n) : (n / 100).toFixed(2) }
+  return used.length ? [used.map(([k]) => k), ...rows.slice(from).map(r => used.map(([k, i]) => quote(say(k, r[i] ?? ''))))].map(r => r.join(',')).join('\n') : ''
+}
 /** What a status most likely means. A person confirms each one. */
 export const statusOf = (s: string) => /cancel|batal/i.test(s) ? 'cancelled' : /unpaid|belum (di)?bayar|menunggu (pem)?bayar/i.test(s) ? 'skip' : /to ship|ready.to.ship|awaiting shipment|(perlu|siap|untuk) di(kirim|hantar)|packed|di(kemas|bungkus)/i.test(s) ? 'new' : /shipped|delivered|completed|selesai|dikirim|dihantar/i.test(s) ? 'skip' : ''
 /** Suggestions from the column names. The person sees and changes them before anything is sent. */

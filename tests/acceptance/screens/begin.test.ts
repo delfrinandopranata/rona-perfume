@@ -26,3 +26,11 @@ test('[R117] a product sheet and a stock sheet become products and lots after a 
   await p.goto(x.base + '/staff/onboarding'); await load('opening', 'key,sku,lot,qty,unit_cost\n1,NEW30,FIRST-1,5,120000'); assert.deepEqual(await sound(p, 'stock sheet'), []); await p.getByRole('button', { name: 'Create stock lots (1)' }).click(); const d = p.getByRole('dialog'); await d.getByRole('combobox').selectOption({ label: 'Senopati' }); await d.getByRole('button', { name: 'Create stock lots (1)' }).click(); await d.getByRole('button', { name: 'Close', exact: true }).last().click()
   const said = await agree(); assert.match(said, /Senopati/); assert.match(said, /600[.,]000/); await p.goto(x.base + '/staff/lots?q=FIRST-1'); await p.getByText('FIRST-1').first().waitFor()
 })
+test('[R117] a sheet with its own column names is read, and a long one goes in parts', { timeout: 60000 }, async () => {
+  const p = await x.staff('buyer', 'ID', '/staff/onboarding'); await setLang(p, 2); await p.reload()
+  const rows = Array.from({ length: 230 }, (_, i) => `OWN${i},Rona,Botol ${i},bottle,30,"Rp 389.000"`), csv = 'Daftar harga 2026\n\nKode;Merek;Nama Produk;Jenis;Ukuran;Harga Jual\n' + rows.map(r => r.replace(/,/g, ';').replace(/"/g, '')).join('\n')
+  await p.getByLabel('File', { exact: true }).setInputFiles({ name: 'harga.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); assert.equal(await p.getByLabel('Name', { exact: true }).inputValue(), '2'); assert.equal(await p.getByLabel('Price', { exact: true }).inputValue(), '5')
+  await p.getByRole('button', { name: 'Check 200 rows' }).waitFor(); assert.deepEqual(await sound(p, 'own sheet'), []); if (shots) await p.screenshot({ path: shots + '/own.png' })
+  await p.getByRole('button', { name: 'Check 200 rows' }).click(); await p.getByRole('button', { name: 'Check 30 rows' }).click()
+  await p.getByRole('heading', { name: 'Row by row' }).waitFor(); await p.getByText('OWN229').first().waitFor()
+})

@@ -4,16 +4,16 @@ import type { ReactNode } from 'react'
 import { date, fromWall, homeZone, money, num, volume } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
-import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, orderOf, payLines, payMap, readReport, recall, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
+import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, orderOf, payLines, payMap, readReport, recall, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
 import type { BankMap, Cell, Goods, GoodsMap, Left, Order, PayMap, SaleMap, Sheet } from './report.ts'
 
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
 /** The file, its sheet and the row with the column names. */
-export function ReportFile({ onData }: { onData: (d: Loaded | null) => void }) {
+export function ReportFile({ onData, what }: { onData: (d: Loaded | null) => void; what?: string }) {
   const [sheets, setSheets] = useState<Sheet[]>([]), [at, setAt] = useState(0), [top, setTop] = useState(0), [bad, setBad] = useState(false), rows = sheets[at]?.rows
   const show = (all: Sheet[], n: number, row = all[n] ? headerOf(all[n].rows) : 0) => { setSheets(all); setAt(n); setTop(row); const r = all[n]?.rows; onData(r ? { rows: r, from: row + 1, head: (r[row] ?? []).map(String) } : null) }
   const load = async (f?: File) => { setBad(false); if (!f) return show([], 0); try { const all = await readReport(await f.arrayBuffer()); show(all, all.reduce((a, s, i) => s.rows.length > all[a].rows.length ? i : a, 0)) } catch { setBad(true); show([], 0) } }
-  return <><Field label={t('rp.file')} hint={t('rp.file.what')} error={bad ? t('rp.unread') : undefined}><Input type="file" accept=".csv,.txt,.tsv,.xlsx,text/csv" className="py-2" onChange={e => load(e.target.files?.[0])} /></Field>
+  return <><Field label={t('rp.file')} hint={what ?? t('rp.file.what')} error={bad ? t('rp.unread') : undefined}><Input type="file" accept=".csv,.txt,.tsv,.xlsx,text/csv" className="py-2" onChange={e => load(e.target.files?.[0])} /></Field>
     {rows && <div className="grid gap-4 sm:grid-cols-2">{sheets.length > 1 && <Field label={t('rp.sheet')}><Select value={at} onChange={e => show(sheets, +e.target.value)}>{sheets.map((s, i) => <option key={i} value={i}>{s.name}</option>)}</Select></Field>}
       <Field label={t('rp.head')}><Select value={top} onChange={e => show(sheets, at, +e.target.value)}>{rows.slice(0, 40).map((r, i) => <option key={i} value={i}>{i + 1}: {r.filter(c => c !== '').join(', ').slice(0, 60)}</option>)}</Select></Field></div>}</>
 }
@@ -104,4 +104,18 @@ export function GoodsColumns({ data, provider, currency, onRows }: { data: Loade
   return <><div className="grid gap-4 sm:grid-cols-2">{col('item', t('rp.item'))}{col('variation', t('rp.variation'), true)}{col('title', t('ch.title'))}{col('option', t('rp.option'), true)}{col('code', t('rp.code'))}{col('price', t('ch.price'), true)}{pickup && col('pickup', t('ch.pickup'))}</div>
     {got.lines.length > 0 && <Table caption={t('rp.first')} rows={got.lines.slice(0, 3)} id={l => l.item + '/' + l.variation} cols={[{ at: 'lead', head: t('ch.title'), cell: l => l.title ?? l.item }, { at: 'note', head: t('rp.code'), cell: l => l.code ?? '–' }, { at: 'side', head: t('rp.size'), num: true, cell: l => l.volume_ul ? volume(l.volume_ul) : t('state.unknown') }]} />}
     <LeftOut left={got.left} ok={ok} onOk={setOk} /></>
+}
+
+export interface Wanted { name: string; label: string; needed: boolean; form?: 'cash' | 'day'; like?: RegExp }
+/** Any sheet, with its columns under our names. */
+export function AnyColumns({ data, use, wanted, currency, onText }: { data: Loaded; use: string; wanted: Wanted[]; currency: string; onText: (text: string, map: unknown) => void }) {
+  const { rows, from, head } = data, [map, setMap] = useState<Record<string, number>>({}), [order, setOrder] = useState<Order>('dmy'), plain = (x: string) => x.toLowerCase().replace(/[^\p{L}\d]+/gu, '_')
+  useEffect(() => {
+    const was = recall<Record<string, number>>(use, head); if (was) return setMap(was); const taken = new Set<number>(), take = (i: number) => { const n = taken.has(i) ? -1 : i; taken.add(n); return n }
+    // Our own names and labels first, so that a likeness never takes a column that is named exactly.
+    const exact = Object.fromEntries(wanted.map(w => [w.name, take(head.findIndex(h => [w.name, plain(w.label)].includes(plain(h))))])); setMap(Object.fromEntries(wanted.map(w => [w.name, exact[w.name] >= 0 || !w.like ? exact[w.name] : take(suggest(head, w.like))])))
+  }, [data, use])
+  const dated = wanted.find(w => w.form === 'day'), [days, slash] = dates(rows, from, dated ? map[dated.name] ?? -1 : -1, order), text = useMemo(() => renamed(rows, from, map, Object.fromEntries(wanted.flatMap(w => w.form ? [[w.name, w.form]] : [])), days, currency), [data, map, days, currency, use])
+  useEffect(() => onText(text, map), [text])
+  return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{wanted.map(w => <Column key={w.name} label={w.label} optional={!w.needed} head={head} value={map[w.name] ?? -1} onChange={n => setMap(m => ({ ...m, [w.name]: n }))} />)}{slash && <Days value={order} onChange={setOrder} />}</div>
 }

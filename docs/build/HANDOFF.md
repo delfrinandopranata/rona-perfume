@@ -155,6 +155,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Payments, Bank** and **Settlement** read a report as it was downloaded, CSV or .xlsx (`web/src/staff/parts/report.ts`). A person says which column is what, and the browser remembers it for that layout. Rows that can't be read are shown and need a tick before they are left out. No layout of a real bank or marketplace is built in, and none has been tried yet. A payout holds up to 1,200 lines.
 
+**Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
+
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
 
 **Marketplaces, Orders** reads an order export the same way, up to 250 lines. A person says what each status means, and an order with one unreadable row stays out whole. Only the chosen columns go to the server, so buyer names and addresses stay on the device. An export without line numbers gets line names that start with `row.`. When the shop's API later sends the same order, `ingest` matches the lines by product, quantity and price and takes over the shop's own numbers. If they do not match, the order is held as `LINE_SOURCE` and not booked twice.

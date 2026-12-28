@@ -10,7 +10,7 @@ import type { Row } from '../server/core.ts'
 
 // The screen's own code, which expects a page around it. The path is put together here because the server's type check knows no page.
 Object.assign(globalThis, { document: { documentElement: {} } })
-const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, orderOf, parts, payLines, payMap, readReport, readText, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
+const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, orderOf, parts, payLines, payMap, readReport, readText, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
 const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
 /** A small Excel file: the parts of the archive, compressed, with a list of them at the end. */
 function zip(files: Record<string, string>): ArrayBuffer {
@@ -117,4 +117,9 @@ test('a shop\'s product list is matched by our code and the size, and never undo
   await t.do('MY', 'channels', 'listing.save', { connection: c, item: 'G2', title: 'Mystery', sku: t.w.MY.sku.S02, volume_ul: 30000 })
   const again = await go([{ ...lines[2], code: a, price: 1500 }]); assert.equal(again.kept, 1); const g2 = await of('G2', ''); assert.equal(g2.sku, t.w.MY.sku.S02); assert.equal(g2.price, 1500); assert.ok(b)
   await refuses(go([lines[0], lines[0]]), 'TWICE'); await refuses(t.do('MY', 'finance', 'listing.load', { connection: c, rows: lines }), 'FORBIDDEN')
+})
+
+test('any sheet comes out under our column names, with sums and days the check can read', () => {
+  const rows = [['Kode', 'Nama, lengkap', 'Harga', 'Exp'], ['A1', 'Pagi, "besar"', 389.5, '24/12/2027'], ['A2', 'Malam', 'RM 1,200.00', 'soon']]
+  assert.equal(renamed(rows, 1, { key: 0, name: 1, price: 2, expiry: 3, lot: -1 }, { price: 'cash', expiry: 'day' }, 'dmy', 'MYR'), 'key,name,price,expiry\nA1,"Pagi, ""besar""",389.50,2027-12-24\nA2,Malam,1200.00,soon')
 })
