@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-28
+
 ### Changed
 
 - The till suggests the sums that customers really hand over. For Rp 429.000 that is 430.000, 450.000 and 500.000.
