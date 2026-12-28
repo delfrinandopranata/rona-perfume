@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import * as pub from '../server/public.ts'
 import { sweep } from '../server/jobs.ts'
 import { handle } from '../server/index.ts'
-import { DAY, meter } from '../server/core.ts'
+import { DAY, meter, unsettled } from '../server/core.ts'
 import { measure, prepare } from '../tools/load.ts'
 import { open } from './rig.ts'
 
@@ -71,5 +71,40 @@ test('R014 money that a bank entry covers leaves the list of unbanked payments',
     const { o, q } = await t.web('ID', [{ sku: t.w.ID.sku.S01, qty: 1 }]); await t.pay('ID', o.id, q.total); const waiting = async () => (await t.view('ID', 'finance', 'tenders')).unbanked as any[], [x] = await waiting(); assert.equal(x.amount, q.total)
     await t.db.batch([t.db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES('be_1',?,'A','R1',?,'IDR','2026-12-10','matched')", t.w.ID.entity, q.total), t.db.q("INSERT INTO bank_match(bank,kind,target,amount) VALUES('be_1','tender',?,?)", x.id, q.total - 1)])
     assert.equal((await waiting()).length, 1); await t.db.batch([t.db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES('be_2',?,'A','R2',1,'IDR','2026-12-10','matched')", t.w.ID.entity), t.db.q("INSERT INTO bank_match(bank,kind,target,amount) VALUES('be_2','tender',?,1)", x.id)]); assert.deepEqual(await waiting(), [])
+  } finally { await t.close() }
+})
+test('R014 finished returns, messages, imports, transfers and papers are not read again by the timed job or by the pages people open all day', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, e = w.entity, conn = w.conn['shopee-id'], sale = await t.sale('ID', w.sku.S01), line = (await t.db.one('SELECT id FROM order_line WHERE order_id=?', sale.id))!.id, old = `(${t.now - 20 * DAY}-n*3600000)`, day = `date(${old}/1000,'unixepoch')`
+    const sup = (await t.db.one("SELECT id FROM doc WHERE entity=? AND kind='supplier'", e))!.id, x = await t.db.must('ORDER', 'SELECT * FROM orders WHERE id=?', sale.id), staff = w.who.manager.staff
+    const fill = (from: number, to: number) => t.db.batch([
+      `orders(id,entity,number,channel,origin,location,fulfil,day,currency,total,state,pay,person,at) SELECT 'zo'||n,'${e}','Z'||n,'shopee-id','shopee','${x.location}','marketplace',${day},'IDR',5,'done','external','t',${old}`,
+      `order_line(id,entity,order_id,sku,qty,fulfilled,unit,net,snapshot) SELECT 'zl'||n,'${e}','zo'||n,'${w.sku.S01}',1,1,5,5,'{}'`,
+      `rma(id,entity,order_id,line,qty,reason,seal,state,value,due,at) SELECT 'zr'||n,'${e}','zo'||n,'zl'||n,1,'x','sealed','closed',1,${old},${old}`,
+      `inbox(connection,event,kind,ref,revision,state,at) SELECT '${conn}','e'||n,'order','X'||n,1,'done',${old}`,
+      `outbox(id,entity,connection,op,ref,payload,state,next_at,at,receipt) SELECT 'zu'||n,'${e}','${conn}','publishAllocation','z'||n,'{}',CASE WHEN n%2 THEN 'confirmed' ELSE 'dead' END,${old},${old},CASE WHEN n%2 THEN '' ELSE 'superseded' END`,
+      `import_batch(id,entity,connection,kind,digest,state,rows,person,at) SELECT 'zi'||n,'${e}','${conn}','orders','z'||n,'applied',1,'t',${old}`,
+      `consign_statement(id,entity,supplier,amount,state,day,at) SELECT 'zc'||n,'${e}','${sup}',5,'paid',${day},${old}`,
+      `consign_item(ref,entity,supplier,lot,amount,statement,at) SELECT 'zg'||n,'${e}','${sup}','${w.lot.S01}',5,'zc'||n,${old}`,
+      `approval(id,entity,op,object,digest,input,summary,requester,requester_staff,approver,state,created,expires) SELECT 'za'||n,'${e}','price.set','x','d','{}','{"approvers":[]}','p1','${staff}','p2','used',${old},${old}`,
+      `trade_parcel(id,entity,quote,sku,qty,state,location,purge_at,delivered) SELECT 'zh'||n,'${e}','zq'||n,'${w.sku.S01}',1,'purged','${x.location}',${old},'x'`,
+      `doc(id,entity,kind,subject,state,rev,data,expires,editor,updated) SELECT 'zd'||n,'${e}',CASE n%3 WHEN 0 THEN 'case' WHEN 1 THEN 'creator' ELSE 'media' END,'x',CASE n%3 WHEN 0 THEN 'closed' ELSE 'retired' END,1,'{}',${old},'t',${old}`,
+    ].map(q => t.db.q(`WITH RECURSIVE s(n) AS (SELECT CAST(? AS INTEGER) UNION ALL SELECT n+1 FROM s WHERE n<?) INSERT INTO ${q} FROM s`, from, to)))
+    const cost = async () => {
+      const out: Record<string, number> = {}, add = async (name: string, f: () => Promise<unknown>) => { const was = meter.read; await f(); out[name] = meter.read - was }
+      await sweep(t.env, t.now); await add('timed job', () => sweep(t.env, t.now))
+      await add('order', () => t.view('ID', 'cashier', 'order', { id: sale.id })); await add('marketplaces', () => t.view('ID', 'channels', 'channels')); await add('held messages', () => t.view('ID', 'channels', 'held', { connection: conn })); await add('work', () => t.view('ID', 'manager', 'work'))
+      return out
+    }
+    await fill(1, 100); const young = await cost(); await fill(101, 1600); const late = await cost()
+    for (const [name, n] of Object.entries(late)) assert(n <= young[name] + 150, `${name}: ${young[name]} rows, then ${n}`)
+    // What is still open is found among the finished ones.
+    await t.db.batch([t.db.q("INSERT INTO rma(id,entity,order_id,line,qty,reason,seal,state,value,due,at) VALUES('zopen',?,?,?,1,'x','sealed','requested',1,?,?)", e, sale.id, line, t.now, t.now), t.db.q("INSERT INTO consign_item(ref,entity,supplier,lot,amount,at) VALUES('zdue',?,?,?,700,?)", e, sup, w.lot.S01, t.now), t.db.q("INSERT INTO consign_item(ref,entity,supplier,lot,amount,at) VALUES('zdue2',?,'zz_other',?,300,?)", e, w.lot.S01, t.now),
+      t.db.q("INSERT INTO inbox(connection,event,kind,ref,revision,state,at) VALUES(?,'zheld','order','Q1',1,'review',?)", conn, t.now), t.db.q("UPDATE approval SET state='pending' WHERE id='za7'"), t.db.q("UPDATE doc SET state='approved' WHERE id='zd7'"), t.db.q("UPDATE trade_parcel SET recipient_enc='x' WHERE id='zh7'"), t.db.q("UPDATE outbox SET state='dead',receipt='' WHERE id='zu1500'")])
+    assert.deepEqual((await t.view('ID', 'cashier', 'order', { id: sale.id })).returns.map((r: any) => r.id), ['zopen'])
+    const due = (await t.db.all(`SELECT supplier,sum(amount) n FROM ${unsettled} GROUP BY supplier`, e)); assert.deepEqual(due.filter(d => d.supplier === 'zz_other').map(d => d.n), [300]); assert.deepEqual(due, await t.db.all('SELECT supplier,sum(amount) n FROM consign_item WHERE entity=? AND statement IS NULL GROUP BY supplier', e))
+    assert((await t.view('ID', 'channels', 'held', { connection: conn })).items.some((i: any) => i.event === 'zheld')); assert((await t.view('ID', 'channels', 'channels')).outbox.some((o: any) => o.id === 'zu1500'))
+    await sweep(t.env, t.now); assert.deepEqual([(await t.db.one("SELECT state FROM approval WHERE id='za7'"))!.state, (await t.db.one("SELECT state FROM doc WHERE kind='takedown' AND subject='zd7'"))?.state, (await t.db.one("SELECT recipient_enc r FROM trade_parcel WHERE id='zh7'"))!.r], ['expired', 'open', null])
   } finally { await t.close() }
 })

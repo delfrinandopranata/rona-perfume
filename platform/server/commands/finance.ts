@@ -1,6 +1,6 @@
 // Books: controlled adjustments, month close and tax document results.
 import { varianceMonth } from './shared.ts'
-import { Fail, bool, day, id, int, list, localDay, need, newId, obj, oneOf, opt, s, sha } from '../core.ts'
+import { Fail, bool, day, id, int, list, localDay, need, newId, obj, oneOf, opt, s, sha, unsettled } from '../core.ts'
 import type { Db, Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
@@ -40,7 +40,7 @@ export async function bankDay(c: Ctx, day: string): Promise<[string, { original?
 /** Supplier bills still to pay, and money already booked as paid out, or as paid in by a supplier with a minus, that no bank line has shown yet. Those that an open bank line would fit come first. `one` looks up a single record. */
 export const outgoing = (db: Db, entity: string, one: string | null = null) => db.all(`SELECT x.* FROM (SELECT r.id,'refund' kind,o.number label,r.amount,r.day,'' supplier FROM refund r JOIN tender t ON t.id=r.tender JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND (?2 IS NULL OR r.id=?2) AND r.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||r.id)
   UNION ALL SELECT s.id,'consignment',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=s.supplier),''),s.amount,s.day,s.supplier FROM consign_statement s WHERE s.entity=?1 AND (?2 IS NULL OR s.id=?2) AND s.amount<>0 AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='settled:'||s.id)
-  UNION ALL SELECT b.id,'supplier',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=b.supplier),'')||' · '||b.number,b.amount,COALESCE(b.due,strftime('%Y-%m-%d',b.at/1000,'unixepoch')),b.supplier FROM supplier_invoice b WHERE b.entity=?1 AND (?2 IS NULL OR b.id=?2) AND b.paid IS NULL AND b.amount>0) x ORDER BY EXISTS(SELECT 1 FROM bank_entry b WHERE b.entity=?1 AND b.state='open' AND b.amount=-x.amount) DESC,x.day DESC LIMIT 60`, entity, one)
+  UNION ALL SELECT b.id,'supplier',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=b.supplier),'')||' · '||b.number,b.amount,COALESCE(b.due,strftime('%Y-%m-%d',b.at/1000,'unixepoch')),b.supplier FROM supplier_invoice b WHERE b.entity=?1 AND (?2 IS NULL OR b.id=?2) AND b.paid IS NULL AND b.amount>0) x ORDER BY EXISTS(SELECT 1 FROM bank_entry b INDEXED BY bank_open WHERE b.entity=?1 AND b.state='open' AND b.amount=-x.amount) DESC,x.day DESC LIMIT 60`, entity, one)
 define({
   'bank.book': {
     roles: ['finance'], wide: true, input: { bank: id, as: oneOf('cash', 'supplier', 'owner', 'other', 'refund', 'consignment', 'tax', 'rent', 'salary', 'utilities', 'marketing', 'delivery'), target: opt(id), bills: opt(list(id, 50), []), note: opt(s(200), '') },
@@ -102,7 +102,7 @@ define({
 })
 /** What the inventory account should hold. An open tester was already booked as an expense, and a return keeps its cost in cogs until someone inspects it. Param: entity */
 const AT_COST = `(SELECT COALESCE(sum(s.qty*l.unit_cost),0) FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id JOIN lot l ON l.id=s.lot WHERE p.entity=?1 AND l.ownership<>'consignment' AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','recall','exception'))
-  -(SELECT COALESCE(sum(r.qty*l.unit_cost),0) FROM rma r JOIN lot l ON l.id=r.lot WHERE r.entity=?1 AND r.state='received' AND l.ownership<>'consignment')
+  -(SELECT COALESCE(sum(r.qty*l.unit_cost),0) FROM rma r INDEXED BY rma_open JOIN lot l ON l.id=r.lot WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received' AND l.ownership<>'consignment')
   -(SELECT COALESCE(sum(l.unit_cost),0) FROM tester x JOIN lot l ON l.id=x.lot WHERE x.entity=?1 AND x.state='open' AND l.state='recalled' AND l.ownership<>'consignment')`
 /** What was booked after the month. The shelves can only be read as they are now, so this takes them back to the end of the month. */
 const LATER = (account: string) => `(SELECT COALESCE(sum(amount),0) FROM running WHERE entity=?1 AND kind='ledger' AND key='${account}' AND period>?2)`
@@ -111,7 +111,7 @@ export async function monthReport(db: Db, entity: string, ym: string) {
   const [rows, n, consignment, benefits, physical] = await Promise.all([
     db.all("SELECT key account,sum(CASE WHEN period=?2 THEN amount ELSE 0 END) amount,sum(amount) balance FROM running WHERE entity=?1 AND kind='ledger' AND period<=?2 GROUP BY key ORDER BY key", entity, ym),
     db.one("SELECT COALESCE(sum(n),0) n FROM running WHERE entity=? AND kind='journal' AND period=?", entity, ym),
-    db.one(`SELECT (SELECT COALESCE(sum(amount),0) FROM consign_item WHERE entity=?1 AND statement IS NULL)+${LATER('payable:consignment')} n`, entity, ym),
+    db.one(`SELECT (SELECT COALESCE(sum(amount),0) FROM ${unsettled})+${LATER('payable:consignment')} n`, entity, ym),
     db.one("SELECT COALESCE(sum(amount),0) n,COALESCE(sum(n),0) c FROM running WHERE entity=? AND kind='benefit' AND key LIKE '%:granted'", entity),
     db.one(`SELECT ${AT_COST}-${LATER('inventory')} n`, entity, ym)])
   return { ym, journals: n!.n as number, accounts: rows as { account: string; amount: number; balance: number }[], at_report: { stock_at_cost: physical!.n as number, consignment_unsettled: consignment!.n as number, benefits_open: benefits!.n as number, benefits_count: benefits!.c as number } }

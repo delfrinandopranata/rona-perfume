@@ -50,7 +50,7 @@ export const jobs: Job[] = [
   { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },
   { id: 'shop', href: '/staff/channels?tab=exceptions', who: ['channels'], from: `(SELECT max(last_try,COALESCE(last_ok,0)) at FROM connection WHERE entity=?1 AND (last_error<>'' OR mode='paused')
     UNION ALL SELECT i.at FROM connection n CROSS JOIN inbox i ON i.connection=n.id AND i.state IN ('new','review') WHERE n.entity=?1 AND i.state='review'
-    UNION ALL SELECT at FROM outbox WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
+    UNION ALL SELECT at FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
     UNION ALL SELECT NULL FROM listing WHERE entity=?1 AND state='review') q WHERE 1`, since: 'q.at' },
   { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
   { id: 'takedown', href: '/staff/records/takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },

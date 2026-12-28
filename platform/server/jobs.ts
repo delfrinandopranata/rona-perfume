@@ -17,8 +17,9 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
     const c = await systemCtx(env, o.entity, now)
     try { await closeOrder(c, o, 'expired', 'expired'); c.add("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'system','order.expire',?)", newId('a'), now, o.entity, o.id); await db.batch(c.stmts); done.expired++ } catch (e) { if (!(e instanceof Fail)) throw e }
   }
+  // Every line here runs 96 times a day, so each finds its rows through an index and none reads what is long finished.
   await db.batch([
-    db.q("UPDATE approval SET state='expired' WHERE state='pending' AND expires<=?", now), db.q("UPDATE benefit SET state='expired' WHERE state='granted' AND expires<=?", now), db.q("DELETE FROM quote WHERE id IN (SELECT id FROM quote WHERE expires<? LIMIT 100)", now - DAY),
+    db.q("UPDATE approval SET state='expired' WHERE entity IN (SELECT id FROM entity) AND state='pending' AND expires<=?", now), db.q("UPDATE benefit SET state='expired' WHERE state='granted' AND expires<=?", now), db.q("DELETE FROM quote WHERE id IN (SELECT id FROM quote WHERE expires<? LIMIT 100)", now - DAY),
     // Counters are short windows. Once a day the old ones go, so the table can't grow with every address seen.
     ...(Math.floor(now / 900000) % 96 === 76 ? [db.q('DELETE FROM throttle'),
       // A replay key protects a retry, and nobody retries after two months. The oldest go a little at a time, or they would fill the database.
@@ -34,7 +35,7 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
 }
 /** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown. */
 async function expireContent(db: Db, now: number) {
-  for (const d of await db.all("SELECT * FROM doc d WHERE kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id) LIMIT 2", now))
+  for (const d of await db.all("SELECT * FROM doc d INDEXED BY doc_kind WHERE entity IN (SELECT id FROM entity) AND kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id) LIMIT 2", now))
     await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,'system',NULL,?)", newId('dc'), d.entity, d.id, JSON.stringify({ where: d.kind === 'creator' ? 'Creator channels' : 'Marketplace and partner copies', item: d.id, verified: '', due: new Date(now + 7 * DAY).toISOString().slice(0, 10) }), now)])
 }
 /** `only` sends one row now, for someone who waits at the packing table. */
@@ -69,7 +70,7 @@ const trouble = (e: unknown) => e instanceof Timeout ? 'timeout, state unknown' 
 /** Reads the order behind each stored notification. An order that was also polled is recognised line by line and reserves once. */
 export async function hear(env: Env, now: number) {
   const db = new Db(env.DB); let n = 0
-  for (const m of await db.all("SELECT i.* FROM inbox i JOIN connection c ON c.id=i.connection WHERE i.state='new' AND i.kind='order' AND c.mode IN ('limited','monitored') AND c.grant_state='verified' ORDER BY i.at LIMIT 2")) {
+  for (const m of await db.all("SELECT i.* FROM connection c CROSS JOIN inbox i INDEXED BY inbox_held ON i.connection=c.id WHERE i.state IN ('new','review') AND i.state='new' AND i.kind='order' AND c.mode IN ('limited','monitored') AND c.grant_state='verified' ORDER BY i.at LIMIT 2")) {
     const x = await db.must('CONNECTION', 'SELECT * FROM connection WHERE id=?', m.connection), t = transports[x.provider]; if (!t || !JSON.parse(x.ops).includes('order_read')) continue
     const settle = (state: string) => db.q('UPDATE inbox SET state=? WHERE connection=? AND event=?', state, m.connection, m.event)
     let o

@@ -7,7 +7,7 @@ import type { Ctx } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
 import type { View } from './views.ts'
 
-/** Messages to a shop that somebody has to look at. The words match the index outbox_stuck. */
+/** Messages to a shop that somebody has to look at. The words match the index outbox_look. */
 const stuck = "state IN ('unknown','blocked','dead','manual')"
 
 const DAY = 86400000
@@ -29,13 +29,13 @@ export const channelViews: Record<string, View> = {
     roles: ['channels', 'owner', 'manager', 'finance'], async run(c) {
       const [conns, waiting, grants, stops, contracts, allocations, listings, outbox, oversell, batches, returns, shopreturns, looks, due] = await Promise.all([
         c.db.all('SELECT * FROM connection WHERE entity=? ORDER BY route', c.entity),
-        c.db.all("SELECT i.connection,sum(i.state='new') queued,sum(i.state='review') held,min(CASE WHEN i.state='new' THEN i.at END) oldest FROM inbox i JOIN connection n ON n.id=i.connection WHERE n.entity=? AND i.state IN ('new','review') GROUP BY i.connection", c.entity),
+        c.db.all("SELECT i.connection,sum(i.state='new') queued,sum(i.state='review') held,min(CASE WHEN i.state='new' THEN i.at END) oldest FROM connection n CROSS JOIN inbox i INDEXED BY inbox_held ON i.connection=n.id WHERE n.entity=? AND i.state IN ('new','review') GROUP BY i.connection", c.entity),
         c.db.all('SELECT namespace,shop,access_until,refresh_until FROM channel_grant WHERE entity=?', c.entity),
         c.db.all("SELECT id,subject FROM doc WHERE entity=? AND kind='issue' AND state<>'closed' AND subject LIKE 'poolstop:%'", c.entity),
         c.db.all("SELECT json_extract(data,'$.provider') provider,expires FROM doc WHERE entity=? AND kind='contract' AND state='approved' AND expires>? AND json_extract(data,'$.market')=?", c.entity, c.now, c.actor.market),
         c.db.all('SELECT a.*,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 5000', c.entity),
         c.db.all('SELECT g.*,k.code,k.volume_ul own_ul,s.name own FROM listing g LEFT JOIN sku k ON k.id=g.sku LEFT JOIN scent s ON s.id=k.scent WHERE g.entity=? ORDER BY g.state DESC LIMIT 2000', c.entity),
-        c.db.all(`SELECT * FROM outbox WHERE (id IN (SELECT id FROM outbox INDEXED BY outbox_stuck WHERE entity=?1 AND ${stuck} ORDER BY at LIMIT 500) OR id IN (SELECT id FROM outbox WHERE entity=?1 AND state<>'confirmed' AND receipt<>'superseded' ORDER BY at DESC LIMIT 60)) AND receipt<>'superseded' ORDER BY ${stuck} DESC,at DESC`, c.entity),
+        c.db.all(`SELECT * FROM outbox WHERE (id IN (SELECT id FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND ${stuck} AND receipt<>'superseded' ORDER BY at LIMIT 500) OR id IN (SELECT id FROM outbox INDEXED BY outbox_due WHERE entity=?1 AND state IN ('queued','leased') ORDER BY at DESC LIMIT 60)) AND receipt<>'superseded' ORDER BY ${stuck} DESC,at DESC`, c.entity),
         c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity),
         c.db.all("SELECT r.id,r.state,r.due,o.number,o.origin FROM rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=? AND o.pay='external' AND r.state IN ('requested','received')", c.entity),
         c.db.all("SELECT id,subject,data,updated FROM doc WHERE entity=? AND kind='shopreturn' AND state='open' ORDER BY updated DESC LIMIT 500", c.entity), c.db.all("SELECT key,value FROM setting WHERE entity=? AND substr(key,1,8)='returns:'", c.entity),
@@ -61,7 +61,7 @@ export const channelViews: Record<string, View> = {
   },
   /** One parcel as the shop sees it. Reads the vendor, changes nothing. */
   shipment: { roles: ['warehouse', 'manager'], run: (c, p) => shipment(c, p.parcel ?? '') },
-  held: { roles: ['channels', 'owner', 'manager'], run: async (c, p) => ({ items: await c.db.all("SELECT i.connection,i.event,i.ref,i.state,i.at,n.route FROM inbox i JOIN connection n ON n.id=i.connection WHERE n.entity=? AND i.state IN ('new','review') AND (?2='' OR i.connection=?2) ORDER BY i.at LIMIT 100".replace('entity=?', 'entity=?1'), c.entity, p.connection ?? '') }) },
+  held: { roles: ['channels', 'owner', 'manager'], run: async (c, p) => ({ items: await c.db.all("SELECT i.connection,i.event,i.ref,i.state,i.at,n.route FROM connection n CROSS JOIN inbox i INDEXED BY inbox_held ON i.connection=n.id WHERE n.entity=? AND i.state IN ('new','review') AND (?2='' OR i.connection=?2) ORDER BY i.at LIMIT 100".replace('entity=?', 'entity=?1'), c.entity, p.connection ?? '') }) },
   shoporders: {
     roles: ['channels', 'owner', 'manager', 'finance'], async run(c, p) {
       const mine = "o.entity=?1 AND (?3 IS NULL OR o.location IN (SELECT value FROM json_each(?3))) AND EXISTS(SELECT 1 FROM ext_line e WHERE e.order_id=o.id AND (?2='' OR e.connection=?2))"
