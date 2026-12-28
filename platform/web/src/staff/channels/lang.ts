@@ -403,7 +403,7 @@ export const words: Pack = {
   'st.reason': ['Penjelasan', 'Penjelasan', 'Explanation'],
   'st.reason.hint': ['Sebutkan buktinya, misalnya nomor sengketa.', 'Nyatakan buktinya, misalnya nombor pertikaian.', 'Name the evidence, such as a dispute number.'],
   'st.moveto': ['Pindahkan ke', 'Pindahkan ke', 'Move it to'],
-  'st.stay': ['Biarkan di pos sementara', 'Kekalkan di akaun sementara', 'Leave it in suspense'],
+  'st.stay': ['Biarkan di pos sekarang', 'Kekalkan di akaun sekarang', 'Leave it where it is'],
   'st.acct.fees:service': ['Biaya layanan', 'Yuran perkhidmatan', 'Service fees'],
   'st.acct.fees:carrier': ['Biaya kirim', 'Kos penghantaran', 'Carrier fees'],
   'st.acct.fees:commission': ['Komisi', 'Komisen', 'Commission'],
