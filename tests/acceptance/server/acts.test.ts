@@ -90,7 +90,7 @@ check('R006.3', 'the marketplace shop of another store cannot be changed', async
   const m = 'ID', w = r.w.ID, { sku } = w, id = w.conn['shopee-id'], csv = (n: string) => [base, `shopee-id,alpha,${n},1,I1,1,389000,IDR`].join('\n')
   assert.equal((await r.db.one('SELECT location FROM connection WHERE id=?', id))!.location, w.store); await load(r, m, 'shopee-id', ['shopee-id,alpha,EXT-77,1,I1,1,389000,IDR'], base); const staged = await r.do(m, 'channels', 'import.stage', { connection: id, csv: csv('EXT-78') })
   const seen = await attempt(r, [
-    { op: 'import.reject', input: { id: staged.id, reason: 'Wrong file' }, by: 'channels' }, { op: 'import.stage', input: { connection: id, csv: csv('EXT-79') }, by: 'channels' }, { op: 'listing.save', input: { connection: id, item: 'I9', title: 'Synthetic', sku: sku.S01, volume_ul: 50000, price: 389000 }, by: 'channels' },
+    { op: 'import.reject', input: { id: staged.id, reason: 'Wrong file' }, by: 'channels' }, { op: 'import.stage', input: { connection: id, csv: csv('EXT-79') }, by: 'channels' }, { op: 'listing.load', input: { connection: id, rows: [{ item: 'I8', title: 'Synthetic' }] }, by: 'channels' }, { op: 'listing.save', input: { connection: id, item: 'I9', title: 'Synthetic', sku: sku.S01, volume_ul: 50000, price: 389000 }, by: 'channels' },
     { op: 'alias.order', input: { connection: id, alias: 'EXT-90', canonical: 'EXT-77', verified: true, evidence: 'Shop chat' }, by: 'channels' }, { op: 'connection.retry', input: { id, reason: 'Try again' }, by: 'channels' }])
   assert.deepEqual(seen, none)
 })

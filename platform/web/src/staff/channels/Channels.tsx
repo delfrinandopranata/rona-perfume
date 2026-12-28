@@ -1,5 +1,5 @@
 // The marketplace control centre: one shop at a time, or all of them.
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { held, post, useDo, useView } from '../../lib/api.ts'
 import type { ApiError, Loaded, Row } from '../../lib/api.ts'
@@ -10,6 +10,9 @@ import { Badge, Button, Check, Dialog, Facts, Field, Input, Notice, Outcome, Pag
 import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { MoneyInput } from '../../ui/form.tsx'
 import { holds, useMe } from '../me.ts'
+import { GoodsColumns, ReportFile, SaleColumns } from '../parts/Report.tsx'
+import type { GoodsRows, Loaded as Report, SaleRows } from '../parts/Report.tsx'
+import { remember, saleColumns } from '../parts/report.ts'
 import { HOUR, health, live, needs, risks, undated, urgent } from './health.ts'
 import type { Act, Health } from './health.ts'
 import { Ask, Trail, originName, shopName, why } from './parts.tsx'
@@ -102,10 +105,22 @@ function Add({ open, onClose, reload, conns }: { open: boolean; onClose: () => v
     <Field label={t('f.owner')}><Input value={v.owner ?? ''} onChange={e => put({ owner: e.target.value })} /></Field>{twin && <Notice>{t('ch.twin')}</Notice>}{act.error && <Outcome of={act} />}<Button type="submit" className="justify-self-start" busy={act.busy} need={[!v.route && t('ch.place'), !v.shop?.trim() && t('ch.shopid'), !v.location && t('ch.ships'), !v.owner?.trim() && t('f.owner')]}>{t('ch.add')}</Button></form>}</Dialog>
 }
 
+/** Four hundred items go in one request, so a long list takes several. A list that stopped halfway can be sent again. */
+function Goods({ open, onClose, shops, reload }: { open: boolean; onClose: () => void; shops: Row[]; reload: Reload }) {
+  const me = useMe(), act = useDo(), [conn, set] = useState(''), [data, setData] = useState<Report | null>(null), [read, setRead] = useState<GoodsRows | null>(null), [done, setDone] = useState<Row | null>(null), take = useCallback((r: GoodsRows) => setRead(r), []), id = shops.length === 1 ? shops[0].id : conn, shop = shops.find(s => s.id === id)
+  const send = async () => {
+    const sum: Row = { mapped: 0, review: 0, kept: 0, why: {} }; for (let i = 0; i < read!.lines.length; i += 400) { const x = await act.run('listing.load', { connection: id, rows: read!.lines.slice(i, i + 400) }); if (!x) return reload(); for (const k of ['mapped', 'review', 'kept']) sum[k] += x[k]; for (const [k, n] of Object.entries(x.why as Record<string, number>)) sum.why[k] = (sum.why[k] ?? 0) + n }
+    const m = read!.map as { use: string; map: unknown }; remember(m.use, read!.head, m.map); setDone(sum); reload()
+  }
+  const shut = () => { act.clear(); setData(null); setDone(null); onClose() }
+  return <Dialog open={open} onClose={shut} title={t('ch.load')}>{done ? <><Notice tone={done.review ? 'warn' : 'good'} title={t('ch.load.done', { mapped: num(done.mapped), review: num(done.review), kept: num(done.kept) })}>{Object.entries(done.why as Record<string, number>).map(([k, n]) => <p key={k}>{num(n)}: {t('ch.why.' + k)}</p>)}</Notice><Button look="plain" className="justify-self-start" onClick={shut}>{t('close')}</Button></> : <form className="grid gap-4" onSubmit={e => { e.preventDefault(); send() }}><p className="text-sm">{t('ch.load.body')}</p>
+    {shops.length !== 1 && <Field label={t('ch.shop')}><Select value={conn} onChange={e => set(e.target.value)}><option value="">{t('choose')}</option>{shops.map(s => <option key={s.id} value={s.id}>{shopName(s)}</option>)}</Select></Field>}
+    <ReportFile onData={setData} />{data && shop && <GoodsColumns key={id} data={data} provider={shop.provider} currency={me.currency} onRows={take} />}{act.error && <Outcome of={act} />}<Button type="submit" busy={act.busy} need={[!id && t('ch.shop'), (!data || !read?.ready) && t('rp.file')]} className="justify-self-start">{t('ch.load')}</Button></form>}</Dialog>
+}
 function Listings({ rows, listings, reload }: { rows: Row[]; listings: Row[]; reload: Reload }) {
-  const me = useMe(), cat = useView('catalogue'), act = useDo(reload), [v, set] = useState<Row | null>(null), skus = (cat.data?.items ?? []) as Row[], mine = listings.filter(l => rows.some(r => r.id === l.connection)), sku = (id: string) => skus.find(k => k.id === id), name = (k?: Row) => k ? `${k.name} ${k.volume_ul / 1000} ml · ${k.code}` : '–', pick = v && sku(v.sku)
+  const [load, setLoad] = useState(false), me = useMe(), cat = useView('catalogue'), act = useDo(reload), [v, set] = useState<Row | null>(null), skus = (cat.data?.items ?? []) as Row[], mine = listings.filter(l => rows.some(r => r.id === l.connection)), sku = (id: string) => skus.find(k => k.id === id), name = (k?: Row) => k ? `${k.name} ${k.volume_ul / 1000} ml · ${k.code}` : '–', pick = v && sku(v.sku)
   const edit = (l: Row) => { act.clear(); set({ ...l, ml: l.volume_ul ? l.volume_ul / 1000 : '' }) }, off = pick && v!.ml !== '' && Number(v!.ml) * 1000 !== pick.volume_ul, conn = v && rows.find(r => r.id === v.connection), kept = v && mine.find(l => l.connection === v.connection && l.item === v.item && l.variation === v.variation)
-  return <div className="grid gap-4"><p className="max-w-prose text-soft">{t('ch.listings.lead')}</p>{me.can.includes('listing.save') && rows.length > 0 && <Button className="justify-self-start" onClick={() => edit({ connection: rows.length === 1 ? rows[0].id : '', item: '', variation: '', title: '', pickup_point: '' })}>{t('ch.match')}</Button>}
+  return <div className="grid gap-4"><p className="max-w-prose text-soft">{t('ch.listings.lead')}</p>{me.can.includes('listing.save') && rows.length > 0 && <Button className="justify-self-start" onClick={() => edit({ connection: rows.length === 1 ? rows[0].id : '', item: '', variation: '', title: '', pickup_point: '' })}>{t('ch.match')}</Button>}{me.can.includes('listing.load') && rows.length > 0 && <Button look="plain" className="justify-self-start" onClick={() => setLoad(true)}>{t('ch.load')}</Button>}<Goods open={load} onClose={() => setLoad(false)} shops={rows} reload={reload} />
     {mine.length ? <Table caption={t('ch.tab.listings')} rows={mine} id={l => l.connection + l.item + l.variation} onOpen={me.can.includes('listing.save') ? edit : undefined} cols={[{ head: t('ch.listing'), cell: l => l.title || l.item }, { head: t('ch.shop'), cell: l => shopName(rows.find(r => r.id === l.connection)!) }, { head: t('ch.itemid'), cell: l => [l.item, l.variation].filter(Boolean).join(' / ') }, { head: t('ch.ours'), cell: l => l.own ? `${l.own} ${l.own_ul / 1000} ml · ${l.code}` : '–' }, { head: 'Status', cell: l => <State of={l.state} /> }]} /> : <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{t('ch.listings.none')}</p>}
     <Dialog open={!!v} onClose={() => set(null)} title={t('ch.match')}>{v && <form className="grid gap-4" onSubmit={e => { e.preventDefault(); act.run('listing.save', { connection: v.connection, item: v.item, variation: v.variation, title: v.title, ...(v.sku ? { sku: v.sku } : {}), ...(v.ml !== '' ? { volume_ul: Math.round(Number(v.ml) * 1000) } : {}), ...(v.price ? { price: v.price } : {}), locked: !!v.locked, pickup_point: v.pickup_point }) }}>
       <Field label={t('ch.shop')}><Select value={v.connection} onChange={e => set({ ...v, connection: e.target.value })}><option value="">{t('choose')}</option>{rows.map(r => <option key={r.id} value={r.id}>{shopName(r)}</option>)}</Select></Field>
@@ -135,12 +150,15 @@ function Orders({ shop, rows, batches, reload }: { shop: Row | null; rows: Row[]
     <Import open={file} onClose={() => setFile(false)} shops={shop ? [shop] : rows} onStaged={id => { setFile(false); reload(); setBatch(id) }} />
     <Dialog side open={!!batch} onClose={() => setBatch(null)} title={t('ch.preview')}>{batch && <Batch id={batch} onDone={() => { reload(); d.reload(); held.reload() }} />}</Dialog></div>
 }
-const columns = 'route,shop,order,line,listing,units,unit_amount,currency,variation,pickup_point,attribution,revision,status,deadline'
+/** Lines that one order file can hold. The server has the same limit. */
+const most = 250
 function Import({ open, onClose, shops, onStaged }: { open: boolean; onClose: () => void; shops: Row[]; onStaged: (id: string) => void }) {
-  const act = useDo(r => onStaged(r.id)), [conn, set] = useState(''), [csv, setCsv] = useState(''), id = shops.length === 1 ? shops[0].id : conn
-  return <Dialog open={open} onClose={() => { act.clear(); setCsv(''); onClose() }} title={t('ch.import')}><form className="grid gap-4" onSubmit={e => { e.preventDefault(); act.run('import.stage', { connection: id, csv }) }}><p className="text-sm">{t('ch.import.body')}</p><details className="text-sm"><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{t('ch.columns')}</summary><p>{t('ch.columns.body')}</p><code className="block break-all">{columns}</code></details>
+  const me = useMe(), act = useDo(r => onStaged(r.id)), [conn, set] = useState(''), [paste, setPaste] = useState(''), [data, setData] = useState<Report | null>(null), [read, setRead] = useState<SaleRows | null>(null), take = useCallback((r: SaleRows) => setRead(r), []), id = shops.length === 1 ? shops[0].id : conn, shop = shops.find(s => s.id === id)
+  // A file that already has RONA's own columns goes as it is.
+  const own = data?.head[0] === 'route' && data.head[1] === 'shop', csv = !data ? paste : own ? data.rows.slice(data.from - 1).map(r => data.head.map((_, i) => r[i] ?? '').join(',')).join('\n') + '\n' : read?.csv ?? '', over = !!data && !own && (read?.lines ?? 0) > most, reset = () => { setPaste(''); setData(null); setRead(null) }
+  return <Dialog open={open} onClose={() => { act.clear(); reset(); onClose() }} title={t('ch.import')}><form className="grid gap-4" onSubmit={async e => { e.preventDefault(); if (await act.run('import.stage', { connection: id, csv })) { if (data && !own && read) remember((read.map as { use: string }).use, read.head, read.map); reset() } }}><p className="text-sm">{t('ch.import.body')}</p>
     {shops.length !== 1 && <Field label={t('ch.shop')}><Select value={conn} onChange={e => set(e.target.value)}><option value="">{t('choose')}</option>{shops.filter(s => s.mode !== 'disabled').map(s => <option key={s.id} value={s.id}>{shopName(s)}</option>)}</Select></Field>}
-    <Field label={t('ch.file')}><Input type="file" accept=".csv,text/csv" className="py-2" onChange={async e => setCsv(await e.target.files?.[0]?.text() ?? '')} /></Field><Field label={t('ch.paste')} optional><Textarea rows={5} spellCheck={false} value={csv} onChange={e => setCsv(e.target.value)} /></Field>{act.error && <Outcome of={act} />}<Button type="submit" busy={act.busy} need={[!id && t('ch.shop'), !csv.trim() && t('ch.file')]} className="justify-self-start">{t('ch.check')}</Button></form></Dialog>
+    <ReportFile onData={setData} />{data ? !own && shop && <SaleColumns key={id} data={data} shop={shop as { route: string; shop: string; provider: string } & Row} currency={me.currency} onRows={take} /> : <><Field label={t('ch.paste')} optional><Textarea rows={5} spellCheck={false} value={paste} onChange={e => setPaste(e.target.value)} /></Field><details className="text-sm"><summary className="min-h-11 cursor-pointer py-3 font-bold text-wine">{t('ch.columns')}</summary><p>{t('ch.columns.body')}</p><code className="block break-all">{saleColumns}</code></details></>}{over && <Notice tone="bad">{t('rp.toomany', { n: num(read!.lines), max: num(most) })}</Notice>}{act.error && <Outcome of={act} />}<Button type="submit" busy={act.busy} need={[!id && t('ch.shop'), (!csv.trim() || over || !!data && !own && !read?.ready) && t('rp.file')]} className="justify-self-start">{t('ch.check')}</Button></form></Dialog>
 }
 /** Nothing is reserved until Accept is pressed. Orders are then taken one by one, so a stop halfway leaves whole orders. */
 function Batch({ id, onDone }: { id: string; onDone: Reload }) {
