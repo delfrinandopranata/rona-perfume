@@ -1,0 +1,54 @@
+// Care requests and reviews from the question to the answer: nobody's work stays unseen, and the oldest comes first.
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { open } from './rig.ts'
+import type { Rig } from './rig.ts'
+import { DAY, dayIn } from '../server/core.ts'
+import type { Row } from '../server/core.ts'
+import { Ctx } from '../server/bus.ts'
+import { openIssue } from '../server/commands/shared.ts'
+import * as pub from '../server/public.ts'
+
+let t: Rig
+before(async () => { t = await open() }); after(async () => { await t.close() })
+const markets = ['ID', 'MY'] as const
+const count = async (m: 'ID' | 'MY', who: string, id: string) => ((await t.view(m, who, 'console')).work as Row[]).find(x => x.id === id)?.n ?? 0
+const care = (m: 'ID' | 'MY', data: Row = {}) => t.do(m, 'manager', 'doc.save', { kind: 'care', data: { topic: 'Pump', location: t.w[m].store, note: 'Example', due: '2027-06-01', ...data } })
+
+test('R090 a request or a review goes back to everyone when the person who took it has left', async () => {
+  for (const m of markets) {
+    const w = t.w[m], who = w.who.care!, was = [await count(m, 'manager', 'care'), await count(m, 'manager', 'issue')], now = async () => [await count(m, 'manager', 'care') - was[0], await count(m, 'manager', 'issue') - was[1]]
+    const boss = (await t.db.one('SELECT name FROM staff WHERE id=?', w.who.buyer!.staff))!.name
+    const mine = await care(m, { owner: who.staff }), review = await t.do(m, 'manager', 'doc.save', { kind: 'issue', data: { topic: 'Shelf', owner: boss } }); assert.deepEqual(await now(), [0, 0], 'someone is on it')
+    const list = async (kind: string, id: string) => { const x = await t.view(m, 'manager', 'docs', { kind }); return { row: (x.items as Row[]).find(r => r.id === id)!, sums: x.sums as Row } }, before = (await list('care', mine.id)).sums; assert.equal((await list('care', mine.id)).row.unheld, 0)
+    await t.db.batch([t.db.q("UPDATE staff SET state='suspended' WHERE id IN (?,?)", who.staff, w.who.buyer!.staff)])
+    try {
+      assert.deepEqual(await now(), [1, 1]); const seen = await list('care', mine.id); assert.equal(seen.row.unheld, 1); assert.equal(seen.sums.unheld, before.unheld + 1); assert.equal((await list('issue', review.id)).row.unheld, 1)
+    } finally { await t.db.batch([t.db.q("UPDATE staff SET state='active' WHERE id IN (?,?)", who.staff, w.who.buyer!.staff)]) }
+    // Someone who no longer answers requests can't finish one either.
+    const grants = await t.db.all('SELECT * FROM staff_grant WHERE staff=?', who.staff); await t.db.batch([t.db.q("UPDATE staff_grant SET role='marketing' WHERE staff=?", who.staff)]); assert.deepEqual(await now(), [1, 0]); await t.db.batch([t.db.q('DELETE FROM staff_grant WHERE staff=?', who.staff), ...grants.map(g => t.db.q('INSERT INTO staff_grant(staff,role,location) VALUES(?,?,?)', g.staff, g.role, g.location))]); assert.deepEqual(await now(), [0, 0])
+  }
+})
+test('R090 with more than a hundred open requests the one due first is on top, and every late one is counted', async () => {
+  const w = t.w.MY, old = await care('MY', { due: '2026-01-05' }), today = dayIn('MY', t.now)
+  await t.db.batch(Array.from({ length: 120 }, (_, i) => t.db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", 'dc_many' + i, w.entity, JSON.stringify({ topic: 'Customer: order', location: w.store, note: 'Example', due: i < 110 ? '2026-02-01' : '2027-02-01' }), t.now + 1000 + i)))
+  const x = await t.view('MY', 'manager', 'docs', { kind: 'care' }), n = async (more: string) => (await t.db.one(`SELECT count(*) n FROM doc WHERE entity=? AND kind='care' AND state<>'closed' ${more}`, w.entity))!.n
+  assert.equal(x.items.length, 100); assert.equal(x.items[0].id, old.id); assert.equal(x.more, true); assert.equal(x.sums.open, await n('')); assert.equal(x.sums.late, await n(`AND json_extract(data,'$.due')<'${today}'`)); assert(x.sums.late >= 111)
+  assert.equal(await count('MY', 'manager', 'care'), x.sums.unheld, 'the start page counts the same'); assert.equal((await t.view('MY', 'manager', 'docs', { kind: 'care', id: 'dc_many119' })).items[0].id, 'dc_many119', 'a link brings its own request')
+})
+test('R059 a review that opens at night is due two days later in its country', async () => {
+  for (const m of markets) {
+    // Half past midnight in the shop is still the day before in London.
+    const was = t.now; t.now = Date.parse(dayIn(m, t.now) + 'T17:30:00Z'); const x = new Ctx(t.env, t.w[m].who.manager!, t.now); await openIssue(x, 'Carrier claim', 'claim:night-' + m); await t.db.batch(x.stmts)
+    assert.equal(JSON.parse((await t.db.one('SELECT data FROM doc WHERE subject=?', 'claim:night-' + m))!.data).due, dayIn(m, t.now + 2 * DAY)); t.now = was
+  }
+})
+test('R090 what a customer asked stands on the order and on the profile, for those who answer it', async () => {
+  for (const m of markets) {
+    const w = t.w[m], b = await t.web(m, [{ sku: w.sku.S01, qty: 1 }], {}, { name: 'Dewi', contact: m + 'ask@example.com', contact_kind: 'email' }), customer = (await t.db.one('SELECT customer FROM orders WHERE id=?', b.o.id))!.customer
+    await pub.profile(t.env, { secret: b.secret, action: 'ask', topic: 'order', note: 'Where is it?' }, t.now)
+    const r = await care(m, { topic: 'Customer: return', order: b.o.id, customer, due: '2026-12-30' }), done = await care(m, { topic: 'Earlier', order: b.o.id, customer }); await t.do(m, 'manager', 'doc.move', { id: done.id, rev: 1, to: 'closed', reason: 'Answered' }); await care(m, { topic: 'Of someone else' })
+    const on = async (who: string) => ((await t.view(m, who, 'order', { id: b.o.id })).asks as Row[]).map(x => x.id); assert.deepEqual(await on('care'), [r.id, done.id]); assert.deepEqual(await on('warehouse'), [], 'a private note stays with those who answer')
+    const page = (await t.view(m, 'care', 'customer', { id: customer })).asks as Row[]; assert.deepEqual([page.length, page.some(x => x.topic === 'Customer: order'), page.some(x => x.id === r.id), page.at(-1)!.id], [3, true, true, done.id]); assert.equal(page.some(x => x.topic === 'Of someone else'), false)
+  }
+})

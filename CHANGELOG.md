@@ -4,9 +4,18 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- An order and a customer's profile show what the customer asked, with its date and a link to the request.
+
 ### Fixed
 
 - A manager can mark a claimed parcel as lost by the carrier. The buyer can then be paid back although nothing comes back, and the claim leaves the start page. A claimed parcel that turns up after all can be marked as delivered. Before, neither was possible.
+- A care request or a review goes back to everyone's start page when the person who took it has left or changed jobs. Before, nobody saw it any more.
+- Care requests and reviews start with the one due first, and the figures above the list count all of them. Before, a list of more than 100 left out the oldest.
+- What a customer asks in the shop reads in the language of the staff, with its reason and the state of the goods.
+- A review that opens at night is due two days later in its country. Before, it was due a day early. The same goes for the removal of expired content.
+- On a phone, a title of two lines no longer runs into the line below it.
 
 ## [0.30.0] - 2026-12-28
 

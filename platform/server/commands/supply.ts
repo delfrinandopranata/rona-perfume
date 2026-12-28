@@ -47,7 +47,7 @@ async function holdable(c: Ctx, scope: string, target: string, channel: string) 
 }
 async function openTakedown(c: Ctx, where: string, item: string) {
   const tid = newId('dc')
-  c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,?,NULL,?)", tid, c.entity, item, JSON.stringify({ where, item, verified: '', due: new Date(c.now + 7 * DAY).toISOString().slice(0, 10) }), c.actor.person, c.now)
+  c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,?,NULL,?)", tid, c.entity, item, JSON.stringify({ where, item, verified: '', due: dayIn(c.actor.market, c.now + 7 * DAY) }), c.actor.person, c.now)
 }
 /** The store a record belongs to: its own field, or the store of its order for a personal label. Undefined when it belongs to the company. */
 export const homeOf = async (c: Ctx, kind: string, data: Row): Promise<string | undefined> => 'location' in kinds[kind].fields ? data.location : kind === 'personal' ? orderAt(c, data.order) : undefined

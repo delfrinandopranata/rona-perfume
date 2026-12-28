@@ -125,6 +125,11 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
     item('SHIFT_OPEN', unsealed); if (!unsealed) item('TILL_GAP', tills.filter(r => r.state === 'variance' && by(r.day)).length); if (!paid.more) item('PAYMENT_UNRESOLVED', paid.review.filter((r: Row) => by(r.day)).length); item('REFUND_PENDING', paid.refunds.filter((r: Row) => by(r.day)).length)
     item('PAYOUT_GAP', pay.variances.filter((r: Row) => r.kind !== 'till' && by(oddMonth.get(r.id)!)).length); item('BANK_OPEN', pay.bank.filter((r: Row) => r.state === 'open' && by(r.day)).length); item('PAYOUT_UNBANKED', pay.statements.filter((r: Row) => r.state === 'current' && r.net !== r.banked && by(r.day)).length)
   }
+  // Care requests and reviews: the figures above the list, the list and the start page.
+  for (const kind of ['care', 'issue']) {
+    const x = await own2('docs', 'manager', { kind, n: '1000' }), live = (x.items as Row[]).filter(r => r.state !== 'closed'), me2 = w.who.manager!, own = (r: Row) => kind === 'care' ? r.data.owner === me2.staff : r.data.owner === me2.name
+    same(`open and late ${kind} above the list and in it`, [x.sums.open, x.sums.late, x.sums.unheld], [live.length, live.filter(r => r.data.due && r.data.due < day).length, live.filter(r => r.unheld).length]); await is('manager', kind, live, r => r.unheld || own(r))
+  }
   // Customers: the list, the profile and the membership figures.
   const people = (await own2('customers', 'finance').catch(() => own2('customers', 'care'))).items as Row[], club = await own2('membership', 'finance'), n0 = await n("SELECT count(*) n FROM customer WHERE entity=? AND state<>'erased'")
   if (people.length === n0) same('points of all customers on the list and in the membership', sum(people, 'points'), club.balance)
@@ -258,6 +263,8 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
     }],
     [4, 'receive purchase', async () => { const x = await one("SELECT * FROM po WHERE entity=? AND state='open'"); if (!x) return; const r = await go('warehouse', 'lot.receive', { location: place(), sku: w.sku.P01, code: 'PO-' + nth, po: x.id, ownership: rnd() < .3 ? 'consignment' : 'purchased', expiry: '2028-06-01', good: int(1, 12), damaged: int(0, 1) }); await file(r.id, false); await go('safety', 'lot.release', { id: r.id, reason: 'Complete' }) }],
     [1, 'close purchase', async () => { const x = await one("SELECT * FROM po WHERE entity=? AND state='open'"); if (x) await go('buyer', 'po.close', { id: x.id, reason: 'No more comes' }) }],
+    [4, 'ask care', async () => { const o = await one('SELECT id,customer,location FROM orders WHERE entity=?'), who = [w.who.manager!.staff, w.who.care!.staff, '', 'st_gone'][int(0, 3)]; await go('manager', 'doc.save', { kind: 'care', data: { topic: 'Question', note: 'Example', location: o?.location ?? w.store, due: dayIn(m, t.now + int(-2, 3) * 86400000), ...(o ? { order: o.id } : {}), ...(o?.customer ? { customer: o.customer } : {}), ...(who ? { owner: who } : {}) } }) }],
+    [4, 'answer care', async () => { const x = await one("SELECT * FROM doc WHERE entity=? AND kind IN ('care','issue') AND state<>'closed'"); if (x) await go('manager', 'doc.move', { id: x.id, rev: x.rev, to: x.state === 'open' && rnd() < .5 ? 'working' : 'closed', reason: 'Answered' }) }],
     [2, 'merge customers', async () => { const [a, b] = [await one("SELECT id FROM customer WHERE entity=? AND state='active'"), await one("SELECT id FROM customer WHERE entity=? AND state='active'")]; if (!a || !b || a.id === b.id) return; for (const x of [a, b]) await go('manager', 'customer.verify', { id: x.id, evidence: 'Showed the phone' }); await both('care', 'manager', 'customer.merge', { from: a.id, into: b.id, evidence: 'Same person' }) }],
     [10, 'shop order', async () => {
       const g = await one("SELECT g.item,g.pickup_point,n.id,n.route,n.shop FROM listing g JOIN connection n ON n.id=g.connection WHERE n.entity=? AND g.state='mapped'"); if (!g) return
