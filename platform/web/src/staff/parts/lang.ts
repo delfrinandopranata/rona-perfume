@@ -2,6 +2,7 @@
 import type { Pack } from '../../lib/lang.ts'
 export const words: Pack = {
   // Reading a report file
+  'rp.option': ['Nama variasi', 'Nama variasi', 'Variation name'], 'rp.code': ['Kode SKU kita', 'Kod SKU kita', 'Our SKU code'], 'rp.size': ['Ukuran', 'Saiz', 'Size'],
   'rp.item': ['Kode produk di toko', 'Kod produk di kedai', 'Product code in the shop'], 'rp.variation': ['Kode variasi', 'Kod variasi', 'Variation code'], 'rp.units': ['Jumlah barang', 'Kuantiti barang', 'Quantity'], 'rp.price': ['Harga setelah diskon penjual', 'Harga selepas diskaun penjual', 'Price after the seller\'s discount'],
   'rp.priceof': ['Harga ini untuk', 'Harga ini untuk', 'This price is for'], 'rp.perunit': ['Satu barang', 'Satu barang', 'One item'], 'rp.perrow': ['Seluruh baris', 'Seluruh baris', 'The whole row'], 'rp.line': ['Nomor baris pesanan', 'Nombor baris pesanan', 'Order line number'], 'rp.due': ['Batas waktu kirim', 'Had masa penghantaran', 'Ship by'],
   'rp.status': ['Kolom status', 'Lajur status', 'Status column'], 'rp.states': ['Pilih arti tiap status di laporan ini.', 'Pilih maksud setiap status dalam laporan ini.', 'Choose what each status in this report means.'], 'rp.take': ['Terima pesanan', 'Terima pesanan', 'Take the order'], 'rp.cancelled': ['Dibatalkan', 'Dibatalkan', 'Cancelled'], 'rp.leaveout': ['Lewati', 'Tinggalkan', 'Leave out'],

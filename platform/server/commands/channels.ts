@@ -169,6 +169,25 @@ define({
       return { state, why }
     }
   },
+  // A shop's whole product list. Our own code and the size have to agree before an item is matched. What a person matched before keeps its match.
+  'listing.load': {
+    roles: ['channels'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, rows: list(obj({ item: id, variation: opt(id, ''), title: opt(s(200), ''), code: opt(s(64), ''), volume_ul: opt(int(1)), price: opt(int(1)), pickup_point: opt(id, '') }), 400, 1) },
+    async run(c, i) {
+      const x = await connection(c, i.connection), key = (r: Row) => r.item + '/' + r.variation, keys = i.rows.map(key); need(new Set(keys).size === keys.length, 'TWICE', 400)
+      const had = new Map((await c.db.all('SELECT item,variation,sku,state FROM listing WHERE connection=?', x.id)).map(l => [key(l), l])), skus = new Map((await c.db.all('SELECT id,upper(code) code,volume_ul,kind FROM sku WHERE entity=?1 AND upper(code) IN (SELECT upper(value) FROM json_each(?2))', c.entity, JSON.stringify(i.rows.map((r: Row) => r.code)))).map(k => [k.code, k]))
+      const why: Record<string, number> = {}, out: Row[] = []; let mapped = 0, kept = 0
+      for (const r of i.rows as Row[]) {
+        const was = had.get(key(r)); if (was?.sku || was?.state === 'delisted') { kept++; out.push({ ...r, sku: null, state: 'review' }); continue }
+        const k = r.code ? skus.get(r.code.toUpperCase()) : undefined, no = !k ? 'NO_SKU' : k.kind === 'tester' ? 'TESTER' : !r.volume_ul ? 'VOLUME_UNKNOWN' : r.volume_ul !== k.volume_ul ? 'VOLUME' : x.provider === 'blibli' && !r.pickup_point ? 'PICKUP_POINT' : ''
+        if (no) why[no] = (why[no] ?? 0) + 1; else mapped++; out.push({ ...r, sku: no ? null : k!.id, state: no ? 'review' : 'mapped' })
+      }
+      c.object = x.id
+      c.add(`INSERT INTO listing(connection,entity,item,variation,sku,title,volume_ul,price,locked,pickup_point,state) SELECT ?1,?2,value->>'item',value->>'variation',value->>'sku',value->>'title',value->>'volume_ul',value->>'price',0,value->>'pickup_point',value->>'state' FROM json_each(?3) WHERE true
+        ON CONFLICT(connection,item,variation) DO UPDATE SET title=CASE WHEN excluded.title<>'' THEN excluded.title ELSE title END,price=COALESCE(excluded.price,price),sku=COALESCE(sku,excluded.sku),
+        volume_ul=CASE WHEN sku IS NULL AND state='review' THEN excluded.volume_ul ELSE volume_ul END,pickup_point=CASE WHEN sku IS NULL AND state='review' THEN excluded.pickup_point ELSE pickup_point END,state=CASE WHEN sku IS NULL AND state='review' THEN excluded.state ELSE state END`, x.id, c.entity, JSON.stringify(out))
+      return { mapped, kept, review: i.rows.length - mapped - kept, why }
+    }
+  },
   'alias.order': { roles: ['channels'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, alias: id, canonical: id, verified: bool, evidence: s(200) }, async run(c, i) { const x = await connection(c, i.connection); need(i.alias !== i.canonical, 'ALIAS', 400); need(!(await c.db.one('SELECT 1 FROM ext_line WHERE entity=? AND namespace=? AND shop=? AND ext_order=?', c.entity, x.namespace, x.shop, i.alias)), 'ALREADY_IMPORTED'); c.object = i.alias; c.add('INSERT INTO order_alias(entity,namespace,shop,alias,canonical,state) VALUES(?,?,?,?,?,?) ON CONFLICT(entity,namespace,shop,alias) DO UPDATE SET canonical=excluded.canonical,state=excluded.state', c.entity, x.namespace, x.shop, i.alias, i.canonical, i.verified ? 'verified' : 'review'); if (!i.verified) await openIssue(c, 'Order alias needs proof', `ordalias:${x.id}:${i.alias}`) } },
 
   'allocation.set': {

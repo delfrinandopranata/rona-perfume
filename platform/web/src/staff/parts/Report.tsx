@@ -1,11 +1,11 @@
 // Choosing a report file and saying which of its columns is what. The first lines and the totals show what will be sent.
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { date, fromWall, homeZone, money, num } from '../../lib/format.ts'
+import { date, fromWall, homeZone, money, num, volume } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
-import { amountOf, bankLines, bankMap, costs, dayOf, headerOf, orderOf, payLines, payMap, readReport, recall, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
-import type { BankMap, Cell, Left, Order, PayMap, SaleMap, Sheet } from './report.ts'
+import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, orderOf, payLines, payMap, readReport, recall, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
+import type { BankMap, Cell, Goods, GoodsMap, Left, Order, PayMap, SaleMap, Sheet } from './report.ts'
 
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
 /** The file, its sheet and the row with the column names. */
@@ -88,5 +88,20 @@ export function SaleColumns({ data, shop, currency, onRows }: { data: Loaded; sh
     {states.length > 0 && <fieldset className="grid gap-3 border-t border-line pt-3"><legend className="sr-only">{t('rp.states')}</legend><p className="text-sm text-soft" aria-hidden>{t('rp.states')}</p><div className="grid gap-4 sm:grid-cols-2">{states.map(s => <Field key={s} label={s}><Select value={map.statuses[s] ?? ''} onChange={e => put({ statuses: { ...map.statuses, [s]: e.target.value } })}><option value="">{t('choose')}</option><option value="new">{t('rp.take')}</option><option value="cancelled">{t('rp.cancelled')}</option><option value="skip">{t('rp.leaveout')}</option></Select></Field>)}</div></fieldset>}
     {got.lines.length > 0 && <><Table caption={t('rp.first')} rows={got.lines.slice(0, 3)} id={l => l.order + l.line} cols={[{ at: 'lead', head: t('rp.orderno'), cell: l => l.order }, { at: 'note', head: t('rp.item'), cell: l => `${l.item}${l.variation && ' / ' + l.variation} × ${num(l.units)}` }, { at: 'side', head: t('rp.perunit'), num: true, cell: l => money(l.amount, currency) }]} />
       <p className="font-bold">{t('rp.sales', { n: num(got.lines.length), orders: num(new Set(got.lines.map(l => l.order)).size), skipped: num(got.skipped) })}</p></>}
+    <LeftOut left={got.left} ok={ok} onOk={setOk} /></>
+}
+
+export interface GoodsRows { lines: Goods[]; ready: boolean; head: string[]; map: unknown }
+/** A shop's product list, with our own code beside each item. */
+export function GoodsColumns({ data, provider, currency, onRows }: { data: Loaded; provider: string; currency: string; onRows: (r: GoodsRows) => void }) {
+  const { rows, from, head } = data, [map, setMap] = useState<GoodsMap>(goodsMap), [ok, setOk] = useState(false), use = 'goods.' + provider, pickup = provider === 'blibli'
+  useEffect(() => {
+    setOk(false); setMap(recall<GoodsMap>(use, head) ?? { ...goodsMap, item: suggest(head, /(product|produk|item).*\bid\b/i), variation: suggest(head, /(variation|variasi|\bsku|model).*\bid\b/i), title: suggest(head, /(product|produk|item).*(name|nama)|nama (produk|barang)/i), option: suggest(head, /(variation|variasi|model).*(name|nama)|nama variasi/i), code: suggest(head, /seller ?sku|sku (penjual|induk|ref)|kod(e)? variasi/i), price: suggest(head, /price|harga/i), pickup: pickup ? suggest(head, /pick ?up/i) : -1 })
+  }, [data, provider])
+  const set = map.item >= 0 && map.code >= 0 && map.title >= 0, got = useMemo(() => set ? goodsLines(rows, from, map, currency) : { lines: [], left: [] }, [data, map, set, currency]), ready = set && got.lines.length > 0 && (ok || !got.left.length)
+  useEffect(() => onRows({ lines: got.lines, ready, head, map: { use, map } }), [got, ready])
+  const col = (k: keyof GoodsMap, label: string, optional = false) => <Column label={label} optional={optional} head={head} value={map[k]} onChange={n => { setOk(false); setMap(m => ({ ...m, [k]: n })) }} />
+  return <><div className="grid gap-4 sm:grid-cols-2">{col('item', t('rp.item'))}{col('variation', t('rp.variation'), true)}{col('title', t('ch.title'))}{col('option', t('rp.option'), true)}{col('code', t('rp.code'))}{col('price', t('ch.price'), true)}{pickup && col('pickup', t('ch.pickup'))}</div>
+    {got.lines.length > 0 && <Table caption={t('rp.first')} rows={got.lines.slice(0, 3)} id={l => l.item + '/' + l.variation} cols={[{ at: 'lead', head: t('ch.title'), cell: l => l.title ?? l.item }, { at: 'note', head: t('rp.code'), cell: l => l.code ?? '–' }, { at: 'side', head: t('rp.size'), num: true, cell: l => l.volume_ul ? volume(l.volume_ul) : t('state.unknown') }]} />}
     <LeftOut left={got.left} ok={ok} onOk={setOk} /></>
 }

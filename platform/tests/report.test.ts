@@ -10,7 +10,7 @@ import type { Row } from '../server/core.ts'
 
 // The screen's own code, which expects a page around it. The path is put together here because the server's type check knows no page.
 Object.assign(globalThis, { document: { documentElement: {} } })
-const { amountOf, bankLines, bankMap, dayOf, headerOf, orderOf, parts, payLines, payMap, readReport, readText, saleFile, saleLines, saleMap, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
+const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, orderOf, parts, payLines, payMap, readReport, readText, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
 const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
 /** A small Excel file: the parts of the archive, compressed, with a list of them at the end. */
 function zip(files: Record<string, string>): ArrayBuffer {
@@ -106,4 +106,15 @@ test('an order from an export is not booked again when it comes with the shop\'s
   assert.deepEqual((await send('DUP-1', 'row.X.0', 1, '', 2)).outcomes, { duplicate: 1 }); assert.equal((await of('DUP-1')).length, 1)
   assert.deepEqual((await send('DUP-1', '900.0', 1, 'cancelled', 6)).outcomes, { cancelled: 1 })
   await send('DUP-2', 'row.X.0'); assert.deepEqual((await send('DUP-2', '901.0', 2, '', 5)).outcomes, { 'held:LINE_SOURCE': 1 }); assert.equal((await of('DUP-2')).length, 1)
+})
+
+test('the size of a bottle is read from its name, and a set names none', () => assert.deepEqual(['Pagi 30 ml', 'Pagi · 30ML', 'Decant 2,5 ml', 'Set 30 ml', '2 x 30 ml', '30 ml + 5 ml', 'Pagi'].map(sizeOf), [30000, 30000, 2500, undefined, undefined, undefined, undefined]))
+test('a shop\'s product list is matched by our code and the size, and never undoes a person\'s match', async () => {
+  const c = t.w.MY.conn['shopee-my'], code = async (k: string) => (await t.db.one('SELECT code FROM sku WHERE id=?', t.w.MY.sku[k]))!.code, a = await code('S01'), b = await code('S02'), rows = readText(`Product ID,Variation ID,Product Name,Variation Name,SKU,Price\nG1,V1,Pagi,30 ml,${a.toLowerCase()},"199.00"\nG1,V2,Pagi,50 ml,${a},199.00\nG2,,Mystery 30 ml,,NOT-OURS,10\nG1,V1,Pagi twice,30 ml,${a},1.00`)[0].rows
+  const { lines, left } = goodsLines(rows, 1, { ...goodsMap, item: 0, variation: 1, title: 2, option: 3, code: 4, price: 5 }, 'MYR'); assert.equal(left.length, 1); assert.equal(lines.length, 3)
+  const go = (l: Row[]) => t.do('MY', 'channels', 'listing.load', { connection: c, rows: l }), of = async (item: string, variation: string) => ({ ...await t.db.one('SELECT sku,title,state,price,volume_ul FROM listing WHERE connection=? AND item=? AND variation=?', c, item, variation) })
+  assert.deepEqual(await go(lines), { mapped: 1, kept: 0, review: 2, why: { VOLUME: 1, NO_SKU: 1 } }); assert.deepEqual(await of('G1', 'V1'), { sku: t.w.MY.sku.S01, title: 'Pagi · 30 ml', state: 'mapped', price: 19900, volume_ul: 30000 }); assert.equal((await of('G2', '')).state, 'review')
+  await t.do('MY', 'channels', 'listing.save', { connection: c, item: 'G2', title: 'Mystery', sku: t.w.MY.sku.S02, volume_ul: 30000 })
+  const again = await go([{ ...lines[2], code: a, price: 1500 }]); assert.equal(again.kept, 1); const g2 = await of('G2', ''); assert.equal(g2.sku, t.w.MY.sku.S02); assert.equal(g2.price, 1500); assert.ok(b)
+  await refuses(go([lines[0], lines[0]]), 'TWICE'); await refuses(t.do('MY', 'finance', 'listing.load', { connection: c, rows: lines }), 'FORBIDDEN')
 })

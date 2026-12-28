@@ -57,4 +57,4 @@ Put app keys only in Cloudflare Worker secrets, with `npx wrangler secret put NA
 5. The owner approves the limited mode. Only then do orders reserve stock and quantities reach the shop.
 6. Packing, labels, prices, names and reading returns are separate permissions. Name each one in the contract evidence, then tick it when changing how the shop runs. Start with one order, one parcel and one item, and compare it with the seller centre.
 
-Until then every shop works with files.
+Until then every shop works with files. The product list, the orders and the payout report load as the seller centre gives them, in CSV or .xlsx: Marketplace shops, Listings and Orders, then Settlement. The first real file of each kind is still to be tried.

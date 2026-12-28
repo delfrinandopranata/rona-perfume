@@ -157,6 +157,20 @@ export function saleLines(rows: Cell[][], from: number, map: SaleMap, order: Ord
 }
 export const saleColumns = 'route,shop,order,line,listing,units,unit_amount,currency,variation,pickup_point,attribution,revision,status,deadline'
 export const saleFile = (route: string, shop: string, currency: string, lines: Sale[]) => [saleColumns, ...lines.map(l => [route, shop, l.order, l.line, l.item, l.units, l.amount, currency, l.variation, l.pickup, '', '', l.status, l.due].join(','))].join('\n') + '\n'
+export interface GoodsMap { item: number; variation: number; title: number; option: number; code: number; price: number; pickup: number }
+export const goodsMap: GoodsMap = { item: -1, variation: -1, title: -1, option: -1, code: -1, price: -1, pickup: -1 }
+export interface Goods { item: string; variation?: string; title?: string; code?: string; volume_ul?: number; price?: number; pickup_point?: string }
+/** The size named in the words, when they name exactly one. "2 x 30 ml" and "30 ml + 5 ml" name none that can be compared. */
+export function sizeOf(words: string): number | undefined { const all = [...words.matchAll(/(\d+(?:[.,]\d+)?)\s*ml\b/gi)].map(m => Math.round(+m[1].replace(',', '.') * 1000)); return new Set(all).size === 1 && !/\d\s*[x×]\s*\d|\d\s*(pcs|buah|botol|bottles)\b|\b(set|paket|pakej|bundle)\b/i.test(words) ? all[0] : undefined }
+export function goodsLines(rows: Cell[][], from: number, map: GoodsMap, currency: string): { lines: Goods[]; left: Left[] } {
+  const lines = new Map<string, Goods>(), left: Left[] = [], word = (r: Cell[], i: number) => filled(r, i) ? String(r[i]).trim() : ''
+  rows.slice(from).forEach((r, i) => {
+    const item = exact(r[map.item]), variation = filled(r, map.variation) ? exact(r[map.variation]) : '', pickup = filled(r, map.pickup) ? exact(r[map.pickup]) : '', price = filled(r, map.price) ? amountOf(r[map.price], currency) : 0, words = [word(r, map.title), word(r, map.option)].filter(Boolean).join(' · '), own = word(r, map.code), size = sizeOf(words), key = item + '/' + variation
+    if (!code.test(item) || variation && !code.test(variation) || pickup && !code.test(pickup) || price === null || price < 0 || own.length > 64 || lines.has(key)) return void left.push({ row: from + i + 1, text: said(r) })
+    lines.set(key, { item, ...(variation && { variation }), ...(words && { title: words.slice(0, 120) }), ...(own && { code: own }), ...(size && { volume_ul: size }), ...(price && { price }), ...(pickup && { pickup_point: pickup }) })
+  })
+  return { lines: [...lines.values()], left }
+}
 /** What a status most likely means. A person confirms each one. */
 export const statusOf = (s: string) => /cancel|batal/i.test(s) ? 'cancelled' : /unpaid|belum (di)?bayar|menunggu (pem)?bayar/i.test(s) ? 'skip' : /to ship|ready.to.ship|awaiting shipment|(perlu|siap|untuk) di(kirim|hantar)|packed|di(kemas|bungkus)/i.test(s) ? 'new' : /shipped|delivered|completed|selesai|dikirim|dihantar/i.test(s) ? 'skip' : ''
 /** Suggestions from the column names. The person sees and changes them before anything is sent. */
