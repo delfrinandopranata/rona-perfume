@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { handle } from '../server/index.ts'
 import { beginSql } from '../tools/begin.ts'
-import { enrolOwner, invite, links, proveSignIn } from '../tools/owner.ts'
+import { enrolOwner, follow, invite, links, proveSignIn } from '../tools/owner.ts'
 import { T0, blank, migrate } from './rig.ts'
 
-const site = 'https://rona-synthetic.example.workers.dev'
+const site = 'https://rona.example.workers.dev'
 let env: Awaited<ReturnType<typeof blank>>['env'], close: () => Promise<void>, now = T0, file = ''
 before(async () => {
   const b = await blank(); env = b.env; close = b.close; await migrate(env)
@@ -30,4 +30,8 @@ test('R006 an owner link sets up one account that signs in, and works only once'
 })
 test('R006 an owner with an account gets no second link', async () => {
   const [l] = links(await invite(sql => env.DB.prepare(sql).run(), site, ['id.owner'], now)); await assert.rejects(enrolOwner(ask, site, l.invite, () => now), /INVITE/)
+})
+test('R006 a link and an account made at the address before work at the new one', () => {
+  const old = 'https://rona-synthetic.before.workers.dev', [l] = follow(links(`id.owner: ${old}/staff#invite=abc`), site); assert.deepEqual(l, { handle: 'id.owner', site, invite: 'abc' })
+  assert.equal(follow([{ site: old, handle: 'id.owner' }], site)[0].site, site); assert.equal(follow([{ site: old }])[0].site, old); assert.equal(follow([{ site: 'http://127.0.0.1:5391' }], site)[0].site, 'http://127.0.0.1:5391', 'a local site stays local')
 })
