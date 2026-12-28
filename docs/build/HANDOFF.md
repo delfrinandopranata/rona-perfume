@@ -171,6 +171,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Marketplace stock in one go.** Under Marketplaces, Stock, "Set many products" lists every matched product of one shop with what it may still offer: ready stock, less the safety stock and what other shops hold. One number fills in all of them. `allocation.load` saves up to 300 products together or none, and replaces messages to the shop that were not sent yet. For a shop on files, Needs attention offers the numbers as a CSV and records the ticked ones together; nothing is ticked beforehand. The CSV is a work list, not a vendor upload template.
 
+**Picking in one walk.** Packing, "Walking list" shows what to fetch for every paid order at once, one line for each lot with its orders, and prints. Scanning stays per order. After an order is picked, the next one is one press away. Marketplace orders that are picked in full are packed together, one parcel each. The packing page puts the soonest deadline first; an order without one counts as due two days after it was placed.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
