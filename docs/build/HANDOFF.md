@@ -13,6 +13,10 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 - Pictures of the shop on every width: `SHOTS=<folder> node --test platform/tests/shop-browser.test.ts`, after a build.
 - The staff phone tests take two minutes per language. They are one file each, so run them side by side.
 
+## Standards
+
+[CONTRIBUTING.md](../../CONTRIBUTING.md) names the standards for commits, versions, tools, docs, roadmap, accessibility, policies and conduct. `npm run standards` checks them. When a round is published, set its number and move the "Unreleased" lines of [CHANGELOG.md](../../CHANGELOG.md) under it. `evidence.ts` writes ROADMAP.md together with `specs/status.json`, so commit both.
+
 ## Pull requests
 
 The owner asked on 2026-12-28 to skip the checks on GitHub, run the tests in the cloud container and merge every pull request once it is open. So nothing on GitHub starts or merges by itself.

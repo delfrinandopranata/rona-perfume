@@ -3,6 +3,8 @@
 // It writes a file for an empty database and a private file with the owners' links. It sends nothing anywhere.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { cli, misuse } from '../../tools/cli.ts'
+import type { Tool } from '../../tools/cli.ts'
 import { newId, secret, sha } from '../server/core.ts'
 import { quote } from './synthetic.ts'
 
@@ -24,9 +26,14 @@ export async function beginSql(sellers: Seller[], now: number) {
   return { sql, invites }
 }
 if (process.argv[1] === import.meta.filename) {
-  const [address, ...rest] = process.argv.slice(2), sellers: Seller[] = []; for (let i = 0; i < rest.length; i += 3) sellers.push({ market: rest[i] as Seller['market'], name: rest[i + 1] ?? '', owner: rest[i + 2] ?? '' })
-  if (!/^https:\/\/[\w.-]+$/.test(address ?? '')) { console.error('✗ Give the address of the site first, such as https://example.com'); process.exit(1) }
-  const { sql, invites } = await beginSql(sellers, Date.now()), proof = join(import.meta.dirname, '..', '..', 'proof'); mkdirSync(proof, { recursive: true })
+  const tool: Tool = {
+    about: 'Writes the first rows of a real company: one seller for each market and its owner. It sends nothing anywhere.',
+    examples: ['node platform/tools/begin.ts https://example.com ID "PT Contoh" "Owner Name"'], usage: ['node platform/tools/begin.ts <address> ID "<registered name>" "<owner>" [MY "<registered name>" "<owner>"]'], words: [4, 7],
+    notes: ['proof/begin.sql is for a migrated and empty database.', 'proof/begin-invitations.txt holds the owners’ links, valid for 2 days. Keep it private.']
+  }
+  const [address, ...rest] = cli(tool).words, sellers: Seller[] = []; for (let i = 0; i < rest.length; i += 3) sellers.push({ market: rest[i] as Seller['market'], name: rest[i + 1] ?? '', owner: rest[i + 2] ?? '' })
+  if (!/^https:\/\/[\w.-]+$/.test(address)) misuse(tool, 'Give the address of the site first, such as https://example.com.')
+  const { sql, invites } = await beginSql(sellers, Date.now()).catch((e: Error) => misuse(tool, e.message + '.')), proof = join(import.meta.dirname, '..', '..', 'proof'); mkdirSync(proof, { recursive: true })
   writeFileSync(join(proof, 'begin.sql'), sql.join('\n') + '\n', { mode: 0o600 }); writeFileSync(join(proof, 'begin-invitations.txt'), invites.map(x => `${x.handle}: ${address}/staff#invite=${x.token}`).join('\n') + '\n', { mode: 0o600 })
   console.log('✓ proof/begin.sql holds the first rows, for a migrated and empty database\n✓ proof/begin-invitations.txt holds the owners’ links, valid for 2 days. Keep it private.')
 }

@@ -4,6 +4,8 @@ import {DatabaseSync} from 'node:sqlite'
 import {readFileSync,realpathSync,statSync} from 'node:fs'
 import path from 'node:path'
 import worker from '../src/worker.mjs'
+import {cli} from './cli.ts'
+cli({about:'Serves the pilot shop on this computer only, at http://127.0.0.1:4173.',examples:['npm start'],usage:['node tools/serve.mjs']})
 const db=new DatabaseSync(':memory:')
 db.exec(readFileSync('migrations/0001_catalog.sql','utf8'))
 const env={DB:{prepare:sql=>({bind:(...args)=>({all:async()=>({results:db.prepare(sql).all(...args)})})})}}

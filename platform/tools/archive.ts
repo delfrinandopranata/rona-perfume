@@ -13,6 +13,8 @@ import { DAY, Db, Fail, meter } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
 import { view } from '../server/views.ts'
 import type { Rig } from '../tests/rig.ts'
+import { cli, misuse, whole } from '../../tools/cli.ts'
+import type { Tool } from '../../tools/cli.ts'
 
 const sha = (t: string) => createHash('sha256').update(t).digest('hex'), open = (body: string) => gunzipSync(Buffer.from(body, 'base64')).toString()
 const rows = (t: { cols: string[]; rows: any[][] }): Row[] => t.rows.map(r => Object.fromEntries(t.cols.map((c, i) => [c, r[i]])))
@@ -86,9 +88,15 @@ async function grain(far: Db) {
 const mb = (n: number) => (n / 1e6).toFixed(1) + ' MB'
 
 if (import.meta.main) {
-  const [, , cmd, a, b] = process.argv, key = process.env.RONA_RECOVERY_KEY ?? '', log = (x: string) => console.log(x)
+  const tool: Tool = {
+    about: 'Proof and safe-keeping for the second database that holds old records.',
+    examples: ['node platform/tools/archive.ts proof 5000 20000', 'node platform/tools/archive.ts check old.copy'],
+    usage: ['node platform/tools/archive.ts proof [orders] [movements]', 'node platform/tools/archive.ts export <wrangler config> <out file>', 'node platform/tools/archive.ts check <file>'], words: [1, 3],
+    notes: ['proof makes 50000 orders and 200000 movements without numbers, which takes about 16 minutes.', 'export and check take the key from RONA_RECOVERY_KEY (64 hex characters).']
+  }
+  const [cmd, a, b] = cli(tool).words, key = process.env.RONA_RECOVERY_KEY ?? '', log = (x: string) => console.log(x)
   if (cmd === 'proof') {
-    const { prepare } = await import('./load.ts'), rig = await import('../tests/rig.ts'), orders = +(a ?? 50000), movements = +(b ?? 200000), t = await rig.open()
+    const { prepare } = await import('./load.ts'), rig = await import('../tests/rig.ts'), orders = whole(tool, 'orders', a, 50000), movements = whole(tool, 'movements', b, 200000), t = await rig.open()
     try {
       const h = await prepare(t), sold = await t.sale('ID', t.w.ID.sku.S01)
       await h.grow(orders); const extra = movements - (await t.db.one('SELECT count(*) n FROM movement'))!.n; await h.move(Math.max(0, Math.ceil(extra / h.per.move))); await t.db.batch([t.db.q('DELETE FROM idem')]); t.now += 400 * DAY; await closeMonths(t)
@@ -108,5 +116,5 @@ if (import.meta.main) {
     const file = sealCopy({ format: 1, at: Date.now(), auditSeq: 0, tables: { pack: packs }, totals: {} } as any, key); writeFileSync(b, file, { mode: 0o600 }); await p.dispose(); log(JSON.stringify({ file: b, bytes: file.length, packs: packs.length }))
   } else if (cmd === 'check' && a) {
     const { openCopy } = await import('./recovery.ts'), packs = openCopy(readFileSync(a), key).tables.pack, bad = packs.filter(p => { try { return sha(open(p.body)) !== p.digest } catch { return true } }); log(bad.length ? 'Damaged packs: ' + bad.map(p => p.id).join(', ') : `${packs.length} packs match their digests`); process.exit(bad.length ? 1 : 0)
-  } else { log(String(readFileSync(import.meta.filename)).split('\n').slice(0, 4).join('\n')); process.exit(2) }
+  } else misuse(tool, `This is not a complete command: ${[cmd, a, b].filter(Boolean).join(' ')}`)
 }
