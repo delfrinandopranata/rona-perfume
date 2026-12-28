@@ -23,8 +23,10 @@ const unsure = (e: ApiError) => e.code === 'OFFLINE' || e.status >= 500
 const SUMS = 130
 export function Checkout() {
   const { bags, market, scents, store, storeName, currency, route, to, hold, clearBag, cat, sets, draft } = useShop(), lines = bags[market], tz = cat.stores.find(x => x.id === store)?.tz ?? zone[market]
+  // The catalogue already names the ways to deliver, so they stand before the first price. The quote has the last word.
+  const units = lines.reduce((a, l) => a + l.qty, 0), biggest = Math.max(0, ...lines.map(l => findItem(scents, l.sku)?.ml ?? 0)), lanesNow: Lane[] = (cat.lanes ?? []).filter(l => biggest <= l.max_ml && units <= l.max_units)
   const [quote, setQuote] = useState<Quote | null>(null), [read, setRead] = useState<Quote | null>(null), [error, setError] = useState<ApiError | null>(null), [busy, setBusy] = useState(false), [late, setLate] = useState(false)
-  const [way, setWay] = useState<{ fulfil: 'pickup' | 'delivery'; lane?: string }>({ fulfil: 'pickup' }), [codes, setCodes] = useState({ promo: '', credit: '' }), [used, setUsed] = useState(codes)
+  const [way, setWay] = useState<{ fulfil: 'pickup' | 'delivery'; lane?: string }>(() => { const was = draft.current.way; return lanesNow.some(l => l.id === was?.lane) ? was : { fulfil: 'pickup' } }), [used, setUsed] = useState<{ promo: string; credit: string }>(draft.current.used?.[market] ?? { promo: '', credit: '' }), [codes, setCodes] = useState(used)
   const [who, setWho] = useState<{ name: string; kind: ContactKind | ''; contact: string; marketing: boolean }>(draft.current.who ?? { name: '', kind: '', contact: '', marketing: false }), [address, setAddress] = useState<string>(draft.current.address ?? ''), [gift, setGift] = useState<{ on: boolean; wrap: boolean; recipient: string; message: string; ask: boolean }>(draft.current.gift ?? { on: false, wrap: true, recipient: '', message: '', ask: false })
   const theirs = way.fulfil === 'delivery' && gift.on && gift.ask
   const [bad, setBad] = useState<Record<string, string>>({}), [tried, setTried] = useState(false), [sending, setSending] = useState(false), [open, setOpen] = useState<Row | null>(null), [keep, setKeep] = useState(false), turn = useRef(0), summary = useRef<HTMLDivElement>(null)
@@ -38,15 +40,15 @@ export function Checkout() {
       setQuote(q); setLate(false); setRead(r => (mine || !r || !quoteChanges(r, q).length ? q : r))
     } catch (e) { if (n === turn.current) { setError(asError(e)); setQuote(null) } } finally { if (n === turn.current) setBusy(false) }
   }
-  useEffect(() => { if (lines.length && !open) price(true); return () => { turn.current++ } }, [store, way, used])
+  useEffect(() => { if (lines.length && !open) price(true); return () => { turn.current++ } }, [store, way, used, JSON.stringify(lines)])
   useEffect(() => { if (!quote) return; const h = setTimeout(() => setLate(true), Math.max(0, quote.expires - Date.now())); return () => clearTimeout(h) }, [quote])
-  useEffect(() => { draft.current = { ...draft.current, who, address, gift } }, [who, address, gift])
+  // The bag can be changed on the way and in another tab. The choices made here stay, codes with their own country.
+  useEffect(() => { draft.current = { ...draft.current, who, address, gift, way, used: { ...draft.current.used, [market]: used } } }, [who, address, gift, way, used])
   // A reload can happen between sending an order and hearing back. The key tells whether it was placed.
   useEffect(() => { const p = device.loadPending(sessionStorage); if (!p || p.market !== market) return; shop.post('lookup', { secret: p.key }).then(() => finish(p.key, p.keep === true)).catch(e => { if (asError(e).code === 'ORDER') device.savePending(sessionStorage, null) }) }, [])
   function finish(key: string, kept: boolean) { device.savePending(sessionStorage, null); draft.current = {}; hold(key, market, kept); clearBag(); go(to('order'), true, true) }
 
-  // The catalogue already names the ways to deliver, so they stand before the first price. The quote has the last word.
-  const units = lines.reduce((a, l) => a + l.qty, 0), biggest = Math.max(0, ...lines.map(l => findItem(scents, l.sku)?.ml ?? 0)), lanes: Lane[] = quote?.options.lanes ?? (cat.lanes ?? []).filter(l => biggest <= l.max_ml && units <= l.max_units)
+  const lanes = quote?.options.lanes ?? lanesNow
   // What is in the bag stands in the summary from the start. Only the amounts wait for the price.
   const place = (sku: string) => lines.findIndex(l => l.sku === sku), rows = quote ? [...quote.lines].sort((a, b) => place(a.sku) - place(b.sku)) : lines.map(l => ({ ...l, name: findItem(scents, l.sku)?.name ?? s('gone'), unit: null }))
   const changes = quote && read ? quoteChanges(read, quote) : []
