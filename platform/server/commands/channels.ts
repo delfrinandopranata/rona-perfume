@@ -116,6 +116,10 @@ export function parseOrders(csv: string) {
 }
 
 const feeAccounts: Record<string, string> = { seller_discount: 'discounts', buyer_shipping: 'shipping_income', carrier_fee: 'fees:carrier', commission: 'fees:commission', service_fee: 'fees:service', affiliate_fee: 'fees:affiliate', tax: 'tax_withheld', refund: 'sales_returns', reserve: 'marketplace_reserve', reserve_release: 'marketplace_reserve' }
+/** The entries people made while explaining lines of one payout paper. Params: entity, connection, paper */
+const explained = "SELECT e.id FROM (SELECT DISTINCT l.n FROM statement s JOIN statement_line l ON l.statement=s.id WHERE s.entity=?1 AND s.connection=?2 AND s.ext=?3) x CROSS JOIN variance v ON v.entity=?1 AND v.kind='statement_line' AND v.ref=?2||':'||?3||':'||x.n CROSS JOIN journal e ON e.entity=?1 AND e.ref>='explain:'||v.id AND e.ref<'explain:'||v.id||';'"
+/** Where the money of one payout line sits: a line nobody could place waits in suspense, any other is booked by its kind. */
+const seat = (l: Row, origin: string) => l.note === 'Unknown line type' || l.note === 'Subsidy already inside the gross amount' ? 'suspense' : l.kind === 'item_gross' || l.kind === 'platform_reimbursement' ? 'receivable:' + origin : feeAccounts[l.kind] ?? 'suspense'
 export const statementKinds = ['item_gross', 'platform_reimbursement', ...Object.keys(feeAccounts)]
 
 define({
@@ -263,7 +267,8 @@ define({
       const prev = all.find(x => x.state === 'current'), st = newId('sm'), net = i.lines.reduce((a: number, l: Row) => a + l.amount, 0), rec = 'receivable:' + conn.origin
       const orders = new Map((await c.db.all('SELECT DISTINCT e.ext_order,e.order_id,o.total FROM ext_line e JOIN orders o ON o.id=e.order_id WHERE e.entity=?1 AND e.namespace=?2 AND e.shop=?3 AND e.origin=?4 AND e.ext_order IN (SELECT json_extract(value,\'$.order\') FROM json_each(?5))', c.entity, conn.namespace, conn.shop, conn.origin, JSON.stringify(i.lines))).map(x => [x.ext_order, x]))
       const total: Record<string, number> = {}, put = (a: string, n: number) => { total[a] = (total[a] ?? 0) + n }
-      if (prev) c.add("UPDATE statement SET state='superseded' WHERE id=?", prev.id)
+      // Money that came in for the earlier paper is not asked for again, and its open differences make room for the ones of this paper.
+      if (prev) { c.add("UPDATE statement SET state='superseded' WHERE id=?", prev.id); c.add("UPDATE bank_match SET target=? WHERE kind='statement' AND target=?", st, prev.id); c.add("UPDATE variance SET state='explained',note='Restated' WHERE entity=? AND kind='statement_line' AND state='open' AND ref IN (SELECT ?||n FROM statement_line WHERE statement=?)", c.entity, `${conn.id}:${i.ext}:`, prev.id) }
       c.add("INSERT INTO statement(id,entity,connection,ext,rev,digest,currency,net,declared,day,state) VALUES(?,?,?,?,?,?,?,?,?,?,'current')", st, c.entity, conn.id, i.ext, (prev?.rev ?? 0) + 1, digest, c.actor.currency, net, i.declared, i.day)
       const paidBefore = new Set((await c.db.all("SELECT DISTINCT l.order_id FROM statement_line l JOIN statement s ON s.id=l.statement WHERE s.entity=? AND s.connection=? AND s.state='current' AND s.ext<>? AND l.order_id IS NOT NULL", c.entity, conn.id, i.ext)).map(x => x.order_id))
       const gross = new Map<string, number>(), rows: any[][] = [], gaps: any[][] = []; for (const l of i.lines) if (l.kind === 'item_gross') gross.set(l.order, (gross.get(l.order) ?? 0) + l.amount)
@@ -278,7 +283,11 @@ define({
       c.add(`INSERT INTO statement_line(statement,n,ext_order,ext_line,kind,amount,order_id,state,note) SELECT ?1,${[0, 1, 2, 3, 4, 5, 6, 7].map(k => `json_extract(value,'$[${k}]')`).join(',')} FROM json_each(?2)`, st, JSON.stringify(rows))
       if (gaps.length) c.add("INSERT INTO variance(id,entity,kind,ref,amount,currency,state,note,due,at,day) SELECT json_extract(value,'$[0]'),?1,'statement_line',json_extract(value,'$[1]'),json_extract(value,'$[2]'),?2,'open',json_extract(value,'$[3]'),CAST(?3 AS INTEGER),CAST(?4 AS INTEGER),?5 FROM json_each(?6) WHERE true ON CONFLICT(entity,kind,ref) DO UPDATE SET amount=excluded.amount,state='open',note=excluded.note,day=excluded.day", c.entity, c.actor.currency, c.now + 7 * 86400000, c.now, i.day, JSON.stringify(gaps))
       put('clearing:marketplace', net)
-      if (prev) for (const x of await c.db.all('SELECT jl.account,sum(jl.amount) n FROM journal j JOIN journal_line jl ON jl.journal=j.id WHERE j.entity=? AND j.ref IN (SELECT \'statement:\'||id FROM statement WHERE entity=? AND connection=? AND ext=?) GROUP BY jl.account', c.entity, c.entity, conn.id, i.ext)) put(x.account, -x.n)
+      if (prev) {
+        // What a person moved while explaining a line goes back too, because the line is judged afresh.
+        for (const x of await c.db.all(`SELECT jl.account,sum(jl.amount) n FROM journal j JOIN journal_line jl ON jl.journal=j.id WHERE j.entity=?1 AND (j.ref IN (SELECT 'statement:'||id FROM statement WHERE entity=?1 AND connection=?2 AND ext=?3) OR j.id IN (${explained})) GROUP BY jl.account`, c.entity, conn.id, i.ext)) put(x.account, -x.n)
+        const moved = await c.db.one(`SELECT count(*) n FROM (${explained})`, c.entity, conn.id, i.ext); c.guard('STALE', `(SELECT count(*) FROM (${explained}))=?4`, c.entity, conn.id, i.ext, moved!.n)
+      }
       post(c, i.day, 'statement:' + st, prev ? 'Restated payout difference' : 'Marketplace payout', Object.entries(total))
       if (net !== i.declared) variance(c, 'statement_net', `${conn.id}:${i.ext}`, i.declared - net, 'Declared net differs from its lines', i.day); else c.add("UPDATE variance SET state='explained',note='Restated' WHERE entity=? AND kind='statement_net' AND ref=?", c.entity, `${conn.id}:${i.ext}`)
       c.object = st; return { id: st, net, difference: i.declared - net, rev: (prev?.rev ?? 0) + 1 }
@@ -311,7 +320,7 @@ define({
       const known = new Map((await c.db.all(`SELECT 'statement' of,s.id,s.net amount,'marketplace' kind FROM json_each(?2) v CROSS JOIN statement s ON s.id=v.value->>'id' WHERE v.value->>'kind'='statement' AND s.entity=?1 AND s.state='current'
         UNION ALL SELECT 'tender',t.id,t.amount,t.kind FROM json_each(?2) v CROSS JOIN tender t ON t.id=v.value->>'id' WHERE v.value->>'kind'='tender' AND t.entity=?1 AND t.state='confirmed' AND t.kind NOT IN ('cash','gift_value')`, c.entity, all)).map(x => [x.of + x.id, x]))
       for (const t of i.targets) { const x = known.get(t.kind + t.id); need(x, 'TARGET', 404); t.whole = x.amount; acc['clearing:' + x.kind] = (acc['clearing:' + x.kind] ?? 0) - t.amount; sum += t.amount }
-      if (i.targets.length) { c.add("INSERT INTO bank_match(bank,kind,target,amount) SELECT ?1,value->>'kind',value->>'id',value->>'amount' FROM json_each(?2)", b.id, all); c.guard('OVER_MATCHED', "NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE (SELECT sum(m.amount) FROM bank_match m WHERE m.kind=v.value->>'kind' AND m.target=v.value->>'id')>v.value->>'whole')", JSON.stringify(i.targets)) }
+      if (i.targets.length) { c.add("INSERT INTO bank_match(bank,kind,target,amount) SELECT ?1,value->>'kind',value->>'id',value->>'amount' FROM json_each(?2)", b.id, all); c.guard('OVER_MATCHED', "NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE (SELECT sum(m.amount) FROM bank_match m WHERE m.kind=v.value->>'kind' AND m.target=v.value->>'id')>v.value->>'whole')", JSON.stringify(i.targets)); c.guard('STALE', "NOT EXISTS(SELECT 1 FROM json_each(?1) v JOIN statement s ON s.id=v.value->>'id' WHERE v.value->>'kind'='statement' AND s.state<>'current')", all) }
       const gap = sum - i.fee - b.amount
       // An unexplained gap keeps the bank line open.
       need(!gap, 'BANK_DIFFERENCE', 409, { difference: gap })
@@ -319,7 +328,10 @@ define({
       c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, day, 'bank:' + b.id, 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)], link); c.object = b.id
     }
   },
-  'variance.explain': { roles: ['finance', 'manager'], wide: true, input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open')", v.id); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); post(c, new Date(c.now).toISOString().slice(0, 10), 'explain:' + v.id, 'Reviewed payout line', [['suspense', v.amount], [i.account, -v.amount]]) } } }
+  'variance.explain': { roles: ['finance', 'manager'], wide: true, input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open' AND amount=?)", v.id, v.amount); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); const [conn, n] = [v.ref.slice(0, v.ref.indexOf(':')), v.ref.slice(v.ref.lastIndexOf(':') + 1)]
+    const l = await c.db.must('VARIANCE', "SELECT l.kind,l.note,n.origin FROM statement s JOIN statement_line l ON l.statement=s.id AND l.n=CAST(?4 AS INTEGER) JOIN connection n ON n.id=s.connection WHERE s.entity=?1 AND s.connection=?2 AND s.ext=?3 AND s.state='current'", c.entity, conn, v.ref.slice(conn.length + 1, -n.length - 1), n), from = seat(l, l.origin)
+    // A corrected paper can open the same line again, so one line may be explained more than once.
+    if (from !== i.account) post(c, marketDay(c), `explain:${v.id}:${newId('x')}`, 'Reviewed payout line', [[from, v.amount], [i.account, -v.amount]]) } } }
 })
 export function confirmAllocation(c: Ctx, p: Row, qty: number) {
   // Sales since the intent already lowered target, so the confirmed figure never rises above what was asked for.

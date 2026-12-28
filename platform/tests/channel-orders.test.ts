@@ -87,3 +87,20 @@ test('R065 R066 a file order on hold stays visible until the same file succeeds'
   assert.deepEqual((await load('ID', 'shopee-id', rows)).outcomes, { 'held:UNMAPPED': 1, accepted: 1 }); assert.equal(await held(), 1); await t.do('ID', 'channels', 'connection.retry', { id, reason: 'x' }); assert.equal(await held(), 1, 'a file shop has nothing to read again')
   await t.do('ID', 'channels', 'listing.save', { connection: id, item: 'NEW', title: 'Pagi', sku: t.w.ID.sku.S01, volume_ul: 30000 }); assert.deepEqual((await load('ID', 'shopee-id', rows)).outcomes, { accepted: 1, duplicate: 1 }); assert.equal(await held(), 0); assert.equal((await load('ID', 'shopee-id', rows)).repeat, true)
 })
+test('R084 and R085 a corrected payout keeps the money that came in, and its explained lines are judged afresh', async () => {
+  await fresh(); await load('ID', 'shopee-id', ['shopee-id,alpha,V1,1,I1,1,389000,IDR,,,,1,new,']); const c = t.w.ID.conn['shopee-id'], gross = { order: 'V1', kind: 'item_gross', amount: 389000 }
+  const imp = (lines: Row[]) => t.do('ID', 'finance', 'statement.import', { connection: c, ext: 'V:1', day: iso(t.now), declared: lines.reduce((a, l) => a + l.amount, 0), lines }), at = (a: string) => t.account('ID', a)
+  const open = async () => (await t.view('ID', 'finance', 'settlements')).variances as Row[], explain = async (n: number, account: string) => t.do('ID', 'finance', 'variance.explain', { id: (await open()).find(v => v.ref.endsWith(':' + n))!.id, note: 'Seen in the dispute', account })
+  const base = Object.fromEntries(await Promise.all(['suspense', 'fees:service', 'fees:commission', 'write_off', 'clearing:marketplace'].map(async a => [a, await at(a)]))), moved = async (a: string) => await at(a) - base[a]
+  const s = await imp([gross, { order: 'V1', kind: 'odd', amount: -700 }, { order: 'V1', kind: 'odder', amount: -300 }, { order: 'gone', kind: 'commission', amount: -500 }]); assert.equal((await open()).length, 3); assert.equal(await moved('suspense'), 1000)
+  // A line without a known order is booked by its kind already, so it leaves that account and not suspense.
+  await explain(4, 'write_off'); assert.equal(await moved('suspense'), 1000); assert.equal(await moved('fees:commission'), 0); assert.equal(await moved('write_off'), 500)
+  await explain(2, 'fees:service'); assert.equal(await moved('suspense'), 300); assert.equal(await moved('fees:service'), 700)
+  await t.do('ID', 'finance', 'bank.import', { account: 'main', rows: [{ reference: 'V1', amount: s.net, day: iso(t.now) }] }); const bank = (await t.db.one("SELECT id FROM bank_entry WHERE reference='V1'"))!.id; await t.do('ID', 'finance', 'bank.match', { bank, targets: [{ kind: 'statement', id: s.id, amount: s.net }] }); assert.equal(await moved('clearing:marketplace'), 0)
+  // The marketplace corrects one line and drops the others.
+  const z = await imp([gross, { order: 'V1', kind: 'odd', amount: -900 }]), now = (await t.view('ID', 'finance', 'settlements')).statements.find((x: Row) => x.id === z.id); assert.equal(now.banked, s.net); assert.equal(await moved('clearing:marketplace'), z.net - s.net)
+  assert.deepEqual((await open()).map(v => v.amount), [-900]); assert.equal(await moved('suspense'), 900); for (const a of ['fees:service', 'fees:commission', 'write_off']) assert.equal(await moved(a), 0, a)
+  await explain(2, 'fees:service'); assert.equal(await moved('suspense'), 0); assert.equal(await moved('fees:service'), 900); assert.equal((await open()).length, 0)
+  await imp([gross]); for (const a of ['suspense', 'fees:service']) assert.equal(await moved(a), 0, a); assert.equal((await open()).length, 0); await t.balanced()
+  await refuses(t.do('ID', 'finance', 'bank.match', { bank, targets: [{ kind: 'statement', id: s.id, amount: 1 }] }), 'BANK')
+})

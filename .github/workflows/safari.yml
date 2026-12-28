@@ -1,11 +1,8 @@
 # Opens the staff pages and works with them in the engine of Safari, as an iPhone, on the example company.
-# It runs beside the checks of a pull request and does not hold up its merge.
+# It is started by hand only.
 # GitHub's standard runners cost nothing for a public repository. The simulator stops by itself if the repository is private.
 name: Safari
 on:
-  pull_request:
-    branches: [build/platform]
-    paths: ['platform/**', 'package-lock.json', '.github/workflows/safari.yml']
   workflow_dispatch:
 permissions:
   contents: read
