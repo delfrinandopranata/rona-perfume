@@ -136,6 +136,26 @@ async function shopOrder(p, fulfil, extra = {}, place = {}) {
   const c = await api(p, 'catalogue'), store = (await api(p, 'organisation')).locations.find(l => l.kind === 'store'), q = await post(p, 'shop/quote', { market: 'MY', location: store.id, lines: [{ sku: c.items.find(k => k.code === 'S02').id, qty: 1 }], fulfil, ...extra }), secret = 'ab'.repeat(24)
   const o = await post(p, 'shop/order', { quote: q.id, secret: secret + fulfil, total: q.total, lang: 2, gift: { wrap: true, message: 'Selamat hari jadi', recipient: 'Aina' }, ...place }); return { ...o, total: q.total, secret: secret + fulfil }
 }
+test('a bank file is loaded as the bank gives it, and the columns are remembered', async () => {
+  const f = await as('finance', '/staff/payments?part=bank'), csv = 'Account No,:,000111\n\nDate,Description,Amount,,Balance\n24/12/2026,FILE ONE,"75,000.00",CR,"175,000.00"\n25/12/2026,FILE FEE,"5,000.00",DB,"170,000.00"\nOpening balance,:,"100,000.00"\n', file = { name: 'bank.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }
+  for (let i = 0; i < 2; i++) {
+    await button(f, 'Add bank lines').click(); const d = dialog(f); await fill(d, { Account: 'main' }); await d.locator('input[type=file]').setInputFiles(file)
+    assert.equal(await d.getByLabel('Date', { exact: true }).inputValue(), '0'); assert.equal(await d.getByLabel('Bank description', { exact: true }).inputValue(), '1')
+    // The bank left the head of its CR and DB column empty, so a person says what it is. The next time it is known.
+    if (i) assert.equal(await d.getByLabel('Column that says CR or DB').inputValue(), '3'); else await d.getByLabel('Column that says CR or DB').selectOption('3')
+    await see(d, /2 lines\. In Rp\s?75\.000, out Rp\s?5\.000/); await see(d, '1 rows cannot be used'); await d.getByLabel('I have looked. Leave these rows out.').check()
+    await button(d, 'Add bank lines').click(); await d.waitFor({ state: 'detached' }); await f.locator('main').getByText('FILE ONE').first().waitFor()
+  }
+  assert.deepEqual((await api(f, 'settlements')).bank.filter(b => b.reference.startsWith('FILE')).map(b => b.amount).sort((a, b) => a - b), [-5000, 75000])
+})
+test('a payout report is booked from its own columns', async () => {
+  const f = await as('finance', '/staff/settlement', 'MY', 360), csv = 'Order ID,Product price,Commission fee,Total released\nFILE-1,"1,000.00",100.00,900.00\nFILE-2,50.00,5.00,45.00\n'
+  await button(f, 'Import a report').click(); const d = dialog(f); await fill(d, { Shop: 1, 'Statement number': 'FILE-PAY' }); await d.getByLabel('Net the marketplace states').fill('945.00')
+  await d.locator('input[type=file]').setInputFiles({ name: 'income.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }); assert.equal(await d.getByLabel('Order number', { exact: true }).inputValue(), '0')
+  await d.getByLabel('Product price').selectOption('item_gross'); await d.getByLabel('Commission fee').selectOption('commission'); await see(d, /does not|differ|1,155\.00/); await d.getByLabel('This report writes deductions without a minus sign').check(); await see(d, /4 lines.*RM\s?945\.00/)
+  assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/payout.png' })
+  await button(d, 'Book').click(); await see(d, 'Close'); const s = (await api(f, 'settlements')).statements.find(x => x.ext === 'FILE-PAY'); assert.equal(s.net, 94500); assert.equal(s.declared, 94500)
+})
 /** Payment seen in the bank, then every lot scanned: pack, lot label, seal, leak. */
 async function payAndPick(order) {
   const m = await as('manager', '/staff/orders/' + order.id, 'MY'); await button(m, 'Record payment').click(); await fill(dialog(m), { Kind: 'Bank transfer', Evidence: 'Seen in the bank or provider app', Reference: 'TRF-' + order.id.slice(-6) }); await button(dialog(m), 'Record payment').click(); await m.locator('header').getByText('paid', { exact: true }).waitFor()

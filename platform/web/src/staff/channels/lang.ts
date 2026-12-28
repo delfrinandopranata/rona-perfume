@@ -353,7 +353,7 @@ export const words: Pack = {
   'st.to': ['Sampai', 'Hingga', 'To'],
   'st.nothing': ['Tidak ada pembayaran di rentang ini.', 'Tiada bayaran dalam julat ini.', 'No payouts in this range.'],
   'st.more': ['Berikutnya', 'Seterusnya', 'Next'],
-  'st.cut': ['Lebih dari 300 baris. Masukkan dari laporan penjual.', 'Lebih daripada 300 baris. Masukkan daripada laporan penjual.', 'More than 300 lines. Import it from the seller report.'],
+  'st.cut': ['Lebih dari 1.200 baris. Masukkan dari laporan penjual.', 'Lebih daripada 1,200 baris. Masukkan daripada laporan penjual.', 'More than 1,200 lines. Import it from the seller report.'],
   'st.book': ['Bukukan', 'Bukukan', 'Book'],
   'st.again': ['Bukukan lagi jika berubah', 'Bukukan semula jika berubah', 'Book again if it changed'],
   'st.waiting': ['Belum masuk bank', 'Belum masuk bank', 'Not in the bank yet'],

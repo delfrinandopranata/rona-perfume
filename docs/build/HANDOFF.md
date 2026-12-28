@@ -153,6 +153,8 @@ The first sign-in shows the authenticator secret as a QR code on a computer and 
 
 In **Payments, Bank**, finance books a bank line that is no buyer's payment for what it is (`bank.book`): cash taken to the bank, a supplier, rent, salaries, tax, a refund or consignment settlement, or the owner's money. A line of a closed month is booked today and keeps its own day as `original`. The month page asks for the company's tax identity while the month still runs.
 
+**Payments, Bank** and **Settlement** read a report as it was downloaded, CSV or .xlsx (`web/src/staff/parts/report.ts`). A person says which column is what, and the browser remembers it for that layout. Rows that can't be read are shown and need a tick before they are left out. No layout of a real bank or marketplace is built in, and none has been tried yet. A payout holds up to 1,200 lines.
+
 A supplier invoice (`po.invoice`) stays on **Suppliers and partners, Bills** until a bank line pays it. One line can pay several bills of one supplier, each in full and once. The list shows what arrived on the order next to what was billed, and **Today** names bills due within 3 days. Finance corrects or withdraws a wrong bill (`po.invoice_fix`) until it is paid.
 
 Products and opening stock can come from sheets on **Opening data**. `onboard.apply` turns the accepted rows into products with prices, or into lots in quarantine, after a second person agrees. Opening stock is booked against `opening_balance`, never as a debt to a supplier. Supplier and pending order sheets are only checked.

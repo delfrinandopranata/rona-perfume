@@ -69,7 +69,7 @@ export const channelViews: Record<string, View> = {
       const t = transport(x.provider, c, routes[x.route].market as Market); need(t.statements, 'OPERATION_NOT_GRANTED')
       let r; try { r = await t.statements(x.id, from, to, p.cursor ?? '', c) } catch (e) { if (e instanceof Fail) throw e; throw new Fail('VENDOR_UNKNOWN', 503) }
       const known = new Set((await c.db.all("SELECT ext FROM statement WHERE entity=? AND connection=? AND state='current'", c.entity, x.id)).map(s => s.ext))
-      return { ...r, statements: r.statements.map(s => ({ ...s, imported: known.has(s.ext), lines: s.lines.slice(0, 300), cut: s.lines.length > 300 })) }
+      return { ...r, statements: r.statements.map(s => ({ ...s, imported: known.has(s.ext), lines: s.lines.slice(0, 1200), cut: s.lines.length > 1200 })) }
     }
   },
   margin: {
