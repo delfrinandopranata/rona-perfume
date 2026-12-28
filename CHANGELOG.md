@@ -4,12 +4,13 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-28
+
 ### Added
 
 - Every command line tool answers `--help` and `--version`. The gate, the budget and the standards check answer as JSON with `--json`.
 - A public roadmap, a changelog, contribution rules, a code of conduct, draft company policies and an index of all docs.
 - `npm run roadmap` and `npm run standards`.
-
 - A visit, a return and a review that are sent with something missing list what is missing above the form, and each line leads to its field.
 
 ### Changed
