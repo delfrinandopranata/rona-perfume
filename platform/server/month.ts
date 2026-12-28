@@ -1,6 +1,6 @@
 // The way from the tills to the tax file for one month: what is still open at each step, and what comes next.
 import { closeBlockers, isMonth, marketDay } from './commands/finance.ts'
-import { filesOf, varianceMonth } from './commands/shared.ts'
+import { banked, filesOf, varianceMonth } from './commands/shared.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 
@@ -19,7 +19,7 @@ export async function monthPath(c: Ctx, asked = '') {
   const ym = isMonth(asked) && asked <= now ? asked : due, end = ym + '-99', closed = !!(months.find(m => m.ym === ym)?.closed ?? (await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, ym)))
   const file = files.get(ym), [stops, more, ask] = await Promise.all([closeBlockers(c, ym),
     c.db.one(`SELECT (SELECT count(*) FROM variance WHERE entity=?1 AND state='open' AND kind='till' AND ${varianceMonth}<=?2) till,(SELECT count(*) FROM bank_entry INDEXED BY bank_open WHERE entity=?1 AND state='open' AND day<=?3) bank,EXISTS(SELECT 1 FROM doc WHERE entity=?1 AND kind='tax_profile' AND state='approved') seller,
-      (SELECT count(*) FROM statement s WHERE s.entity=?1 AND s.state='current' AND s.day<=?3 AND s.net>COALESCE((SELECT sum(b.amount) FROM bank_match b WHERE b.kind='statement' AND b.target=s.id),0)) unbanked`, c.entity, ym, end) as Promise<Row>,
+      (SELECT count(*) FROM statement s WHERE s.entity=?1 AND s.state='current' AND s.day<=?3 AND s.net<>${banked}) unbanked`, c.entity, ym, end) as Promise<Row>,
     c.db.one("SELECT id,requester FROM approval WHERE entity=? AND state='pending' AND op='period.close' AND expires>? AND json_extract(input,'$.ym')=? LIMIT 1", c.entity, c.now, ym)])
   const n = (code: string) => stops.find(s => s.code === code)?.n ?? 0, some = (...x: [string, number][]): Item[] => x.filter(([, k]) => k > 0).map(([code, k]) => ({ code, n: k })), work = (id: Step['id'], items: Item[]): Step => ({ id, state: items.length ? 'open' : 'done', items })
   // A till that still waits for its count also has a difference. It is one piece of work, so it is named once.

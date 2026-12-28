@@ -2,6 +2,7 @@
 import { RANGE, cut, many, need, skipped } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
+import { banked } from './commands/shared.ts'
 import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { rehearse } from './commands/launch.ts'
 import { monthPath } from './month.ts'
@@ -111,7 +112,7 @@ export const office: Record<string, View> = {
         c.db.one("SELECT (SELECT COALESCE(sum(n),0) FROM running WHERE entity=?1 AND kind='benefit' AND key LIKE 'discovery:%' AND key<>'discovery:void') delivered,(SELECT count(DISTINCT b.source_line||b.unit_no) FROM benefit b JOIN order_line l ON l.order_id=b.used_order WHERE b.entity=?1 AND b.kind='discovery' AND b.state='redeemed' AND l.fulfilled>l.returned AND l.discount>0) converted", c.entity),
         c.db.all(`SELECT o.id,o.number,o.origin,o.total,o.state,CAST((?-o.at)/86400000 AS INTEGER) days FROM orders o INDEXED BY orders_open WHERE o.entity=? AND o.state IN ('open','held') AND ${w.sql} ORDER BY o.at LIMIT 20`, c.now, c.entity, ...w.args),
         c.db.one("SELECT count(*) n,sum(state='open') open FROM oversell WHERE entity=?", c.entity),
-        c.db.all("SELECT * FROM (SELECT s.id,s.ext,s.day,s.net-COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0) waiting,CAST(julianday(?)-julianday(s.day) AS INTEGER) days FROM statement s WHERE s.entity=? AND s.state='current') WHERE waiting>0 ORDER BY day LIMIT 40", marketDay(c), c.entity),
+        c.db.all(`SELECT * FROM (SELECT s.id,s.ext,s.day,s.net-${banked} waiting,CAST(julianday(?)-julianday(s.day) AS INTEGER) days FROM statement s WHERE s.entity=? AND s.state='current') WHERE waiting>0 ORDER BY day LIMIT 40`, marketDay(c), c.entity),
         c.db.all("SELECT n.origin channel,max(s.day) last FROM statement s JOIN connection n ON n.id=s.connection WHERE s.entity=? AND s.state='current' GROUP BY 1", c.entity), c.db.all('SELECT origin channel,mode,last_ok FROM connection WHERE entity=? ORDER BY route', c.entity)])
       const lines = [...sales, ...trade.map((x): Row => ({ ...x, channel: 'trade' }))].map(({ cost: k, ...r }): Row => { const returned = back.find(b => b.channel === r.channel && b.house === r.house)?.n ?? 0; return { ...r, returned, ...(cost ? { cost: k, contribution: r.sales - r.tax - k } : {}) } })
       const channels = [...new Set([...routes.map(r => r.channel), ...lines.map(l => l.channel)])]

@@ -1,5 +1,5 @@
 // Staff reads. Every query is bound to the session's entity, then to the outlets its role covers.
-import { unusedSku } from './commands/shared.ts'
+import { banked, unusedSku } from './commands/shared.ts'
 import { pushState } from './push.ts'
 import { DAY, RANGE, TAIL, Fail, cut, ground, many, need, newId, shapeOf, unseal, unsettled } from './core.ts'
 import type { Row } from './core.ts'
@@ -226,9 +226,8 @@ export const views: Record<string, View> = {
   batch: { roles: ['channels', 'owner', 'finance'], async run(c, p) { const b = await c.db.must('IMPORT', 'SELECT * FROM import_batch WHERE id=? AND entity=?', p.id, c.entity); return { ...b, items: (await c.db.all('SELECT * FROM import_row WHERE batch=? ORDER BY n', b.id)).map(r => ({ ...r, body: JSON.parse(r.body) })) } } },
   settlements: {
     wide: true, roles: ['finance', 'owner', 'channels'], async run(c) {
-      const banked = "COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0)"
       // A payout that has not reached the bank stays listed, however many newer ones came after it.
-      const statements = await c.db.all(`SELECT s.*,n.route,${banked} banked FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id IN (SELECT s.id FROM statement s WHERE s.entity=?1 AND s.state='current' AND s.net>${banked} ORDER BY s.day LIMIT 500) OR s.id IN (SELECT id FROM statement WHERE entity=?1 ORDER BY day DESC LIMIT 60) ORDER BY s.day DESC,s.rev DESC`, c.entity)
+      const statements = await c.db.all(`SELECT s.*,n.route,${banked} banked FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id IN (SELECT s.id FROM statement s WHERE s.entity=?1 AND s.state='current' AND s.net<>${banked} ORDER BY s.day LIMIT 500) OR s.id IN (SELECT id FROM statement WHERE entity=?1 ORDER BY day DESC LIMIT 60) ORDER BY s.day DESC,s.rev DESC`, c.entity)
       // What trade customers owe stands under the same first word, and it is no marketplace's debt.
       const owed = (await c.db.one("SELECT COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key LIKE 'receivable:%' AND key NOT LIKE 'receivable:trade:%'", c.entity))!.n
       const past = (await c.db.one('SELECT (SELECT count(*) FROM (SELECT 1 FROM bank_entry WHERE entity=?1 LIMIT 61))>60 bank,(SELECT count(*) FROM (SELECT 1 FROM statement WHERE entity=?1 LIMIT 61))>60 statement', c.entity))!
@@ -242,7 +241,7 @@ export const views: Record<string, View> = {
       const n = many(p, 100), q = (p.q ?? '').trim(), amount = /^\d{1,15}$/.test(p.amount ?? '') ? Number(p.amount) : -1, bank = p.kind === 'bank'
       const ref = "substr(x.reference,1,instr(x.reference||char(31),char(31))-1)", asked = (name: string, sum: string) => `(?2='' OR ${name} LIKE ?3 OR abs(${sum})=?4)`
       const rows = await c.db.all(bank ? `SELECT x.id,${ref} reference,x.amount,x.day,x.state FROM bank_entry x WHERE x.entity=?1 AND ${asked(ref, 'x.amount')} AND (?5='' OR x.state='matched') ORDER BY x.day DESC,x.id LIMIT ${n + 1}`
-        : `SELECT s.*,n.route,COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0) banked FROM statement s JOIN connection n ON n.id=s.connection WHERE s.entity=?1 AND s.state='current' AND ${asked('s.ext', 's.net')} AND ?5=?5 ORDER BY s.day DESC,s.id LIMIT ${n + 1}`, c.entity, q, like(q), amount, p.done === '1' ? '1' : '')
+        : `SELECT s.*,n.route,${banked} banked FROM statement s JOIN connection n ON n.id=s.connection WHERE s.entity=?1 AND s.state='current' AND ${asked('s.ext', 's.net')} AND ?5=?5 ORDER BY s.day DESC,s.id LIMIT ${n + 1}`, c.entity, q, like(q), amount, p.done === '1' ? '1' : '')
       return { items: rows.slice(0, n), more: rows.length > n }
     }
   },

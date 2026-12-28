@@ -129,3 +129,21 @@ test('R065 a shop paused while it answers takes in no order, and the same order 
   f.page = async (...a) => { const p = await page(...a); await pause(); return p }; assert.equal(await pull(t.env, t.now), 0); assert.equal(await orders(), 0); assert.equal(await inbox('review'), 0); assert.equal((await conn('ID', 'shopee-id')).cursor, before, 'the page is read again'); await again()
   assert.equal(pauses, 2); assert.equal(await pull(t.env, t.now), 1); assert.equal(await orders(), 1); await hear(t.env, t.now); assert.equal(await inbox('done'), 1); assert.equal(await orders(), 1)
 })
+test('R085 and R087 a payout paper below zero is taken off the next payout, and one lowered after its money came in as well', async () => {
+  await fresh(); const c = t.w.ID.conn['lazada-id'], d = iso(t.now), paper = (ext: string, amount: number) => t.do('ID', 'finance', 'statement.import', { connection: c, ext, day: d, declared: amount, lines: [{ order: 'none', kind: 'commission', amount }] }) as Promise<Row>
+  const bank = async (reference: string, amount: number) => { await t.do('ID', 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference, amount, day: d }] }); return (await t.db.one('SELECT id FROM bank_entry WHERE reference=?', reference))!.id as string }, match = (b: string, targets: [Row, number][]) => t.do('ID', 'finance', 'bank.match', { bank: b, targets: targets.map(([x, amount]) => ({ kind: 'statement', id: x.id, amount })) })
+  const waits = async () => ((await t.view('ID', 'finance', 'settlements')).statements as Row[]).filter(s => s.state === 'current' && s.net !== s.banked).map(s => [s.ext, s.net - s.banked]).sort()
+  const low = await paper('LOW', -30000), high = await paper('HIGH', 100000); assert.deepEqual(await waits(), [['HIGH', 100000], ['LOW', -30000]]); const one = await bank('B-1', 70000)
+  await refuses(match(one, [[high, 100001], [low, -30001]]), 'OVER_MATCHED'); await match(one, [[high, 100000], [low, -30000]]); assert.deepEqual(await waits(), []); assert.equal(await t.account('ID', 'clearing:marketplace'), 0); assert.deepEqual((await t.view('ID', 'finance', 'statement', { id: low.id })).bank.map((b: Row) => b.amount), [-30000])
+  const lowered = await paper('HIGH', 90000); assert.deepEqual(await waits(), [['HIGH', -10000]]); assert.equal(await t.account('ID', 'clearing:marketplace'), -10000)
+  await match(await bank('B-2', -10000), [[lowered, -10000]]); assert.deepEqual(await waits(), []); assert.equal(await t.account('ID', 'clearing:marketplace'), 0); await t.balanced()
+  // The money a paper took off follows its correction.
+  await paper('LOW', -35000); assert.deepEqual(await waits(), [['LOW', -5000]]); await refuses(match(await bank('B-3', 5), [[lowered, 5]]), 'OVER_MATCHED')
+})
+test('R085 a correction of a payout paper from a closed month is booked today and names that month', async () => {
+  await fresh(); const c = t.w.ID.conn['lazada-id'], paper = (amount: number) => t.do('ID', 'finance', 'statement.import', { connection: c, ext: 'OLD', day: '2026-11-28', declared: amount, lines: [{ order: 'none', kind: 'commission', amount }] }) as Promise<Row>
+  await paper(-5000); for (const v of await t.db.all("SELECT id FROM variance WHERE state='open'")) await t.do('ID', 'finance', 'variance.explain', { id: v.id, note: 'Seen' })
+  await t.dual('ID', 'finance', 'controller', 'period.close', { ym: '2026-11', stock_checked: true, tax_checked: true, supplier_checked: true, note: 'Checked' })
+  const r = await paper(-6000), j = (await t.db.one('SELECT day,original_ym FROM journal WHERE ref=?', 'statement:' + r.id))!; assert.deepEqual([r.rev, j.day, j.original_ym], [2, iso(t.now), '2026-11']); assert.equal(await t.account('ID', 'fees:commission'), 6000); await t.balanced()
+  assert.deepEqual((await t.view('ID', 'finance', 'month', { ym: '2026-11' })).steps.find((s: Row) => s.id === 'payouts').state, 'done', 'the closed month stays done')
+})

@@ -5,7 +5,7 @@ import type { Rig } from './rig.ts'
 import { Fail, dayIn } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
 import { monthReport } from '../server/commands/finance.ts'
-import { varianceMonth } from '../server/commands/shared.ts'
+import { banked, varianceMonth } from '../server/commands/shared.ts'
 import { sweep } from '../server/jobs.ts'
 import { giftValueCode } from '../server/gift-value.ts'
 import { creditCode } from '../server/books.ts'
@@ -41,7 +41,7 @@ const rules: Record<string, string> = {
   'a trade buyer owes what was sent less what was paid': `SELECT * FROM (SELECT (SELECT COALESCE(sum(qty*unit),0) FROM trade_parcel WHERE entity=?1 AND state='sent')-(SELECT COALESCE(sum(amount),0) FROM tender WHERE entity=?1 AND state='confirmed' AND note LIKE 'trade:%') owed,(SELECT COALESCE(sum(l.amount),0) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND (l.account LIKE 'receivable:trade:%' OR l.account LIKE 'deposits:trade:%')) booked) WHERE owed<>booked`,
   'a trade buyer never owes and has money held at once': "SELECT substr(l.account,instr(l.account,'trade:')) who FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND (l.account LIKE 'receivable:trade:%' OR l.account LIKE 'deposits:trade:%') GROUP BY who HAVING sum(CASE WHEN l.account LIKE 'rec%' THEN l.amount ELSE 0 END)<0 OR sum(CASE WHEN l.account LIKE 'dep%' THEN l.amount ELSE 0 END)>0",
   'a purchase order counts what arrived for it': "SELECT x.po,x.sku,x.received FROM po_line x JOIN po ON po.id=x.po WHERE po.entity=?1 AND x.received<>COALESCE((SELECT sum(m.qty) FROM lot l JOIN movement m ON m.lot=l.id AND m.reason='receive' WHERE l.po=x.po AND l.sku=x.sku),0)",
-  'the money on its way to the bank is what the payout papers say': `SELECT * FROM (SELECT (SELECT COALESCE(sum(net),0) FROM statement WHERE entity=?1 AND state='current')-(SELECT COALESCE(sum(m.amount),0) FROM bank_match m JOIN bank_entry b ON b.id=m.bank WHERE b.entity=?1 AND m.kind='statement') waiting,
+  'the money on its way to the bank is what the payout papers say': `SELECT * FROM (SELECT (SELECT COALESCE(sum(net),0) FROM statement WHERE entity=?1 AND state='current')-(SELECT COALESCE(sum(m.amount),0) FROM bank_match m JOIN bank_entry b ON b.id=m.bank WHERE b.entity=?1 AND m.kind='statement')+(SELECT COALESCE(sum(m.amount),0) FROM bank_offset m JOIN bank_entry b ON b.id=m.bank WHERE b.entity=?1) waiting,
     (SELECT COALESCE(sum(l.amount),0) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND l.account='clearing:marketplace') booked) WHERE waiting<>booked`,
   'the running totals match the entries': "SELECT r.key,r.period FROM running r WHERE r.entity=?1 AND r.kind='ledger' AND r.amount<>(SELECT COALESCE(sum(l.amount),0) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND l.account=r.key AND substr(j.day,1,7)=r.period)",
   'a credit is used by at most one live order': "SELECT used_order FROM benefit WHERE entity=?1 AND state='redeemed' AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.id=benefit.used_order AND o.state IN ('open','held','done'))"
@@ -123,7 +123,7 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
     const road = await see('month', { ym }), open = new Map((road.steps as Row[]).flatMap(s => (s.items as Row[]).map(i => [i.code as string, i.n as number]))), by = (d: string) => d.slice(0, 7) <= ym, unsealed = tills.filter(r => r.state !== 'sealed' && by(r.day)).length
     const item = (code: string, n: number) => same(`${code} at the end of ${ym} and on its screen`, open.get(code) ?? 0, n)
     item('SHIFT_OPEN', unsealed); if (!unsealed) item('TILL_GAP', tills.filter(r => r.state === 'variance' && by(r.day)).length); if (!paid.more) item('PAYMENT_UNRESOLVED', paid.review.filter((r: Row) => by(r.day)).length); item('REFUND_PENDING', paid.refunds.filter((r: Row) => by(r.day)).length)
-    item('PAYOUT_GAP', pay.variances.filter((r: Row) => r.kind !== 'till' && by(oddMonth.get(r.id)!)).length); item('BANK_OPEN', pay.bank.filter((r: Row) => r.state === 'open' && by(r.day)).length); item('PAYOUT_UNBANKED', pay.statements.filter((r: Row) => r.state === 'current' && r.net > r.banked && by(r.day)).length)
+    item('PAYOUT_GAP', pay.variances.filter((r: Row) => r.kind !== 'till' && by(oddMonth.get(r.id)!)).length); item('BANK_OPEN', pay.bank.filter((r: Row) => r.state === 'open' && by(r.day)).length); item('PAYOUT_UNBANKED', pay.statements.filter((r: Row) => r.state === 'current' && r.net !== r.banked && by(r.day)).length)
   }
   // Customers: the list, the profile and the membership figures.
   const people = (await own2('customers', 'finance').catch(() => own2('customers', 'care'))).items as Row[], club = await own2('membership', 'finance'), n0 = await n("SELECT count(*) n FROM customer WHERE entity=? AND state<>'erased'")
@@ -161,6 +161,9 @@ export async function monthEnd(t: Rig, m: 'ID' | 'MY') {
   // What comes after the close belongs to today, and the closed month stays as it was.
   await go('finance', 'bank.import', { account: 'MAIN', rows: [{ reference: 'LATE-LINE', amount: -1234, day: ym + '-20' }] }); await go('finance', 'bank.book', { bank: (await all("SELECT id FROM bank_entry WHERE entity=? AND reference='LATE-LINE'"))[0].id, as: 'rent', note: 'Late line' })
   for (const f of await all("SELECT id FROM shift WHERE entity=? AND state='sealed' LIMIT 1")) await go('finance', 'shift.adjust', { shift: f.id, amount: 7, reason: 'Found later' })
+  // A marketplace corrects its last paper of the closed month: one more charge.
+  const old = (await all(`SELECT id,connection,ext,day,net FROM statement WHERE entity=? AND state='current' AND substr(day,1,7)='${ym}' ORDER BY day DESC,id LIMIT 1`))[0]
+  if (old) { const lines = (await t.db.all('SELECT ext_order,ext_line,kind,amount FROM statement_line WHERE statement=? ORDER BY n', old.id)).map(l => ({ order: l.ext_order, line: l.ext_line, kind: l.kind, amount: l.amount })); const fix = await go('finance', 'statement.import', { connection: old.connection, ext: old.ext, day: old.day, declared: old.net - 77, lines: [...lines, { order: lines[0].order, kind: 'service_fee', amount: -77 }] }); same('the corrected paper of the closed month', fix.net, old.net - 77) }
   const after = await see('books', { ym }), live = await monthReport(t.db, w.entity, ym); same('the closed month before and after late entries', after.accounts, before.accounts); same('the closed report and the entries of its month', live.accounts, before.accounts); same('the values at report', live.at_report, before.at_report); same('late entries under the closed month', after.adjustments.length >= 1, true)
   for (const a of after.accounts as Row[]) { const l = await see('ledger', { account: a.account, ym, limit: '300' }); if (!l.more) same(`${a.account} in the closed month and in its ledger`, a.balance, l.opening + sum(l.items, 'amount')) }
   await go('controller', 'doc.move', { id, rev: 1, to: 'approved', reason: 'Checked' }); await go('finance', 'doc.move', { id, rev: 1, to: 'pending', reason: 'Sent by hand' }); await go('finance', 'filing.result', { id, rev: 1, outcome: 'acknowledged', reference: 'REF-1' })
@@ -269,9 +272,11 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
       await go('finance', 'statement.import', { connection: x.connection, ext: papers.length && rnd() < .3 ? pick(papers).ext : 'PAPER-' + nth, day: new Date(t.now).toISOString().slice(0, 10), declared: list.reduce((a, l) => a + l.amount, 0) + (rnd() < .1 ? 1 : 0), lines: list })
     }],
     [5, 'bank line', async () => {
-      const x = rnd() < .7 ? await one("SELECT s.id,'statement' kind,s.net-COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0) n FROM statement s WHERE s.entity=? AND s.state='current'") : await one("SELECT id,'tender' kind,amount-banked n FROM tender WHERE entity=? AND state='confirmed' AND kind NOT IN ('cash','gift_value')"); if (!x || x.n <= 1) return
-      const amount = rnd() < .3 ? int(1, x.n) : x.n, fee = rnd() < .3 ? int(0, Math.min(9, amount - 1)) : 0, reference = 'BANK-' + nth; await go('finance', 'bank.import', { account: 'MAIN', rows: [{ reference, amount: amount - fee, day: new Date(t.now).toISOString().slice(0, 10) }] })
-      await go('finance', 'bank.match', { bank: (await t.db.one('SELECT id FROM bank_entry WHERE entity=? AND reference=?', w.entity, reference))!.id, targets: [{ kind: x.kind, id: x.id, amount }], ...(fee ? { fee, note: 'Bank charge' } : {}) })
+      const x = rnd() < .7 ? await one(`SELECT s.id,'statement' kind,s.net-${banked} n FROM statement s WHERE s.entity=? AND s.state='current'`) : await one("SELECT id,'tender' kind,amount-banked n FROM tender WHERE entity=? AND state='confirmed' AND kind NOT IN ('cash','gift_value')"); if (!x || x.n <= 1) return
+      // A marketplace takes a paper below zero off a payout that comes later.
+      const low = await one(`SELECT s.id,s.net-${banked} n FROM statement s WHERE s.entity=? AND s.state='current' AND s.net<${banked}`)
+      const amount = rnd() < .3 ? int(1, x.n) : x.n, fee = rnd() < .3 ? int(0, Math.min(9, amount - 1)) : 0, less = low && amount - fee + low.n > 0 ? low.n as number : 0, reference = 'BANK-' + nth; await go('finance', 'bank.import', { account: 'MAIN', rows: [{ reference, amount: amount - fee + less, day: new Date(t.now).toISOString().slice(0, 10) }] })
+      await go('finance', 'bank.match', { bank: (await t.db.one('SELECT id FROM bank_entry WHERE entity=? AND reference=?', w.entity, reference))!.id, targets: [{ kind: x.kind, id: x.id, amount }, ...(less ? [{ kind: 'statement', id: low!.id, amount: less }] : [])], ...(fee ? { fee, note: 'Bank charge' } : {}) })
     }],
     [5, 'explain payout', async () => { const v = await one("SELECT * FROM variance WHERE entity=? AND state='open' AND kind IN ('statement_line','statement_net')"); if (v) await go('finance', 'variance.explain', { id: v.id, note: 'Seen', ...(v.kind === 'statement_line' && rnd() < .8 ? { account: pick(['fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute']) } : {}) }) }],
     [2, 'daily jobs', async () => { await sweep(t.env, t.now) }]

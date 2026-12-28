@@ -79,3 +79,13 @@ for (const [lang, name] of [[0, 'Piutang dari Lazada'], [1, 'Belum terima daripa
   const room = await p.locator('main select').first().evaluate((s: HTMLSelectElement) => { const c = document.createElement('canvas').getContext('2d')!, y = getComputedStyle(s); c.font = y.font; return s.clientWidth - parseFloat(y.paddingLeft) - parseFloat(y.paddingRight) - c.measureText(s.selectedOptions[0].text).width })
   assert.ok((await p.locator('main select').first().evaluate((s: HTMLSelectElement) => s.selectedOptions[0].text)).includes(' · ')); assert.ok(room >= 20, `the month is cut off: ${room}`); assert.deepEqual(await sound(p, 'books'), [])
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: a payout paper below zero is ticked together with the payout it was taken off`, async () => {
+  const p = await x.staff('finance', market, '/staff', size), route = market === 'ID' ? 'lazada-id' : 'lazada-my', paper = (id: string, net: number) => ({ id, ext: id, net, declared: net, banked: 0, day: '2026-12-10', state: 'current', rev: 1, route, connection: 'c' }), sent: any[] = []; await setLang(p, 2)
+  await p.route('**/api/v1/staff/settlements*', async (r: any) => { const a = await r.fetch(); await r.fulfill({ response: a, json: { ...await a.json(), statements: [paper('PAPER-HIGH', 1000000), paper('PAPER-LOW', -300000)], bank: [{ id: 'be1', reference: 'TRF-9', amount: 700000, day: '2026-12-11', state: 'open' }] } }) })
+  p.on('request', (r: any) => { if (r.method() === 'POST' && /bank.match/.test(r.url() + r.postData())) sent.push(JSON.parse(r.postData())) })
+  await p.goto(x.base + '/staff/payments?part=bank'); await p.locator('main tr').filter({ hasText: 'TRF-9' }).getByRole('button').first().click(); const d = dialog(p); await d.getByLabel(/PAPER-HIGH · Lazada/).check(); await d.getByLabel(/PAPER-LOW · Lazada/).check()
+  await d.getByText('The amounts agree', { exact: false }).or(d.getByRole('status')).first().waitFor(); assert.deepEqual(await sound(p, 'match'), []); await d.getByRole('button', { name: 'Match', exact: true }).click(); await p.waitForTimeout(500)
+  const said = (s: any) => (s.input ?? s).targets.map((t: any) => t.amount); assert.deepEqual(said(sent[0]).sort(), [-300000, 1000000])
+  await p.goto(x.base + '/staff/settlement?tab=bank'); await p.getByRole('button', { name: /TRF-9/ }).click(); await dialog(p).getByLabel(/PAPER-LOW .* taken off/).check(); await dialog(p).getByLabel(/^PAPER-HIGH/).fill(market === 'ID' ? '1000000' : '10000.00'); assert.deepEqual(await sound(p, 'payout match'), [])
+  await dialog(p).locator('button[type=submit]').click(); await p.waitForTimeout(500); assert.deepEqual(said(sent[1]).sort(), [-300000, 1000000])
+})
