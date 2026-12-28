@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { date, fromWall, homeZone, money, num, volume } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
-import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, priceLines, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
-import type { BankMap, Cell, Goods, GoodsMap, Left, Order, PayMap, Priced, SaleMap, Sheet, Wish } from './report.ts'
+import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, packLines, priceLines, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
+import type { BankMap, Cell, Goods, GoodsMap, Left, Order, Pack, PackMap, PayMap, Priced, SaleMap, Sheet, Wish } from './report.ts'
 
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
 /** The file, its sheet and the row with the column names. */
@@ -152,4 +152,14 @@ export function OrderColumns({ data, items, currency, onRows }: { data: Loaded; 
   return <><div className="grid gap-4 sm:grid-cols-3"><Column label={t('rp.code')} head={head} value={map.code} onChange={code => put({ code })} /><Column label={t('f.ordered')} head={head} value={map.units} onChange={units => put({ units })} /><Column label={t('f.unit_cost')} head={head} value={map.cost} onChange={cost => put({ cost })} optional /></div>
     {set && <p className="font-bold">{t('rp.wishes', { n: num(got.lines.length), units: num(got.lines.reduce((a, l) => a + l.ordered, 0)), skipped: num(got.skipped) })}</p>}
     {many && <Notice tone="bad">{t('rp.toolong', { max: num(300) })}</Notice>}<LeftOut left={got.left} ok={ok} onOk={setOk} /></>
+}
+/** A packing list for one order. More than the order waits for is never received. */
+export function PackColumns({ data, items, onRows }: { data: Loaded; items: { sku: string; code: string; due: number }[]; onRows: (r: { lots: Pack[]; ready: boolean; head: string[]; map: unknown }) => void }) {
+  const { rows, from, head } = data, [map, setMap] = useState<PackMap>({ code: -1, lot: -1, good: -1, damaged: -1, expiry: -1 }), [order, setOrder] = useState<Order>('dmy'), [ok, setOk] = useState(false), put = (o: Partial<PackMap>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
+  useEffect(() => { setOk(false); setMap(recall<PackMap>('pack', head) ?? { code: suggest(head, /\bsku\b|(kode|kod|code).*(produk|product|item|barang)|(produk|product|item|barang).*(kode|kod|code)/i), lot: suggest(head, /\b(lot|batch|bets|kelompok)\b/i), damaged: suggest(head, /rusak|rosak|damage/i), good: head.findIndex(h => /qty|jumlah|bilangan|kuantiti|quantity|units|baik|good/i.test(h) && !/rusak|rosak|damage/i.test(h)), expiry: suggest(head, /expir|kedaluwarsa|kadaluarsa|luput|\bexp\b/i) }) }, [data])
+  const [days, slash] = dates(rows, from, map.expiry, order), set = map.code >= 0 && map.lot >= 0 && map.good >= 0, got = useMemo(() => set ? packLines(rows, from, map, days, items) : null, [data, map, days, set, items]), many = !!got && got.lots.length > 300, ready = !!got?.lots.length && !many && !got.over.length && (ok || !got.left.length)
+  useEffect(() => onRows({ lots: got?.lots ?? [], ready, head, map }), [got, ready])
+  return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.code')} head={head} value={map.code} onChange={code => put({ code })} /><Column label={t('f.lot')} head={head} value={map.lot} onChange={lot => put({ lot })} /><Column label={t('rp.good')} head={head} value={map.good} onChange={good => put({ good })} /><Column label={t('rp.damaged')} head={head} value={map.damaged} onChange={damaged => put({ damaged })} optional /><Column label={t('f.expiry')} head={head} value={map.expiry} onChange={expiry => put({ expiry })} optional />{slash && <Days value={order} onChange={setOrder} />}</div>
+    {got && <p className="font-bold">{t('rp.packed', { lots: num(got.lots.length), units: num(got.units), waits: num(Math.max(0, got.waits)) })}</p>}
+    {got && got.over.length > 0 && <Notice tone="bad">{t('rp.over', { list: got.over.slice(0, 10).join(', ') })}</Notice>}{many && <Notice tone="bad">{t('rp.lotsmax', { max: num(300) })}</Notice>}{got && <LeftOut left={got.left} ok={ok} onOk={setOk} />}</>
 }

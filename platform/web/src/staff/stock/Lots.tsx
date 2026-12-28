@@ -5,6 +5,7 @@ import { date, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { useKept, useUrl } from '../../lib/router.tsx'
 import { useMe } from '../me.ts'
+import { Together } from './Together.tsx'
 import { Badge, Field, Input, More, Page, Ready, Select, State, Table } from '../../ui/index.tsx'
 import { Chips, Dyed, Figures, To, useChoices, volume } from '../parts/index.tsx'
 
@@ -16,7 +17,7 @@ export default function Lots() {
   // The server searches every lot, by lot, name, SKU or product barcode, and chooses by store and state. The old list stays until the answer is here.
   useEffect(() => { const h = setTimeout(() => setAsk(q.trim()), 250); return () => clearTimeout(h) }, [q]); useEffect(() => { if (d.data) setSeen(d.data) }, [d.data])
   const decides = ['lot.release', 'lot.reject'].some(op => me.can.includes(op)), soon = Date.now() + 90 * 86400000, sum = (...of: string[]) => ((sums.data?.stock ?? []) as Row[]).filter(r => of.includes(r.bucket)).reduce((a, r) => a + r.qty, 0), said = (n: number) => sums.data ? num(n) : '–', lots = new Map(((sums.data?.states ?? []) as Row[]).map(r => [r.state as string, r.n as number])), ready = ((sums.data?.stock ?? []) as Row[]).find(r => r.released && r.bucket === 'available')?.qty ?? 0
-  return <Page title={t('nav.lots')} lead={t('lot.lead')}><Ready of={{ ...d, data: d.data ?? seen }}>{x => { const rows = [...x.items as Row[]], states = ['quarantine', 'held', 'released', 'recalled', 'rejected'].map(s => ({ s, n: lots.get(s) ?? 0 })).filter(o => o.n || o.s === state), mixed = new Set(rows.map(l => l.ownership)).size > 1
+  return <Page title={t('nav.lots')} lead={t('lot.lead')}><Together done={d.reload} /><Ready of={{ ...d, data: d.data ?? seen }}>{x => { const rows = [...x.items as Row[]], states = ['quarantine', 'held', 'released', 'recalled', 'rejected'].map(s => ({ s, n: lots.get(s) ?? 0 })).filter(o => o.n || o.s === state), mixed = new Set(rows.map(l => l.ownership)).size > 1
     // For the people who release lots, the ones that wait for them come first.
     if (decides) rows.sort((a, b) => Number(waits(b)) - Number(waits(a)))
     return <>

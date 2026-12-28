@@ -48,6 +48,15 @@ export const storeViews: Record<string, View> = {
       return { soon: c.now + 60 * DAY, now: c.now, items, renewals: await c.db.all("SELECT id,kind,subject,state,expires FROM doc WHERE entity=? AND kind IN ('dossier.ID','dossier.MY','claim','media','supplier','lane','refill') AND state='approved' AND expires<? ORDER BY expires LIMIT 300", c.entity, c.now + 60 * DAY), holds: await c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 100', c.entity) }
     }
   },
+  /** Partner lots that wait for their check, with the paper that each has so far. Lots of one delivery are read together. */
+  lotpapers: {
+    roles: ['warehouse', 'buyer', 'safety'], async run(c) {
+      const rows = await c.db.all(`SELECT l.id,l.code,l.rev,l.expiry,l.supplier,p.number po,s.name,k.volume_ul,k.code sku_code,(SELECT sum(qty) FROM stock WHERE entity=l.entity AND lot=l.id AND bucket='quarantine') units,EXISTS(SELECT 1 FROM movement m WHERE m.entity=l.entity AND m.lot=l.id AND m.reason='receive' AND m.person=?2) received,d.id doc,d.rev doc_rev,d.state,d.data,d.editor=?2 mine,(SELECT json_extract(x.data,'$.legal_name') FROM doc x WHERE x.id=l.supplier AND x.entity=l.entity) who
+        FROM lot l INDEXED BY lot_quarantine JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent LEFT JOIN po p ON p.id=l.po LEFT JOIN doc d ON d.id=(SELECT id FROM doc WHERE entity=l.entity AND subject=l.id AND kind='authenticity' AND state IN ('draft','review','approved','suspended') ORDER BY updated DESC LIMIT 1)
+        WHERE l.entity=?1 AND l.state='quarantine' AND l.ownership<>'own' ORDER BY l.received_at DESC,l.code LIMIT 300`, c.entity, c.actor.person)
+      return { items: rows.map((r): Row => ({ ...r, data: r.data ? JSON.parse(r.data) : null })) }
+    }
+  },
   purchasing: {
     roles: buyRoles, async run(c) {
       // Orders that still wait for goods stay on the list, however many newer ones there are.

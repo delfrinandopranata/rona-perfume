@@ -296,6 +296,35 @@ define({
       return { id: l, review: !!repeat }
     }
   },
+  // A whole delivery on one order, from the supplier's packing list. Each line becomes a lot of its own, with the same bookings as lot.receive.
+  'lot.load': {
+    roles: ['warehouse', 'manager'], place: i => i.location,
+    input: { location: id, po: id, ownership: opt(oneOf('purchased', 'consignment')), rows: list(obj({ sku: id, code: s(64), expiry: opt(day), good: int(0, 1000000), damaged: opt(int(0, 1000000), 0) }), 300, 1) },
+    async run(c, i) {
+      await c.location(i.location); const p = await c.db.must('PO', "SELECT id,supplier FROM po WHERE id=? AND entity=? AND state='open'", i.po, c.entity)
+      const lines = new Map((await c.db.all('SELECT l.sku,l.unit_cost,l.ordered-l.received due,h.kind hk FROM po_line l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE l.po=?', p.id)).map(l => [l.sku as string, l])), sum = new Map<string, number>()
+      need(new Set(i.rows.map((x: Row) => x.sku + ' ' + x.code)).size === i.rows.length, 'TWICE')
+      for (const x of i.rows) { need(lines.has(x.sku), 'PO', 409, { sku: x.sku }); need(x.good + x.damaged > 0, 'QUANTITY', 400); sum.set(x.sku, (sum.get(x.sku) ?? 0) + x.good + x.damaged) }
+      for (const [sku, n] of sum) need(n <= lines.get(sku)!.due, 'OVER_ORDER', 409, { sku })
+      need(i.ownership || i.rows.every((x: Row) => lines.get(x.sku)!.hk === 'own'), 'OWNERSHIP')
+      const lots = i.rows.map((x: Row) => { const l = lines.get(x.sku)!, total = x.good + x.damaged; return { ...x, id: newId('lt'), journal: newId('j'), own: l.hk === 'own' ? 'own' : i.ownership, cost: l.unit_cost, worth: l.unit_cost * total, expiry: x.expiry ? isoToMs(x.expiry) : null } }), body = JSON.stringify(lots), lent = lots.some((x: Row) => x.own === 'consignment')
+      need(lots.every((x: Row) => Number.isSafeInteger(x.worth)), 'QUANTITY', 400)
+      const terms = lent ? await c.db.one("SELECT t.id,t.rev,t.data FROM doc t WHERE t.entity=?1 AND t.kind='consignment' AND t.state='approved' AND t.expires>?3 AND (t.subject=?2 OR t.subject IN (SELECT id FROM doc WHERE entity=?1 AND kind='supplier' AND subject=?2)) ORDER BY t.subject=?2 DESC,t.updated DESC LIMIT 1", c.entity, p.supplier, c.now) : null, deal = terms ? JSON.parse(terms.data) : null
+      const again = await c.db.all("SELECT DISTINCT code FROM lot WHERE entity=?1 AND supplier=?2 AND code IN (SELECT json_extract(value,'$.code') FROM json_each(?3)) LIMIT 300", c.entity, p.supplier, body), j = (k: string) => `json_extract(x.value,'$.${k}')`
+      c.object = p.id; c.guard('PO', "EXISTS(SELECT 1 FROM po WHERE id=? AND state='open')", p.id)
+      c.guard('OVER_ORDER', "NOT EXISTS(SELECT 1 FROM json_each(?2) x JOIN po_line l ON l.po=?1 AND l.sku=json_extract(x.value,'$[0]') WHERE l.received+json_extract(x.value,'$[1]')>l.ordered)", p.id, JSON.stringify([...sum]))
+      c.add("UPDATE po_line SET received=received+(SELECT json_extract(x.value,'$[1]') FROM json_each(?2) x WHERE json_extract(x.value,'$[0]')=po_line.sku) WHERE po=?1 AND sku IN (SELECT json_extract(value,'$[0]') FROM json_each(?2))", p.id, JSON.stringify([...sum]))
+      c.add("UPDATE po SET state='closed' WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM po_line WHERE po=?1 AND received<ordered)", p.id)
+      c.add(`INSERT INTO lot(id,entity,sku,code,supplier,ownership,unit_cost,expiry,received_at,po,state,terms,commission_bp,return_by) SELECT ${j('id')},?1,${j('sku')},${j('code')},?2,${j('own')},${j('cost')},${j('expiry')},CAST(?3 AS INTEGER),?4,'quarantine',CASE WHEN ${j('own')}='consignment' THEN ?5 END,CASE WHEN ${j('own')}='consignment' THEN CAST(?6 AS INTEGER) END,CASE WHEN ${j('own')}='consignment' THEN CAST(?7 AS INTEGER) END FROM json_each(?8) x`, c.entity, p.supplier, c.now, p.id, terms ? `${terms.id}@${terms.rev}` : null, deal?.commission_basis === 'share' ? deal.commission_bp : null, deal ? c.now + deal.return_days * DAY : null, body)
+      for (const [part, bucket] of [['good', 'quarantine'], ['damaged', 'damaged']]) c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT ?1,${j('id')},${j(part)},NULL,NULL,?2,?3,'receive',${j('id')},?4,CAST(?5 AS INTEGER) FROM json_each(?6) x WHERE ${j(part)}>0`, c.entity, i.location, bucket, c.actor.person, c.now, body)
+      const booked = `FROM json_each(?1) x WHERE ${j('own')}<>'consignment' AND ${j('worth')}>0`
+      c.add(`INSERT INTO journal(id,entity,day,ref,memo,at) SELECT ${j('journal')},?2,?3,'receive:'||${j('id')},'Stock received',CAST(?4 AS INTEGER) ${booked}`, body, c.entity, await c.day(i.location), c.now)
+      for (const [n, account, sign] of [[1, 'inventory', ''], [2, 'payable:supplier', '-']]) c.add(`INSERT INTO journal_line(journal,n,account,amount,currency) SELECT ${j('journal')},${n},'${account}',${sign}${j('worth')},?2 ${booked}`, body, c.actor.currency)
+      if (lent && !deal) await openIssue(c, 'Consignment received without approved terms', 'terms:' + p.supplier)
+      if (again.length) await openIssue(c, 'Supplier lot code used again: ' + again.slice(0, 5).map(x => x.code).join(', '), 'lotcode:' + lots[0].id)
+      return { lots: lots.length, units: [...sum.values()].reduce((a, n) => a + n, 0), review: again.map(x => x.code) }
+    }
+  },
   'lot.correct': {
     // A code or date typed wrong on receipt. Before the release safety still compares the lot with its file. Afterwards safety agrees to the change itself.
     roles: ['warehouse', 'manager', 'safety'], input: { id, code: opt(s(64)), expiry: opt(day), reason: s() },
@@ -331,6 +360,42 @@ define({
       c.add("UPDATE lot SET state='released',rev=rev+1 WHERE id=?", l.id)
       // Customer returns stay in quarantine until each one is inspected and closed.
       c.add("INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,n,location,'quarantine',location,'available','release',lot,?,? FROM (SELECT s.entity,s.lot,s.location,s.qty-COALESCE((SELECT sum(r.qty) FROM rma r WHERE r.entity=s.entity AND r.lot=s.lot AND r.state='received' AND EXISTS(SELECT 1 FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' AND m.to_loc=s.location)),0) n FROM stock s WHERE s.entity=? AND s.lot=? AND s.bucket='quarantine') WHERE n>0", c.actor.person, c.now, c.entity, l.id)
+    }
+  },
+  // One supplier paper often covers a whole delivery. Each lot still gets a record of its own, so that one of them can be stopped alone later.
+  'lots.vouch': {
+    roles: ['warehouse', 'buyer'], input: { lots: list(id, 100, 1), data: v => v },
+    async run(c, i) {
+      const k = kinds.authenticity, data = obj(k.fields)(i.data, 'data'), ids = JSON.stringify(i.lots); need(new Set(i.lots).size === i.lots.length, 'TWICE')
+      const ok = "(SELECT count(*) FROM json_each(?2) x JOIN lot l ON l.id=x.value WHERE l.entity=?1 AND l.state='quarantine' AND l.ownership<>'own' AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=l.entity AND d.subject=l.id AND d.kind='authenticity' AND d.state IN ('draft','review','approved','suspended')))=?3"
+      need((await c.db.one(`SELECT ${ok} ok`, c.entity, ids, i.lots.length))!.ok, 'LOTS_CHANGED'); c.guard('LOTS_CHANGED', ok, c.entity, ids, i.lots.length)
+      const rows = JSON.stringify(i.lots.map((l: string) => [newId('dc'), l])), body = JSON.stringify(data); c.object = i.lots[0]
+      c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT json_extract(value,'$[0]'),?1,'authenticity',json_extract(value,'$[1]'),'review',1,NULL,?2,NULL,?3,NULL,CAST(?4 AS INTEGER) FROM json_each(?5)", c.entity, body, c.actor.person, c.now, rows)
+      for (const [state, note] of [['draft', 'created'], ['review', 'one paper for the delivery']]) c.add("INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT json_extract(value,'$[0]'),1,?1,?2,?3,?4,CAST(?5 AS INTEGER) FROM json_each(?6)", state, body, c.actor.person, note, c.now, rows)
+      return { lots: i.lots.length }
+    }
+  },
+  // The second person reads that paper once. It is approved only for lots whose record says exactly the same, and every check of a single release still holds.
+  'lots.clear': {
+    roles: ['safety'], input: { lots: list(obj({ id, rev: int(), doc: id, doc_rev: int() }), 100, 1), reason: s() },
+    async run(c, i) {
+      const body = JSON.stringify(i.lots), k = kinds.authenticity; need(new Set(i.lots.map((l: Row) => l.id)).size === i.lots.length, 'TWICE')
+      const from = "FROM json_each(?2) x JOIN lot l ON l.id=json_extract(x.value,'$.id') AND l.entity=?1 AND l.state='quarantine' AND l.ownership<>'own' AND l.rev=json_extract(x.value,'$.rev') JOIN doc d ON d.id=json_extract(x.value,'$.doc') AND d.entity=l.entity AND d.subject=l.id AND d.kind='authenticity' AND d.state='review' AND d.rev=json_extract(x.value,'$.doc_rev')"
+      const docs = await c.db.all(`SELECT d.id,d.data,d.editor ${from}`, c.entity, body); need(docs.length === i.lots.length, 'LOTS_CHANGED'); need(docs.every(d => d.data === docs[0].data), 'PAPERS_DIFFER'); need(docs.every(d => d.editor !== c.actor.person), 'SELF_APPROVAL', 403)
+      const p = k.check?.(JSON.parse(docs[0].data), 'approved'); need(!p, p!); c.object = i.lots[0].id
+      c.guard('LOTS_CHANGED', `(SELECT count(*) ${from})=?3`, c.entity, body, i.lots.length)
+      c.guard('RECEIVED_BY_REVIEWER', "NOT EXISTS(SELECT 1 FROM json_each(?2) x JOIN movement m ON m.entity=?1 AND m.lot=json_extract(x.value,'$.id') WHERE m.reason='receive' AND m.person=?3)", c.entity, body, c.actor.person)
+      const mine = "id IN (SELECT json_extract(value,'$.doc') FROM json_each(?1))"
+      c.add(`UPDATE doc SET state='approved',reviewer=?2,updated=CAST(?3 AS INTEGER),live_rev=rev WHERE ${mine}`, body, c.actor.person, c.now)
+      c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,'approved',data,?2,?3,CAST(?4 AS INTEGER) FROM doc WHERE ${mine}`, body, c.actor.person, i.reason, c.now)
+      // Whatever was approved for one of these lots before gives way to the record read now.
+      const old = "FROM json_each(?1) x JOIN doc o ON o.entity=?2 AND o.subject=json_extract(x.value,'$.id') AND o.kind='authenticity' AND o.state='approved' AND o.id<>json_extract(x.value,'$.doc')"
+      c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT o.id,o.rev,'retired',o.data,?3,'replaced by '||json_extract(x.value,'$.doc'),CAST(?4 AS INTEGER) ${old}`, body, c.entity, c.actor.person, c.now)
+      c.add(`UPDATE doc SET state='retired',live_rev=NULL,updated=CAST(?3 AS INTEGER) WHERE id IN (SELECT o.id ${old})`, body, c.entity, c.now)
+      const lots = "(SELECT json_extract(value,'$.id') FROM json_each(?1))"
+      c.add(`UPDATE lot SET state='released',rev=rev+1 WHERE id IN ${lots}`, body)
+      c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,n,location,'quarantine',location,'available','release',lot,?2,CAST(?3 AS INTEGER) FROM (SELECT s.entity,s.lot,s.location,s.qty-COALESCE((SELECT sum(r.qty) FROM rma r WHERE r.entity=s.entity AND r.lot=s.lot AND r.state='received' AND EXISTS(SELECT 1 FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' AND m.to_loc=s.location)),0) n FROM stock s WHERE s.entity=?4 AND s.lot IN ${lots} AND s.bucket='quarantine') WHERE n>0`, body, c.actor.person, c.now, c.entity)
+      return { lots: i.lots.length }
     }
   },
   'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='held',rev=rev+1 WHERE id=?", l.id).add("INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,qty,location,'available',location,'quarantine','hold',lot,?,? FROM stock WHERE entity=? AND lot=? AND bucket='available' AND qty>0", c.actor.person, c.now, c.entity, l.id) } },

@@ -209,6 +209,19 @@ export function orderLines(rows: Cell[][], from: number, map: { code: number; un
   })
   return { lines, left, skipped }
 }
+export interface PackMap { code: number; lot: number; good: number; damaged: number; expiry: number }
+export interface Pack { sku: string; code: string; good: number; damaged: number; expiry?: string }
+/** A packing list against what one order still waits for. Two cartons of one lot count together. A lot with two dates, or a product that the order does not wait for, is told. */
+export function packLines(rows: Cell[][], from: number, map: PackMap, order: Order, items: { sku: string; code: string; due: number }[]): { lots: Pack[]; left: Left[]; over: string[]; units: number; waits: number } {
+  const of = new Map(items.map(k => [k.code.toUpperCase(), k])), lots = new Map<string, Pack>(), left: Left[] = [], sum = new Map<string, number>()
+  rows.slice(from).forEach((r, i) => {
+    const k = of.get(exact(r[map.code]).toUpperCase()), code = exact(r[map.lot]), good = filled(r, map.good) ? Number(r[map.good]) : 0, damaged = filled(r, map.damaged) ? Number(r[map.damaged]) : 0, expiry = filled(r, map.expiry) ? dayOf(r[map.expiry], order) : undefined
+    const was = lots.get(k?.sku + ' ' + code); if (!k || !code || code.length > 64 || ![good, damaged].every(n => Number.isInteger(n) && n >= 0) || !(good + damaged) || expiry === null || was && was.expiry !== expiry) return void left.push({ row: from + i + 1, text: said(r) })
+    lots.set(k.sku + ' ' + code, { sku: k.sku, code, good: good + (was?.good ?? 0), damaged: damaged + (was?.damaged ?? 0), ...(expiry ? { expiry } : {}) }); sum.set(k.sku, (sum.get(k.sku) ?? 0) + good + damaged)
+  })
+  const units = [...sum.values()].reduce((a, n) => a + n, 0)
+  return { lots: [...lots.values()], left, over: items.filter(k => (sum.get(k.sku) ?? 0) > k.due).map(k => k.code), units, waits: items.reduce((a, k) => a + k.due, 0) - units }
+}
 /** What a status most likely means. A person confirms each one. */
 export const statusOf = (s: string) => /cancel|batal/i.test(s) ? 'cancelled' : /unpaid|belum (di)?bayar|menunggu (pem)?bayar/i.test(s) ? 'skip' : /to ship|ready.to.ship|awaiting shipment|(perlu|siap|untuk) di(kirim|hantar)|packed|di(kemas|bungkus)/i.test(s) ? 'new' : /shipped|delivered|completed|selesai|dikirim|dihantar/i.test(s) ? 'skip' : ''
 /** Suggestions from the column names. The person sees and changes them before anything is sent. */

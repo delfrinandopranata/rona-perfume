@@ -11,7 +11,7 @@ import type { Row } from '../server/core.ts'
 
 // The screen's own code, which expects a page around it. The path is put together here because the server's type check knows no page.
 Object.assign(globalThis, { document: { documentElement: {} } })
-const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, parts, priceLines, payLines, payMap, readReport, readText, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
+const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, packLines, parts, priceLines, payLines, payMap, readReport, readText, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
 const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
 /** A small Excel file: the parts of the archive, compressed, with a list of them at the end. */
 function zip(files: Record<string, string>): ArrayBuffer {
@@ -155,4 +155,19 @@ test('an order sheet passes over rows without a quantity and becomes one purchas
   assert.deepEqual(got.lines, [{ sku: sku.S01, ordered: 24, unit_cost: 85000 }, { sku: sku.S02, ordered: 6 }]); assert.equal(got.skipped, 1); assert.deepEqual(got.left.map((l: Row) => l.row), [5, 6, 7])
   t.now += 1000; const buying = await t.view('ID', 'buyer', 'purchasing'), supplier = buying.suppliers.find((x: Row) => x.state === 'approved' && x.expires > buying.now).id, some = items.slice(0, 300).map((k, i) => ({ sku: k.id, ordered: i + 1, unit_cost: 1000 }))
   const po = await t.do('ID', 'buyer', 'po.save', { supplier, lines: some }); assert.equal((await t.view('ID', 'buyer', 'purchasing')).orders.find((o: Row) => o.id === po.id).lines.length, some.length)
+})
+
+test('a packing list becomes one lot for each code, books what single receipts book, and never exceeds the order', async () => {
+  const w = t.w.ID, { sku } = w, buying = await t.view('ID', 'buyer', 'purchasing'), supplier = buying.suppliers.find((x: Row) => x.state === 'approved' && x.expires > buying.now).id
+  t.now += 1000; const po = await t.do('ID', 'buyer', 'po.save', { supplier, lines: [{ sku: sku.S01, ordered: 30, unit_cost: 85000 }, { sku: sku.P01, ordered: 5, unit_cost: 9000 }] }), order = async () => (await t.view('ID', 'warehouse', 'purchasing')).orders.find((o: Row) => o.id === po.id), items = (await order()).lines.map((l: Row) => ({ sku: l.sku, code: l.code, due: l.ordered - l.received })), code = (id: string) => items.find((k: Row) => k.sku === id).code, map = { code: 0, lot: 1, good: 2, damaged: 3, expiry: 4 }
+  const rows = readText(`SKU,Lot,Qty,Damaged,Expiry\n${code(sku.S01)},PL-1,10,,31/12/2028\n${code(sku.S01)},PL-1,10,1,31/12/2028\n${code(sku.S01)},PL-2,4,0,31/01/2029\n${code(sku.S01)},PL-2,1,0,01/02/2029\n${code(sku.P01)},PL-3,5,,\nNOPE,PL-4,5,,`)[0].rows, got = packLines(rows, 1, map, 'dmy', items)
+  assert.deepEqual(got.lots, [{ sku: sku.S01, code: 'PL-1', good: 20, damaged: 1, expiry: '2028-12-31' }, { sku: sku.S01, code: 'PL-2', good: 4, damaged: 0, expiry: '2029-01-31' }, { sku: sku.P01, code: 'PL-3', good: 5, damaged: 0 }]); assert.deepEqual([got.left.map((l: Row) => l.row), got.over, got.units, got.waits], [[5, 7], [], 30, 5])
+  assert.deepEqual(packLines(readText(`a,b,c\n${code(sku.P01)},X,6`)[0].rows, 1, { ...map, damaged: -1, expiry: -1 }, 'dmy', items).over, [code(sku.P01)])
+  const send = { location: w.store, po: po.id, rows: got.lots }, go = (o: object, who = 'warehouse') => t.do('ID', who, 'lot.load', { ...send, ...o })
+  await refuses(go({}), 'OWNERSHIP'); await refuses(go({ ownership: 'purchased' }, 'cashier'), 'FORBIDDEN'); await refuses(go({ ownership: 'purchased', rows: [send.rows[0], send.rows[0]] }), 'TWICE'); await refuses(go({ ownership: 'purchased', rows: [{ sku: sku.P01, code: 'X', good: 6 }] }), 'OVER_ORDER'); await refuses(go({ rows: [{ sku: sku.S02, code: 'X', good: 1 }] }), 'PO')
+  assert.deepEqual(await go({ ownership: 'purchased' }), { lots: 3, units: 30, review: [] })
+  const lots = await t.db.all("SELECT l.*,(SELECT sum(qty) FROM stock WHERE lot=l.id AND bucket='quarantine') good,(SELECT sum(qty) FROM stock WHERE lot=l.id AND bucket='damaged') bad,(SELECT sum(amount) FROM journal_line n JOIN journal j ON j.id=n.journal WHERE j.ref='receive:'||l.id AND account='inventory') worth,(SELECT sum(amount) FROM journal_line n JOIN journal j ON j.id=n.journal WHERE j.ref='receive:'||l.id) net FROM lot l WHERE po=? ORDER BY code", po.id)
+  assert.deepEqual(lots.map(l => [l.code, l.ownership, l.state, l.good, l.bad, l.worth, l.net]), [['PL-1', 'own', 'quarantine', 20, 1, 21 * 85000, 0], ['PL-2', 'own', 'quarantine', 4, null, 4 * 85000, 0], ['PL-3', 'purchased', 'quarantine', 5, null, 45000, 0]]); assert.equal(lots[0].expiry, Date.parse('2028-12-31'))
+  assert.deepEqual((await order()).lines.map((l: Row) => [l.ordered, l.received]).sort(), [[30, 25], [5, 5]]); t.now += 1000
+  assert.deepEqual((await go({ rows: [{ sku: sku.S01, code: 'PL-2', good: 5 }] })).review, ['PL-2']); assert.equal((await order()).state, 'closed'); assert(await t.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='issue' AND json_extract(data,'$.topic') LIKE '%PL-2%' OR kind='issue' AND subject LIKE 'lotcode:%'", w.entity)); t.now += 1000; await refuses(go({ rows: [{ sku: sku.S01, code: 'PL-9', good: 1 }] }), 'PO')
 })
