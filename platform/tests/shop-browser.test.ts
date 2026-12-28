@@ -158,6 +158,16 @@ test('an order that waits for payment leads back from the front page, and only o
   await page.goto(`${x.base}/id/en`); await ready(page); const see = page.getByRole('link', { name: s('or_see'), exact: true }); await see.waitFor(); await page.getByText(s('s_unpaid'), { exact: true }).waitFor(); assert((await see.boundingBox())!.y < 844, 'in view without scrolling'); await sound(page, 'home-order@390'); await see.click(); await page.locator('[data-key]').waitFor()
   await page.getByRole('button', { name: s('cancel'), exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: s('cancel'), exact: true }).click(); await page.getByText(s('s_cancelled'), { exact: true }).first().waitFor(); await page.goto(`${x.base}/id/en`); await ready(page); await page.waitForTimeout(500); assert.equal(await see.count(), 0); assert.deepEqual(wrong, []); await ctx.close()
 })
+test('an order stays on the device after the browser closes only when its owner says so', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2), kept = () => page.evaluate<string>('JSON.stringify({ ...localStorage })'), place = async (keep: boolean) => {
+    await page.goto(`${x.base}/id/en/sets`); await ready(page); await page.locator('main article button').first().click(); await page.goto(`${x.base}/id/en/checkout`); const box = page.getByRole('checkbox', { name: new RegExp('^' + s('keep_o')) }); await box.waitFor(); assert.equal(await box.isChecked(), false, 'never decided for the customer'); if (keep) await box.check()
+    await page.locator('button[type=submit]').click(); await page.locator('[data-key]').waitFor(); return (await page.locator('[data-key]').textContent())!.replaceAll('-', '')
+  }
+  const one = await place(false), ask = page.getByRole('button', { name: s('key_keep'), exact: true }); assert(!(await kept()).includes(one)); assert.equal(await ask.count(), 1); await sound(page, 'order-loose@390'); await ask.click(); await page.getByText(s('key_kept')).first().waitFor(); assert((await kept()).includes(one)); assert.equal(await ask.count(), 0)
+  const two = await place(true); assert((await kept()).includes(two)); assert.equal(await ask.count(), 0)
+  // The next visit: a new tab knows nothing of the last one, and still finds the order.
+  await page.close(); const next = await ctx.newPage(); await next.goto(`${x.base}/id/en`); await next.getByRole('link', { name: s('or_see'), exact: true }).waitFor(); assert.deepEqual(wrong, []); await ctx.close()
+})
 test('a set shows every scent inside it on a phone, and a single size is no choice', { skip }, async () => {
   const { ctx, page, wrong } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/trio`); await ready(page)
   const inside = page.locator('section', { has: page.getByRole('heading', { name: s('inside'), exact: true }) }); assert.deepEqual((await inside.getByRole('heading', { level: 3 }).allTextContents()).map(n => n.trim()), ['Pagi', 'Sela', 'Bara']); assert.equal(await page.locator('main form input[type=radio]').count(), 0); await sound(page, 'set-inside@390')

@@ -42,7 +42,7 @@ export function addKey(visit: Store, kept: Store, h: Held, keep: boolean, ring: 
   write(to, names[ring], [h, ...held(read(to, names[ring])).filter(x => x.key !== h.key)])
 }
 /** An order that was sent but not yet answered. Only its key is kept, never the form. */
-export interface Pending { key: string; market: Market }
+export interface Pending { key: string; market: Market; /** The customer asked to keep the key on this device. */ keep?: boolean }
 export const loadPending = (visit: Store): Pending | null => { const p = read(visit, names.pending) as Pending | null; return p && typeof p.key === 'string' && readKey(p.key) ? p : null }
 export const savePending = (visit: Store, p: Pending | null) => write(visit, names.pending, p)
 /** The country last visited, so opening the app again lands in the same shop. */
