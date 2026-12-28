@@ -12,7 +12,8 @@ import { s } from './lang.ts'
 import { Head, Wait } from './parts.tsx'
 import { onField, onFieldPlain } from './stage.tsx'
 import { count, emptyBaskets, fit, noSets, setQty } from './lib/basket.ts'
-import { bestStore, group } from './lib/catalogue.ts'
+import { bestStore, LIST_AGE, corrected, group } from './lib/catalogue.ts'
+import type { Refused } from './lib/catalogue.ts'
 import * as device from './lib/device.ts'
 import { headOf } from './lib/head.ts'
 import { alternates, codes, href, indexable, mend, parse } from './lib/route.ts'
@@ -79,7 +80,9 @@ export default function ShopShell() {
   useEffect(() => device.saveBaskets(kept, bags), [bags]); useEffect(() => device.saveSets(kept, { ID: fit(bags.ID, groups.ID), MY: fit(bags.MY, groups.MY) }), [bags, groups]); useEffect(() => device.saveList(kept, list), [list]); useEffect(() => device.saveStores(kept, stores), [stores])
   // Many people open each scent in its own tab. Without this, the tab used last would write its own bag over the others'.
   useEffect(() => { const other = (e: StorageEvent) => { if (e.storageArea !== kept || !device.ours(e.key)) return; setBags(device.loadBaskets(kept)); setGroups(device.loadSets(kept)); setList(device.loadList(kept)); setStores(device.loadStores(kept)); setKeys(device.loadKeys(visit, kept)) }; addEventListener('storage', other); return () => removeEventListener('storage', other) }, [])
-  const data = cat.data?.market === market ? cat.data : null, scents = useMemo(() => (data ? group(data.items) : []), [data])
+  const data = cat.data?.market === market ? cat.data : null, [refused, setRefused] = useState<Refused[]>([]), scents = useMemo(() => (data ? group(corrected(data.items, refused)) : []), [data, refused])
+  // The list the server hands out can be ten minutes behind on stock, so asking for it again would bring back what was just refused. The refusal counts for that long, and then a new list does.
+  useEffect(() => { if (!refused.length) return; const h = setTimeout(() => { setRefused([]); cat.reload() }, LIST_AGE); return () => clearTimeout(h) }, [refused])
   const announce = useCallback((text: string, act?: Act) => { clearTimeout(timer.current); say(x => ({ text, act, n: x.n + 1 })); timer.current = window.setTimeout(hush, act ? 30000 : 8000) }, []), hush = () => say(x => ({ ...x, text: '' }))
   useEffect(() => { if (!said.text) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape') hush() }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [said.text])
   useEffect(keepFocus, [])
@@ -101,7 +104,7 @@ export default function ShopShell() {
   const at = { market, lang: tongue }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
   const store = data ? data.stores.find(x => x.id === stores[market])?.id ?? bestStore(data) : '', Screen = route ? screens[route.page] : null
   const value: Shop | null = data && route ? {
-    route, market, currency: data.currency, cat: data, scents, reload: cat.reload, store, storeName: data.stores.find(x => x.id === store)?.name ?? '', setStore: id => setStores(x => ({ ...x, [market]: id })),
+    route, market, currency: data.currency, cat: data, scents, reload: cat.reload, refuse: (sku, at, all) => setRefused(x => [...x.filter(y => y.sku !== sku || y.store !== at), { sku, store: at, level: all ? 'none' : 'low' }]), store, storeName: data.stores.find(x => x.id === store)?.name ?? '', setStore: id => setStores(x => ({ ...x, [market]: id })),
     bags, setQty: (sku, qty) => setBags(b => setQty(b, market, sku, qty)), clearBag: () => setBags(b => ({ ...b, [market]: [] })), say: announce, draft, sets: fit(bags[market], groups[market]), setSets: v => setGroups(g => ({ ...g, [market]: v })),
     list, toggle: slug => setList(l => (l.includes(slug) ? l.filter(x => x !== slug) : [...l, slug])), to, setField,
     keys, hold: (key, m, keep) => { device.addKey(visit, kept, { key, market: m, at: Date.now() }, keep); setKeys(device.loadKeys(visit, kept)) },
