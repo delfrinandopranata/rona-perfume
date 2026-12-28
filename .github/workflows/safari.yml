@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: { flow: [staff, iphone] }
+      matrix: { flow: [staff, iphone, offline] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -32,6 +32,7 @@ jobs:
       - name: Start the example company
         run: |
           openssl req -x509 -newkey rsa:2048 -nodes -keyout "$RUNNER_TEMP/key.pem" -out "$RUNNER_TEMP/cert.pem" -days 2 -subj /CN=localhost -addext subjectAltName=DNS:localhost
+          sudo cp "$RUNNER_TEMP/cert.pem" /usr/local/share/ca-certificates/rona-local.crt && sudo update-ca-certificates
           TLS="$RUNNER_TEMP" PORT=5443 nohup node platform/tools/dev.ts --dist > "$RUNNER_TEMP/server.log" 2>&1 &
           # The port is held before the company is filled, and a request made too early never gets an answer.
           for i in $(seq 60); do curl -ks -m 3 -o /dev/null https://localhost:5443/ && exit 0; sleep 2; done; cat "$RUNNER_TEMP/server.log"; exit 1

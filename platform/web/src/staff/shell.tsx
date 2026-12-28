@@ -31,7 +31,14 @@ function Link2Server() {
   useEffect(() => { if (!failed) return; const h = setInterval(() => { staff.view('me').catch(() => {}) }, 15000); return () => clearInterval(h) }, [failed])
   if (!failed) return null
   return <div className="no-print"><Notice tone="bad" title={t('offline.title')} action={<Button look="plain" size="sm" onClick={() => show(true)}>{t('offline.steps')}</Button>}>{t('offline.body')} {contact.at > 0 && t('stale', { at: dateTime(contact.at) })}</Notice>
-    <Dialog open={steps} onClose={() => show(false)} title={t('offline.steps')}><ol className="grid list-decimal gap-3 pl-5">{[1, 2, 3, 4].map(n => <li key={n}>{t('offline.' + n)}</li>)}</ol></Dialog></div>
+    <Dialog open={steps} onClose={() => show(false)} title={t('offline.steps')}><StopSteps /></Dialog></div>
+}
+const StopSteps = () => <ol className="grid list-decimal gap-3 pl-5">{[1, 2, 3, 4].map(n => <li key={n}>{t('offline.' + n)}</li>)}</ol>
+/** Rona was opened while the server does not answer. It asks again by itself, and until then says what to do at the counter. */
+function Shut({ ask }: { ask: () => Promise<void> }) {
+  const [busy, set] = useState(false), again = useRef(ask); again.current = ask
+  useEffect(() => { const f = () => { if (!document.hidden) again.current() }, h = setInterval(f, 5000); addEventListener('online', f); document.addEventListener('visibilitychange', f); return () => { clearInterval(h); removeEventListener('online', f); document.removeEventListener('visibilitychange', f) } }, [])
+  return <main className="mx-auto grid max-w-lg content-start gap-6 p-6"><p className="font-display text-3xl text-wine">Rona</p><Page title={t('shut.title')} lead={t('shut.lead')}><Button look="plain" busy={busy} className="justify-self-start" onClick={async () => { set(true); await again.current(); set(false) }}>{t('retry')}</Button><section className="grid gap-3"><h2 className="font-bold">{t('offline.steps')}</h2><StopSteps /></section></Page></main>
 }
 const whatWas = (s: Sent) => ({ what: t(has('did.' + s.op) ? 'did.' + s.op : 'saved'), at: dateTime(s.at) })
 /** Where a saved change can be looked at. */
@@ -78,7 +85,7 @@ class Catch extends Component<{ children: ReactNode }, { broken: boolean }> { st
 
 export default function Shell() {
   const tongue = useLang(), path = useUrl().split('?')[0], [me, setMe] = useState<Me | null | undefined>(undefined), [down, setDown] = useState(false), [menu, setMenu] = useState(false), [find, setFind] = useState(false), [turn, again] = useState(0)
-  const enter = () => { setDown(false); get('staff/me').then(setMe, e => e.code === 'SIGN_IN' ? setMe(null) : setDown(true)) }
+  const enter = () => get('staff/me').then(x => { setMe(x); setDown(false) }, e => { if (e.code === 'SIGN_IN') setMe(null); setDown(e.code !== 'SIGN_IN') })
   useEffect(() => { enter() }, [])
   useEffect(() => setMenu(false), [path])
   // The menu is taller than most screens, so the page you are on is brought into view.
@@ -98,7 +105,7 @@ export default function Shell() {
   useEffect(() => { const n = navigator as { setAppBadge?: (n: number) => Promise<void> }; n.setAppBadge?.(waiting).catch(() => {}) }, [waiting])
   // The shortcut stays out of the way while another dialog is open, so a half-filled form is never left by accident.
   useEffect(() => { if (!me) { setFind(false); return } const f = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('dialog[open]')) setFind(true) } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [me])
-  if (down) return <main className="mx-auto max-w-lg p-6"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={enter}>{t('retry')}</Button>}>{t('err.LOST')}</Notice></main>
+  if (down) return <Shut ask={enter} />
   if (me === undefined) return null
   if (!me) return <Door onIn={enter} />
   const hit = mine.map(r => ({ r, p: match(r.path, path) })).filter(x => x.p).sort((a, b) => a.r.path.split(':').length - b.r.path.split(':').length)[0], View = hit && screens.get(hit.r.path)!

@@ -24,7 +24,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 
 ## Safari
 
-`.github/workflows/safari.yml` works as an iPhone in Safari's engine on each pull request and does not hold up the merge. `platform/tests/flows/staff.yaml` opens 39 staff pages and makes one sale. `iphone.yaml` scans a product with the camera, loses the connection in a sale, brings in a price list and saves a file. Both are for the owner's own tool open-simulator. By hand, on a machine that has the engine:
+`.github/workflows/safari.yml` works as an iPhone in Safari's engine on each pull request and does not hold up the merge. `platform/tests/flows/staff.yaml` opens 39 staff pages and makes one sale. `iphone.yaml` scans a product with the camera, loses the connection in a sale, brings in a price list and saves a file. `offline.yaml` opens Rona without a connection. All are for the owner's own tool open-simulator. By hand, on a machine that has the engine:
 
     openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/tls/key.pem -out /tmp/tls/cert.pem -days 2 -subj /CN=localhost
     npm run platform:build && TLS=/tmp/tls PORT=5443 node platform/tools/dev.ts --dist

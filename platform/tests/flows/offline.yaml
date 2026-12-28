@@ -1,0 +1,21 @@
+# Rona opened on a phone that has lost its connection, for open-simulator, in the engine of Safari. It opens from what the phone kept, says what to do, and goes on by itself.
+# .github/workflows/safari.yml runs it on a server of its own, whose certificate the machine trusts: without that the browser keeps nothing.
+target: browser
+device: iPhone 17
+engine: webkit
+steps:
+  - language: en-GB
+  - open: https://localhost:5443/__dev/login?as=cashier&market=ID&to=/staff
+  - assertVisible: Today
+  - wait: 3000
+  - open: https://localhost:5443/staff
+  - assertVisible: Today
+  - wait: 2000
+  - network: offline
+  - open: https://localhost:5443/staff
+  - waitFor: Rona can’t be reached
+  - assertVisible: Do not sell, take payment or hand over goods.
+  - assertLabels
+  - screenshot: offline
+  - network: online
+  - waitFor: { text: Open the till, timeout: 15000 }
