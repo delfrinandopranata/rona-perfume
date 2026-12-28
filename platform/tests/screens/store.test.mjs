@@ -199,6 +199,13 @@ test('a purchase order is filled in from a sheet, and only what is missing stays
   const cost = d.getByLabel('Unit cost', { exact: true }); assert.equal(await cost.count(), 1, 'only the line without a cost is open'); if (!await cost.inputValue()) await cost.fill('9'); await button(d, 'Place order').click(); await d.waitFor({ state: 'detached' })
   assert.deepEqual((await api(b, 'purchasing')).orders[0].lines.map(l => l.ordered).sort((a, c) => a - c), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); await post(b, 'staff/do/po.close', { id: (await api(b, 'purchasing')).orders[0].id, reason: 'Test' })
 })
+test('a delivery is received from its packing list, and the page says what the order still waits for', async () => {
+  const b = await as('buyer', '/staff', 'MY'), items = (await api(b, 'catalogue')).items, k = c => items.find(x => x.code === c).id, supplier = (await api(b, 'purchasing')).suppliers[0].id, po = (await post(b, 'staff/do/po.save', { supplier, lines: [{ sku: k('S01'), ordered: 12, unit_cost: 9000 }, { sku: k('P01'), ordered: 6, unit_cost: 5000 }] })).id
+  const w = await as('warehouse', '/staff/receive', 'MY', 360); await place(w, 'Bangsar'); await button(w, 'Receive from a packing list').click(); const d = dialog(w), which = d.getByLabel('Purchase order'); if (po) await which.selectOption(po)
+  await d.locator('input[type=file]').setInputFiles({ name: 'packing.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Batch,Qty,Expiry\nS01,PK-1,6,2029-01-31\nS01,PK-2,4,2029-02-28\nP01,PK-3,6,2029-03-31\n') })
+  await see(d, '3 lots, 16 units. The order then still waits for 2 units.'); await tick(d, 'Bought'); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await w.screenshot({ path: process.env.SHOTS + '/pack.png' })
+  await button(d, 'Receive into quarantine').click(); await see(d, '3 lots received, 16 units.'); const o = (await api(w, 'purchasing')).orders.find(x => x.id === po); assert.deepEqual(o.lines.map(l => l.received).sort((x, y) => x - y), [6, 10]); await post(b, 'staff/do/po.close', { id: po, reason: 'Test' })
+})
 /** Payment seen in the bank, then every lot scanned: pack, lot label, seal, leak. */
 async function payAndPick(order) {
   const m = await as('manager', '/staff/orders/' + order.id, 'MY'); await button(m, 'Record payment').click(); await fill(dialog(m), { Kind: 'Bank transfer', Evidence: 'Seen in the bank or provider app', Reference: 'TRF-' + order.id.slice(-6) }); await button(dialog(m), 'Record payment').click(); await m.locator('header').getByText('paid', { exact: true }).waitFor()

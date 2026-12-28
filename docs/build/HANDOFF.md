@@ -159,6 +159,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Purchase orders** can be filled in from an order sheet (300 products at most). Rows without a quantity are passed over, a missing cost takes the last one, and lines that are complete fold to one row.
 
+**Receiving** takes a packing list for one purchase order (`lot.load`, 300 lots a request). Each lot gets the same movements and journal as a single receipt. Two cartons of one lot are added up, more than the order waits for is refused, and everything goes to quarantine.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.

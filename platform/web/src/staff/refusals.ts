@@ -64,6 +64,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   BELOW_MINIMUM: ['Jumlah di bawah pembelian minimum.', 'Jumlah di bawah pesanan minimum.', 'The quantity is below the minimum.'],
   SCHEDULE: ['Jumlah pada jadwal tidak sama dengan jumlah yang dipesan.', 'Jumlah dalam jadual tidak sama dengan jumlah yang dipesan.', 'The scheduled units do not add up to the units ordered.'],
   DUPLICATE_LINE: ['Setiap barang hanya boleh ditulis satu kali.', 'Setiap barang hanya boleh ditulis sekali.', 'Each item may be listed only once.'],
+  OVER_ORDER: ['Pesanan ini menunggu lebih sedikit dari itu. Muat ulang, lalu periksa jumlahnya.', 'Pesanan ini menunggu kurang daripada itu. Muat semula, kemudian semak kuantitinya.', 'The order waits for less than that. Reload, then check the quantities.'],
   BELOW_RECEIVED: ['Barang yang sudah diterima tidak bisa dikurangi dari pesanan.', 'Barang yang sudah diterima tidak boleh dikurangkan daripada pesanan.', 'Goods already received cannot be taken off the order.'],
   SUPPLIER_CHANGED: ['Pemasok pada pesanan ini tidak bisa diganti. Buat pesanan baru.', 'Pembekal pesanan ini tidak boleh ditukar. Buat pesanan baharu.', 'The supplier of this order cannot be changed. Create a new order.'],
   COMMISSION: ['Isi komisi hanya untuk persentase penjualan.', 'Isi komisen hanya untuk peratusan jualan.', 'Enter a commission for a share of the sale, and only then.'],
