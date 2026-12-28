@@ -27,7 +27,7 @@ function Scale({ name, from, to, n }: { name?: string; from: string; to: string;
 }
 function Page({ scent }: { scent: Scent }) {
   const { scents, route, store, currency, list, toggle, to, say } = useShop(), [pick, setPick] = useState(''), [past, setPast] = useState(false), buy = useRef<HTMLDivElement>(null)
-  const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial', wide = useWide(), close = near(scents, scent, wide || !scent.own ? 3 : 2), whole = isSet(scent) && close.length > 2, opened = useOpened()
+  const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? (route.query === 'size=vial' ? scent.items.find(i => i.kind === 'vial' && level(i, store) !== 'none') : undefined) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial', wide = useWide(), close = near(scents, scent, wide || !scent.own ? 3 : 2), whole = isSet(scent) && close.length > 2, opened = useOpened()
   useField(field)
   const how = (x: Scent) => [s(`fam_${x.family}`), ...(isSet(scent) ? [] : steps(scent, x).slice(0, 2).map(k => s(`near_${k}`)))].join(', ')
   // The phone's own sheet where there is one, otherwise the clipboard. The address names the product and nothing about the visitor.

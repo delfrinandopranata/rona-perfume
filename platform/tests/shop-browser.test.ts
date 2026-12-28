@@ -204,6 +204,11 @@ test('an address as people type it opens its page, and a page that does not exis
   await page.goto(`${x.base}/MY/MS/scent/Pagi.`); await page.waitForURL(`${x.base}/my/ms/scent/pagi`); await ready(page); await page.goto(`${x.base}/my`); await page.waitForURL(/\/my\/(id|ms|en)$/); await ready(page)
   await page.goto(`${x.base}/id/id/nope`); await page.getByRole('heading', { name: say(0)('missing_t') }).waitFor(); assert.equal(await page.locator('html').getAttribute('lang'), 'id'); assert.deepEqual(wrong.filter(w => !/404/.test(w)), []); await ctx.close()
 })
+test('the size a tile sells comes along to the page of its scent, also after a reload', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), size = () => page.locator('main input[type=radio]:checked').locator('xpath=ancestor::label').innerText()
+  await page.goto(`${x.base}/my/en/collection?format=vial`); await ready(page); await page.locator('main article a').first().click(); await page.waitForURL(/\/scent\/\w+\?size=vial$/); await ready(page); assert.match(await size(), /vial/i); await page.reload(); await ready(page); assert.match(await size(), /vial/i)
+  await page.goto(`${x.base}/my/en/collection`); await ready(page); await page.locator('main article a').first().click(); await page.waitForURL(/\/scent\/\w+$/); await ready(page); assert.match(await size(), /bottle/i); assert.deepEqual(wrong, []); await ctx.close()
+})
 test('a scent that is out everywhere leads to similar ones', { skip }, async () => {
   const { ctx, page, wrong } = await visit(390), s = say(2); await page.route('**/shop/catalogue*', async q => { const r = await q.fetch(), c: any = await r.json(); for (const i of c.items) if (i.slug === 'pagi') for (const y of i.stock) y.level = 'none'; await q.fulfill({ response: r, json: c }) })
   await page.goto(`${x.base}/id/en/scent/sela`); await ready(page); const go = page.getByRole('button', { name: s('see_near'), exact: true }); assert.equal(await go.count(), 0); await page.goto(`${x.base}/id/en/scent/pagi`); await go.click(); assert.equal(await page.evaluate('document.activeElement.id'), 'near'); await until(page, "document.getElementById('near').getBoundingClientRect().top < innerHeight"); assert.deepEqual(wrong, []); await ctx.close()
