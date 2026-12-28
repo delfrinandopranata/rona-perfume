@@ -191,6 +191,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Audit trail.** It is narrowed by person, kind of work and day. There is no index for this, because one would add a written row to every act. A step therefore looks through 5,000 entries, says how far back it got and offers the next step. A new act name has to be in one of `auditAreas` in `office.ts`; a test checks that. Archived entries are found by number only.
 
+**Staff access.** People are found by name, role and store, and each account shows when it was last used, so access that nobody uses for 30 days can be removed. The day comes from the session, or from the audit trail once the session is gone.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.

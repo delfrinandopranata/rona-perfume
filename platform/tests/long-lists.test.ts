@@ -151,3 +151,11 @@ test('the audit trail is narrowed by person, work and day, and says how far back
     assert.equal((await see({ object: 'thing', person: 'pr_rare' })).items.length, 1); assert.equal((await see({ object: 'thing', area: 'finance' })).items.length, 0); assert.equal((await see({ person: 'pr_busy' })).items.length, 0, 'the other market stays out')
   } finally { await t.close() }
 })
+test('an account shows when it was last used, also after its session is gone', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, db = t.db, who = w.who.warehouse.staff, used = async (m: 'ID' | 'MY' = 'ID') => (await t.view(m, 'owner', 'staff')).items.find((s: Row) => s.id === who)?.used
+    await db.batch([db.q('DELETE FROM session WHERE staff=?', who), db.q("INSERT INTO audit(id,at,entity,person,op,object) VALUES('a_in',?,?,?,'session.start',?),('a_later',?,?,'x','staff.grants',?)", t.now - 9000, w.entity, w.who.warehouse.person, who, t.now, w.entity, who)]); assert.equal(await used(), t.now - 9000)
+    await db.batch([db.q("INSERT INTO session(hash,staff,created,expires,seen) VALUES('h_x',?,1,?,?)", who, t.now + 9000, t.now - 50)]); assert.equal(await used(), t.now - 50); assert.equal(await used('MY'), undefined)
+  } finally { await t.close() }
+})
