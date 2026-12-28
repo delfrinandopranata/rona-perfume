@@ -237,6 +237,16 @@ To try it locally, run `npm run platform:build`, then `node platform/tools/dev.t
 
 While the web shop is closed it says so in the visitor's language. Orders, memberships, gifts and visits that already exist still open. On a live shop its pages then tell search engines not to list them, and the site map leaves that country out.
 
+## Reopening a stopped company
+
+An owner can stop a whole company under Organisation. It signs everyone out, closes its shop and has no button to undo it, so that a stolen owner account can't undo it either. Whoever holds the Cloudflare account reopens it from the deployment folder (`platform/wrangler.jsonc` is written there by the deployment), after the reason in the audit trail is settled. Name the market, `ID` or `MY`:
+
+```sh
+npx wrangler d1 execute rona-synthetic --remote -c platform/wrangler.jsonc --command "UPDATE entity SET state='active' WHERE market='MY' AND state='suspended'"
+```
+
+The shop opens again at once. Everyone signs in afresh with the access key and code they had. The same command with `SELECT name,market,state FROM entity` shows the state before and after. The line is run by a test, not yet against the live database.
+
 ## Address
 
 - The site belongs at `https://rona.<account subdomain>.workers.dev`, so its Worker is named `rona`. It was `rona-synthetic` before; the database keeps that name.
