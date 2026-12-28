@@ -86,7 +86,7 @@ export const Section = ({ title: name, children }: { title: ReactNode; children:
 export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-4 pt-10 pb-8 lg:pt-14 lg:pb-10"><h1 className={cn(title, 'max-w-4xl text-wine')}>{name}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
 export function Copy({ text, label }: { text: string; label: string }) {
   const [done, set] = useState(false)
-  return <Button look="plain" size="sm" aria-label={`${s('copy')}: ${label}`} onClick={() => { navigator.clipboard?.writeText(text).then(() => set(true)).catch(() => {}) }}><span aria-live="polite">{s(done ? 'copied' : 'copy')}</span></Button>
+  return <Button look="plain" size="sm" className="min-h-11" aria-label={`${s('copy')}: ${label}`} onClick={() => { navigator.clipboard?.writeText(text).then(() => set(true)).catch(() => {}) }}><span aria-live="polite">{s(done ? 'copied' : 'copy')}</span></Button>
 }
 /** What is wrong in a form that was sent, in one list above it. Each line leads to its field, as [id, words]. `sent` counts the tries: each one brings the reader here. */
 export function Faults({ of, sent, className }: { of: [string, string][]; sent: number; className?: string }) {

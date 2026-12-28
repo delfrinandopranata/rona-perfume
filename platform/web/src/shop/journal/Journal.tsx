@@ -17,7 +17,7 @@ export function Journal() {
   // A piece that names a Rona scent stands on its colour. The others take turns.
   const shown = (a: Article): Scent | undefined => own.find(x => `${a.title[l]} ${a.body[l]}`.includes(x.name)) ?? own[Math.max(0, got.data!.items.indexOf(a)) % own.length]
   useEffect(() => { if (route.slug && got.data) setHead(headOf(route, null, got.data.items.find(x => x.slug === route.slug)), l, !cat.synthetic && !cat.closed) }, [route.slug, l, got.data])
-  if (!got.data) return got.error ? <div className="py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice></div> : <Wait />
+  if (!got.data) return got.error ? <div className="py-16"><Notice tone="bad" action={<Button look="plain" size="sm" className="min-h-11" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice></div> : <Wait />
   if (route.slug) {
     const a = got.data.items.find(x => x.slug === route.slug), next = got.data.items.find(x => x.slug !== route.slug)
     if (!a) return <Head title={s('missing_t')} lead={s('jr_none')}><Button asChild className="justify-self-start"><Link href={to('journal')}>{s('jr_t')}</Link></Button></Head>
