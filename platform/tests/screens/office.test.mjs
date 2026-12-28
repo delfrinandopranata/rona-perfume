@@ -1,6 +1,7 @@
 // The daily office jobs, on a phone and at a desk: bank lines, purchase orders, lot releases, prices, records and slots in another time zone.
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
 import { totp } from '../../server/auth.ts'
 import { serve } from '../server.ts'
@@ -394,4 +395,10 @@ test('older lots and orders are found from the count, authenticity and tax docum
   const q = await send(m, 'shop/quote', { market: 'MY', location: at, lines: [{ sku: sku.S01, qty: 1 }], fulfil: 'pickup' }), o = await send(m, 'shop/order', { quote: q.id, secret: 'F'.repeat(40) + Date.now(), total: q.total, lang: 2 }), number = (await api(m, 'order?id=' + o.id)).number; await m.context().close()
   const b = await person('buyer', '/staff/partners?part=authenticity', 390), other = lots.find(l => l.ownership !== 'own'); await button(b, 'New record').click(); d = dialog(b); await d.getByLabel(label).fill(other.code); await d.getByText(/found\. Choose below\./).waitFor(); await d.locator('select').first().selectOption(other.id); assert.equal(await d.locator('option', { hasText: lots.find(l => l.ownership === 'own').code }).count(), 0, 'own lots need no authenticity file'); await shot(b, '-auth.png'); await b.context().close()
   const f = await person('finance', '/staff/filings', 390); await button(f, 'New document').click(); d = dialog(f); await d.getByLabel('Find an order number').fill(number); await d.getByText('1 found. Choose below.').waitFor(); await d.locator('select').filter({ hasText: number }).selectOption(o.id); await shot(f, '-filing.png'); await f.context().close()
+})
+test('a long list is exported whole, though the page shows its first rows', async () => {
+  const f = await person('finance', '/staff', 390), all = Array.from({ length: 1100 }, (_, i) => ({ id: 'j' + i, day: day(0), ref: 'R-' + i, memo: 'Test', amount: 100 })); let fails = true
+  await f.route(/api\/v1\/staff\/ledger\?/, async r => { const q = new URL(r.request().url()).searchParams, skip = +(q.get('skip') ?? 0), n = +(q.get('n') ?? 300); if (skip === 1000 && fails) { fails = false; return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'UNAVAILABLE' } }) }) } await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ account: 'cash', ym: day(0).slice(0, 7), opening: 0, items: all.slice(skip, skip + n), ...(skip + n < all.length ? { more: true } : {}) }) }) })
+  await f.goto(base + '/staff/books/' + day(0).slice(0, 7) + '/cash'); await f.getByText('300 rows are shown. There are more.').waitFor(); await wide(f); await button(f, 'Show more').click(); await f.getByText('400 rows are shown. There are more.').waitFor(); const saves = []; f.on('download', d => saves.push(d))
+  await button(f, 'Download CSV').click(); await f.locator('main [role=alert]').waitFor(); assert.equal(saves.length, 0, 'half a file is never saved'); const next = f.waitForEvent('download'); await button(f, 'Download CSV').click(); const rows = (await readFile(await (await next).path(), 'utf8')).split('\r\n'); assert.equal(rows.length, 1101); assert.match(rows.at(-1), /R-1099/); await f.context().close()
 })

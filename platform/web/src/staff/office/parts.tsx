@@ -1,13 +1,13 @@
 // Shared pieces for the trade, finance, administration and care screens.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ApiError, useDo, useLong, useView } from '../../lib/api.ts'
+import { ApiError, staff, useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, dateTime, dayAt, money, num, percent } from '../../lib/format.ts'
 import { has, langs, t, useLang } from '../../lib/lang.ts'
 import { ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
-import { Button, Dialog, Facts, Field, More, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
+import { Button, Dialog, Facts, Field, More, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName, problem } from '../../ui/index.tsx'
 import type { Col } from '../../ui/index.tsx'
 import { holds, useMe } from '../me.ts'
 import { channel } from '../parts/index.tsx'
@@ -113,6 +113,12 @@ export const useQuery = () => Object.fromEntries(new URLSearchParams(location.se
 export function download(name: string, body: string, type = 'text/csv') { const url = URL.createObjectURL(new Blob([body], { type: type + ';charset=utf-8' })), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000) }
 /** Quotes every cell and defuses anything a spreadsheet would run as a formula. */
 export const csv = (rows: Row[]) => { if (!rows.length) return ''; const cols = Object.keys(rows[0]), cell = (v: unknown) => { const x = v == null ? '' : String(v); return '"' + (typeof v !== 'number' && /^[=+\-@\t\r]/.test(x) ? "'" + x : x).replaceAll('"', '""') + '"' }; return [cols.map(cell).join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n') }
+/** A list as a file, with every row of it. The page itself shows only the first ones, so the file is loaded in parts. */
+export function Export({ view, q, name, row }: { view: string; q: Record<string, string>; name: string; row: (r: Row) => Row }) {
+  const [busy, set] = useState(false), [error, fail] = useState<ApiError | null>(null)
+  const go = async () => { set(true); fail(null); try { const rows = new Map<string, Row>(); for (let skip = 0, more = true; more;) { const x = await staff.view(view, { ...q, n: 500, skip }); /* A sale made meanwhile pushes a row to the next part, where it comes again. */ for (const r of x.items as Row[]) rows.set(r.id, r); skip += x.items.length; more = !!x.more && x.items.length > 0 } download(name, csv([...rows.values()].map(row))) } catch (e) { fail(e as ApiError) } set(false) }
+  return <div className="grid justify-items-start gap-2"><Button look="plain" busy={busy} onClick={go}>{t('of.export')}</Button>{error && <p role="alert" className="text-sm font-bold text-bad">{problem(error)}</p>}</div>
+}
 export { fieldName }
 /** Stands on top of the next request or record once the one before was answered. It takes the focus, so the new one is read from the start. */
 export function Follow({ was, left }: { was: string; left: number }) {

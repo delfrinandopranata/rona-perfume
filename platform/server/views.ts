@@ -1,7 +1,7 @@
 // Staff reads. Every query is bound to the session's entity, then to the outlets its role covers.
 import { unusedSku } from './commands/shared.ts'
 import { pushState } from './push.ts'
-import { DAY, RANGE, TAIL, Fail, ground, need, newId, shapeOf, unseal } from './core.ts'
+import { DAY, RANGE, TAIL, Fail, cut, ground, many, need, newId, shapeOf, unseal } from './core.ts'
 import type { Row } from './core.ts'
 import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
@@ -26,10 +26,6 @@ export const all: Role[] = [...back, 'cashier', 'adviser'], costRoles: Role[] = 
 export const scoped = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return p === null ? { sql: '1=1 OR ?=0', arg: '' } : { sql: `${col} IN (SELECT value FROM json_each(?))`, arg: JSON.stringify(p) } }
 /** How far back a part of an order number is looked for. */
 export const recentOrders = 2000
-/** How many rows of a long list were asked for: `base` at first, and more each time the person asks for more. */
-const many = (p: Record<string, string>, base: number) => { const n = Math.trunc(Number(p.n)); return n > base ? Math.min(n, 1000) : base }
-/** One row more than asked for is read, so the list knows and says that it goes on. */
-const cut = <T>(rows: T[], n: number) => ({ items: rows.slice(0, n), ...(rows.length > n ? { more: true } : {}) })
 /** Where a bottle still is in a store or on its way. What was sold stays on record and does not count. */
 /** A lot that expires within this time, or has expired, is listed as one to act on. */
 const SOON = 90 * 86400000

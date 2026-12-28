@@ -185,6 +185,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Older records in forms.** Matching a payment finds any order that still waits for money by its number, and merging a double profile finds the other profile by name. Counting stock, authenticity files and lot files find any lot by its number, product or barcode, and a tax document finds any order by its number. The lists show the newest first. What was chosen stays chosen while someone searches on.
 
+**Whole files.** The page of one account and the sales behind a figure show their first rows and go on with "Show more". Their CSV file always holds every row: it is loaded in parts of 500, and nothing is saved when a part fails.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
