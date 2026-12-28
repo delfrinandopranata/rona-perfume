@@ -38,7 +38,7 @@ export function Checkout() {
   }
   useEffect(() => { if (lines.length && !open) price(true); return () => { turn.current++ } }, [store, way, used])
   useEffect(() => { if (!quote) return; const h = setTimeout(() => setLate(true), Math.max(0, quote.expires - Date.now())); return () => clearTimeout(h) }, [quote])
-  useEffect(() => { draft.current = { who, address, gift } }, [who, address, gift])
+  useEffect(() => { draft.current = { ...draft.current, who, address, gift } }, [who, address, gift])
   // A reload can happen between sending an order and hearing back. The key tells whether it was placed.
   useEffect(() => { const p = device.loadPending(sessionStorage); if (!p || p.market !== market) return; shop.post('lookup', { secret: p.key }).then(() => finish(p.key)).catch(e => { if (asError(e).code === 'ORDER') device.savePending(sessionStorage, null) }) }, [])
   function finish(key: string) { device.savePending(sessionStorage, null); draft.current = {}; hold(key, market, false); clearBag(); go(to('order'), true, true) }

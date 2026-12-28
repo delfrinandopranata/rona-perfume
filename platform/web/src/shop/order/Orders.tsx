@@ -8,22 +8,16 @@ import { Button, Check, cn, Dialog, Field, Input, Notice } from '../../ui/index.
 import { Bars } from '../../ui/Bars.tsx'
 import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
-import type { Key } from '../lang.ts'
 import { loadKeys, readKey, showKey } from '../lib/device.ts'
 import type { Held } from '../lib/device.ts'
 import { zone } from '../lib/money.ts'
+import { statusOf } from '../lib/status.ts'
 import type { Credit, Order } from '../lib/types.ts'
 import { ReturnForm } from './ReturnForm.tsx'
 import { Copy, Head, Section, Wait, sub } from '../parts.tsx'
 import { Band, Thumb, card, onField } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
 
-export function statusOf(o: Order): Key {
-  if (o.state === 'cancelled') return 's_cancelled'; if (o.state === 'expired') return 's_expired'; if (o.state === 'held') return 's_held'; if (o.state === 'done') return 's_done'
-  if (o.pay === 'review') return 's_review'; if (o.pay === 'part') return 's_part'; if (o.pay === 'unpaid') return 's_unpaid'
-  if (o.parcels.some(p => ['accepted', 'labelled'].includes(p.state))) return 's_sent'
-  return o.ready && o.fulfil === 'pickup' ? 's_ready' : 's_paid'
-}
 /** Opens an order from a typed key. The key is never put in the address. */
 export function KeyForm({ onOpen }: { onOpen: (key: string) => void }) {
   const { hold } = useShop(), [text, set] = useState(''), [keep, setKeep] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false)

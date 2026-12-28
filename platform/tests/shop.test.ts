@@ -39,8 +39,12 @@ test('R048 size, budget and stock must hold for the same format', () => {
   assert.deepEqual(search(all.ID, { ...noFilters, available: true }, 'no-such-store'), [])
 })
 test('R048 filters survive the address bar and junk is ignored', () => {
-  const f: Filters = { ...noFilters, q: 'teh hijau', family: 'fresh', max: 400000, available: true }
-  assert.deepEqual(fromQuery(toQuery(f)), f); assert.deepEqual(fromQuery('family=hack&max=-1&intensity=9'), noFilters)
+  const f: Filters = { ...noFilters, q: 'teh hijau', family: 'fresh', max: 400000, available: true, sort: 'high' }
+  assert.deepEqual(fromQuery(toQuery(f)), f); assert.deepEqual(fromQuery('family=hack&max=-1&intensity=9&sort=x'), noFilters)
+})
+test('R048 the collection sorts by the price its tiles show, and a search still narrows it', () => {
+  for (const m of ['ID', 'MY'] as const) { const prices = (sort: 'low' | 'high') => find('', { sort }, m).map(k => all[m].find(x => x.slug === k)!.items[0]!.price), low = prices('low'); assert.deepEqual(low, [...low].sort((a, b) => a - b)); assert.deepEqual(prices('high'), [...low].reverse()) }
+  assert(find('kayu', { sort: 'low' }).length < find('', { sort: 'low' }).length)
 })
 test('R045 skipping every question ranks nothing', () => { const r = recommend(all.ID, { dislikes: [] }); assert(!answered({ dislikes: [] })); assert(r.length >= 4); assert(r.every(x => x.score === 0 && !x.reasons.length)) })
 test('a product page leads on to the nearest scents and says truly how they differ', () => {

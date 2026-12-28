@@ -136,6 +136,21 @@ test('a range of 130 partner scents is drawn in steps, and Back returns to the s
   await page.goto(`${x.base}/my/en/finder`); await ready(page); await count(48); const notes = page.getByRole('checkbox'), few = await notes.count(); assert(few <= 25, `${few} notes`); await page.getByRole('button', { name: s('more_notes') }).click(); assert(await notes.count() > 100); await sound(page, 'finder-130@390')
   await page.goto(`${x.base}/my/en`); await ready(page); assert.equal(await page.locator('a[href*="/scent/zz-"]').count(), 6); assert.deepEqual(wrong, []); await ctx.close()
 })
+test('the finder keeps its answers on the way back, and puts the vials of the best matches in the bag', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2), box = (name: string) => page.getByRole('checkbox', { name, exact: true })
+  await page.goto(`${x.base}/id/en/finder`); await ready(page); assert.equal(await page.getByRole('heading', { name: s('try_t') }).count(), 0); await page.getByRole('radio', { name: s('fam_woody') }).check()
+  // The three closest are the ready-made set, which costs less than its vials one by one.
+  await page.getByRole('heading', { name: s('try_t') }).waitFor(); const set = page.getByRole('button', { name: /^Add the set, .*: Trio/ }); assert.match((await set.textContent())!, /99\.000/); await sound(page, 'finder-try@390')
+  await box('Jasmine').check(); const two = page.getByRole('button', { name: /^Add 2 vials/ }); assert.match((await two.textContent())!, /84\.000/); await two.click(); await page.getByRole('link', { name: s('bag_n', { n: 2 }), exact: true }).waitFor()
+  await page.getByRole('link', { name: s('home_more', { x: 'Bara' }), exact: true }).click(); await page.waitForURL('**/scent/bara'); await page.goBack(); await page.waitForURL('**/finder'); await two.waitFor(); assert(await box('Jasmine').isChecked()); assert(await page.getByRole('radio', { name: s('fam_woody') }).isChecked())
+  assert(!(await page.evaluate<string>('JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])')).toLowerCase().includes('jasmine'), 'answers stay in the open page'); assert.deepEqual(wrong, []); await ctx.close()
+})
+test('an order that waits for payment leads back from the front page, and only on the device that holds its key', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en`); await ready(page); assert.equal(await page.getByRole('link', { name: s('or_see'), exact: true }).count(), 0)
+  await page.goto(`${x.base}/id/en/sets`); await ready(page); await page.locator('main article button').first().click(); await page.goto(`${x.base}/id/en/checkout`); await page.getByRole('button', { name: /^Place order, Rp/ }).click(); await page.locator('[data-key]').waitFor()
+  await page.goto(`${x.base}/id/en`); await ready(page); const see = page.getByRole('link', { name: s('or_see'), exact: true }); await see.waitFor(); await page.getByText(s('s_unpaid'), { exact: true }).waitFor(); assert((await see.boundingBox())!.y < 844, 'in view without scrolling'); await sound(page, 'home-order@390'); await see.click(); await page.locator('[data-key]').waitFor()
+  await page.getByRole('button', { name: s('cancel'), exact: true }).click(); await page.getByRole('dialog').getByRole('button', { name: s('cancel'), exact: true }).click(); await page.getByText(s('s_cancelled'), { exact: true }).first().waitFor(); await page.goto(`${x.base}/id/en`); await ready(page); await page.waitForTimeout(500); assert.equal(await see.count(), 0); assert.deepEqual(wrong, []); await ctx.close()
+})
 test('a set shows every scent inside it on a phone, and a single size is no choice', { skip }, async () => {
   const { ctx, page, wrong } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/trio`); await ready(page)
   const inside = page.locator('section', { has: page.getByRole('heading', { name: s('inside'), exact: true }) }); assert.deepEqual((await inside.getByRole('heading', { level: 3 }).allTextContents()).map(n => n.trim()), ['Pagi', 'Sela', 'Bara']); assert.equal(await page.locator('main form input[type=radio]').count(), 0); await sound(page, 'set-inside@390')
