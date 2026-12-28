@@ -103,7 +103,14 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1
   await page.getByLabel(s('question')).fill('Example question'); await button(s('send')).click(); await page.getByText(s('sent')).waitFor(); await sound(page, at('member')); assert(Number((await x.rig.db.one('SELECT sum(delta) n FROM points WHERE customer=?', o.customer))!.n) > 0)
   await page.getByLabel(s('pv_journal', { x: s('email') })).click(); await button(s('notes_on')).waitFor(); assert.equal((await x.rig.db.one("SELECT count(*) n FROM wear_note WHERE note<>'' AND customer=?", o.customer))!.n, 0)
   // The credit lowers the price of a bottle.
-  await page.goto(`${x.base}/${code}/scent/pagi`); await page.locator('form button').first().click(); await page.goto(`${x.base}/${code}/checkout`); await page.locator('summary').click(); await page.getByLabel(new RegExp('^' + s('credit_code'))).fill(c.toLowerCase()); await button(s('apply')).click(); await page.locator('dt', { hasText: new RegExp(`^${s('credit')}$`) }).waitFor(); await sound(page, at('checkout-credit'))
+  if (l === 1) { await page.goto(`${x.base}/${code}/scent/pagi`); await page.locator('form button').first().click(); await page.goto(`${x.base}/${code}/checkout`); await button(s('cr_use')).waitFor(); await page.locator('summary').click(); await page.getByLabel(new RegExp('^' + s('credit_code'))).fill(c.toLowerCase()); assert.equal(await button(s('cr_use')).count(), 0, 'one way at a time'); await button(s('apply')).click() }
+  else {
+    // It also follows its owner without being typed: from the front page, to the scents of the set, to the order. A vial alone gets no offer.
+    await page.goto(`${x.base}/${code}`); await page.getByText(/^(Kreditmu|Your credit of) /).waitFor(); assert.equal(await page.getByRole('link', { name: s('cr_pick'), exact: true }).count(), 1); await sound(page, at('home-credit'))
+    await page.goto(`${x.base}/${code}/order`); const choose = page.locator('main section').filter({ has: page.getByRole('heading', { name: s('cr_t'), exact: true }) }); await choose.waitFor(); assert.deepEqual((await choose.locator('li a').allTextContents()).sort(), ['Bara', 'Pagi', 'Sela']); await sound(page, at('order-choose'))
+    await choose.getByRole('button', { name: /Pagi/ }).click(); await page.goto(`${x.base}/${code}/checkout`); await button(s('cr_use')).waitFor(); await sound(page, at('checkout-offer')); await button(s('cr_use')).click(); assert.equal(await page.evaluate('document.activeElement.id'), 'co-codes'); assert(!page.url().includes(c))
+  }
+  await page.locator('dt', { hasText: new RegExp(`^${s('credit')}$`) }).waitFor(); await sound(page, at('checkout-credit'))
   // Leaving the device clean.
   await page.goto(`${x.base}/${code}/order`); await button(s('forget')).click(); await page.getByRole('dialog').getByRole('button', { name: s('forget') }).click(); await page.getByText(s('forgot')).waitFor(); assert(!(await page.evaluate<string>('JSON.stringify([{ ...localStorage }, { ...sessionStorage }])')).includes(secret))
   assert.deepEqual(wrong, []); await ctx.close()

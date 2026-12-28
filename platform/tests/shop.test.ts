@@ -1,4 +1,5 @@
 // Customer rules that run in the browser, checked against the catalogue the real server sends.
+import { takesCredit, usable } from '../web/src/shop/lib/credit.ts'
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { open } from './rig.ts'
@@ -41,6 +42,11 @@ test('R048 size, budget and stock must hold for the same format', () => {
 test('R048 filters survive the address bar and junk is ignored', () => {
   const f: Filters = { ...noFilters, q: 'teh hijau', family: 'fresh', max: 400000, available: true, sort: 'high' }
   assert.deepEqual(fromQuery(toQuery(f)), f); assert.deepEqual(fromQuery('family=hack&max=-1&intensity=9&sort=x'), noFilters)
+})
+test('a returning customer is offered the credit that ends first, and only for a Rona bottle', () => {
+  const credit = (expires: number, state = 'granted', code: string | null = 'C' + expires) => ({ value: 1, state, expires, code }), of = (...credits: any[]) => ({ credits }) as any
+  assert.equal(usable([of(credit(900)), of(credit(500), credit(100))], 200)?.code, 'C500'); assert.equal(usable([of(credit(500, 'redeemed'), credit(500, 'granted', null))], 200), null)
+  const id = (own: boolean, kind: string) => all.ID.flatMap(x => x.items).find(i => i.own === own && i.kind === kind)!.id; assert(takesCredit(all.ID, [id(true, 'vial'), id(true, 'bottle')])); assert(!takesCredit(all.ID, [id(true, 'vial'), id(true, 'kit'), id(false, 'partner')]))
 })
 test('R048 the collection sorts by the price its tiles show, and a search still narrows it', () => {
   for (const m of ['ID', 'MY'] as const) { const prices = (sort: 'low' | 'high') => find('', { sort }, m).map(k => all[m].find(x => x.slug === k)!.items[0]!.price), low = prices('low'); assert.deepEqual(low, [...low].sort((a, b) => a - b)); assert.deepEqual(prices('high'), [...low].reverse()) }
