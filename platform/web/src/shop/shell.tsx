@@ -15,7 +15,7 @@ import { count, emptyBaskets, fit, noSets, setQty } from './lib/basket.ts'
 import { bestStore, group } from './lib/catalogue.ts'
 import * as device from './lib/device.ts'
 import { headOf } from './lib/head.ts'
-import { alternates, href, indexable, parse } from './lib/route.ts'
+import { alternates, codes, href, indexable, mend, parse } from './lib/route.ts'
 import type { Page, Route } from './lib/route.ts'
 import type { Catalogue, Market } from './lib/types.ts'
 import { Collection } from './browse/Collection.tsx'
@@ -69,9 +69,10 @@ function keepFocus() {
 }
 export default function ShopShell() {
   const url = useUrl(), [path = '/', query = ''] = url.split('?'), current = useLang(), route = parse(path, query, { market: device.loadMarket(kept), lang: lang() })
-  const market: Market = route?.market ?? (path.startsWith('/my') ? 'MY' : 'ID')
+  const market: Market = route?.market ?? (path.startsWith('/my') ? 'MY' : 'ID'), mended = route ? null : mend(path, { market: device.loadMarket(kept), lang: current }), code = (codes as readonly string[]).indexOf(path.split('/')[2] ?? ''), tongue = route?.lang ?? (code < 0 ? current : code as Lang)
   useEffect(() => { if (path === '/') go(href({ market: device.loadMarket(kept), lang: current }), true) }, [path])
-  useEffect(() => { if (route && path !== '/' && route.lang !== current) setLang(route.lang) }, [route?.lang, path])
+  useLayoutEffect(() => { if (mended) go(mended + (query && '?' + query) + location.hash, true) }, [mended])
+  useEffect(() => { if (path !== '/' && tongue !== current) setLang(tongue) }, [tongue, path])
   const cat = useLoad<Catalogue>(() => shop.get('catalogue', market) as Promise<Catalogue>, [market])
   const [bags, setBags] = useState(() => device.loadBaskets(kept)), [groups, setGroups] = useState(() => device.loadSets(kept)), [list, setList] = useState(() => device.loadList(kept)), [keys, setKeys] = useState(() => device.loadKeys(visit, kept)), [stores, setStores] = useState(() => device.loadStores(kept))
   const [field, setField] = useState(''), [said, say] = useState<{ text: string; n: number; act?: Act }>({ text: '', n: 0 }), timer = useRef(0), draft = useRef<Record<string, any>>({})
@@ -94,10 +95,10 @@ export default function ShopShell() {
   const header = useRef<HTMLElement>(null), [gone, setGone] = useState(false), along = gone && count(bags[market]) > 0 && !!route && !['bag', 'checkout'].includes(route.page)
   useEffect(() => { if (!header.current) return; const o = new IntersectionObserver(([e]) => setGone(!e!.isIntersecting)); o.observe(header.current); return () => o.disconnect() }, [path === '/'])
   useEffect(() => { document.documentElement.style.scrollPaddingTop = along ? '4rem' : ''; return () => { document.documentElement.style.scrollPaddingTop = '' } }, [along])
-  if (path === '/') return null
+  if (path === '/' || mended) return null
   // A lost connection is about stock only where goods are chosen, not beside an order that is already placed.
   const goods = !route || (!stays.includes(route.page) && route.page !== 'journal')
-  const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
+  const at = { market, lang: tongue }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
   const store = data ? data.stores.find(x => x.id === stores[market])?.id ?? bestStore(data) : '', Screen = route ? screens[route.page] : null
   const value: Shop | null = data && route ? {
     route, market, currency: data.currency, cat: data, scents, reload: cat.reload, store, storeName: data.stores.find(x => x.id === store)?.name ?? '', setStore: id => setStores(x => ({ ...x, [market]: id })),
