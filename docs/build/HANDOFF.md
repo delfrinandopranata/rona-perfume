@@ -199,6 +199,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Past payouts and bank lines.** `settlements` brings what still waits and the newest 60 of each. `payouts_past` finds any of them by number or amount, and the pages load older ones from it on request.
 
+**Store visits.** The schedule can be opened for any day, also a past one, and for one store. It reads its times through the index, so old visits cost nothing. A schedule with more than 400 guests ends before the first time whose guests are missing, and says so.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
