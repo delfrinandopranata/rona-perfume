@@ -56,7 +56,7 @@ export async function disagree(t: Rig, m: 'ID' | 'MY') {
 
 /** Two screens that show the same thing have to show the same number. Everything that does not, in words. */
 export async function screens(t: Rig, m: 'ID' | 'MY') {
-  const out: string[] = [], same = (what: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)}`) }
+  const w = t.w[m], out: string[] = [], same = (what: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)}`) }
   const sum = (rows: Row[], k: string) => rows.reduce((a, r) => a + r[k], 0), to = new Date(t.now + 7 * 3600000).toISOString().slice(0, 10), span = { from: '2020-01-01', to }, see = (name: string, p: Row = {}) => t.view(m, 'finance', name, p as Record<string, string>)
   const report = await see('report', span), trend = await see('trend', span), margin = await see('margin', span), books = await see('books')
   for (const k of ['units', 'sales']) same(`${k} in the report and in the trend`, sum(report.lines, k), trend[k])
@@ -69,6 +69,25 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   const pay = await see('settlements'), at = (test: (a: string) => boolean) => sum(books.accounts.filter((a: Row) => test(a.account)), 'balance')
   same('what marketplaces owe on the payout screen and in the books', pay.owed, at(a => a.startsWith('receivable:') && !a.startsWith('receivable:trade:')))
   if (pay.statements.length < 60) same('payouts not in the bank on the payout screen and in the books', sum(pay.statements.filter((x: Row) => x.state === 'current').map((x: Row) => ({ n: x.net - x.banked })), 'n'), at(a => a === 'clearing:marketplace'))
+  const own2 = (name: string, who: string, p: Row = {}) => t.view(m, who, name, p as Record<string, string>), hand = ['available', 'reserved', 'picked', 'transit', 'quarantine', 'damaged', 'tester', 'recall', 'exception']
+  const lots = await own2('lots', 'finance', { n: '1000' }), all = (lots.items as Row[]).flatMap(l => (l.stock as Row[]).filter(s => hand.includes(s.bucket)).map(s => ({ ...s, lot: l, sku: l.sku }))) as Row[], fit = (r: Row) => r.lot.state === 'released' && (!r.lot.expiry || r.lot.expiry > Date.now() + 30 * 86400000)
+  if (!lots.more) for (const at of ['', w.store, w.warehouse]) {
+    const sums = await own2('lotsums', 'finance', { at }), here = all.filter(r => !at || r.location === at)
+    for (const b of hand) same(`${b} units above the lot list and in it, ${at || 'everywhere'}`, sum(sums.stock.filter((r: Row) => r.bucket === b), 'qty'), sum(here.filter(r => r.bucket === b), 'qty'))
+    same(`units ready to sell above the lot list and in it, ${at || 'everywhere'}`, sum(sums.stock.filter((r: Row) => r.bucket === 'available' && r.released), 'qty'), sum(here.filter(r => r.bucket === 'available' && fit(r)), 'qty'))
+    if (at) { const { items } = await own2('sheet', at === w.store ? 'manager' : 'warehouse', { location: at }); same(`lots on the count sheet and on the shelf, ${at}`, items.length, new Set(here.filter(r => r.bucket === 'available').map(r => r.lot.id)).size) }
+  }
+  for (const l of (lots.items as Row[]).slice(0, 12)) {
+    const x = await own2('lot', 'safety', { id: l.id, n: '1000' }), net = new Map<string, number>(); if (x.moved) continue
+    for (const v of x.movements as Row[]) { net.set(v.to_place + v.to_bucket, (net.get(v.to_place + v.to_bucket) ?? 0) + v.qty); if (v.from_bucket) net.set(v.from_place + v.from_bucket, (net.get(v.from_place + v.from_bucket) ?? 0) - v.qty) }
+    same(`units of ${l.code} on its page and in its movements`, (x.stock as Row[]).map(r => [r.place + r.bucket, r.qty]).sort(), [...net].filter(([, n]) => n).sort())
+  }
+  const buy = await own2('reorder', 'buyer'); if (!lots.more) for (const r of buy.items as Row[]) same(`free units of ${r.code} in the buying advice and in the lot list`, r.free, sum(all.filter(x => x.sku === r.sku && x.location === r.location && x.bucket === 'available' && fit(x)), 'qty'))
+  for (const r of buy.items as Row[]) { const { total: _t, lines } = await t.view(m, 'cashier', 'price', { lines: JSON.stringify([{ sku: r.sku, qty: 1 }]) }).catch(() => ({ total: 0, lines: [] })); if (lines[0] && r.location === w.store) same(`free units of ${r.code} at the till and in the buying advice`, lines[0].free, r.free) }
+  const bar = await own2('discovery', 'manager'), n = async (sql: string) => (await t.db.one(sql, w.entity))!.n as number
+  same('open testers on their list and in the stock', bar.testers.length, sum(all.filter(r => r.bucket === 'tester'), 'qty'))
+  same('samples given on their list and in the movements', sum(bar.given, 'units'), await n("SELECT count(*) n FROM movement WHERE entity=? AND reason='giveaway'"))
+  same('transfers on the way on their list and in the stock', sum((lots.transfers as Row[]).filter(x => x.state === 'sent'), 'sent'), sum(all.filter(r => r.bucket === 'transit'), 'qty'))
   return out
 }
 
@@ -121,7 +140,7 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
     [3, 'close till', async () => { const s = await drawer(), x = await t.db.one("SELECT ?2+COALESCE((SELECT sum(CASE WHEN l.amount IS NULL THEN 0 ELSE l.amount END) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE l.account='cash' AND j.ref IN (SELECT 'tender:'||id FROM tender WHERE shift=?1 UNION SELECT 'refund:'||id FROM refund WHERE shift=?1 UNION SELECT 'cash:'||id FROM cash_move WHERE shift=?1)),0) n", s.id, s.float_amount ?? 0); await go('cashier', 'shift.close', { shift: s.id, counted: Math.max(0, x!.n + (rnd() < .3 ? int(-5, 5) : 0)) }) }],
     [3, 'approve till', async () => { const s = await one("SELECT * FROM shift WHERE entity=? AND state='variance'"); if (s) await go('manager', 'shift.approve', { shift: s.id, reason: 'Miscounted' }) }],
     [1, 'late till fix', async () => { const s = await one("SELECT * FROM shift WHERE entity=? AND state='sealed'"); if (s) await go('finance', 'shift.adjust', { shift: s.id, amount: int(1, 9) * (rnd() < .5 ? -1 : 1), reason: 'Found' }) }],
-    [6, 'receive goods', async () => { const k = pick(sellable.filter(x => x !== 'D01')), own = !k.startsWith('P'), lent = !own && rnd() < .7, good = int(0, 40); const r = await go('warehouse', 'lot.receive', { location: place(), sku: w.sku[k], code: 'L-' + nth, ownership: own ? 'own' : lent ? 'consignment' : 'purchased', ...(own ? {} : { supplier: w.house[k === 'P01' ? 'ember' : 'veil'] }), unit_cost: cash(int(1, 300)) + int(0, 9), expiry: '2028-06-01', good, damaged: good ? int(0, 2) : 1 }); if (rnd() < .9) { await file(r.id, own); await go('safety', 'lot.release', { id: r.id, reason: 'Complete' }) } }],
+    [6, 'receive goods', async () => { const k = pick(sellable.filter(x => x !== 'D01')), own = !k.startsWith('P'), lent = !own && rnd() < .7, good = int(0, 40); const r = await go('warehouse', 'lot.receive', { location: place(), sku: w.sku[k], code: 'L-' + nth, ownership: own ? 'own' : lent ? 'consignment' : 'purchased', ...(own ? {} : { supplier: w.house[k === 'P01' ? 'ember' : 'veil'] }), unit_cost: cash(int(1, 300)) + int(0, 9), expiry: rnd() < .2 ? new Date(Date.now() + int(-5, 29) * 86400000).toISOString().slice(0, 10) : '2028-06-01', good, damaged: good ? int(0, 2) : 1 }); if (rnd() < .9) { await file(r.id, own); await go('safety', 'lot.release', { id: r.id, reason: 'Complete' }) } }],
     [1, 'hold lot', async () => { const l = await lot(); if (l) await go('safety', 'lot.hold', { id: l.id, reason: 'Check' }) }],
     [3, 'release lot', async () => { const l = await one("SELECT * FROM lot WHERE entity=? AND state IN ('held','quarantine')"); if (l) await go('safety', 'lot.release', { id: l.id, reason: 'Fine' }) }],
     [.3, 'reject lot', async () => { const l = await one("SELECT * FROM lot WHERE entity=? AND state='held'"); if (l) await go('safety', 'lot.reject', { id: l.id, reason: 'Bad' }) }],

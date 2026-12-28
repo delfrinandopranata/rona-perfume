@@ -3,6 +3,7 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
+import type { Row } from '../server/core.ts'
 import { staff } from '../tools/seed.ts'
 
 let t: Rig
@@ -71,4 +72,24 @@ test('R026 supplier bills belong to the company, and only capitals and spaces ar
   const w = t.w.ID, po = (await t.do('ID', 'buyer', 'po.save', { supplier: w.doc['supplier.veil'], lines: [{ sku: w.sku.P02, ordered: 1, unit_cost: 95000 }] })).id, bill = (number: string) => t.do('ID', 'finance', 'po.invoice', { po, number, amount: 100 })
   assert.equal((await bill('Inv 1-11')).duplicate, false); assert.equal((await bill('INV1-11')).duplicate, true); assert.equal((await bill('INV 11-1')).duplicate, false, 'another paper')
   w.who.near = await staff(t.env, w.entity, 'id.near', [['buyer', w.second!], ['finance', w.second!]], t.now); await refuses(t.do('ID', 'near', 'po.invoice', { po, number: 'FAR-1', amount: 100 }), 'COMPANY_ONLY')
+})
+
+test('R036 a lot too close to its end is neither ready to sell nor on its way as supply', async () => {
+  const w = t.w.ID, sku = w.sku.P01, end = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10), ready = async () => ((await t.view('ID', 'finance', 'lotsums')).stock as Row[]).filter(x => x.bucket === 'available' && x.released).reduce((a, x) => a + x.qty, 0)
+  const way = async () => ((await t.view('ID', 'buyer', 'reorder')).items as Row[]).filter(x => x.sku === sku).reduce((a, x) => a + x.incoming, 0), was = [await ready(), await way()]
+  const { id } = await t.do('ID', 'warehouse', 'lot.receive', { location: w.warehouse, sku, code: 'LATE-1', ownership: 'purchased', supplier: w.house.ember, unit_cost: 95000, expiry: end, good: 6, damaged: 0 })
+  assert.equal(await way(), was[1], 'it waits for its check, and will not sell after it'); await t.approve('ID', 'buyer', 'safety', 'authenticity', id, { packaging: 'match', lot_evidence: 'Carton label', provenance: 'Fictional distributor', expiry_checked: true }); await t.do('ID', 'safety', 'lot.release', { id, reason: 'Complete' })
+  assert.equal(await ready(), was[0]); await t.do('ID', 'warehouse', 'transfer.send', { lot: id, from: w.warehouse, to: w.store, qty: 4 }); assert.equal(await way(), was[1])
+})
+
+test('R036 a set that sells makes the store buy its parts, less the sets that are still there', async () => {
+  const w = t.w.ID, look = async (k: string) => { const x = ((await t.view('ID', 'buyer', 'reorder')).items as Row[]).find(x => x.sku === w.sku[k] && x.location === w.store); return x ? [x.demand, x.suggest] : [0, 0] }
+  for (const k of ['V01', 'V02', 'V03']) for (const s of await t.db.all("SELECT s.lot,s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND l.sku=? AND s.bucket='available' AND s.qty>0", w.entity, w.sku[k])) await t.db.batch([t.db.q("UPDATE stock SET qty=0 WHERE lot=? AND bucket='available'", s.lot)])
+  const was = await look('V01'), sold = (n: number) => t.db.batch([
+    t.db.q("INSERT INTO orders(id,entity,number,channel,origin,location,fulfil,day,currency,total,state,pay,person,at) VALUES('or_set',?,'T-SET','pos','pos',?,'counter','2026-12-09','IDR',0,'done','paid','test',?)", w.entity, w.store, t.now - 1000),
+    t.db.q("INSERT INTO order_line(id,entity,order_id,sku,qty,fulfilled,unit,net,snapshot) VALUES('ol_set',?,'or_set',?,?,?,1,0,'{}')", w.entity, w.sku.D01, n, n)])
+  await t.db.batch([t.db.q("UPDATE stock SET qty=0 WHERE bucket='available' AND lot IN (SELECT id FROM lot WHERE sku=?)", w.sku.D01)]); await sold(28)
+  assert.deepEqual(await look('V01'), [was[0] + 28, was[1] + 28]); assert(!((await t.view('ID', 'buyer', 'reorder')).items as Row[]).some(x => x.sku === w.sku.D01), 'a set is made, not bought')
+  await t.db.batch([t.db.q("INSERT INTO lot(id,entity,sku,code,ownership,unit_cost,expiry,received_at,state) VALUES('lt_sets',?,?,'SETS','own',1,?,?,'released')", w.entity, w.sku.D01, t.now + 400 * 86400000, t.now), t.db.q("INSERT INTO stock(entity,lot,location,bucket,qty) VALUES(?,'lt_sets',?,'available',10)", w.entity, w.store)])
+  assert.deepEqual(await look('V01'), [was[0] + 28, was[1] + 18], 'ten sets are made already')
 })
