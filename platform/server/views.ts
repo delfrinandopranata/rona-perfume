@@ -214,10 +214,21 @@ export const views: Record<string, View> = {
       // A payout that has not reached the bank stays listed, however many newer ones came after it.
       const statements = await c.db.all(`SELECT s.*,n.route,${banked} banked FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id IN (SELECT s.id FROM statement s WHERE s.entity=?1 AND s.state='current' AND s.net>${banked} ORDER BY s.day LIMIT 500) OR s.id IN (SELECT id FROM statement WHERE entity=?1 ORDER BY day DESC LIMIT 60) ORDER BY s.day DESC,s.rev DESC`, c.entity)
       const owed = (await c.db.one("SELECT COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key LIKE 'receivable:%'", c.entity))!.n
-      return { statements, owed, bank: (await c.db.all("SELECT * FROM bank_entry WHERE id IN (SELECT id FROM bank_entry WHERE entity=?1 AND state='open' LIMIT 500) OR id IN (SELECT id FROM bank_entry WHERE entity=?1 ORDER BY day DESC LIMIT 60) ORDER BY state DESC,day DESC", c.entity)).map(b => ({ ...b, reference: b.reference.split(TAIL)[0] })), outgoing: c.has('finance', 'owner') ? await outgoing(c.db, c.entity) : [], variances: await c.db.all("SELECT * FROM variance WHERE entity=? AND state='open' ORDER BY at LIMIT 500", c.entity), consignment: await c.db.all('SELECT i.supplier,sum(i.amount) amount FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) }
+      const past = (await c.db.one('SELECT (SELECT count(*) FROM (SELECT 1 FROM bank_entry WHERE entity=?1 LIMIT 61))>60 bank,(SELECT count(*) FROM (SELECT 1 FROM statement WHERE entity=?1 LIMIT 61))>60 statement', c.entity))!
+      return { past: { bank: !!past.bank, statement: !!past.statement }, statements, owed, bank: (await c.db.all("SELECT * FROM bank_entry WHERE id IN (SELECT id FROM bank_entry WHERE entity=?1 AND state='open' LIMIT 500) OR id IN (SELECT id FROM bank_entry WHERE entity=?1 ORDER BY day DESC LIMIT 60) ORDER BY state DESC,day DESC", c.entity)).map(b => ({ ...b, reference: b.reference.split(TAIL)[0] })), outgoing: c.has('finance', 'owner') ? await outgoing(c.db, c.entity) : [], variances: await c.db.all("SELECT * FROM variance WHERE entity=? AND state='open' ORDER BY at LIMIT 500", c.entity), consignment: await c.db.all('SELECT i.supplier,sum(i.amount) amount FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) }
     }
   },
   /** Marketplace orders against their payouts, newest first. `open` keeps those of the last 90 days that do not add up yet, oldest first. */
+  /** Every payout statement or bank line, newest first, also those that `settlements` no longer lists. Found by a part of the number, or by the exact amount. */
+  payouts_past: {
+    wide: true, roles: ['finance', 'owner', 'channels'], async run(c, p) {
+      const n = many(p, 100), q = (p.q ?? '').trim(), amount = /^\d{1,15}$/.test(p.amount ?? '') ? Number(p.amount) : -1, bank = p.kind === 'bank'
+      const ref = "substr(x.reference,1,instr(x.reference||char(31),char(31))-1)", asked = (name: string, sum: string) => `(?2='' OR ${name} LIKE ?3 OR abs(${sum})=?4)`
+      const rows = await c.db.all(bank ? `SELECT x.id,${ref} reference,x.amount,x.day,x.state FROM bank_entry x WHERE x.entity=?1 AND ${asked(ref, 'x.amount')} AND (?5='' OR x.state='matched') ORDER BY x.day DESC,x.id LIMIT ${n + 1}`
+        : `SELECT s.*,n.route,COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0) banked FROM statement s JOIN connection n ON n.id=s.connection WHERE s.entity=?1 AND s.state='current' AND ${asked('s.ext', 's.net')} AND ?5=?5 ORDER BY s.day DESC,s.id LIMIT ${n + 1}`, c.entity, q, like(q), amount, p.done === '1' ? '1' : '')
+      return { items: rows.slice(0, n), more: rows.length > n }
+    }
+  },
   payoutorders: {
     wide: true, roles: ['finance', 'owner', 'channels'], async run(c, p) {
       const n = many(p, 100), open = p.open === '1', from = open ? c.now - 90 * DAY : 0
