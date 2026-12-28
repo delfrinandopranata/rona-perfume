@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useDo } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { langs, t, useLang } from '../../lib/lang.ts'
-import { Fields, tidy, useNeeds } from '../../ui/form.tsx'
+import { Missing, Fields, tidy, useNeeds } from '../../ui/form.tsx'
 import type { Shapes } from '../../ui/form.tsx'
 import { Badge, Button, Notice, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
@@ -20,7 +20,7 @@ export function ScentForm({ houses, initial, onDone }: { houses: { value: string
     const bad = copy.findIndex(c => touched(c) && !complete(c)); if (bad >= 0) { setHalf(langs[bad].name); return } setHalf('')
     act.run('scent.save', { ...(initial ? { id: initial.id } : {}), ...tidy(facts, v), copy: copy.flatMap((c, lang) => touched(c) ? [{ lang, ...tidy(words, c) }] : []) })
   }
-  return <form ref={form} noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); send() }}>{initial?.state === 'published' && <Notice tone="warn">{t('pr.unpublishes')}</Notice>}
+  return <form ref={form} noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); send() }}><Missing need={need} form={form} />{initial?.state === 'published' && <Notice tone="warn">{t('pr.unpublishes')}</Notice>}
     <div className="grid gap-4 sm:grid-cols-2"><Fields need={need} shapes={facts} value={v} onChange={set} picks={{ house: houses }} currency={me.currency} error={act.error} hints={{ slug: t('pr.slug'), intensity: '1–5', brightness: '1–5', warmth: '1–5' }} /></div>
     {langs.map(l => <details key={l.code} className="rounded-md border border-line p-3" open={l.lang === 0 && !initial}><summary className="flex min-h-8 cursor-pointer items-center gap-3 font-bold">{l.name}{complete(copy[l.lang]) ? <Badge tone="good">{t('pr.complete')}</Badge> : <Badge tone="warn">{t('pr.incomplete')}</Badge>}</summary><div className="grid gap-4 pt-3 sm:grid-cols-2" lang={l.code}><Fields shapes={words} value={copy[l.lang]} onChange={c => setCopy(copy.map((x, i) => i === l.lang ? c : x))} currency={me.currency} hints={{ opening: t('pr.notes') }} /></div></details>)}
     {half && <Notice tone="bad">{t('pr.half', { lang: half })}</Notice>}{act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<Button type="submit" busy={act.busy} className="justify-self-start">{t('save')}</Button></form>

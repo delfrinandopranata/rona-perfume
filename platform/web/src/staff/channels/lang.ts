@@ -520,7 +520,7 @@ export const words: Pack = {
   'sh.awb': ['Nomor resi', 'Nombor penghantaran', 'Waybill number'],
   'sh.awb.hint': ['Wajib jika Anda memakai kurir sendiri.', 'Wajib jika anda menggunakan kurier sendiri.', 'Needed when you use your own carrier.'],
   'sh.label': ['Ambil label', 'Ambil label', 'Get the label'],
-  'sh.label.open': ['Buka label untuk dicetak', 'Buka label untuk dicetak', 'Open the label to print'],
+  'sh.label.open': ['Buka label untuk dicetak di tab baru', 'Buka label untuk dicetak di tab baharu', 'Open the label to print in a new tab'],
   'sh.gone': ['Kurir sudah menerima paket. Catat penyerahannya di pesanan ini agar stok berkurang.', 'Kurier sudah menerima bungkusan. Catat penyerahannya pada pesanan ini supaya stok ditolak.', 'The carrier has the parcel. Record the handover on this order so that stock goes down.'],
   'sh.check': ['Cek lagi di marketplace', 'Semak lagi di marketplace', 'Check the marketplace again'],
   'ch.why.superseded': ['Digantikan permintaan yang lebih baru.', 'Digantikan permintaan yang lebih baharu.', 'Replaced by a newer request.'],

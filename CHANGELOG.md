@@ -13,6 +13,12 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Changed
 
 - The tools refuse an unknown flag or a wrong call with exit code 2 and say what is missing. Before, most ignored it, and `owner.ts` and `begin.ts` ended with 1.
+- A staff form that is sent with gaps lists every missing answer above, and each one leads to its field.
+
+### Fixed
+
+- Staff screens for people who use a screen reader or high contrast colours: lists stay tables on a phone, a mistake in a tick box or a group is read out with it, and the chosen page or tab stands out.
+- Example text in empty fields is dark enough to read, and the link to a shipping label says that it opens a new tab.
 
 ## [0.27.0] - 2026-12-28
 
