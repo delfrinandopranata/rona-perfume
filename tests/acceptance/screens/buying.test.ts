@@ -30,6 +30,12 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) {
     await p.route('**/api/v1/staff/purchasing', async (r: any) => { const a = await r.fetch(), j = await a.json(); await r.fulfill({ response: a, json: { ...j, suppliers: j.suppliers.map((y: Row) => y.id === s.id ? { ...y, expires: j.now - 1 } : y) } }) })
     const list = await buy(p, [[k, 'One', 4]]); await list.getByText('No supplier known yet').waitFor(); assert.ok(!(await list.innerText()).includes(s.name)); await list.getByRole('button', { name: /^Check and order/ }).click(); assert.equal(await dialog(p).locator('option', { hasText: s.name }).count(), 0); assert.ok(await dialog(p).locator('button[type=submit]').isDisabled())
   })
+  test(`[R026.3] ${market}: a delivery is late from midnight in its own country`, async () => {
+    const p = await start(), [k] = await partner(p), [s] = await approved(p); await act(p, 'po.save', { supplier: s.id, lines: [{ sku: k.id, ordered: 5, unit_cost: 900, schedule: [{ day: '2027-03-01', units: 5 }] }] })
+    // One in the morning on 2 March, when it is still 1 March in UTC.
+    await p.route('**/api/v1/staff/purchasing**', async (r: any) => { const a = await r.fetch(), j = await a.json(); await r.fulfill({ response: a, json: { ...j, now: Date.parse('2027-03-01T18:00:00Z'), today: '2027-03-02', orders: j.orders.slice(0, 1) } }) })
+    await p.goto(x.base + '/staff/partners'); await p.locator('main table').first().waitFor(); assert.match(await p.locator('main').innerText(), /(^|\n)Late\s+5\b/)
+  })
   test(`[R026.3] ${market}: only a buyer is offered to order`, async () => {
     for (const who of ['manager', 'warehouse']) { const p = await start(who), all = (await view(p, 'catalogue')).items as Row[]; await p.route('**/api/v1/staff/reorder**', async (r: any) => r.fulfill({ json: { basis: '', items: [{ sku: all[0].id, code: all[0].code, volume_ul: 1, name: 'Example', field: 'house', location: 'One', store: 'One', free: 0, transit: 0, demand: 9, incoming: 0, suggest: 4 }] } })); await p.goto(x.base + '/staff/transfers?part=reorder'); await p.getByRole('table').first().waitFor(); await pause(400); assert.equal(await p.locator('main').getByRole('button', { name: /order/i }).count(), 0, who) }
   })

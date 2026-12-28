@@ -9,6 +9,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - "Ready to sell" leaves out lots that expire within 30 days, because no till sells them. The lot says "Too close to expiry", "Fill up a store" no longer sends it, and "What to buy" no longer counts it as supply.
 - "What to buy" counts the vials in the sets that a store sold, so a store does not run out of parts for its sets.
 - The start page shows the same stock figures as the stock screen. Cash refunds go to people with a till, a payment that already waits for a second person is left out, and finance sees bank lines that still need a match.
+- Finance can record a payment on a trade quote that is already closed. The quote keeps showing what is still to be paid.
+- The total of a trade quote counts parcels at the price they were sent for, also when later parcels reach a lower price. A quote that is closed or out of date comes to what the buyer took.
+- A supplier's delivery counts as late from midnight in its country. Before, that was at 07:00 or 08:00.
 
 ## [0.29.0] - 2026-12-28
 
