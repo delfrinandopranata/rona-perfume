@@ -126,7 +126,7 @@ The last column says how Rona checks an item today:
 |---|---|---|
 | Works in any orientation | 1.3.4 | test on every shop page and three staff pages. Nothing locks it |
 | No horizontal scrolling | 1.4.10 | test, on every page above |
-| Buttons and icons are easy to press | 2.5.5 | axe and test for the smallest size. Full finger width, 44 by 44, is tested on every shop page and for five counter jobs. A link inside a sentence may be lower |
+| Buttons and icons are easy to press | 2.5.5 | axe and test for the smallest size. Full finger width, 44 by 44, is tested on every shop page, on five staff pages and for five counter jobs. A link inside a sentence may be lower |
 | Room between controls for scrolling | 2.4.1 | review |
 
 ## Not proven by any of this

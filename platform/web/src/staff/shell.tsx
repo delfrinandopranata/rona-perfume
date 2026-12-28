@@ -118,7 +118,7 @@ export default function Shell() {
   return <MeContext.Provider value={me}>
     <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-10 focus:bg-surface focus:p-3">{t('nav.skip')}</a>
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)]">
-      <header className="no-print sticky top-0 z-5 flex items-center gap-2 border-b border-line bg-paper px-4 py-2 lg:hidden"><Link href="/staff" className="mr-auto font-display text-2xl text-wine">Rona</Link><Button look="plain" onClick={() => setMenu(true)}><Menu className="size-5" aria-hidden />{t('nav.menu')}</Button><Button look="plain" size="icon" aria-label={t('fi.title')} onClick={() => setFind(true)}><Search className="size-5" aria-hidden /></Button></header>
+      <header className="no-print sticky top-0 z-5 flex items-center gap-2 border-b border-line bg-paper px-4 py-2 lg:hidden"><Link href="/staff" className="mr-auto inline-flex min-h-11 items-center font-display text-2xl text-wine">Rona</Link><Button look="plain" onClick={() => setMenu(true)}><Menu className="size-5" aria-hidden />{t('nav.menu')}</Button><Button look="plain" size="icon" aria-label={t('fi.title')} onClick={() => setFind(true)}><Search className="size-5" aria-hidden /></Button></header>
       <aside className="no-print sticky top-0 hidden h-dvh content-between gap-6 overflow-y-auto border-r border-line bg-wash/60 p-4 lg:grid"><div className="grid gap-5"><Link href="/staff" className="px-3 font-display text-3xl text-wine">Rona</Link><FindButton onClick={() => setFind(true)} />{nav}</div>{who}</aside>
       <Dialog side open={menu} onClose={() => setMenu(false)} title={t('nav.menu')}>{nav}{who}</Dialog>
       <Finder open={find} onClose={() => setFind(false)} />
