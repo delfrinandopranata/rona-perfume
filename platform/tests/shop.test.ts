@@ -42,6 +42,14 @@ test('R048 a house not released in a country appears in no result, filter or cho
   assert(find('').includes('veil')); assert(!find('', {}, 'MY').includes('veil')); assert(facets(all.MY).houses.length < facets(all.ID).houses.length)
   assert(![...all.ID, ...all.MY].some(s => s.items.some(i => !['bottle', 'partner', 'vial', 'kit'].includes(i.kind))))
 })
+test('R048 everyday searches for a person, a gift, a size or a low price lead somewhere', () => {
+  for (const q of ['parfum pria', 'minyak wangi lelaki', 'perfume for women']) assert.equal(find(q).length, all.ID.length, q)
+  for (const q of ['hadiah', 'kado', 'gift']) assert.deepEqual(find(q), ['trio'], q)
+  for (const q of ['30ml', '30 ml', 'parfum 30 ml']) { const got = find(q); assert(got.includes('pagi') && got.every(k => all.ID.find(x => x.slug === k)!.items.some(i => i.ml === 30)), q) }
+  const price = (k: string) => all.ID.find(x => x.slug === k)!.items[0]!.price
+  for (const q of ['murah', 'cheap perfume']) { const got = find(q).map(price); assert.equal(got.length, all.ID.length, q); assert.deepEqual(got, [...got].sort((a, b) => a - b), q) }
+  assert(find('murah', { sort: 'high' }).map(price)[0]! >= price(find('murah')[0]!)); assert.deepEqual(find('pgi'), ['pagi']); assert.deepEqual(find('zzz'), [])
+})
 test('R048 size, budget and stock must hold for the same format', () => {
   assert(!find('', { format: 'bottle', max: 100000 }).includes('pagi')); assert(find('', { format: 'vial', max: 100000 }).includes('pagi'))
   assert.deepEqual(search(all.ID, { ...noFilters, available: true }, 'no-such-store'), [])
