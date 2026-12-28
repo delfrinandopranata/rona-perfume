@@ -1,17 +1,19 @@
-// Publishes the synthetic build to Cloudflare Free. Run it where `npx wrangler login` was done: `npm run platform:deploy`.
+// Publishes the synthetic build to Cloudflare Free. Run it where `npx wrangler login` was done: `npm run platform:deploy`. Cloudflare's build machine can run it too (docs/build/HANDOFF.md, "Publishing from Cloudflare").
 // It proves the plan first, touches only the Worker rona and the database rona-synthetic, seeds an empty database once and never prints a secret.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { secret } from '../server/core.ts'
+import { cloud, refuse, wranglerEnv } from './cloud.ts'
 import { parse } from './gate.ts'
 import { invite } from './owner.ts'
 import { quote, syntheticSql } from './synthetic.ts'
 
 const platform = join(import.meta.dirname, '..'), root = join(platform, '..'), proof = join(root, 'proof'), config = join(platform, 'wrangler.jsonc'), name = 'rona-synthetic', site = 'rona'
 const say = (s: string) => console.log(s)
-const wrangler = (args: string[], input?: string) => execFileSync('npx', ['wrangler', ...args], { cwd: platform, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, maxBuffer: 64e6 })
+const wrangler = (args: string[], input?: string) => execFileSync('npx', ['wrangler', ...args], { cwd: platform, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], env: wranglerEnv(process.env) as NodeJS.ProcessEnv, maxBuffer: 64e6 })
 const failure = (f: () => string) => { try { f(); return null } catch (e: any) { return String(e.stdout) + String(e.stderr) } }
+const no = refuse(process.env); if (no) { say('✗ ' + no); process.exit(1) }
 mkdirSync(proof, { recursive: true })
 
 // 0. The Worker had another name before. A second one beside it would start without the application key that sealed the stored data, so the old one is renamed, never replaced.
@@ -32,13 +34,14 @@ let db = list().find(d => d.name === name); if (!db) { wrangler(['d1', 'create',
 const c = parse(String(readFileSync(join(platform, 'wrangler.example.jsonc')))); c.d1_databases[0].database_id = db.uuid
 // The second database for old records is a person's decision. It is used when it exists and never created here.
 const far = list().find(d => d.name === name + '-archive'); if (far) c.d1_databases.push({ binding: 'ARCHIVE', database_name: far.name, database_id: far.uuid, migrations_dir: 'archive' })
-let version = 'local'; try { version = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() } catch { /* not a checkout */ }
+let version = 'local'; try { version = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() } catch { version = process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7) ?? version }
 c.vars.VERSION = version; writeFileSync(config, JSON.stringify(c, null, 2)); say('✓ Database ready')
 
 // 3. Build and gate.
 execFileSync('npx', ['vite', 'build', '--config', 'platform/web/vite.config.ts'], { cwd: root, stdio: 'pipe' }); execFileSync(process.execPath, ['platform/tools/gate.ts', config, '--deploy'], { cwd: root, stdio: 'inherit' })
 
 // 4. Schema first, so the running version keeps working, then data into an empty database only.
+say('✓ Restore point before this release: ' + JSON.parse(wrangler(['d1', 'time-travel', 'info', name, '--json', '-c', config])).bookmark)
 wrangler(['d1', 'migrations', 'apply', name, '--remote', '-c', config]); if (far) { wrangler(['d1', 'migrations', 'apply', far.name, '--remote', '-c', config]); say('✓ Archive database connected') }
 const rows = (sql: string) => JSON.parse(wrangler(['d1', 'execute', name, '--remote', '--json', '-c', config, '--command', sql]))[0].results
 if (!rows('SELECT count(*) n FROM entity')[0].n) {
@@ -53,9 +56,9 @@ let live = deployed; if (c.vars.ORIGIN !== url) { c.vars.ORIGIN = url; writeFile
 const worker = /Version ID:\s*([\w-]+)/.exec(live)?.[1] ?? 'unknown'
 rows(`INSERT INTO release(version,worker,schema,replaced,at) SELECT ${quote(version)},${quote(worker)},(SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1),coalesce((SELECT worker FROM release ORDER BY id DESC LIMIT 1),''),${Date.now()}`)
 
-// 6. First owner per market. The invitation goes to a private file, never to the screen.
+// 6. First owner per market. The invitation goes to a private file, never to the screen. The build machine keeps no file, and a new link would end the one that the owner holds, so it makes none.
 const invites = join(proof, 'owner-invitations.txt')
-if (!existsSync(invites)) writeFileSync(invites, await invite(rows, url, ['id.owner', 'my.owner']), { mode: 0o600 })
+if (!cloud(process.env) && !existsSync(invites)) writeFileSync(invites, await invite(rows, url, ['id.owner', 'my.owner']), { mode: 0o600 })
 
 // 7. Look at it from outside. Cloudflare can answer with the version before for a while, so the new one gets two minutes to show, and only then is the rest judged.
 const bad: string[] = [], look = async (path: string, ok: (r: Response, t: string) => boolean, tries = 6) => { let last = ''; for (let i = 0; i < tries; i++) { const r = await fetch(url + path).catch(() => null), t = r ? await r.text() : ''; if (r && ok(r, t)) return; last = `${r?.status} ${t.slice(0, 80)}`; await new Promise(f => setTimeout(f, 3000)) } bad.push(path + ' → ' + last) }
@@ -63,4 +66,4 @@ await look('/api/v1/health', (r, t) => r.ok && JSON.parse(t).version === version
 await look('/', (r, t) => r.ok && t.includes('id="root"') && !!r.headers.get('content-security-policy')); await look('/staff', r => r.ok); await look('/api/v1/staff/me', r => r.status === 401)
 await look('/id/en/collection', (r, t) => r.ok && t.includes('og:image') && !!r.headers.get('content-security-policy') && /noindex/.test(r.headers.get('x-robots-tag') ?? ''))
 for (const m of ['ID', 'MY']) await look('/api/v1/shop/catalogue?market=' + m, (r, t) => r.ok && JSON.parse(t).items.length > 0 && JSON.parse(t).synthetic === true)
-say(bad.length ? '✗ Smoke test failed. Roll back with: npx wrangler rollback -c platform/wrangler.jsonc\n' + bad.join('\n') : `✓ ${url} answers in both markets (version ${version})\n  Owner invitations, valid for 2 days: ${invites}`); process.exit(bad.length ? 1 : 0)
+say(bad.length ? '✗ Smoke test failed. Roll back with: npx wrangler rollback -c platform/wrangler.jsonc\n' + bad.join('\n') : `✓ ${url} answers in both markets (version ${version})` + (cloud(process.env) ? '' : `\n  Owner invitations, valid for 2 days: ${invites}`)); process.exit(bad.length ? 1 : 0)
