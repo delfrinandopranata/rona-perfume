@@ -111,8 +111,10 @@ check('R006.3', 'a customer and a personal label of another store cannot be chan
   await hire(r, m, 'far-care', [['care', w.second!]]); await refused(r.view(m, 'far-care', 'customer', { id }), 'the profile itself is closed to the other store')
   const label = async (state: 'review' | 'approved' | 'printed') => { const d = await r.do(m, 'adviser', 'doc.save', { kind: 'personal', subject: 'p-' + state, data: { order: o.o.id, label: 'For Sari', covers_warning: false, customer_ok: true, reprints: 0, waste: 0 } }); for (const [who, to] of [['adviser', 'review'], ['manager', 'approved'], ['adviser', 'printed']]) { await r.do(m, who, 'doc.move', { id: d.id, rev: 1, to, reason: 'Ready' }); if (to === state) break } return d.id as string }
   const seen = await attempt(r, [
-    { op: 'customer.verify', input: { id, evidence: 'Called back' } }, { op: 'customer.erase', input: { id, basis: 'Asked by phone' } }, { op: 'doc.move', input: { id: await label('review'), rev: 1, to: 'approved', reason: 'Checked' }, roles: ['manager', 'safety'], by: 'manager' },
-    { op: 'doc.move', input: { id: await label('approved'), rev: 1, to: 'printed', reason: 'Print' }, roles: ['adviser', 'manager'], by: 'adviser' }, { op: 'label.reprint', input: { id: await label('printed'), rev: 1, wasted: 1, reason: 'Smudged' } }])
+    { op: 'customer.verify', input: { id, evidence: 'Called back' } }, { op: 'doc.move', input: { id: await label('review'), rev: 1, to: 'approved', reason: 'Checked' }, roles: ['manager', 'safety'], by: 'manager' },
+    { op: 'doc.move', input: { id: await label('approved'), rev: 1, to: 'printed', reason: 'Print' }, roles: ['adviser', 'manager'], by: 'adviser' }, { op: 'label.reprint', input: { id: await label('printed'), rev: 1, wasted: 1, reason: 'Smudged' } },
+    // Last, because it writes the papers of this customer anew.
+    { op: 'customer.erase', input: { id, basis: 'Asked by phone' } }])
   // A code of 404 says that the profile is not known here, which is a refusal too.
   seen.unclear = seen.unclear.filter(x => !/ (CUSTOMER|DOC) /.test(x)); assert.deepEqual(seen, none)
 })
