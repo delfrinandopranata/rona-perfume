@@ -49,7 +49,7 @@ export function Finder() {
       {top && main ? <section data-scent={top.slug} aria-labelledby="match" className="grid min-w-0 content-start gap-5 pt-8 pb-12 lg:sticky lg:top-0 lg:h-svh lg:max-h-[58rem] lg:grid-rows-[minmax(0,1fr)_auto] lg:self-start lg:pt-4 lg:pb-10">
         <div className="@container relative h-[min(48svh,100vw)] overflow-clip lg:h-auto">
           {!top.own && <Spot family={top.family} className="top-[4%] right-[4%] h-[62%]" />}
-          <h2 id="match" ref={match} tabIndex={-1} className={cn('absolute outline-none', top.own ? 'inset-x-0 top-[5%]' : 'bottom-[8%] left-0')}><span className="sr-only">{s('quiz_out')}: </span><Word as="span" name={top.name} share={top.own ? 94 : 100} high="40svh" className={cn('block', !top.own && 'text-left')} /></h2>
+          <h2 id="match" ref={match} tabIndex={-1} className={cn('absolute outline-none', top.own ? 'inset-x-0 top-[5%]' : 'bottom-[8%] left-0')}><span className="sr-only">{s('quiz_out')}: </span><Word as="span" name={top.name} share={top.own ? 94 : 100} high="40svh" className={cn(!top.own && 'text-left')} /></h2>
           {top.own && <div className="absolute inset-x-0 bottom-[6%] grid place-items-center"><Bottle key={top.slug} scent={top} eager sizes="(min-width: 1024px) 34vw, 60vw" className="h-[min(35svh,74vw)] animate-[set-down_1s_var(--ease-pour)] lg:h-[min(44svh,34vw)]" /></div>}
         </div>
         <div className="grid gap-3">{best && reason(best)}{level.length > 0 && <p>{s('quiz_tie', { x: level.map(m => m.scent.name).join(', ') })}</p>}

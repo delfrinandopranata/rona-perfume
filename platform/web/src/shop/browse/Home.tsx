@@ -38,11 +38,12 @@ function Stage({ own }: { own: Scent[] }) {
   return <section data-field={fieldOf(x)} className="bleed relative isolate grid overflow-clip bg-(--field) text-(--on) transition-colors duration-700 ease-pour lg:min-h-[max(36rem,calc(100svh-7.5rem))]">
     <div className="@container relative h-[min(46svh,96vw)] touch-pan-y select-none lg:absolute lg:inset-0 lg:h-auto" onPointerDown={e => { from.current = e.clientX }} onPointerUp={lift} onPointerCancel={() => { from.current = null }}>
       {[was, at].map((i, n) => { const y = i === null ? null : own[i]; return y && <div key={y.slug} data-field={fieldOf(y)} aria-hidden={n === 0 || undefined} className={cn('absolute inset-0 bg-(--field)', n === 1 && was !== null && (back ? 'animate-[wipe-back_.9s_var(--ease-pour)]' : 'animate-[wipe-next_.9s_var(--ease-pour)]'))}>
-        <Word name={y.name} share={92} high="62svh" className="absolute inset-x-0 top-[5%] lg:top-[4%]" />
+        {/* On a wide page the name ends 21rem above the foot, where the words and the choice of scent begin. The padding below holds them there when their text is larger. */}
+        <Word name={y.name} share={92} high="var(--high)" className="absolute inset-x-0 top-[5%] [--high:62svh] lg:top-[4%] lg:[--high:min(62svh,(.96*max(36rem,100svh-7.5rem)-21rem)/.78)]" />
         <div className="absolute inset-x-0 bottom-[5%] grid place-items-center lg:bottom-[7%]"><Bottle key={n ? 'on' : 'off'} scent={y} eager sizes="(min-width: 1024px) 34vw, 60vw" className={cn('h-[min(35svh,74vw)] lg:h-[min(62svh,33vw)] xl:h-[min(62svh,40vw)]', n === 1 && (was === null ? !opened && 'animate-[set-down_1s_var(--ease-pour)]' : back ? 'animate-[carry-back_1s_var(--ease-pour)]' : 'animate-[carry-next_1s_var(--ease-pour)]'))} /></div>
       </div> })}
     </div>
-    <div className="pointer-events-none relative mx-auto grid w-full max-w-7xl content-end gap-x-10 gap-y-6 px-4 pb-8 *:pointer-events-auto sm:px-8 md:grid-cols-2 md:items-end lg:grid-cols-[minmax(0,22rem)_minmax(0,18rem)] lg:justify-between lg:pb-10">
+    <div className="pointer-events-none relative mx-auto grid w-full max-w-7xl content-end gap-x-10 gap-y-6 px-4 pb-8 *:pointer-events-auto sm:px-8 md:grid-cols-2 md:items-end lg:grid-cols-[minmax(0,22rem)_minmax(0,18rem)] lg:justify-between lg:pt-[max(15rem,100svh-28.5rem)] lg:pb-10">
       {wide ? [words, pick] : [pick, words]}
     </div>
   </section>
