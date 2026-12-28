@@ -8,22 +8,19 @@ import { Button, Check, cn, Dialog, Field, Input, Notice } from '../../ui/index.
 import { Bars } from '../../ui/Bars.tsx'
 import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
-import type { Key } from '../lang.ts'
 import { loadKeys, readKey, showKey } from '../lib/device.ts'
 import type { Held } from '../lib/device.ts'
+import { isSet } from '../lib/catalogue.ts'
+import { near } from '../lib/near.ts'
 import { zone } from '../lib/money.ts'
-import type { Credit, Order } from '../lib/types.ts'
+import { usable } from '../lib/credit.ts'
+import { statusOf } from '../lib/status.ts'
+import type { Credit, Order, Scent } from '../lib/types.ts'
 import { ReturnForm } from './ReturnForm.tsx'
-import { Copy, Head, Section, Wait, sub } from '../parts.tsx'
+import { AddButton, Copy, Head, Section, Wait, kindName, sub } from '../parts.tsx'
 import { Band, Thumb, card, onField } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
 
-export function statusOf(o: Order): Key {
-  if (o.state === 'cancelled') return 's_cancelled'; if (o.state === 'expired') return 's_expired'; if (o.state === 'held') return 's_held'; if (o.state === 'done') return 's_done'
-  if (o.pay === 'review') return 's_review'; if (o.pay === 'part') return 's_part'; if (o.pay === 'unpaid') return 's_unpaid'
-  if (o.parcels.some(p => ['accepted', 'labelled'].includes(p.state))) return 's_sent'
-  return o.ready && o.fulfil === 'pickup' ? 's_ready' : 's_paid'
-}
 /** Opens an order from a typed key. The key is never put in the address. */
 export function KeyForm({ onOpen }: { onOpen: (key: string) => void }) {
   const { hold } = useShop(), [text, set] = useState(''), [keep, setKeep] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false)
@@ -57,6 +54,8 @@ function Detail({ secret }: { secret: string }) {
   const tz = zone[o.market], cancel = async () => { setBusy(true); setError(null); try { await shop.post('cancel', { secret }); got.reload() } catch (e) { setError(asError(e)) } finally { setBusy(false); setAsk(false) } }
   const open = o.state === 'open', due = open && ['unpaid', 'part'].includes(o.pay), over = !open && o.state !== 'held' && o.market === market
   const same = o.lines.flatMap(l => { const i = scents.find(x => x.slug === l.slug)?.items.find(x => x.ml === l.ml); return i ? [{ sku: i.id, qty: Math.min(9, l.qty) }] : [] }), back = o.lines.map((l, n) => ({ ...l, n, kept: l.fulfilled - l.returned })).filter(l => l.reviewable && l.kept > 0)
+  const credit = usable([o]), tried = o.lines.flatMap(l => { const x = scents.find(y => y.slug === l.slug); return !x ? [] : isSet(x) ? near(scents, x, 3) : [x] }).filter((x, i, all) => x.own && x.items.some(y => y.kind === 'bottle') && all.indexOf(x) === i)
+  const pick = !!credit && o.market === market && tried.length > 0
   // The answer to "where is my order" stands first, on colour. An order that came to nothing stays plain.
   const ground = ['cancelled', 'expired'].includes(o.state) ? 'house' : 'mixed', again = over && same.length > 0
   return <article><Band live field={ground} name={s(statusOf(o))} lead={<>{s('number', { x: o.number })}. {s('sold_by', { x: o.seller })}, {o.store}.</>}
@@ -75,12 +74,20 @@ function Detail({ secret }: { secret: string }) {
   <aside className="grid content-start gap-3 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1 bg-wash p-5"><h2 className={sub}>{s('key_t')}</h2><p className="text-sm">{s('key_b')}</p><code className="font-sans text-lg leading-relaxed font-bold tracking-wider break-words" data-key>{showKey(secret)}</code><div className="flex flex-wrap gap-2"><Copy text={showKey(secret)} label={s('key')} />{remembered ? <span className="self-center text-sm">{s('key_kept')}</span> : <Button look="plain" size="sm" onClick={() => hold(secret, o.market, true)}>{s('key_keep')}</Button>}</div><p className="text-sm text-soft">{s('key_shared')}</p><Link href={to('member')} className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{s('nav_member')}</Link></aside>
   <div className="grid min-w-0 content-start gap-8 lg:col-start-1"><Section title={s('summary')}><ul className="grid gap-3">{o.lines.map((l, i) => { const left = l.qty - l.fulfilled - l.cancelled; const x = scents.find(y => y.slug === l.slug); return <li key={i} className="flex items-center gap-4 tight:flex-wrap">{x && <Thumb scent={x} kind={l.ml <= 2 && x.own ? 'vial' : undefined} className="w-16 shrink-0" />}<span className="min-w-0 flex-1 tight:basis-1/2">{l.qty} × {l.name}, {l.ml} ml<span className="block text-sm text-soft">{[left > 0 && open && !due && s('l_open'), l.fulfilled > 0 && s('l_done', { n: l.fulfilled }), l.cancelled > 0 && s('l_cancelled', { n: l.cancelled }), l.returned > 0 && s('l_returned', { n: l.returned })].filter(Boolean).join(', ')}</span></span><span className="tabular-nums">{money(l.net, o.currency)}</span></li> })}</ul>
       <dl className="grid gap-1 border-t border-line pt-3">{o.fee > 0 && <div className="flex justify-between"><dt>{s('shipping')}</dt><dd className="tabular-nums">{money(o.fee, o.currency)}</dd></div>}<div className="flex justify-between text-lg font-bold"><dt>{s('total')}</dt><dd className="tabular-nums">{money(o.total, o.currency)}</dd></div></dl>{o.promise && open && <p className="text-sm">{s(o.fulfil)}, {date(o.promise)}</p>}{o.sets.map((x, i) => <p key={i} className="text-sm">{s('own_set', { x: x.join(', ') })}</p>)}{o.parcels.filter(p => p.tracking).map(p => <p key={p.tracking}>{s('tracking', { x: p.tracking! })}</p>)}</Section>
-    {o.credits.length > 0 && <Section title={s('credits')}><Credits items={o.credits} currency={o.currency} tz={tz} />{o.credits.some(c => c.code) && <Button asChild look="plain" className="justify-self-start"><Link href={to('collection', '', 'format=bottle')}>{s('credit_use')}</Link></Button>}</Section>}
+    {pick && <Choose credit={credit!} from={tried} tz={tz} />}
+    {o.credits.length > 0 && <Section title={s('credits')}><Credits items={o.credits} currency={o.currency} tz={tz} />{!pick && o.credits.some(c => c.code) && <Button asChild look="plain" className="justify-self-start"><Link href={to('collection', '', 'format=bottle')}>{s('credit_use')}</Link></Button>}</Section>}
     {o.lines.some(l => l.reviewable) && <Section title={s('rv_t')}><p className="max-w-[60ch] text-soft">{s('rv_b')}</p>{o.lines.filter((l, i) => l.reviewable && o.lines.findIndex(x => x.slug === l.slug && x.reviewable) === i).map(l => <ReviewForm key={l.slug} line={l} secret={secret} onDone={got.reload} />)}</Section>}
     {(back.length > 0 || o.asks.length > 0) && <ReturnForm lines={back} asks={o.asks} tz={tz} secret={secret} onDone={got.reload} />}
     {error && <Notice tone="bad">{explain(error)}</Notice>}{open && o.pay === 'unpaid' && <Button look="plain" className="justify-self-start" onClick={() => setAsk(true)}>{s('cancel')}</Button>}
     <Dialog open={ask} onClose={() => setAsk(false)} title={s('cancel')}><p>{s('cancel_sure')}</p><div className="flex flex-wrap gap-3"><Button look="danger" busy={busy} onClick={cancel}>{s('cancel')}</Button><Button look="plain" onClick={() => setAsk(false)}>{s('cancel_no')}</Button></div></Dialog>
   </div></div></article>
+}
+/** The set has been worn, so the next step is one bottle: the scents that were in it, at the price the credit leaves. */
+function Choose({ credit, from, tz }: { credit: Credit; from: Scent[]; tz: string }) {
+  const { to, currency } = useShop()
+  return <Section title={s('cr_t')}><p className="max-w-[60ch]">{s('cr_b', { x: money(credit.value, currency), y: date(credit.expires, tz) })}</p>
+    <ul className="grid gap-x-4 gap-y-6 sm:grid-cols-3">{from.slice(0, 3).map(x => { const i = x.items.find(y => y.kind === 'bottle')!; return <li key={x.slug} className="grid grid-cols-[6rem_minmax(0,1fr)] content-start gap-x-4 gap-y-2 sm:grid-cols-1"><Thumb scent={x} className="sm:w-full" />
+      <div className="grid content-start justify-items-start gap-2"><Link href={to('scent', x.slug)} className="font-display text-4xl leading-none text-wine underline-offset-4 hover:underline">{x.name}</Link><p className="text-sm">{kindName(i)}, <s className="tabular-nums">{money(i.price, currency)}</s><b className="block text-base tabular-nums">{s('cr_with', { x: money(Math.max(0, i.price - credit.value), currency) })}</b></p><AddButton item={i} /></div></li> })}</ul></Section>
 }
 /** Where the order stands: what is behind it, what is next and what is left. */
 function Steps({ o }: { o: Order }) {

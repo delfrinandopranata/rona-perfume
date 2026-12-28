@@ -1,12 +1,16 @@
 import { useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
-import { money } from '../../lib/format.ts'
+import { date, dateTime, money } from '../../lib/format.ts'
 import { Link } from '../../lib/router.tsx'
 import { Button, cn } from '../../ui/index.tsx'
 import { useField, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import { isSet } from '../lib/catalogue.ts'
+import { usable } from '../lib/credit.ts'
+import { useHeld } from '../lib/held.ts'
+import { zone } from '../lib/money.ts'
 import { facets } from '../lib/search.ts'
+import { statusOf } from '../lib/status.ts'
 import type { Scent } from '../lib/types.ts'
 import { AddButton, Stock, kindName, title as big, useWide } from '../parts.tsx'
 import { Bottle, Spot, Word, fieldOf, onField, onFieldPlain, useOpened } from '../stage.tsx'
@@ -43,6 +47,13 @@ function Stage({ own }: { own: Scent[] }) {
     </div>
   </section>
 }
+/** Whoever left to pay or comes back to collect finds the order again, and after that the credit it earned. Only keys on this device lead here. The bar takes its place at the end of the page, so nothing above it moves. */
+function Waiting() {
+  const { to, market, currency } = useShop(), held = useHeld(), o = held.find(x => ['open', 'held'].includes(x.state)), c = o ? null : usable(held); if (!o && !c) return null
+  return <div data-buy className="bleed bottom-0 z-[5] -mb-20 border-t border-line bg-paper tall:sticky"><div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 py-2 tight:flex-wrap sm:px-8">
+    <p className="min-w-0 text-sm"><b className="block text-base">{o ? s(statusOf(o)) : s('cr_have', { x: money(c!.value, currency) })}</b>{o ? <>{s('or_wait')} {o.number}{o.pay === 'unpaid' && o.expires ? `. ${s('pay_by', { x: dateTime(o.expires, zone[o.market]) })}` : ''}</> : s('cr_until', { x: date(c!.expires, zone[market]) })}</p>
+    <Button asChild className="shrink-0"><Link href={o ? to('order') : to('collection', '', 'format=bottle')}>{s(o ? 'or_see' : 'cr_pick')}</Link></Button></div></div>
+}
 export function Home() {
   const { scents, to, route, currency } = useShop(), own = scents.filter(x => x.own && !isSet(x)).sort((a, b) => b.brightness - a.brightness), other = scents.filter(x => !x.own), few = taste(other), set = scents.find(x => x.own && isSet(x)), kit = set?.items[0], families = facets(own.concat(other)).families.filter(f => f !== 'mixed')
   const all = <Button asChild look="plain" className="min-h-13 justify-self-start px-8 text-base"><Link href={to('collection')}>{s('home_all')}</Link></Button>
@@ -59,9 +70,10 @@ export function Home() {
       <ul className="bleed grid grid-cols-2 tight:grid-cols-1 max-sm:*:first:nth-last-[odd]:col-span-full sm:mx-0 sm:w-auto sm:grid-cols-none sm:grid-flow-col sm:gap-px sm:auto-cols-fr">{families.map(f => <li key={f} data-field={f}><Link href={to('collection', '', `family=${f}`)} className="group relative flex h-full min-h-52 flex-col justify-end gap-1 overflow-clip bg-(--field) p-4 text-(--on) sm:min-h-96 sm:p-6"><Spot family={f} className="top-[-12%] right-[-22%] w-4/5 transition-transform duration-700 ease-pour group-hover:scale-105" /><span className="relative font-display text-4xl text-(--word) decoration-2 underline-offset-8 group-hover:underline sm:text-6xl">{s(`fam_${f}`)}</span><span className="relative">{scents.filter(x => x.family === f).map(x => x.name).join(', ')}</span></Link></li>)}</ul>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-4"><p className="max-w-[46ch] text-lg text-soft">{s('quiz_b')}</p><Button asChild><Link href={to('finder')}>{s('home_quiz')}</Link></Button></div>
     </section>
-    {other.length > 0 && <section data-field="house" className="bleed -mb-20 bg-(--field)"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-12 sm:gap-8 sm:px-8 lg:py-24"><h2 className={cn(big, 'text-wine')}>{s('home_houses')}</h2>
+    {other.length > 0 && <section data-field="house" className="bleed bg-(--field) last:-mb-20"><div className="mx-auto grid max-w-7xl gap-6 px-4 py-12 sm:gap-8 sm:px-8 lg:py-24"><h2 className={cn(big, 'text-wine')}>{s('home_houses')}</h2>
       <ul>{few.map(x => <li key={x.slug} className="border-t border-edge/50 last:border-b"><Link href={to('scent', x.slug)} className="group grid grid-cols-[5.5rem_minmax(0,1fr)] tight:grid-cols-[72px_minmax(0,1fr)] items-center gap-x-5 gap-y-1 py-5 *:col-start-2 md:grid-cols-[7rem_minmax(0,5fr)_minmax(0,5fr)_auto] md:gap-x-8 md:*:col-start-auto"><span aria-hidden className="relative col-start-1! row-span-3 aspect-square w-full md:row-span-1"><Spot family={x.family} className="inset-0" /></span><span><span className="block font-display text-4xl leading-none text-wine decoration-2 underline-offset-8 group-hover:underline sm:text-6xl">{x.name}</span><span className="mt-2 block text-sm">{x.house}</span></span><span className="text-soft">{x.copy[route.lang]!.story}</span><span className="md:text-right"><b className="text-lg tabular-nums md:block">{money(x.items[0]!.price, currency)}</b> <span className="text-sm text-soft">{kindName(x.items[0]!)}</span></span></Link></li>)}</ul>{all}
     </div></section>}
     {!other.length && all}
+    <Waiting />
   </>
 }

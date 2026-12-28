@@ -42,7 +42,15 @@ export function Stock({ item }: { item: Item }) {
 }
 export function AddButton({ item, label, className }: { item: Item; label?: ReactNode; className?: string }) {
   const { bags, market, setQty, store, say, cat } = useShop(), have = bags[market].find(l => l.sku === item.id)?.qty ?? 0, name = `${item.name}, ${kindName(item)}`
-  return <Button className={className} disabled={level(item, store) === 'none' || have >= 9 || !cat.checkout} aria-label={`${s('add')}: ${name}`} onClick={() => { setQty(item.id, have + 1); say(s('added', { x: name })) }}>{label ?? s('add')}</Button>
+  return <Button className={className} disabled={level(item, store) === 'none' || have >= 9 || !cat.checkout} aria-label={`${typeof label === 'string' ? label : s('add')}: ${name}`} onClick={() => { setQty(item.id, have + 1); say(s('added', { x: name })) }}>{label ?? s('add')}</Button>
+}
+/** Puts loose vials in the bag. Three of them are packed as the customer's own set. */
+export function useVials() {
+  const { bags, market, setQty, sets, setSets, say } = useShop()
+  return (vials: Item[]) => {
+    const names = vials.map(v => v.name).join(', '); for (const id of new Set(vials.map(v => v.id))) setQty(id, (bags[market].find(l => l.sku === id)?.qty ?? 0) + vials.filter(v => v.id === id).length)
+    if (vials.length === 3) setSets([...sets, vials.map(v => v.id)]); say(s('added', { x: vials.length === 3 ? s('own_set', { x: names }) : names }))
+  }
 }
 export function PerMl({ item }: { item: Item }) { const { currency } = useShop(); return <span className="text-sm text-soft tabular-nums">{s('per_ml', { x: money(perMl(item.price, item.ml), currency) })}</span> }
 /** With `quiet` the page itself says what the change of store did to the stock. */
