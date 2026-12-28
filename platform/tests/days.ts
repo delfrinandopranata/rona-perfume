@@ -2,9 +2,10 @@
 //   node platform/tests/days.ts [first seed] [how many] [steps]
 import { open } from './rig.ts'
 import type { Rig } from './rig.ts'
-import { Fail } from '../server/core.ts'
+import { Fail, dayIn } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
 import { monthReport } from '../server/commands/finance.ts'
+import { varianceMonth } from '../server/commands/shared.ts'
 import { sweep } from '../server/jobs.ts'
 import { giftValueCode } from '../server/gift-value.ts'
 import { creditCode } from '../server/books.ts'
@@ -87,7 +88,7 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   const bar = await own2('discovery', 'manager'), n = async (sql: string) => (await t.db.one(sql, w.entity))!.n as number
   // A recall moves a tester aside with its lot, and it stays open until someone closes it.
   const gone = new Set((lots.items as Row[]).filter(l => l.state === 'recalled').map(l => l.id)); same('open testers on their list and in the stock', (bar.testers as Row[]).filter(x => !gone.has(x.lot)).length, sum(all.filter(r => r.bucket === 'tester'), 'qty'))
-  same('samples given on their list and in the movements', sum(bar.given, 'units'), await n("SELECT count(*) n FROM movement WHERE entity=? AND reason='giveaway'"))
+  same('samples given on their list and in the movements', sum(bar.given, 'units'), await n(`SELECT count(*) n FROM movement WHERE entity=? AND reason='giveaway' AND at>${t.now - 28 * 86400000}`))
   same('transfers on the way on their list and in the stock', sum((lots.transfers as Row[]).filter(x => x.state === 'sent'), 'sent'), sum(all.filter(r => r.bucket === 'transit'), 'qty'))
   // Each kind of work on the start page and the screen that it opens.
   const work = async (who: string) => new Map(((await own2('console', who)).work as Row[]).map(x => [x.kind ? x.id + x.kind : x.id, x.n as number])), due = new Map<string, Map<string, number>>(), is = async (who: string, id: string, rows: Row[], test: (r: Row) => unknown) => { if (!due.has(who)) due.set(who, await work(who)); same(`${id} on the start page of ${who} and on its screen`, due.get(who)!.get(id) ?? 0, rows.filter(test).length) }
@@ -101,6 +102,28 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   await is('warehouse', 'trade', (await own2('trade', 'warehouse')).parcels, r => ['held', 'reserved'].includes(r.state)); await is('manager', 'tester', bar.testers, r => r.check_at < t.now); await is('manager', 'shift', (await own2('shifts', 'manager')).items, r => r.state === 'variance' && !r.mine); await is('channels', 'oversell', (await own2('channels', 'channels')).oversell, () => true)
   same('stock ready to sell on the start page and above the lot list', desk.stock.available ?? 0, sum(sums.stock.filter((r: Row) => r.bucket === 'available' && r.released), 'qty'))
   same('stock on hold on the start page and above the lot list', desk.stock.blocked ?? 0, sum(sums.stock.filter((r: Row) => ['quarantine', 'damaged', 'recall', 'exception'].includes(r.bucket) || r.bucket === 'available' && !r.released), 'qty'))
+  // Purchasing: arrivals, bills and what suppliers are owed.
+  const shop = await own2('purchasing', 'finance', { n: '1000' }), day = dayIn(m, t.now), owes = (l: Row, by: (d: string) => boolean) => (l.schedule as Row[]).some(x => x.left && by(x.day)), waits = (by: (d: string) => boolean) => (o: Row) => o.state === 'open' && (o.lines as Row[]).some(l => owes(l, by))
+  await is('warehouse', 'arrive', shop.orders, waits(d => d <= day)); await is('buyer', 'overdue', shop.orders, waits(d => d < day)); await is('finance', 'bill', shop.bills, r => r.due && r.due <= dayIn(m, t.now + 3 * 86400000))
+  const books2 = (account: string) => sum(books.accounts.filter((a: Row) => a.account === account), 'balance')
+  same('bills to pay above their list and in it', [shop.unpaid.n, shop.unpaid.amount, shop.unpaid.late], [shop.bills.length, sum(shop.bills, 'amount'), sum(shop.bills.filter((r: Row) => r.due && r.due < day), 'amount')])
+  same('what owners of consigned goods are owed on the supplier screen and in the books', sum(shop.consignment, 'amount'), -books2('payable:consignment')); same('and on the payout screen', sum(shop.consignment, 'amount'), sum(pay.consignment, 'amount'))
+  for (const o of shop.orders as Row[]) { const mine = (shop.bills as Row[]).filter(b => b.po === o.number); for (const b of mine) { same(`what arrived on ${o.number} beside its bill`, b.arrived, sum((o.lines as Row[]).map(l => ({ n: l.received * l.unit_cost })), 'n')); same(`all bills of ${o.number}`, b.asked, sum(o.invoices, 'amount')) } }
+  // Trade: what an account owes, what it can still take, and what its quotes still ask for.
+  const deals = await own2('trade', 'finance')
+  same('what trade customers owe on their screen and in the books', sum(deals.accounts, 'owed'), at(a => a.startsWith('receivable:trade:'))); same('what trade customers paid ahead on their screen and in the books', sum(deals.accounts, 'prepaid'), -at(a => a.startsWith('deposits:trade:')))
+  for (const a of deals.accounts as Row[]) {
+    const mine = (deals.quotes as Row[]).filter(q => q.account === a.id && ['accepted', 'closed'].includes(q.state)), left = mine.flatMap(q => (q.lines as Row[]).map(l => ({ n: (l.qty - l.sent) * ((l.tiers as Row[]).filter(x => x.from <= l.qty).at(-1)?.unit ?? l.unit) })))
+    if (!mine.some(q => q.state === 'closed' || q.expired)) same(`what the quotes of ${a.legal_name} still ask for and what it owes`, sum(mine, 'total') - sum(mine, 'paid') - sum(left, 'n'), a.owed - a.prepaid)
+  }
+  // Month end: each open item and the screen that it opens.
+  const tills = (await own2('shifts', 'finance', { n: '1000' })).items as Row[], last = new Date(Date.parse(day.slice(0, 7) + '-01') - 86400000).toISOString().slice(0, 7), oddMonth = new Map((await t.db.all(`SELECT id,${varianceMonth} ym FROM variance WHERE entity=?`, w.entity)).map(r => [r.id, r.ym as string]))
+  for (const ym of [day.slice(0, 7), last]) {
+    const road = await see('month', { ym }), open = new Map((road.steps as Row[]).flatMap(s => (s.items as Row[]).map(i => [i.code as string, i.n as number]))), by = (d: string) => d.slice(0, 7) <= ym, unsealed = tills.filter(r => r.state !== 'sealed' && by(r.day)).length
+    const item = (code: string, n: number) => same(`${code} at the end of ${ym} and on its screen`, open.get(code) ?? 0, n)
+    item('SHIFT_OPEN', unsealed); if (!unsealed) item('TILL_GAP', tills.filter(r => r.state === 'variance' && by(r.day)).length); if (!paid.more) item('PAYMENT_UNRESOLVED', paid.review.filter((r: Row) => by(r.day)).length); item('REFUND_PENDING', paid.refunds.filter((r: Row) => by(r.day)).length)
+    item('PAYOUT_GAP', pay.variances.filter((r: Row) => r.kind !== 'till' && by(oddMonth.get(r.id)!)).length); item('BANK_OPEN', pay.bank.filter((r: Row) => r.state === 'open' && by(r.day)).length); item('PAYOUT_UNBANKED', pay.statements.filter((r: Row) => r.state === 'current' && r.net > r.banked && by(r.day)).length)
+  }
   // Customers: the list, the profile and the membership figures.
   const people = (await own2('customers', 'finance').catch(() => own2('customers', 'care'))).items as Row[], club = await own2('membership', 'finance'), n0 = await n("SELECT count(*) n FROM customer WHERE entity=? AND state<>'erased'")
   if (people.length === n0) same('points of all customers on the list and in the membership', sum(people, 'points'), club.balance)
@@ -187,7 +210,13 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
     [2, 'take back transfer', async () => { const x = await one("SELECT * FROM transfer WHERE entity=? AND state='sent'"); if (x) await go('warehouse', 'transfer.cancel', { id: x.id, reason: 'Wrong store' }) }],
     [2, 'receive all transfers', async () => { const x = await one("SELECT to_loc FROM transfer WHERE entity=? AND state='sent'"); if (x) await go('warehouse', 'transfer.take', { location: x.to_loc, ids: (await t.db.all("SELECT id FROM transfer WHERE to_loc=? AND state='sent'", x.to_loc)).map(r => r.id) }) }],
     [3, 'correct cost', async () => { const l = await one("SELECT * FROM lot WHERE entity=? AND state<>'rejected' AND code LIKE 'L-%'"); if (l) await both('finance', 'controller', 'lot.cost', { id: l.id, unit_cost: cash(int(0, 300)) + int(0, 9), reason: 'Typed wrongly' }) }],
-    [2, 'purchase order', async () => { await go('buyer', 'po.save', { supplier: w.doc['supplier.ember'], lines: [{ sku: w.sku.P01, ordered: int(1, 30), unit_cost: cash(int(1, 90)) + int(0, 9) }] }) }],
+    [2, 'purchase order', async () => { await go('buyer', 'po.save', { supplier: w.doc['supplier.ember'], lines: [{ sku: w.sku.P01, ordered: 2 * int(1, 15), unit_cost: cash(int(1, 90)) + int(0, 9) }].map(l => rnd() < .6 ? { ...l, schedule: [int(-1, 1), int(0, 3)].map(n => ({ day: dayIn(m, t.now + n * 86400000), units: l.ordered / 2 })) } : l) }) }],
+    [3, 'supplier bill', async () => { const x = await one('SELECT id FROM po WHERE entity=?'); if (x) await go(pick(['buyer', 'finance']), 'po.invoice', { po: x.id, number: rnd() < .1 ? 'INV-1' : 'INV-' + nth, amount: cash(int(1, 900)) + int(0, 9), ...(rnd() < .8 ? { due: dayIn(m, t.now + int(-1, 6) * 86400000) } : {}) }) }],
+    [1, 'correct bill', async () => { const x = await one('SELECT id FROM supplier_invoice WHERE entity=?'); if (x) await go('finance', 'po.invoice_fix', { id: x.id, amount: rnd() < .4 ? 0 : cash(int(1, 900)), ...(rnd() < .5 ? { due: dayIn(m, t.now + int(-1, 6) * 86400000) } : {}), reason: 'Typed wrongly' }) }],
+    [2, 'pay bills', async () => {
+      const x = await one('SELECT supplier FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount>0'); if (!x) return; const bills = (await t.db.all('SELECT id,amount FROM supplier_invoice WHERE entity=? AND supplier=? AND paid IS NULL AND amount>0 LIMIT 3', w.entity, x.supplier)).slice(0, int(1, 3)), reference = 'BANK-' + nth
+      await go('finance', 'bank.import', { account: 'MAIN', rows: [{ reference, amount: -bills.reduce((a, b) => a + b.amount, 0), day: dayIn(m, t.now) }] }); await go('finance', 'bank.book', { bank: (await t.db.one('SELECT id FROM bank_entry WHERE entity=? AND reference=?', w.entity, reference))!.id, as: 'supplier', bills: bills.map(b => b.id) })
+    }],
     [4, 'receive purchase', async () => { const x = await one("SELECT * FROM po WHERE entity=? AND state='open'"); if (!x) return; const r = await go('warehouse', 'lot.receive', { location: place(), sku: w.sku.P01, code: 'PO-' + nth, po: x.id, ownership: rnd() < .3 ? 'consignment' : 'purchased', expiry: '2028-06-01', good: int(1, 12), damaged: int(0, 1) }); await file(r.id, false); await go('safety', 'lot.release', { id: r.id, reason: 'Complete' }) }],
     [1, 'close purchase', async () => { const x = await one("SELECT * FROM po WHERE entity=? AND state='open'"); if (x) await go('buyer', 'po.close', { id: x.id, reason: 'No more comes' }) }],
     [2, 'merge customers', async () => { const [a, b] = [await one("SELECT id FROM customer WHERE entity=? AND state='active'"), await one("SELECT id FROM customer WHERE entity=? AND state='active'")]; if (!a || !b || a.id === b.id) return; for (const x of [a, b]) await go('manager', 'customer.verify', { id: x.id, evidence: 'Showed the phone' }); await both('care', 'manager', 'customer.merge', { from: a.id, into: b.id, evidence: 'Same person' }) }],
@@ -224,6 +253,8 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
       if (n % every === 0 || n === steps) found.push(...await disagree(t, m))
       if (n % 100 === 0 || n === steps) found.push(...await screens(t, m))
     }
+    // The same shop a month later: quotes and requests have run out, and the old month waits to be closed.
+    if (!found.length) { t.now += 30 * 86400000; found.push(...await screens(t, m)) }
     return { found, did, log }
   } finally { await t.close() }
 }

@@ -21,8 +21,8 @@ export const taxIn = (value: number, bp: number) => value - Math.round(value * 1
 const balanceSql = "(SELECT COALESCE(sum(amount),0) FROM running WHERE entity=? AND kind='ledger' AND key=?)"
 const balance = async (c: Ctx, account: string) => (await c.db.one(`SELECT ${balanceSql} n`, c.entity, account))!.n as number
 
-async function quoteOf(c: Ctx, quote: string, state: string) {
-  const q = await c.db.must('QUOTE', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='trade_quote' AND state=?", quote, c.entity, state)
+async function quoteOf(c: Ctx, quote: string, ...states: string[]) {
+  const q = await c.db.must('QUOTE', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='trade_quote' AND state IN (SELECT value FROM json_each(?))", quote, c.entity, JSON.stringify(states))
   return { q, j: JSON.parse(q.data) as Row }
 }
 async function accountOf(c: Ctx, account: string) {
@@ -70,8 +70,9 @@ define({
   'trade.payment': {
     roles: ['finance'], input: { quote: id, kind: oneOf('transfer', 'qris', 'duitnow'), amount: int(1), reference: s(80, 4) },
     // Money for goods already sent clears the invoice. The rest is a deposit and stays a liability until dispatch.
+    // A quote is often closed once everything is sent, and the buyer pays weeks later.
     async run(c, i) {
-      const { q, j } = await quoteOf(c, i.quote, 'accepted'); c.at(j.location, 'finance')
+      const { q, j } = await quoteOf(c, i.quote, 'accepted', 'closed'); c.at(j.location, 'finance')
       const m = await c.db.must('PAYMENT_ROUTE', "SELECT id FROM merchant WHERE entity=? AND kind=? AND state='active'", c.entity, i.kind)
       const receivable = 'receivable:trade:' + j.account, owed = await balance(c, receivable), clears = Math.max(0, Math.min(owed, i.amount)), t = newId('tn'), d = await c.day(j.location)
       c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, receivable, owed)

@@ -54,6 +54,22 @@ test('R105 reserved parcels count against the credit limit', async () => {
   const acc = await account(t, 'ID', { credit_limit: 700000 }), q = await quote(t, 'ID', acc); await send(t, 'ID', q, [2])
   await refuses(send(t, 'ID', q, [1]), 'CREDIT_LIMIT'); const a = (await t.view('ID', 'finance', 'trade')).accounts.find((x: Row) => x.id === acc); assert.equal(a.room, 100000); assert.equal(a.reserved, 600000)
 })
+for (const m of markets) test(`${m}: a quote comes to what its parcels cost, and can still be paid after it is closed`, async () => {
+  const r = await open(); try {
+    const [unit, off] = m === 'ID' ? [300000, 250000] : [9000, 7000], acc = await account(r, m), q = await quote(r, m, acc, { tiers: [`${r.w[m].sku.S01}|4|${off}`] }), see = async () => (await r.view(m, 'finance', 'trade')).quotes.find((x: Row) => x.id === q)
+    const go = async (n: number) => { await send(r, m, q, [n]); const p = (await r.view(m, 'warehouse', 'trade')).parcels.find((x: Row) => x.state === 'reserved'); await r.do(m, 'warehouse', 'trade.dispatch', { parcel: p.id, evidence: 'Signed' }) }
+    assert.equal((await see()).total, off * 6); await go(2); assert.equal((await see()).total, unit * 2 + off * 4, 'two units went out before the lower price')
+    await go(3); await r.do(m, 'buyer', 'doc.move', { id: q, rev: (await see()).rev, to: 'closed', reason: 'The buyer wants no more' })
+    const owed = await r.account(m, 'receivable:trade:' + acc), shut = await see(); assert.equal(owed, unit * 2 + off * 3); assert.equal(shut.total, owed, 'a closed quote comes to what was taken'); assert.equal(shut.tax, owed - Math.round(owed * 10000 / (10000 + shut.lines[0].tax_bp)))
+    await refuses(send(r, m, q, [1]), 'QUOTE'); assert.deepEqual(await r.do(m, 'finance', 'trade.payment', { quote: q, kind: 'transfer', amount: owed, reference: 'LATE-1' }).then(x => [x.cleared, x.deposit]), [owed, 0]); assert.equal(await r.account(m, 'receivable:trade:' + acc), 0); assert.equal((await see()).paid, owed); await r.balanced()
+  } finally { await r.close() }
+})
+test('a quote that ran out comes to what was taken', async () => {
+  const r = await open(); try {
+    const q = await quote(r, 'ID', await account(r, 'ID')), total = async () => (await r.view('ID', 'finance', 'trade')).quotes.find((x: Row) => x.id === q).total
+    await send(r, 'ID', q, [2]); assert.equal(await total(), 1800000); r.now = T0 + 21 * DAY; assert.equal(await total(), 600000)
+  } finally { await r.close() }
+})
 test('R106 an expired quote needs repricing and old artwork approval does not carry over', async () => {
   const r = await open(); try {
     const acc = await account(r, 'MY'), q = await quote(r, 'MY', acc, { artwork: 'edition-2', artwork_ok: 'edition-1' }, false), same = await quote(r, 'MY', acc, { artwork_ok: 'edition-1' }, false)

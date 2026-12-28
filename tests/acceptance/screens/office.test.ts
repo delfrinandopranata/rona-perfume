@@ -64,3 +64,11 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   await d.getByLabel('From').selectOption(depot); await d.getByLabel('To', { exact: true }).selectOption({ index: 1 }); await d.getByRole('textbox').first().waitFor(); for (const box of await d.getByRole('textbox').all()) await box.fill('1')
   const said = await d.innerText(); assert.match(said, /1 × /); assert.ok(!said.includes(old.code), 'its units are not sent')
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: a closed quote still asks for its money and takes the payment`, async () => {
+  const p = await x.staff('finance', market, '/staff', size), q = { id: 'dc_closed', rev: 1, state: 'closed', expires: Date.now() + 9e8, expired: false, account: 'a', account_name: 'Example Hotel', location: 'l', partial: true, lead_days: 7, min_units: 1, sample_allowance: 0, artwork: 'one', artwork_ok: 'one', deposit: 0, paid: 100000, total: 700000, tax: 0, lines: [{ sku: 'k', label: 'Example', qty: 6, held: 0, reserved: 0, sent: 2, unit: 350000, tax_bp: 0, tiers: [] }] }
+  await setLang(p, 2); await p.route(/v1\/staff\/trade(\?|$)/, async (r: any) => r.fulfill({ json: { parcels: [], skus: [], accounts: [], quotes: [q] } }))
+  const focus = (label: string) => p.locator('main section', { has: p.getByRole('heading', { name: label, exact: true }) }).locator('p').first(), due = /600,?\.?000|6,?000\.00/
+  await p.goto(x.base + '/staff/trade'); await focus('Still to be paid by customers').waitFor(); assert.match(await focus('Still to be paid by customers').innerText(), due)
+  await p.goto(x.base + '/staff/trade/quotes/dc_closed'); await focus('Still to be paid').waitFor(); assert.match(await focus('Still to be paid').innerText(), due); assert.deepEqual(await sound(p, 'closed quote'), [])
+  await p.getByRole('button', { name: 'Record payment' }).click(); await dialog(p).getByLabel(/^Amount/).waitFor(); assert.match(await dialog(p).getByLabel(/^Amount/).inputValue(), due); assert.deepEqual(await sound(p, 'its payment'), [])
+})
