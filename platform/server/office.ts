@@ -111,6 +111,18 @@ export const office: Record<string, View> = {
       }
     }
   },
+  /** Sales by day and by product in the chosen days, beside the same number of days just before. Beyond a year there is nothing to compare with. The figures add up as in the report. */
+  trend: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), DAY = 86400000, n = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1, day = (at: number) => new Date(at).toISOString().slice(0, 10), before = n <= 366 ? { from: day(Date.parse(from) - n * DAY), to: day(Date.parse(from) - DAY) } : null, start = before?.from ?? from, w = within(c, reports, 'o.location'), wp = within(c, reports, 'p.location')
+      const rows = await c.db.all(`WITH x AS MATERIALIZED (SELECT o.day,l.sku,sum(l.fulfilled) units,sum(l.net*l.fulfilled/l.qty) sales FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id WHERE o.entity=? AND o.day BETWEEN ? AND ? AND l.fulfilled>0 AND ${w.sql} GROUP BY 1,2 UNION ALL SELECT day,sku,sum(qty),sum(sales) FROM (${tradeSales}${wp.sql} GROUP BY p.id) GROUP BY 1,2)
+        SELECT 'day' of,day key,sum(units) units,sum(sales) sales,0 units_before,0 sales_before FROM x WHERE day>=? GROUP BY day UNION ALL SELECT 'sku',sku,sum(CASE WHEN day>=? THEN units ELSE 0 END),sum(CASE WHEN day>=? THEN sales ELSE 0 END),sum(CASE WHEN day<? THEN units ELSE 0 END),sum(CASE WHEN day<? THEN sales ELSE 0 END) FROM x GROUP BY sku`, c.entity, start, to, ...w.args, c.entity, start, to, ...wp.args, from, from, from, from, from)
+      const sold = new Map(rows.filter(r => r.of === 'day').map(r => [r.key as string, r])), items = rows.filter(r => r.of === 'sku'), sum = (k: string) => items.reduce((a, r) => a + r[k], 0), lost = (r: Row) => r.sales - r.sales_before
+      const best = [...items].filter(r => r.sales > 0).sort((a, b) => b.sales - a.sales).slice(0, 20), fell = before ? [...items].filter(r => lost(r) < 0).sort((a, b) => lost(a) - lost(b)).slice(0, 20) : [], names = new Map((await c.db.all(`SELECT k.id,k.code,k.kind,k.volume_ul,s.name,${field} field FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.id IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set([...best, ...fell].map(r => r.key))]))).map(k => [k.id, k]))
+      const line = ({ of, key, ...r }: Row): Row => ({ ...names.get(key), ...r })
+      return { currency: c.actor.currency, from, to, before, open: to >= marketDay(c), units: sum('units'), sales: sum('sales'), units_before: sum('units_before'), sales_before: sum('sales_before'), days: n <= 366 ? Array.from({ length: n }, (_, i) => day(Date.parse(from) + i * DAY)).map(d => ({ day: d, units: sold.get(d)?.units ?? 0, sales: sold.get(d)?.sales ?? 0 })) : [], best: best.map(line), fell: fell.map(line) }
+    }
+  },
   /** What each campaign earned after returns, from the orders' own records. An order counts only when it carries the campaign's promotion or marketplace code. */
   campaigns: {
     wide: true, roles: ['marketing', 'finance', 'owner'], async run(c) {

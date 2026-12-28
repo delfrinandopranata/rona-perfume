@@ -1,4 +1,5 @@
 // Trade, books, filings, reports and launch: acceptance criteria of M27, M28 and M30 plus the reads their screens use.
+import { bars, change } from '../web/src/staff/finance/trend.ts'
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DAY } from '../server/core.ts'
@@ -330,4 +331,20 @@ test('an entry in the books names its order, lot or till, and only within its ow
     const lot = of('receive').find((e: Row) => e.lot === w.lot.S02); assert.match(lot.about, /Sela · /); assert.ok(of('receive').every((e: Row) => e.about && e.lot)); assert.match(of('cash')[0].about, / · /)
     const led = await t.view('ID', 'finance', 'ledger', { account: 'inventory', ym: entries[0].day.slice(0, 7) }); assert.ok(led.items.every((e: Row) => e.about)); assert.ok(!JSON.stringify((await t.view('MY', 'finance', 'books')).entries).includes(number))
   } finally { await t.close() }
+})
+
+test('sales are compared with the same number of days before, by day and by product, and add up as in the report', async () => {
+  const r = await open(); try {
+    const w = r.w.ID, one = await r.sale('ID', w.sku.S01, 2), old = await r.sale('ID', w.sku.S01), gone = await r.sale('ID', w.sku.P01), today = (await r.db.one('SELECT day FROM orders WHERE id=?', one.id))!.day as string, day = (n: number) => new Date(Date.parse(today) + n * 86400000).toISOString().slice(0, 10)
+    for (const [id, back] of [[old.id, -7], [gone.id, -8]] as const) await r.db.batch([r.db.q('UPDATE orders SET day=? WHERE id=?', day(back), id)])
+    const t = await r.view('ID', 'finance', 'trend', { from: day(-6), to: today }), rep = await r.view('ID', 'finance', 'report', { from: day(-6), to: today }), sum = (l: Row[], k: string) => l.reduce((a, x) => a + x[k], 0)
+    assert.deepEqual(t.before, { from: day(-13), to: day(-7) }); assert.equal(t.days.length, 7); assert.equal(t.days.at(-1).day, today); assert.equal(sum(t.days, 'sales'), sum(rep.lines, 'sales')); assert.equal(t.sales, sum(rep.lines, 'sales')); assert.equal(t.sales_before, sum((await r.view('ID', 'finance', 'report', t.before)).lines, 'sales')); assert(t.sales_before > 0)
+    assert.equal(t.best.length, 1); assert.deepEqual([t.best[0].id, t.best[0].units, t.best[0].units_before], [w.sku.S01, 2, 1]); assert.deepEqual(t.fell.map((x: Row) => [x.id, x.sales]), [[w.sku.P01, 0]]); assert(t.best[0].name && !('unit_cost' in t.best[0]))
+    assert.equal((await r.view('ID', 'manager', 'trend', { from: today, to: today })).units, 2); assert.equal((await r.view('MY', 'finance', 'trend')).sales, 0); const long = await r.view('ID', 'finance', 'trend', { from: '2020-01-01', to: today }); assert.equal(long.before, null); assert.deepEqual(long.days, []); assert.equal(long.units, 4)
+    await refuses(r.view('ID', 'cashier', 'trend'), 'FORBIDDEN'); await refuses(r.view('ID', 'finance', 'trend', { from: '2026-12-10', to: '2026-12-01' }), 'INPUT')
+  } finally { await r.close() }
+})
+test('long spans are drawn in weeks and nothing before gives no percentage', () => {
+  const days = Array.from({ length: 90 }, (_, i) => ({ day: new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10), units: 1, sales: 10 })), b = bars(days); assert.equal(b.length, 13); assert.deepEqual(b[0], { from: '2026-01-01', to: '2026-01-07', units: 7, sales: 70 }); assert.equal(b.at(-1)!.units, 6); assert.equal(bars(days.slice(0, 30)).length, 30); assert.deepEqual(bars([]), [])
+  assert.equal(change(5, 0), null); assert.equal(change(15, 10), 50); assert.equal(change(0, 10), -100)
 })
