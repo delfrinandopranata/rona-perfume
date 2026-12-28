@@ -213,7 +213,7 @@ define({
   'import.reject': { roles: ['channels'], place: async (i, c) => shopAt(c, (await c.db.one('SELECT connection FROM import_batch WHERE id=? AND entity=?', i.id, c.entity))?.connection ?? ''), input: { id, reason: s() }, async run(c, i) { await c.db.must('IMPORT', "SELECT 1 FROM import_batch WHERE id=? AND entity=? AND state='staged'", i.id, c.entity); c.add("UPDATE import_batch SET state='rejected' WHERE id=?", i.id) } },
 
   'statement.import': {
-    roles: ['finance', 'channels'], wide: true, input: { connection: id, ext: id, day, declared: int(-10000000000), lines: list(obj({ order: id, line: opt(id, ''), kind: s(40), amount: int(-10000000000) }), 300, 1) },
+    roles: ['finance', 'channels'], wide: true, input: { connection: id, ext: id, day, declared: int(-10000000000), lines: list(obj({ order: id, line: opt(id, ''), kind: s(40), amount: int(-10000000000) }), 1200, 1) },
     async run(c, i) {
       const conn = await connection(c, i.connection), digest = await sha(JSON.stringify([i.day, i.declared, i.lines])), all = await c.db.all('SELECT * FROM statement WHERE entity=? AND connection=? AND ext=? ORDER BY rev', c.entity, conn.id, i.ext)
       const again = all.find(x => x.digest === digest); if (again) return { id: again.id, repeat: true }
@@ -223,13 +223,17 @@ define({
       if (prev) c.add("UPDATE statement SET state='superseded' WHERE id=?", prev.id)
       c.add("INSERT INTO statement(id,entity,connection,ext,rev,digest,currency,net,declared,day,state) VALUES(?,?,?,?,?,?,?,?,?,?,'current')", st, c.entity, conn.id, i.ext, (prev?.rev ?? 0) + 1, digest, c.actor.currency, net, i.declared, i.day)
       const paidBefore = new Set((await c.db.all("SELECT DISTINCT l.order_id FROM statement_line l JOIN statement s ON s.id=l.statement WHERE s.entity=? AND s.connection=? AND s.state='current' AND s.ext<>? AND l.order_id IS NOT NULL", c.entity, conn.id, i.ext)).map(x => x.order_id))
+      const gross = new Map<string, number>(), rows: any[][] = [], gaps: any[][] = []; for (const l of i.lines) if (l.kind === 'item_gross') gross.set(l.order, (gross.get(l.order) ?? 0) + l.amount)
       i.lines.forEach((l: Row, n: number) => {
         const o = orders.get(l.order); let state = 'matched', note = o && paidBefore.has(o.order_id) ? 'late adjustment' : '', acct = feeAccounts[l.kind]
         if (l.kind === 'item_gross') acct = rec
-        if (l.kind === 'platform_reimbursement') { const gross = i.lines.filter((x: Row) => x.order === l.order && x.kind === 'item_gross').reduce((a: number, x: Row) => a + x.amount, 0); if (o && gross + l.amount <= o.total) acct = rec; else { acct = 'suspense'; state = 'open'; note = 'Subsidy already inside the gross amount' } }
+        if (l.kind === 'platform_reimbursement') if (o && (gross.get(l.order) ?? 0) + l.amount <= o.total) acct = rec; else { acct = 'suspense'; state = 'open'; note = 'Subsidy already inside the gross amount' }
         if (!acct) { acct = 'suspense'; state = 'open'; note = 'Unknown line type' } if (!o) { state = 'open'; note ||= 'Order not found' }
-        put(acct, -l.amount); c.add('INSERT INTO statement_line(statement,n,ext_order,ext_line,kind,amount,order_id,state,note) VALUES(?,?,?,?,?,?,?,?,?)', st, n + 1, l.order, l.line, l.kind, l.amount, o?.order_id ?? null, state, note); if (state === 'open') variance(c, 'statement_line', `${conn.id}:${i.ext}:${n + 1}`, l.amount, note, i.day)
+        put(acct, -l.amount); rows.push([n + 1, l.order, l.line, l.kind, l.amount, o?.order_id ?? null, state, note]); if (state === 'open') gaps.push([newId('va'), `${conn.id}:${i.ext}:${n + 1}`, l.amount, note])
       })
+      // One statement for all lines: a report of a busy month has more of them than one request may send one by one.
+      c.add(`INSERT INTO statement_line(statement,n,ext_order,ext_line,kind,amount,order_id,state,note) SELECT ?1,${[0, 1, 2, 3, 4, 5, 6, 7].map(k => `json_extract(value,'$[${k}]')`).join(',')} FROM json_each(?2)`, st, JSON.stringify(rows))
+      if (gaps.length) c.add("INSERT INTO variance(id,entity,kind,ref,amount,currency,state,note,due,at,day) SELECT json_extract(value,'$[0]'),?1,'statement_line',json_extract(value,'$[1]'),json_extract(value,'$[2]'),?2,'open',json_extract(value,'$[3]'),CAST(?3 AS INTEGER),CAST(?4 AS INTEGER),?5 FROM json_each(?6) WHERE true ON CONFLICT(entity,kind,ref) DO UPDATE SET amount=excluded.amount,state='open',note=excluded.note,day=excluded.day", c.entity, c.actor.currency, c.now + 7 * 86400000, c.now, i.day, JSON.stringify(gaps))
       put('clearing:marketplace', net)
       if (prev) for (const x of await c.db.all('SELECT jl.account,sum(jl.amount) n FROM journal j JOIN journal_line jl ON jl.journal=j.id WHERE j.entity=? AND j.ref IN (SELECT \'statement:\'||id FROM statement WHERE entity=? AND connection=? AND ext=?) GROUP BY jl.account', c.entity, c.entity, conn.id, i.ext)) put(x.account, -x.n)
       post(c, i.day, 'statement:' + st, prev ? 'Restated payout difference' : 'Marketplace payout', Object.entries(total))
@@ -238,7 +242,7 @@ define({
     }
   },
   'bank.import': {
-    roles: ['finance'], wide: true, input: { account: id, rows: list(obj({ reference: s(80), amount: int(-10000000000), day }), 200, 1) },
+    roles: ['finance'], wide: true, input: { account: id, rows: list(obj({ reference: s(160), amount: int(-10000000000), day }), 200, 1) },
     // A bank writes the same words on every monthly fee, so a line is the same one only if its day and amount agree too. The first line keeps the plain reference. Others get a hidden tail with their day, amount and count, which is the same each time the file is loaded.
     async run(c, i) {
       // A line stays for good, so a year typed wrong is refused here. A bank may name a day a little ahead.
