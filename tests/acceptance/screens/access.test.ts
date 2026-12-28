@@ -44,3 +44,13 @@ test('[R117] a phone held sideways shows the whole page', { timeout: 120000 }, a
     assert(wide <= 0, `${to} is ${wide} px too wide`); assert(bars < 160, `${to}: ${bars} px of 320`); await p.context().close()
   }
 })
+test('[R117] every link, button and field on a phone is as large as a finger', { timeout: 120000 }, async () => {
+  for (const [who, to] of [['buyer', '/staff/fragrances'], ['finance', '/staff/prices'], ['owner', '/staff/setup'], ['buyer', '/staff/partners'], ['cashier', '/staff/till']] as const) {
+    const p = await x.staff(who, 'ID', to, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }); await p.locator('main h1').first().waitFor(); await p.locator('main :is(table, form, button, li a)').first().waitFor()
+    const small = await p.evaluate(() => [...document.querySelectorAll('a[href],button,summary,select,textarea,input:not([type=hidden])')].flatMap(e => {
+      const box = (/checkbox|radio|file/.test((e as HTMLInputElement).type) && e.closest('label') || e).getBoundingClientRect()
+      return box.width > 1 && !e.closest('.sr-only') && (box.width < 43.5 || box.height < 43.5) ? [`${Math.round(box.width)}x${Math.round(box.height)} ${e.outerHTML.slice(0, 90)}`] : []
+    }))
+    assert.deepEqual(small, [], to); await p.context().close()
+  }
+})
