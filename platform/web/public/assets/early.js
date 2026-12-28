@@ -4,7 +4,7 @@
   // The scents a first visit most often opens on. A wrong or missing line costs time, never correctness: the catalogue decides what is shown.
   const known = { pagi: 'fresh', sela: 'floral', bara: 'woody' }
   let kept = null; try { kept = localStorage.getItem('rona.market.v1') } catch { /* storage is off */ }
-  const at = /^\/(id|my)\/(?:id|ms|en)(?:\/(\w+)(?:\/([\w-]+))?)?\/?$/.exec(location.pathname) ?? (location.pathname === '/' ? ['', /MY/.test(kept ?? '') ? 'MY' : 'ID'] : null); if (!at) return
+  const at = /^\/(id|my)\/(?:id|ms|en)(?:\/(\w+)(?:\/([\w-]+))?)?\/?$/.exec(location.pathname) ?? (location.pathname === '/' ? ['', /MY/.test(kept ?? '') ? 'MY' : 'ID'] : null); if (!at || location.search === '?size=vial') return
   const home = !at[2], slug = home ? 'pagi' : at[2] === 'scent' ? at[3] : undefined; let asking = ''
   // The same address and sizes as Bottle in shop/stage.tsx, so the browser uses one download for both.
   const sizes = home ? '(min-width: 1024px) 34vw, 60vw' : '(min-width: 1024px) 40vw, 60vw', file = family => '/assets/scent/bottle-' + family, set = family => `${file(family)}-480.webp 480w, ${file(family)}.webp 998w`
