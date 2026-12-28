@@ -18,6 +18,10 @@ interface Job {
 const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier']
 /** Nobody holds this care request (d.id), review or routine (d.name): it names no one, or someone who left or no longer works there. */
 export const unheld = (kind: 'care' | 'issue' | 'routine', d = 'd') => `NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.entity=${d}.entity AND w.${kind === 'care' ? 'id' : 'name'}=json_extract(${d}.data,'$.owner') AND w.state='active' AND g.role IN (${kinds[kind].write.map(r => `'${r}'`)})${kind === 'care' ? ` AND g.location IN ('*',json_extract(${d}.data,'$.location'))` : ''})`
+/** Whether somebody who receives visitors in this store (location) has this account (staff). */
+export const receives = (staff: string, location: string) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state='active' AND g.role IN ('adviser','manager') AND g.location IN ('*',${location}))`
+/** An open visit (s) stays on the screen this long while nobody said whether the guest came. */
+export const unanswered = 7 * DAY
 /** An open shift (s) that its cashier will not close by now: it is from an earlier day, or they left or no longer hold a till there. */
 export const leftOpen = (today: string) => `(s.day<${today} OR NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=s.staff AND w.state='active' AND g.role IN ('cashier','manager') AND g.location IN ('*',s.location)))`
 /** Whether this person opened or counted the shift (s), also with another account. */
@@ -43,7 +47,9 @@ export const jobs: Job[] = [
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   // Cash leaves a drawer, so only people with a till can pay it out.
   { id: 'payback', href: '/staff/till', who: ['cashier', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
-  { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts BETWEEN ?2-${DAY} AND ?2+${DAY / 2}`, late: 's.starts<?2-3600000' },
+  { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>?2-${unanswered} AND s.starts<=?2+${DAY / 2}`, late: 's.starts<?2-3600000' },
+  { id: 'host', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.state='open' AND s.starts>?2 AND NOT ${receives('s.operator', 's.location')}`, late: `s.booked>0 AND s.starts<?2+${DAY}` },
+  { id: 'refill', href: '/staff/visits?part=refills', who: ['adviser', 'manager'], from: "doc d WHERE d.entity=?1 AND d.kind='refill_job' AND d.state IN ('open','working')", late: `d.updated<?2-${DAY}`, since: 'd.updated' },
   { id: 'care', href: '/staff/care', who: ['care', 'manager', 'adviser'], place: "json_extract(d.data,'$.location')", from: `doc d WHERE d.entity=?1 AND d.kind='care' AND d.state<>'closed' AND (${mine}=?4 OR ${unheld('care')})`, late: past },
   { id: 'rma', href: '/staff/returns', who: ['cashier', 'manager', 'warehouse'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='requested'", late: 'r.due<?2', since: 'r.at' },
   { id: 'inspect', href: '/staff/returns', who: ['manager', 'safety'], place: "COALESCE((SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1),o.location)", from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received'", late: 'r.due<?2', since: 'r.at' },

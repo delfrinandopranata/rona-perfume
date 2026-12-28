@@ -18,7 +18,7 @@ import { asTable, markOf, pastLines, withPast } from './archive.ts'
 import { isMonth, marketDay, outgoing } from './commands/finance.ts'
 import { channelViews } from './channel-views.ts'
 import { asksOf } from './asks.ts'
-import { todo, unheld } from './today.ts'
+import { todo, unheld, receives, unanswered } from './today.ts'
 
 /** `wide` marks company figures: a role that is limited to named stores does not open them. */
 export type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -278,14 +278,14 @@ export const views: Record<string, View> = {
   },
   recalls: { roles: ['safety', 'owner', 'manager'], run: async c => ({ items: await c.db.all('SELECT r.*,(SELECT code FROM lot WHERE id=r.lot) lot_code,(SELECT count(*) FROM recall_item WHERE recall=r.id AND (state=\'open\' OR decision=\'\')) open,(SELECT count(*) FROM recall_item WHERE recall=r.id AND state=\'unreachable\') unreachable FROM recall r WHERE entity=? ORDER BY at DESC', c.entity) }) },
   recall: { roles: ['safety', 'owner', 'manager'], async run(c, p) { const r = await c.db.must('RECALL', 'SELECT r.*,l.code lot_code FROM recall r JOIN lot l ON l.id=r.lot WHERE r.id=? AND r.entity=?', p.id, c.entity); return { ...r, items: await c.db.all("SELECT i.*,o.number,l.code lot_code,n.origin,n.shop FROM recall_item i LEFT JOIN connection n ON i.kind='listing' AND n.id=substr(i.target,1,instr(i.target,'/')-1) LEFT JOIN orders o ON o.id=i.target AND i.kind IN ('order','contact') LEFT JOIN lot l ON i.kind='lot' AND l.id=substr(i.target,1,instr(i.target,'@')-1) WHERE i.recall=? ORDER BY i.kind,i.target", r.id) } } },
-  /** Store visits from yesterday on, or of one chosen day, however long ago. A schedule too full for one answer ends before the first time whose guests are missing, and says so. */
+  /** Store visits from yesterday on, older ones of this week that still wait for an answer, or those of one chosen day, however long ago. A schedule too full for one answer ends before the first time whose guests are missing, and says so. */
   visits: {
     roles: ['adviser', 'manager', 'care'], async run(c, p) {
-      const f = scoped(c, ['adviser', 'manager', 'care'], 's.location'), day = /^\d{4}-\d\d-\d\d$/.test(p.day ?? '') ? Date.parse(p.day!) || 0 : 0, from = day ? day - 9 * 3600000 : c.now - DAY + 1, to = day ? day + 17 * 3600000 : Number.MAX_SAFE_INTEGER
+      const f = scoped(c, ['adviser', 'manager', 'care'], 's.location'), day = /^\d{4}-\d\d-\d\d$/.test(p.day ?? '') ? Date.parse(p.day!) || 0 : 0, from = day ? day - 9 * 3600000 : c.now - unanswered + 1, whole = day ? from : c.now - DAY + 1, to = day ? day + 17 * 3600000 : Number.MAX_SAFE_INTEGER
       // Naming both services lets the index find the times. Without it every visit ever held would be read.
-      const where = `s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>=?2 AND s.starts<?3 AND (?4='' OR s.location=?4) AND (${f.sql.replace('?', '?5')})`, args = [c.entity, from, to, p.at ?? '', f.arg]
-      const [slots, guests] = await Promise.all([c.db.all(`SELECT s.*,l.name store,l.tz FROM slot s INDEXED BY slot_time CROSS JOIN location l ON l.id=s.location WHERE ${where} AND (s.state='open' OR EXISTS(SELECT 1 FROM booking b WHERE b.slot=s.id)) ORDER BY s.starts LIMIT 1000`, ...args),
-        c.db.all(`SELECT b.id,b.slot,b.name,b.state,s.starts FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE ${where} ORDER BY s.starts,b.at LIMIT 401`, ...args)])
+      const where = `s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>=?2 AND s.starts<?3 AND (?4='' OR s.location=?4) AND (${f.sql.replace('?', '?5')}) AND (s.starts>=?6 OR EXISTS(SELECT 1 FROM booking b WHERE b.slot=s.id AND b.state='confirmed'))`, args = [c.entity, from, to, p.at ?? '', f.arg, whole]
+      const [slots, guests] = await Promise.all([c.db.all(`SELECT s.*,l.name store,l.tz,(SELECT name FROM staff w WHERE w.id=s.operator) host,s.state='open' AND s.starts>?7 AND NOT ${receives('s.operator', 's.location')} unheld FROM slot s INDEXED BY slot_time CROSS JOIN location l ON l.id=s.location WHERE ${where} AND (s.state='open' OR EXISTS(SELECT 1 FROM booking b WHERE b.slot=s.id)) ORDER BY s.starts LIMIT 1000`, ...args, c.now),
+        c.db.all(`SELECT b.id,b.slot,b.name,CASE WHEN b.missed=1 THEN 'missed' ELSE b.state END state,s.starts FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE ${where} ORDER BY s.starts,b.at LIMIT 401`, ...args)])
       const end = Math.min(guests.length > 400 ? guests[400]!.starts : Infinity, slots.length === 1000 ? slots[999]!.starts : Infinity)
       return { slots: slots.filter(s => s.starts < end), bookings: await Promise.all(guests.filter(b => b.starts < end).map(async ({ starts, ...b }) => ({ ...b, name: await unseal(c.env, 'contact', b.name) }))), cut: end < Infinity }
     }

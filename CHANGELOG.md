@@ -9,6 +9,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - An order and a customer's profile show what the customer asked, with its date and a link to the request.
 - A manager can count and close a till that someone else left open: one from an earlier day, or one of a cashier who left or changed stores. It shows on the manager's start page. Someone who neither opened nor counted the till approves a difference. Before, such a till stayed blocked and its month could not be closed.
 - An owner or administrator can make a new sign-in link for a person whose invitation or recovery link ran out or got lost. The earlier link stops working at once.
+- A booked guest can be moved to another free time. The booking and the guest's key stay the same.
+- A guest who did not come can be marked with one press, which frees the place. It can be taken back while the place is free.
+- Refills that nobody finished show on the start page of advisers and managers.
 
 ### Fixed
 
@@ -21,6 +24,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A request of someone who has left or lost the access says so and can only be rejected. Before, approving it was refused without telling what to do. A request that nobody else can answer names the roles that a second person needs.
 - Whoever asked for something always hears that it was rejected or ran out, also when many others asked since.
 - A routine whose owner left is marked as nobody's and can be taken on with one press. Overdue routines come first.
+- A visit time whose adviser left or changed stores says so, shows on the start page, and gets someone else with one press. Before, guests kept booking it and nobody was told.
+- Only someone who receives visitors in that store can be put on a visit time, and only once for each hour.
+- A visit without an answer stays on the start page and in the schedule for a week. Before, it vanished after a day.
+- A time that has just begun can still be withdrawn from the screen. A refill without a passed inspection says what is missing instead of offering a button that is refused.
 - On a phone, a title of two lines no longer runs into the line below it.
 
 ## [0.30.0] - 2026-12-28

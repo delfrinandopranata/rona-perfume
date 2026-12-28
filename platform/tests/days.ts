@@ -10,6 +10,7 @@ import { banked, varianceMonth } from '../server/commands/shared.ts'
 import { sweep } from '../server/jobs.ts'
 import { giftValueCode } from '../server/gift-value.ts'
 import { creditCode } from '../server/books.ts'
+import * as pub from '../server/public.ts'
 import { applyImport } from '../server/commands/channels.ts'
 
 const draw = (seed: number) => () => { seed = seed + 0x6d2b79f5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
@@ -45,6 +46,8 @@ const rules: Record<string, string> = {
   'the money on its way to the bank is what the payout papers say': `SELECT * FROM (SELECT (SELECT COALESCE(sum(net),0) FROM statement WHERE entity=?1 AND state='current')-(SELECT COALESCE(sum(m.amount),0) FROM bank_match m JOIN bank_entry b ON b.id=m.bank WHERE b.entity=?1 AND m.kind='statement')+(SELECT COALESCE(sum(m.amount),0) FROM bank_offset m JOIN bank_entry b ON b.id=m.bank WHERE b.entity=?1) waiting,
     (SELECT COALESCE(sum(l.amount),0) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND l.account='clearing:marketplace') booked) WHERE waiting<>booked`,
   'the running totals match the entries': "SELECT r.key,r.period FROM running r WHERE r.entity=?1 AND r.kind='ledger' AND r.amount<>(SELECT COALESCE(sum(l.amount),0) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND l.account=r.key AND substr(j.day,1,7)=r.period)",
+  'a visit counts its guests': "SELECT s.id,s.booked FROM slot s WHERE s.entity=?1 AND (s.booked>s.capacity OR s.booked<>(SELECT count(*) FROM booking b WHERE b.slot=s.id AND b.state<>'cancelled') OR (s.state='withdrawn' AND s.booked>0))",
+  'a refill takes its liquid from stock once': "SELECT d.id FROM doc d WHERE d.entity=?1 AND d.kind='refill_job' AND (SELECT count(*) FROM movement m WHERE m.ref=d.id)<>(CASE WHEN d.state='ready' OR (d.state='closed' AND EXISTS(SELECT 1 FROM movement m WHERE m.ref=d.id)) THEN 1 ELSE 0 END)",
   'a credit is used by at most one live order': "SELECT used_order FROM benefit WHERE entity=?1 AND state='redeemed' AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.id=benefit.used_order AND o.state IN ('open','held','done'))"
 }
 const lastMonth = (day: string) => new Date(Date.parse(day.slice(0, 7) + '-01') - 86400000).toISOString().slice(0, 7)
@@ -67,7 +70,11 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   const own = report.lines.filter((x: Row) => x.channel !== 'trade'); if (!margin.partial) for (const g of ['store', 'house', 'cohort', 'sku']) { same(`units in the report and in the margin by ${g}`, sum(own, 'units'), sum(margin[g], 'units')); same(`margin by ${g} and by store`, sum(margin[g], 'margin'), sum(margin.store, 'margin')); same(`margin by ${g} and its parts`, sum(margin[g], 'margin'), sum(margin[g], 'sales') - sum(margin[g], 'cost') + sum(margin[g], 'fees')) }
   for (const a of books.accounts) { const l = await see('ledger', { account: a.account, limit: '300' }); if (!l.more) same(`${a.account} in the month and in its ledger`, a.balance, l.opening + sum(l.items, 'amount')) }
   const booked = sum(books.accounts.filter((a: Row) => a.account === 'cogs'), 'balance'), trade = sum(report.lines.filter((x: Row) => x.channel === 'trade'), 'cost')
-  if (!margin.partial) same('cost of the goods that stayed with buyers in the margin and in the books', sum(margin.store, 'cost') + trade, booked)
+  if (!margin.partial) {
+    // A refill uses liquid without a sale, so its cost is in the books and in no margin.
+    const poured = (await t.db.one("SELECT COALESCE(sum(l.amount),0) n FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=? AND j.ref LIKE 'refill:%' AND l.account='cogs'", w.entity))!.n as number
+    same('cost of the goods that stayed with buyers in the margin and in the books', sum(margin.store, 'cost') + trade + poured, booked)
+  }
   same('sales without tax in the report and in the books', sum(report.lines, 'sales') - sum(report.lines, 'tax'), -sum(books.accounts.filter((a: Row) => ['revenue', 'revenue:trade'].includes(a.account)), 'balance'))
   const pay = await see('settlements'), at = (test: (a: string) => boolean) => sum(books.accounts.filter((a: Row) => test(a.account)), 'balance')
   same('what marketplaces owe on the payout screen and in the books', pay.owed, at(a => a.startsWith('receivable:') && !a.startsWith('receivable:trade:')))
@@ -134,6 +141,10 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
     const x = await own2('docs', 'manager', { kind, n: '1000' }), live = (x.items as Row[]).filter(r => r.state !== 'closed'), me2 = w.who.manager!, own = (r: Row) => kind === 'care' ? r.data.owner === me2.staff : r.data.owner === me2.name
     same(`open and late ${kind} above the list and in it`, [x.sums.open, x.sums.late, x.sums.unheld], [live.length, live.filter(r => r.data.due && r.data.due < day).length, live.filter(r => r.unheld).length]); await is('manager', kind, live, r => r.unheld || own(r))
   }
+  // Visits: who is still expected, who has nobody to receive them, and the refills that wait.
+  const diary = await own2('visits', 'adviser'), when = new Map((diary.slots as Row[]).map(s => [s.id, s.starts as number])), fills = await own2('docs', 'adviser', { kind: 'refill_job', n: '1000' })
+  if (!diary.cut) { await is('adviser', 'visit', diary.bookings, r => r.state === 'confirmed' && when.get(r.slot)! <= t.now + 43200000); await is('adviser', 'host', diary.slots, r => r.unheld); for (const s of diary.slots as Row[]) same(`guests of ${s.id} and the places taken`, (diary.bookings as Row[]).filter(b => b.slot === s.id && ['confirmed', 'attended'].includes(b.state)).length, s.booked) }
+  await is('adviser', 'refill', fills.items, r => ['open', 'working'].includes(r.state))
   // Customers: the list, the profile and the membership figures.
   const people = (await own2('customers', 'finance').catch(() => own2('customers', 'care'))).items as Row[], club = await own2('membership', 'finance'), n0 = await n("SELECT count(*) n FROM customer WHERE entity=? AND state<>'erased'")
   if (people.length === n0) same('points of all customers on the list and in the membership', sum(people, 'points'), club.balance)
@@ -196,6 +207,8 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
   const buyer = await t.approve(m, 'buyer', 'finance', 'trade_account', '', { legal_name: 'Fictional Hotel', territories: [m], rights: 'Gifts for guests', credit_limit: cash(20000), contact: 'Fictional', expires: '2027-06-01' })
   const quote = await t.approve(m, 'buyer', 'finance', 'trade_quote', '', { account: buyer, location: w.store, lines: ['S01', 'S02', 'P01'].map((k, i) => `${w.sku[k]}|60|${cash(301 - i * 7) + 1}`), tiers: ['S01', 'S02'].map(k => `${w.sku[k]}|9|${cash(250) + 3}`), min_units: 1, deposit: cash(400), lead_days: 7, sample_allowance: 0, artwork: 'edition-1', partial: true, expires: '2027-01-09' })
   await t.do(m, 'buyer', 'trade.accept', { quote, rev: 1, artwork: 'edition-1', evidence: 'Signed proof' })
+  await t.approve(m, 'manager', 'safety', 'refill', w.sku.S01, { market: m, manufacturer_ok: true, process: 'Example', safety_ok: true, location: w.store, evidence: ['Example'], expires: '2027-06-01' })
+  const liquid = (await t.do(m, 'warehouse', 'lot.receive', { location: w.store, sku: w.sku.R01, code: 'LIQUID', ownership: 'own', unit_cost: 3, expiry: '2028-06-01', good: 400, damaged: 0 })).id as string; await file(liquid, true); await t.do(m, 'safety', 'lot.release', { id: liquid, reason: 'Complete' })
   const acts: [number, string, () => Promise<unknown>][] = [
     [12, 'till sale', async () => {
       const sh = await drawer(), l = lines(), credit = rnd() < .15 ? await one("SELECT id FROM benefit WHERE entity=? AND state='granted'") : null, code = credit ? await creditCode(t.env, credit.id) : undefined
@@ -231,6 +244,20 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
     // The cashier leaves, now and then with an open till, and somebody new takes the job.
     [.6, 'cashier leaves', async () => { await go('owner', 'staff.suspend', { id: w.who.cashier.staff, reason: 'Left' }); w.who.cashier = await staff(t.env, w.entity, `new-${nth}`, [['cashier', w.store]], t.now) }],
     [4, 'count a left till', async () => { const s = ((await t.view(m, 'manager', 'shifts')).items as Row[]).find(x => x.left_open); if (s) await go('manager', 'shift.close', { shift: s.id, counted: s.float_amount + (rnd() < .5 ? int(0, 5) : 0) }) }],
+    // Visits, from the hours that open to the guest who comes, moves, cancels or stays away. An adviser leaves now and then.
+    [4, 'open hours', async () => { const first = Math.ceil(t.now / 3600000) * 3600000 + int(0, 30) * 3600000, base = { location: w.store, service: rnd() < .8 ? 'consultation' : 'refill', langs: '0,2', operator: w.who[pick(['adviser', 'manager'])].staff, capacity: int(1, 3) }; rnd() < .5 ? await go('manager', 'slot.save', { ...base, starts: first }) : await go('adviser', 'slot.load', { ...base, minutes: 60, starts: [0, 1, 2].map(x => first + x * 3600000) }) }],
+    [9, 'book a visit', async () => { const s = await one(`SELECT * FROM slot WHERE entity=? AND state='open' AND starts>${t.now - 1800000}`); if (!s) return; if (rnd() < .5) await go('care', 'booking.make', { slot: s.id, name: 'Guest ' + nth }); else { log.push('web books ' + s.id); await pub.book(t.env, { slot: s.id, name: 'Web guest', secret: `visit-${seed}-${++nth}`.padEnd(40, 'x') }, '9.9.9.' + nth % 250, t.now) } }],
+    [8, 'answer a visit', async () => { const b = await one(`SELECT b.* FROM booking b JOIN slot s ON s.id=b.slot WHERE b.entity=? AND b.state='confirmed' AND s.starts<=${t.now}`); if (b && rnd() < .9) await go('adviser', rnd() < .7 ? 'booking.attend' : 'booking.missed', { id: b.id }) }],
+    [2, 'take a visit back', async () => { const b = await one("SELECT * FROM booking WHERE entity=? AND (state='attended' OR missed=1)"); if (b) await go('adviser', b.missed ? 'booking.missed' : 'booking.attend', { id: b.id, undo: true }) }],
+    [4, 'move a visit', async () => { const b = await one("SELECT * FROM booking WHERE entity=? AND state='confirmed'"), s = await one(`SELECT * FROM slot WHERE entity=? AND state='open' AND starts>${t.now}`); if (b && s) await go('care', 'booking.move', { id: b.id, slot: s.id }) }],
+    [3, 'cancel a visit', async () => { const b = await one("SELECT * FROM booking WHERE entity=? AND state='confirmed'"); if (!b) return; await go('care', 'booking.cancel', { id: b.id, reason: 'Called' }) }],
+    [2, 'change hours', async () => { const s = await one(`SELECT * FROM slot WHERE entity=? AND state='open' AND starts>${t.now}`); if (!s) return; rnd() < .4 ? await go('manager', 'slot.drop', { id: s.id, booked: s.booked, reason: 'Ill' }) : await go('manager', 'slot.save', { id: s.id, location: s.location, service: s.service, starts: s.starts, langs: s.langs, operator: w.who[pick(['adviser', 'manager'])].staff, capacity: int(1, 3) }) }],
+    [.8, 'adviser leaves', async () => { await go('owner', 'staff.suspend', { id: w.who.adviser.staff, reason: 'Left' }); w.who.adviser = await staff(t.env, w.entity, `guide-${nth}`, [['adviser', w.store]], t.now) }],
+    [4, 'refill', async () => {
+      const j = rnd() < .6 ? await one("SELECT * FROM doc WHERE entity=? AND kind='refill_job' AND state IN ('open','working')") : null
+      if (j) return rnd() < .25 ? await go('adviser', 'doc.move', { id: j.id, rev: j.rev, to: 'closed', reason: 'Stopped halfway' }) : await go('adviser', 'refill.finish', { job: j.id, rev: j.rev, location: w.store, pass: true, reason: 'Sealed' })
+      await go('adviser', 'doc.save', { kind: 'refill_job', subject: 'fill-' + nth, data: { sku: w.sku.S01, bottle_brand: 'own', bottle_ml: 30, condition: 'good', owner_confirmed: true, source_lot: liquid, bottle_lot: 'B' + nth, measured_ul: 30000 - int(0, 2000), loss_ul: int(0, 900), inspection: rnd() < .8 ? 'pass' : 'fail', variance_note: rnd() < .8 ? 'Spill' : '' } })
+    }],
     [1, 'late till fix', async () => { const s = await one("SELECT * FROM shift WHERE entity=? AND state='sealed'"); if (s) await go('finance', 'shift.adjust', { shift: s.id, amount: int(1, 9) * (rnd() < .5 ? -1 : 1), reason: 'Found' }) }],
     [6, 'receive goods', async () => { const k = pick(sellable.filter(x => x !== 'D01')), own = !k.startsWith('P'), lent = !own && rnd() < .7, good = int(0, 40); const r = await go('warehouse', 'lot.receive', { location: place(), sku: w.sku[k], code: 'L-' + nth, ownership: own ? 'own' : lent ? 'consignment' : 'purchased', ...(own ? {} : { supplier: w.house[k === 'P01' ? 'ember' : 'veil'] }), unit_cost: cash(int(1, 300)) + int(0, 9), expiry: rnd() < .2 ? new Date(Date.now() + int(-5, 29) * 86400000).toISOString().slice(0, 10) : '2028-06-01', good, damaged: good ? int(0, 2) : 1 }); if (rnd() < .9) { await file(r.id, own); await go('safety', 'lot.release', { id: r.id, reason: 'Complete' }) } }],
     [1, 'hold lot', async () => { const l = await lot(); if (l) await go('safety', 'lot.hold', { id: l.id, reason: 'Check' }) }],
