@@ -4,8 +4,8 @@ import type { ReactNode } from 'react'
 import { date, fromWall, homeZone, money, num, volume } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
-import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderOf, priceLines, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
-import type { BankMap, Cell, Goods, GoodsMap, Left, Order, PayMap, Priced, SaleMap, Sheet } from './report.ts'
+import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, priceLines, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
+import type { BankMap, Cell, Goods, GoodsMap, Left, Order, PayMap, Priced, SaleMap, Sheet, Wish } from './report.ts'
 
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
 /** The file, its sheet and the row with the column names. */
@@ -142,4 +142,14 @@ export function PriceColumns({ data, items, currency, name, onRows }: { data: Lo
     {set && <p className="font-bold">{t('rp.prices', { n: num(got.changes.length), same: num(got.same) })}</p>}
     {got.changes.length > 0 && <Table caption={t('rp.far')} rows={[...got.changes].sort((a, b) => far(b) - far(a)).slice(0, 10)} id={c => c.id} cols={[{ at: 'lead', head: t('f.name'), cell: c => name(c.id) }, { at: 'note', head: t('rp.was'), cell: c => c.now ? money(c.now, currency) : t('none') }, { at: 'side', head: t('f.price'), num: true, cell: c => <b>{money(c.amount, currency)}</b> }]} />}
     <LeftOut left={got.left} ok={ok} onOk={setOk} /></>
+}
+/** An order sheet: product, quantity and, where it has one, the cost. */
+export function OrderColumns({ data, items, currency, onRows }: { data: Loaded; items: { id: string; code: string }[]; currency: string; onRows: (r: { lines: Wish[]; ready: boolean; head: string[]; map: unknown }) => void }) {
+  const { rows, from, head } = data, [map, setMap] = useState({ code: -1, units: -1, cost: -1 }), [ok, setOk] = useState(false), put = (o: Partial<typeof map>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
+  useEffect(() => { setOk(false); setMap(recall<typeof map>('order', head) ?? { code: suggest(head, /\b(sku|kode|kod|code)\b/i), units: suggest(head, /qty|jumlah|bilangan|kuantiti|quantity|units/i), cost: suggest(head, /biaya|modal|kos|cost|harga|price/i) }) }, [data])
+  const set = map.code >= 0 && map.units >= 0, got = useMemo(() => set ? orderLines(rows, from, map, items, currency) : { lines: [], left: [], skipped: 0 }, [data, map, set, items, currency]), many = got.lines.length > 300, ready = set && got.lines.length > 0 && !many && (ok || !got.left.length)
+  useEffect(() => onRows({ lines: got.lines, ready, head, map }), [got, ready])
+  return <><div className="grid gap-4 sm:grid-cols-3"><Column label={t('rp.code')} head={head} value={map.code} onChange={code => put({ code })} /><Column label={t('f.ordered')} head={head} value={map.units} onChange={units => put({ units })} /><Column label={t('f.unit_cost')} head={head} value={map.cost} onChange={cost => put({ cost })} optional /></div>
+    {set && <p className="font-bold">{t('rp.wishes', { n: num(got.lines.length), units: num(got.lines.reduce((a, l) => a + l.ordered, 0)), skipped: num(got.skipped) })}</p>}
+    {many && <Notice tone="bad">{t('rp.toolong', { max: num(300) })}</Notice>}<LeftOut left={got.left} ok={ok} onOk={setOk} /></>
 }

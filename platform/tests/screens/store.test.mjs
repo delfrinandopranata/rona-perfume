@@ -188,7 +188,16 @@ test('a price list shows the largest changes before it is used', async () => {
   await button(f, 'Bring in a price list').click(); const d = dialog(f); await d.locator('input[type=file]').setInputFiles({ name: 'prices.csv', mimeType: 'text/csv', buffer: Buffer.from(`SKU,Harga\nS03,${((was + 1000) / 100).toFixed(2)}\n`) })
   await see(d, '1 prices change, 0 stay the same.'); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/prices.png' })
   await fill(d, { Reason: 'January list' }); await button(d, 'Bring in a price list').click(); await see(d, '1 prices are set.'); assert.equal((await api(f, 'prices')).items.find(x => x.code === 'S03').prices[0].amount, was + 1000)
-  await f.evaluate(async ({ sku, amount }) => fetch('/api/v1/staff/do/price.set', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sku, amount, reason: 'Back' }) }), { sku: k.id, amount: was })
+  await post(f, 'staff/do/price.set', { sku: k.id, amount: was, reason: 'Back' })
+})
+test('a purchase order is filled in from a sheet, and only what is missing stays open', async () => {
+  const b = await as('buyer', '/staff/partners', 'MY', 360), items = (await api(b, 'catalogue')).items.slice(0, 10), x = await api(b, 'purchasing'), supplier = x.suppliers.find(s => s.state === 'approved' && s.expires > x.now).id; assert.ok(items.length > 9)
+  await button(b, 'New purchase order').click(); const d = dialog(b), who = d.getByLabel('Supplier'); if (await who.count()) await who.selectOption(supplier)
+  await button(d, 'Fill in from a file').click(); await d.locator('input[type=file]').setInputFiles({ name: 'order.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Qty,Cost\n' + items.map((k, i) => `${k.code},${i + 2},${i === 9 ? '' : '12.50'}`).join('\n')) })
+  await see(d, '10 products, 65 items. 0 rows without a quantity are passed over.'); await button(d, 'Use these lines').click(); await see(d, `2 × `); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0)
+  if (process.env.SHOTS) await b.screenshot({ path: process.env.SHOTS + '/order.png' })
+  const cost = d.getByLabel('Unit cost', { exact: true }); assert.equal(await cost.count(), 1, 'only the line without a cost is open'); if (!await cost.inputValue()) await cost.fill('9'); await button(d, 'Place order').click(); await d.waitFor({ state: 'detached' })
+  assert.deepEqual((await api(b, 'purchasing')).orders[0].lines.map(l => l.ordered).sort((a, c) => a - c), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); await post(b, 'staff/do/po.close', { id: (await api(b, 'purchasing')).orders[0].id, reason: 'Test' })
 })
 /** Payment seen in the bank, then every lot scanned: pack, lot label, seal, leak. */
 async function payAndPick(order) {

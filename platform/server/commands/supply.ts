@@ -206,7 +206,7 @@ define({
 
   // With an id this saves the next version of an open order. Goods that already arrived stay received.
   'po.save': {
-    roles: ['buyer'], input: { id: opt(id), rev: opt(int(1)), supplier: id, terms: opt(s(300), ''), reason: opt(s(), ''), lines: list(obj({ sku: id, ordered: int(1, 1000000), unit_cost: int(), min_units: opt(int(1, 1000000), 1), schedule: opt(list(obj({ day, units: int(1, 1000000) }), 24), []) }), 100, 1) },
+    roles: ['buyer'], input: { id: opt(id), rev: opt(int(1)), supplier: id, terms: opt(s(300), ''), reason: opt(s(), ''), lines: list(obj({ sku: id, ordered: int(1, 1000000), unit_cost: int(), min_units: opt(int(1, 1000000), 1), schedule: opt(list(obj({ day, units: int(1, 1000000) }), 24), []) }), 300, 1) },
     async run(c, i) {
       const d = await c.db.must('SUPPLIER', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='supplier' AND state='approved' AND expires>?", i.supplier, c.entity, c.now)
       need(JSON.parse(d.data).markets.includes(c.actor.market), 'SUPPLIER_TERRITORY')
