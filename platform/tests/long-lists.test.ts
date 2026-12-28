@@ -69,3 +69,28 @@ test('a busy store does not push another store off the list of free visit times'
     assert.deepEqual(items.map(x => x.starts), items.map(x => x.starts as number).sort((a, b) => a - b))
   } finally { await t.close() }
 })
+test('marketplace orders, messages, returns, cash and supplier bills that wait are never pushed off by newer ones', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, e = w.entity, db = t.db, n = 150, day = 86400000, many = <T>(f: (i: number) => T) => Array.from({ length: n }, (_, i) => f(i)), copy = (table: string, from: Row, to: Row) => { const v = { ...from, ...to }, k = Object.keys(v); return db.q(`INSERT INTO ${table}(${k.join(',')}) VALUES(${k.map(() => '?').join(',')})`, ...k.map(x => v[x])) }
+    const s = await t.sale('ID', w.sku.S01), sold = (await db.one('SELECT id FROM order_line WHERE order_id=?', s.id))!.id
+    const conn = w.conn['shopee-id'], other = w.conn['lazada-id'], order = (id: string, state: string, at: number) => db.q("INSERT INTO orders(id,entity,number,channel,origin,location,fulfil,day,currency,total,state,pay,person,at) VALUES(?,?,?,'shopee-id','shopee',?,'marketplace','2026-12-09','IDR',5,?,'external','test',?)", id, e, 'N-' + id, w.store, state, at)
+    const line = (id: string, deadline: number, c = conn) => db.q("INSERT INTO ext_line(entity,namespace,shop,ext_order,ext_line,connection,origin,order_id,line,fingerprint,revision,state,attribution,deadline) VALUES(?,'shopee','alpha',?,'1',?,'shopee',?,?,'f',1,'accepted','unknown',?)", e, 'X-' + id, c, id, sold, deadline)
+    // Two old orders wait, one of them for another shop. 150 newer ones are gone already.
+    await db.batch([order('or_wait', 'held', t.now - 9 * day), line('or_wait', t.now - day), order('or_soon', 'held', t.now - 8 * day), line('or_soon', t.now - 2 * day), order('or_else', 'held', t.now - 8 * day), line('or_else', t.now - 3 * day, other), ...many(i => [order('or_x' + i, 'done', t.now + i), line('or_x' + i, t.now + i)]).flat()])
+    const shop = await t.view('ID', 'channels', 'shoporders', { connection: conn }); assert.deepEqual(shop.items.slice(0, 3).map((x: Row) => [x.id, x.waiting]), [['or_soon', 1], ['or_wait', 1], ['or_x149', 0]]); assert.equal(shop.items.length, 102); assert.equal(shop.more, false)
+    assert.equal((await t.view('ID', 'channels', 'shoporders')).items[0].id, 'or_else', 'every shop together')
+    const out = (id: string, state: string, at: number) => db.q("INSERT INTO outbox(id,entity,connection,op,ref,payload,state,next_at,at) VALUES(?,?,?,'publishAllocation',?,'{}',?,?,?)", id, e, conn, id, state, at, at)
+    await db.batch([out('ob_old', 'manual', t.now - 9 * day), ...many(i => out('ob_x' + i, 'queued', t.now + i))]); assert.equal((await t.view('ID', 'channels', 'channels')).outbox[0].id, 'ob_old')
+    // Returns: an old one waits. Of those that are done, the newest are shown.
+    const back = (id: string, state: string, due: number) => db.q("INSERT INTO rma(id,entity,order_id,line,qty,reason,seal,state,value,due,at) VALUES(?,?,?,?,1,'x','sealed',?,1,?,?)", id, e, s.id, sold, state, due, due)
+    await db.batch([back('rm_wait', 'requested', t.now + 999), ...many(i => back('rm_x' + i, 'refused', t.now - 9 * day + i))]); const returns = await t.view('ID', 'manager', 'returns'); assert.deepEqual(returns.items.slice(0, 2).map((x: Row) => x.id), ['rm_wait', 'rm_x149']); assert.equal(returns.items.length, 101); assert.equal(returns.more, false)
+    // Cash: a difference that nobody has explained stands on top of 150 later shifts.
+    const shift = (await db.one('SELECT * FROM shift WHERE entity=? LIMIT 1', e))!, till = (id: string, state: string, opened: number) => copy('shift', shift, { id, state, opened, closed: opened, expected: 5, counted: 1 })
+    await db.batch([till('sf_old', 'variance', t.now - 9 * day), ...many(i => till('sf_x' + i, 'sealed', t.now + i))]); assert.equal((await t.view('ID', 'finance', 'shifts')).items[0].id, 'sf_old')
+    // Bills: the total covers all of them, and an order shows its own bill however old it is.
+    const supplier = (await db.one("SELECT id FROM doc WHERE entity=? AND kind='supplier' LIMIT 1", e))!.id, bill = (id: string, amount: number, at: number, paid = false) => db.q('INSERT INTO supplier_invoice(id,entity,supplier,number,po,amount,due,at,paid) VALUES(?,?,?,?,?,?,?,?,?)', id, e, supplier, id, id === 'si_old' ? 'po_old' : 'po_new', amount, '2020-01-01', at, paid ? at : null)
+    await db.batch([...['po_old', 'po_new'].map(id => db.q("INSERT INTO po(id,entity,supplier,number,state,currency) VALUES(?,?,?,?,'open','IDR')", id, e, supplier, id)), bill('si_old', 7, t.now - 99 * day, true), ...many(i => [bill('si_a' + i, 10, t.now + i), bill('si_b' + i, 10, t.now + i)]).flat(), bill('si_last', 10, t.now + 999)])
+    const buy = await t.view('ID', 'buyer', 'purchasing'); assert.deepEqual(buy.unpaid, { n: 301, amount: 3010, late: 3010 }); assert.equal(buy.bills.length, 300); assert.equal(buy.orders.find((o: Row) => o.id === 'po_old').invoices.length, 1)
+  } finally { await t.close() }
+})

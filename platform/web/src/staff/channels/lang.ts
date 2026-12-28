@@ -544,6 +544,7 @@ export const words: Pack = {
   'err.LABEL_FORMAT': ['Marketplace tidak mengirim label PDF yang sah.', 'Marketplace tidak menghantar label PDF yang sah.', 'The marketplace did not send a valid PDF label.'],
   'err.VENDOR_BUSY': ['Marketplace sedang sibuk atau label masih disiapkan. Coba lagi sebentar.', 'Marketplace sedang sibuk atau label masih disediakan. Cuba lagi sebentar.', 'The marketplace is busy or still preparing the label. Try again shortly.'],
   'err.NO_GOODS': ['Retur ini hanya pengembalian uang, tidak ada barang yang datang.', 'Ini bayaran balik sahaja, tiada barang yang datang.', 'This is a refund only. No goods are coming.'],
+  'ch.shipby.late': ['Lewat batas', 'Lepas tarikh akhir', 'Overdue'],
   'err.USE_ORDER': ['Paket dicek dari halaman pesanan.', 'Bungkusan disemak dari halaman pesanan.', 'Check parcels from the order page.'],
   'err.VARIATION': ['Isi ID variasinya dulu.', 'Isi ID variasinya dahulu.', 'Fill in the variation ID first.']
 }
