@@ -5,18 +5,22 @@ import { useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import { maxQty, stale } from '../lib/basket.ts'
 import { findItem, isSet } from '../lib/catalogue.ts'
-import { Elsewhere, Head, Stock, StorePick, kindName, sub } from '../parts.tsx'
+import { sameSet } from '../lib/near.ts'
+import { Elsewhere, Head, SameSet, Stock, StorePick, kindName, sub } from '../parts.tsx'
 import { Band, Bottle, Thumb, onField, onFieldPlain } from '../stage.tsx'
 
 export function Bag() {
   const { bags, market, scents, store, currency, setQty, to, cat, sets, setSets, say } = useShop(), lines = bags[market], bad = stale(scents, lines, store), other = market === 'ID' ? 'MY' : 'ID'
   const sum = lines.reduce((a, l) => a + (findItem(scents, l.sku)?.price ?? 0) * l.qty, 0), step = 'grid size-11 place-items-center rounded-md border border-edge bg-surface text-xl aria-disabled:opacity-50'
+  const vials = lines.filter(l => findItem(scents, l.sku)?.kind === 'vial'), same = sameSet(scents, vials.map(l => l.sku), store), held = (id: string) => lines.find(l => l.sku === id)?.qty ?? 0
+  const swap = () => { const kit = same!.kit; for (const l of vials) setQty(l.sku, l.qty - 1); setQty(kit.id, held(kit.id) + 1); say(s('added', { x: kit.name }), { label: s('undo'), run: () => { for (const l of vials) setQty(l.sku, l.qty); setQty(kit.id, held(kit.id)) } }) }
   if (!lines.length) return <EmptyBag />
   return <><Head title={s('bag_t')}>{bags[other].length > 0 && <p className="text-sm text-soft">{s('bag_other', { x: s(other) })}</p>}<StorePick /></Head>
     <div className="grid items-start gap-x-14 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]"><div className="grid gap-6">
       <ul>{lines.map(l => { const i = findItem(scents, l.sku), name = i ? `${i.name}, ${kindName(i)}` : s('gone'); const x = i && scents.find(y => y.slug === i.slug); return <li key={l.sku} className="grid grid-cols-[6rem_minmax(0,1fr)] tight:grid-cols-[72px_minmax(0,1fr)] gap-x-4 gap-y-3 border-t border-line py-5 *:col-start-2 max-sm:min-[23rem]:grid-cols-[6rem_minmax(0,1fr)_auto] sm:grid-cols-[8rem_minmax(0,1fr)_auto_8rem] sm:items-center sm:*:col-start-auto">{x ? <Thumb scent={x} kind={i.kind} className="col-start-1! row-span-3 self-start sm:row-span-1" /> : <span className="max-sm:hidden" />}<div className="grid justify-items-start gap-1">{i ? <><Link href={to('scent', i.slug)} className="font-display text-4xl leading-none text-wine underline-offset-4 hover:underline">{i.name}</Link><span className="text-sm">{i.house}, {kindName(i)}</span><Stock item={i} /></> : <b>{s('gone')}</b>}</div>
         <div className="flex flex-wrap items-center gap-2 max-sm:min-[23rem]:col-span-2" role="group" aria-label={s('qty', { x: name })}>{i && <><button type="button" className={step} aria-label={s('less', { x: name })} aria-disabled={l.qty <= 1 || undefined} onClick={() => { if (l.qty > 1) setQty(l.sku, l.qty - 1) }}>−</button><output className="w-8 text-center font-bold tabular-nums">{l.qty}</output><button type="button" className={step} aria-label={s('more', { x: name })} aria-disabled={l.qty >= maxQty || undefined} onClick={() => { if (l.qty < maxQty) setQty(l.sku, l.qty + 1) }}>+</button></>}<Button look="quiet" aria-label={`${s('remove')}: ${name}`} onClick={() => { setQty(l.sku, 0); say(s('removed', { x: name }), { label: s('undo'), run: () => setQty(l.sku, l.qty) }) }}>{s('remove')}</Button></div>
         <b className="tabular-nums max-sm:min-[23rem]:col-start-3! max-sm:min-[23rem]:row-start-1 max-sm:min-[23rem]:pt-2 sm:text-right">{i ? money(i.price * l.qty, currency) : ''}</b></li> })}</ul>
+      {same && held(same.kit.id) < maxQty && <SameSet {...same} names={vials.map(l => findItem(scents, l.sku)!.name).join(', ')} onTake={swap} />}
       {sets.length > 0 && <section className="grid gap-2 bg-wash p-4"><h2 className="font-bold">{s('packed')}</h2><ul className="grid gap-1">{sets.map((x, n) => { const name = x.map(k => findItem(scents, k)?.name ?? '').join(', '); return <li key={n} className="flex flex-wrap items-center justify-between gap-x-4"><span>{name}</span><Button look="quiet" aria-label={`${s('unpack')}: ${name}`} onClick={() => setSets(sets.filter((_, i) => i !== n))}>{s('unpack')}</Button></li> })}</ul></section>}</div>
       <div className="grid gap-4 bg-wash p-5 sm:p-6 lg:sticky lg:top-4"><p className="flex flex-wrap justify-between gap-x-3 text-xl"><span>{s('subtotal')}</span><b className="tabular-nums" aria-live="polite">{money(sum, currency)}</b></p><p className="text-sm text-soft">{s('bag_note')}</p>
         {bad.length > 0 && <Notice tone="warn">{s('fix_bag')}</Notice>}<Elsewhere skus={lines.map(l => l.sku)} />{!cat.checkout && <Notice tone="warn">{s('e_CHECKOUT_PAUSED')}</Notice>}
