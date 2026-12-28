@@ -60,6 +60,12 @@ test('a range of 700 products is listed, priced and checked in full, and an old 
     await db.batch(Array.from({ length: 90 }, (_, i) => db.q("INSERT INTO statement(id,entity,connection,ext,rev,digest,currency,net,declared,day,state) VALUES(?,?,?,?,1,?,'MYR',?,?,?,'current')", 'sm_many' + i, e, shop, 'LS' + i, 'd' + i, i ? 0 : 500, i ? 0 : 500, i ? '2026-02-01' : '2026-01-01')))
     assert.equal((await t.view('MY', 'finance', 'settlements')).statements.filter((s: Row) => s.id === 'sm_many0').length, 1, 'an old payout that never reached the bank fell off the list')
     assert.equal((await t.view('MY', 'finance', 'settlements')).bank.filter((b: Row) => b.id === 'bk_many0').length, 1, 'an old bank line without a match fell off the list')
+    // What is done and old is found by a part of its number or by the amount, and comes along on request.
+    const past = (q: Record<string, string>) => t.view('MY', 'finance', 'payouts_past', q), ids2 = async (q: Record<string, string>) => (await past(q)).items.map((x: Row) => x.id); assert.deepEqual((await t.view('MY', 'finance', 'settlements')).past, { bank: true, statement: true })
+    await db.batch([db.q("INSERT INTO bank_entry(id,entity,account,reference,amount,currency,day,state) VALUES('bk_fee',?,'A',?,-4321,'MYR','2025-01-01','matched'),('bk_else',?,'A','LL-7x',4321,'IDR','2025-01-01','matched')", e, 'FEE\u001f77', t.w.ID.entity)])
+    assert.deepEqual(await ids2({ kind: 'bank', q: '43.21', amount: '4321' }), ['bk_fee']); assert.deepEqual(await ids2({ kind: 'bank', q: '77' }), ['bk_many77']); assert.equal((await past({ kind: 'bank', q: 'fee' })).items[0].reference, 'FEE'); assert.deepEqual(await ids2({ kind: 'bank', q: 'LL-0' }), ['bk_many0']); assert.deepEqual(await ids2({ kind: 'bank', q: 'LL-0', done: '1' }), [])
+    assert.deepEqual(await ids2({ kind: 'statement', q: 'LS0' }), ['sm_many0']); const some = await past({ kind: 'statement', n: '400' }); assert.equal(some.more, false); assert.equal(some.items.filter((x: Row) => x.id.startsWith('sm_many')).length, 90)
+    await assert.rejects(t.view('MY', 'cashier', 'payouts_past', { kind: 'bank' }), /FORBIDDEN/)
   } finally { await t.close() }
 })
 test('a busy store does not push another store off the list of free visit times', async () => {

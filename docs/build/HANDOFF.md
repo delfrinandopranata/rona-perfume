@@ -197,6 +197,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Tracing a lot.** A lot's page and the `trace` view say when there are more than 100 orders or movements, and load more on request. A recall was never cut: it writes one item for every order. A printed table holds every row it has loaded, also those a screen draws only on request.
 
+**Past payouts and bank lines.** `settlements` brings what still waits and the newest 60 of each. `payouts_past` finds any of them by number or amount, and the pages load older ones from it on request.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.

@@ -428,3 +428,8 @@ test('a long recall prints every person, not only the rows a screen draws', asyn
   const rows = o.getByRole('table').locator('tbody tr'); await rows.first().waitFor(); assert.equal(await rows.count(), 200); const pages = await o.pdf(); assert.ok(pages.length > 0); await o.evaluate(() => { window.held = 0; addEventListener('beforeprint', () => { window.held = document.querySelectorAll('tbody tr').length }) }); await o.pdf(); assert.equal(await o.evaluate(() => window.held), 250)
   await o.evaluate(async () => { for (let i = 0; i < 50 && document.querySelectorAll('tbody tr').length > 200; i++) await new Promise(r => setTimeout(r, 50)) }); assert.equal(await rows.count(), 200); await o.context().close()
 })
+test('an old payout or bank line is found by its number or amount', async () => {
+  const f = await person('finance', '/staff', 390); assert.ok((await act(f, 'bank.import', { account: 'PAST', rows: [{ reference: 'OLD-88', amount: 881234, day: '2026-01-05' }] })) !== null)
+  await f.goto(base + '/staff/settlement?tab=bank'); const box = f.getByLabel('Find a number or amount'), hit = f.locator('main tbody tr').filter({ hasText: 'OLD-88' }); await box.fill('8812.34'); for (let i = 0; i < 50 && await f.locator('main tbody tr').count() !== 1; i++) await f.waitForTimeout(100); assert.equal(await f.locator('main tbody tr').count(), 1); await hit.waitFor(); await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '-past.png' })
+  await box.fill('old-8'); await hit.waitFor(); await box.fill('zzz'); await f.getByText('Nothing matches.').waitFor(); await box.fill(''); await hit.waitFor(); await f.context().close()
+})

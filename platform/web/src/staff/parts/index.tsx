@@ -1,15 +1,15 @@
 // Pieces shared by the product, stock, store and service screens.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { useDo, useView } from '../../lib/api.ts'
+import { useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { num, volume } from '../../lib/format.ts'
+import { num, parseMoney, volume } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Link, go } from '../../lib/router.tsx'
 import { watchDraft } from '../../lib/unsure.ts'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
-import { Button, Dialog, Field, Input, Notice, Outcome, Select, cn } from '../../ui/index.tsx'
+import { Button, Dialog, Field, Input, More, Notice, Outcome, Ready, Select, cn } from '../../ui/index.tsx'
 import { holds, may, useMe } from '../me.ts'
 
 export const text = (max = 200, optional = false): Shape => ({ t: 'text', min: 1, max, optional })
@@ -53,6 +53,16 @@ export function useFound(view: string, q: Record<string, string>, words: { label
   useEffect(() => { const h = setTimeout(() => setAsk(typed.trim()), 300); return () => clearTimeout(h) }, [typed])
   const now = ((d.data?.items ?? []) as Row[]).filter(keep).map(r => ({ value: r.id as string, label: name(r) })), ids = new Set(now.map(o => o.value)); for (const o of now) all.current.set(o.value, o)
   return { options: [...now, ...[...all.current.values()].filter(o => !ids.has(o.value))], find: <><Field label={words.label}><Input type="search" autoComplete="off" value={typed} onChange={e => type(e.target.value)} /></Field><p role="status" className="text-sm text-soft empty:hidden">{ask && d.data ? !now.length ? words.none : t(d.data.more ? 'find.many' : 'find.found', { n: num(now.length) }) : ''}</p></> }
+}
+/** Payouts and bank lines that are done go on beyond the newest ones a page brings along. A number or an amount finds any of them, and older ones load on request. */
+export function Past({ kind, done, more, at, rows, children }: { kind: 'bank' | 'statement'; done?: boolean; /** There are older ones than these rows. */ more: boolean; /** When the page last loaded, so what was found is asked for again after a change. */ at: number; rows: Row[]; children: (rows: Row[], whole: boolean) => ReactNode }) {
+  const me = useMe(), [typed, type] = useState(''), [ask, setAsk] = useState(''), [older, all] = useState(false)
+  useEffect(() => { const h = setTimeout(() => setAsk(typed.trim()), 300); return () => clearTimeout(h) }, [typed])
+  const sum = parseMoney(ask, me.currency), q = { kind, ...(done ? { done: '1' } : {}), ...(ask ? { q: ask } : {}), ...(ask && sum !== null ? { amount: Math.abs(sum) } : {}) }
+  return <div className="grid min-w-0 gap-4"><Field label={t('past.find')} className="max-w-sm"><Input type="search" autoComplete="off" value={typed} onChange={e => type(e.target.value)} /></Field>{ask || older ? <Hits key={at} q={q}>{r => children(r, true)}</Hits> : <>{children(rows, false)}{more && <Button look="plain" size="sm" className="justify-self-start" onClick={() => all(true)}>{t('more.go')}</Button>}</>}</div>
+}
+function Hits({ q, children }: { q: Record<string, string | number>; children: (rows: Row[]) => ReactNode }) {
+  const d = useLong('payouts_past', q); return <Ready of={d} empty={x => !x.items.length && t('past.none')}>{x => <>{children(x.items as Row[])}<More of={d} /></>}</Ready>
 }
 /** Any lot by its number, product or barcode, for a form that asks for one. */
 export const useLots = (keep: (l: Row) => boolean = () => true) => useFound('lots', {}, { label: t('lot.find'), none: t('lot.nofind') }, keep, l => `${l.code} · ${l.name}`)
