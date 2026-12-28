@@ -2,6 +2,8 @@
 import type { Pack } from '../../lib/lang.ts'
 export const words: Pack = {
   // Reading a report file
+  'rp.wishes': ['{n} produk, {units} barang. {skipped} baris tanpa jumlah dilewati.', '{n} produk, {units} barang. {skipped} baris tanpa kuantiti ditinggalkan.', '{n} products, {units} items. {skipped} rows without a quantity are passed over.'], 'rp.toolong': ['Satu pesanan berisi paling banyak {max} produk. Bagi file ini.', 'Satu pesanan mengandungi paling banyak {max} produk. Bahagikan fail ini.', 'One order holds {max} products at most. Split the file.'],
+  'rp.prices': ['{n} harga berubah, {same} tetap sama.', '{n} harga berubah, {same} kekal sama.', '{n} prices change, {same} stay the same.'], 'rp.far': ['Perubahan terbesar', 'Perubahan terbesar', 'Largest changes'], 'rp.was': ['Sekarang', 'Sekarang', 'Now'],
   'rp.payref': ['Referensi pembayaran', 'Rujukan bayaran', 'Payment reference'], 'rp.paygross': ['Jumlah sebelum biaya', 'Jumlah sebelum caj', 'Amount before the fee'], 'rp.ticked': ['{n} pembayaran dicentang', '{n} bayaran ditandakan', '{n} payments ticked'],
   'rp.payunknown': ['Tidak ada pembayaran yang menunggu dengan referensi: {list}', 'Tiada bayaran yang menunggu dengan rujukan: {list}', 'No waiting payment has the reference: {list}'], 'rp.paydiffer': ['Jumlahnya berbeda: {list}', 'Jumlahnya berbeza: {list}', 'The amount differs: {list}'], 'rp.paid': ['Centang dari laporan penyedia', 'Tandakan daripada laporan penyedia', 'Tick them from the provider\'s report'],
   'rp.option': ['Nama variasi', 'Nama variasi', 'Variation name'], 'rp.code': ['Kode SKU kita', 'Kod SKU kita', 'Our SKU code'], 'rp.size': ['Ukuran', 'Saiz', 'Size'],

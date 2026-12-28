@@ -137,6 +137,19 @@ define({
     async dual(c, i) { const m = await c.db.one("SELECT max(unit_cost) m FROM lot WHERE entity=? AND sku=? AND state<>'rejected'", c.entity, i.sku); return m?.m && i.amount * 10 < m.m * 11 ? ['owner', 'finance'] : null },
     async run(c, i) { await skuOf(c, i.sku); need(!i.ends || i.ends > (i.starts ?? c.now), 'PERIOD', 400); if (i.location !== '*') await c.location(i.location); const p = newId('pr'); c.object = i.sku; c.add("INSERT INTO price(id,entity,sku,location,channel,amount,currency,starts,ends,state) VALUES(?,?,?,?,?,?,?,?,?,'approved')", p, c.entity, i.sku, i.location, i.channel, i.amount, c.actor.currency, i.starts ?? c.now, i.ends ?? null); return { id: p } }
   },
+  // A whole price list at once. A price near or under cost is left out and named, because it needs a second person and goes through price.set.
+  'price.load': {
+    roles: ['finance', 'owner', 'manager'], input: { location: opt(id, '*'), channel: opt(id, '*'), starts: opt(time), reason: s(), rows: list(obj({ sku: id, amount: int(1) }), 500, 1) }, place: i => i.location,
+    async run(c, i) {
+      if (i.location !== '*') await c.location(i.location); need(new Set(i.rows.map((r: Row) => r.sku)).size === i.rows.length, 'TWICE', 400)
+      const known = new Map((await c.db.all("SELECT k.id,(SELECT max(unit_cost) FROM lot l WHERE l.entity=?1 AND l.sku=k.id AND l.state<>'rejected') cost FROM json_each(?2) v CROSS JOIN sku k ON k.id=v.value->>'sku' WHERE k.entity=?1 AND k.state='active'", c.entity, JSON.stringify(i.rows))).map(k => [k.id, k]))
+      need(i.rows.every((r: Row) => known.has(r.sku)), 'SKU', 404); const low: string[] = [], good: Row[] = []
+      for (const r of i.rows as Row[]) { const m = known.get(r.sku)!.cost; if (m && r.amount * 10 < m * 11) low.push(r.sku); else good.push({ id: newId('pr'), sku: r.sku, amount: r.amount }) }
+      c.object = 'prices'; c.detail = { rows: good.length, low: low.length }
+      if (good.length) c.add("INSERT INTO price(id,entity,sku,location,channel,amount,currency,starts,ends,state) SELECT value->>'id',?1,value->>'sku',?2,?3,value->>'amount',?4,CAST(?5 AS INTEGER),NULL,'approved' FROM json_each(?6)", c.entity, i.location, i.channel, c.actor.currency, i.starts ?? c.now, JSON.stringify(good))
+      return { set: good.length, low }
+    }
+  },
   'price.retire': { roles: ['finance', 'owner', 'manager'], input: { id, reason: s() }, async run(c, i) { const p = await c.db.must('PRICE', 'SELECT location FROM price WHERE id=? AND entity=?', i.id, c.entity); c.at(p.location, 'finance', 'owner', 'manager'); c.add("UPDATE price SET state='retired',ends=? WHERE id=?", c.now, i.id) } },
 
   'doc.save': {
@@ -193,7 +206,7 @@ define({
 
   // With an id this saves the next version of an open order. Goods that already arrived stay received.
   'po.save': {
-    roles: ['buyer'], input: { id: opt(id), rev: opt(int(1)), supplier: id, terms: opt(s(300), ''), reason: opt(s(), ''), lines: list(obj({ sku: id, ordered: int(1, 1000000), unit_cost: int(), min_units: opt(int(1, 1000000), 1), schedule: opt(list(obj({ day, units: int(1, 1000000) }), 24), []) }), 100, 1) },
+    roles: ['buyer'], input: { id: opt(id), rev: opt(int(1)), supplier: id, terms: opt(s(300), ''), reason: opt(s(), ''), lines: list(obj({ sku: id, ordered: int(1, 1000000), unit_cost: int(), min_units: opt(int(1, 1000000), 1), schedule: opt(list(obj({ day, units: int(1, 1000000) }), 24), []) }), 300, 1) },
     async run(c, i) {
       const d = await c.db.must('SUPPLIER', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='supplier' AND state='approved' AND expires>?", i.supplier, c.entity, c.now)
       need(JSON.parse(d.data).markets.includes(c.actor.market), 'SUPPLIER_TERRITORY')

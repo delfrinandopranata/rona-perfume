@@ -155,6 +155,10 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Payments, Bank** and **Settlement** read a report as it was downloaded, CSV or .xlsx (`web/src/staff/parts/report.ts`). A person says which column is what, and the browser remembers it for that layout. Rows that can't be read are shown and need a tick before they are left out. No layout of a real bank or marketplace is built in, and none has been tried yet. A payout holds up to 1,200 lines.
 
+**Prices** takes a whole price list (`price.load`, 500 a request) for one outlet and channel, now or from a chosen moment. The page shows the largest changes first. A price near or under cost is left out and named, because it needs a second person through `price.set`.
+
+**Purchase orders** can be filled in from an order sheet (300 products at most). Rows without a quantity are passed over, a missing cost takes the last one, and lines that are complete fold to one row.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.

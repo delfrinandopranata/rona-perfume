@@ -11,7 +11,7 @@ import type { Row } from '../server/core.ts'
 
 // The screen's own code, which expects a page around it. The path is put together here because the server's type check knows no page.
 Object.assign(globalThis, { document: { documentElement: {} } })
-const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, named, orderOf, parts, payLines, payMap, readReport, readText, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
+const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, parts, priceLines, payLines, payMap, readReport, readText, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
 const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
 /** A small Excel file: the parts of the archive, compressed, with a list of them at the end. */
 function zip(files: Record<string, string>): ArrayBuffer {
@@ -138,4 +138,21 @@ test('a day of 200 payments is matched to one bank line in one request', async (
   const calls = meter.calls; await t.do('ID', 'finance', 'bank.match', send); assert.ok(meter.calls - calls < 20, String(meter.calls - calls)); await t.balanced()
   assert.equal((await t.db.one("SELECT sum(banked) n FROM tender WHERE id LIKE 'tn_m%'"))!.n, 200000)
   await refuses(t.do('ID', 'finance', 'bank.match', { bank: await bank('QRIS AGAIN'), targets: [targets[0]] }), 'OVER_MATCHED')
+})
+
+test('a price list changes only what differs, in one request, and leaves prices near cost to two people', async () => {
+  const { sku } = t.w.MY, items = ((await t.view('MY', 'finance', 'prices')).items as Row[]).map(k => ({ id: k.id, code: k.code, now: k.prices.find((p: Row) => p.location === '*' && p.channel === '*')?.amount ?? null })), code = (id: string) => items.find(k => k.id === id)!.code, now = items.find(k => k.id === sku.S01)!.now
+  const got = priceLines(readText(`SKU,Harga\n${code(sku.S01)},${(now / 100).toFixed(2)}\n${code(sku.S02).toLowerCase()},"1,299.00"\n${code(sku.V01)},0.10\nNOPE,5.00\n${code(sku.S02)},1.00`)[0].rows, 1, { code: 0, price: 1 }, items, 'MYR')
+  assert.equal(got.same, 1); assert.deepEqual(got.changes.map((c: Row) => [c.id, c.amount]), [[sku.S02, 129900], [sku.V01, 10]]); assert.equal(got.left.length, 2)
+  t.now += 1000; const send = { reason: 'January list', rows: got.changes.map((c: Row) => ({ sku: c.id, amount: c.amount })) }; assert.deepEqual(await t.do('MY', 'finance', 'price.load', send), { set: 1, low: [sku.V01] })
+  const after = (await t.view('MY', 'finance', 'prices')).items as Row[]; assert.equal(after.find(k => k.id === sku.S02)!.prices[0].amount, 129900); assert.notEqual(after.find(k => k.id === sku.V01)!.prices[0]?.amount, 10)
+  await refuses(t.do('MY', 'finance', 'price.load', { ...send, rows: [send.rows[0], send.rows[0]] }), 'TWICE'); await refuses(t.do('MY', 'finance', 'price.load', { ...send, rows: [{ sku: t.w.ID.sku.S01, amount: 9900 }] }), 'SKU'); await refuses(t.do('MY', 'cashier', 'price.load', send), 'FORBIDDEN')
+})
+
+test('an order sheet passes over rows without a quantity and becomes one purchase order', async () => {
+  const { sku } = t.w.ID, items = ((await t.view('ID', 'finance', 'prices')).items as Row[]).map(k => ({ id: k.id, code: k.code })), code = (id: string) => items.find(k => k.id === id)!.code
+  const rows = readText(`Kode SKU;Jumlah;Biaya\n${code(sku.S01)};24;Rp 85.000\n${code(sku.S02).toLowerCase()};6;\n${code(sku.V01)};;12.000\n${code(sku.S01)};1;1\nNOPE;4;1.000\n${code(sku.V01)};2,5;1.000`)[0].rows, got = orderLines(rows, 1, { code: 0, units: 1, cost: 2 }, items, 'IDR')
+  assert.deepEqual(got.lines, [{ sku: sku.S01, ordered: 24, unit_cost: 85000 }, { sku: sku.S02, ordered: 6 }]); assert.equal(got.skipped, 1); assert.deepEqual(got.left.map((l: Row) => l.row), [5, 6, 7])
+  t.now += 1000; const buying = await t.view('ID', 'buyer', 'purchasing'), supplier = buying.suppliers.find((x: Row) => x.state === 'approved' && x.expires > buying.now).id, some = items.slice(0, 300).map((k, i) => ({ sku: k.id, ordered: i + 1, unit_cost: 1000 }))
+  const po = await t.do('ID', 'buyer', 'po.save', { supplier, lines: some }); assert.equal((await t.view('ID', 'buyer', 'purchasing')).orders.find((o: Row) => o.id === po.id).lines.length, some.length)
 })

@@ -186,6 +186,29 @@ export function named(rows: Cell[][], from: number, map: { ref: number; amount: 
   }
   return { ids: [...ids], unknown: [...unknown], differ: [...differ] }
 }
+export interface Priced { id: string; code: string; now: number | null }
+/** A price list against the prices that count now. Only changes are taken; a code that is not ours, comes twice or has no price that can be read is told. */
+export function priceLines(rows: Cell[][], from: number, map: { code: number; price: number }, items: Priced[], currency: string): { changes: (Priced & { amount: number })[]; same: number; left: Left[] } {
+  const of = new Map(items.map(k => [k.code.toUpperCase(), k])), changes: (Priced & { amount: number })[] = [], left: Left[] = [], seen = new Set<string>(); let same = 0
+  rows.slice(from).forEach((r, i) => {
+    const k = of.get(exact(r[map.code]).toUpperCase()), n = filled(r, map.price) ? amountOf(r[map.price], currency) : null
+    if (!k || !n || n < 0 || seen.has(k.id)) return void left.push({ row: from + i + 1, text: said(r) })
+    seen.add(k.id); if (n === k.now) same++; else changes.push({ ...k, amount: n })
+  })
+  return { changes, same, left }
+}
+export interface Wish { sku: string; ordered: number; unit_cost?: number }
+/** An order sheet. A supplier often lists every product, so a row without a quantity is passed over. A cost that is not in the sheet stays open. */
+export function orderLines(rows: Cell[][], from: number, map: { code: number; units: number; cost: number }, items: { id: string; code: string }[], currency: string): { lines: Wish[]; left: Left[]; skipped: number } {
+  const of = new Map(items.map(k => [k.code.toUpperCase(), k.id])), lines: Wish[] = [], left: Left[] = [], seen = new Set<string>(); let skipped = 0
+  rows.slice(from).forEach((r, i) => {
+    const units = filled(r, map.units) ? Number(r[map.units]) : 0; if (units === 0) return void skipped++
+    const sku = of.get(exact(r[map.code]).toUpperCase()), cost = filled(r, map.cost) ? amountOf(r[map.cost], currency) : undefined
+    if (!sku || seen.has(sku) || !Number.isInteger(units) || units < 0 || units > 1_000_000 || cost === null || cost! < 0) return void left.push({ row: from + i + 1, text: said(r) })
+    seen.add(sku); lines.push({ sku, ordered: units, ...(cost === undefined ? {} : { unit_cost: cost }) })
+  })
+  return { lines, left, skipped }
+}
 /** What a status most likely means. A person confirms each one. */
 export const statusOf = (s: string) => /cancel|batal/i.test(s) ? 'cancelled' : /unpaid|belum (di)?bayar|menunggu (pem)?bayar/i.test(s) ? 'skip' : /to ship|ready.to.ship|awaiting shipment|(perlu|siap|untuk) di(kirim|hantar)|packed|di(kemas|bungkus)/i.test(s) ? 'new' : /shipped|delivered|completed|selesai|dikirim|dihantar/i.test(s) ? 'skip' : ''
 /** Suggestions from the column names. The person sees and changes them before anything is sent. */
