@@ -40,6 +40,7 @@ export async function bankDay(c: Ctx, day: string): Promise<[string, { original?
 /** Supplier bills still to pay, and money already booked as paid out, or as paid in by a supplier with a minus, that no bank line has shown yet. Those that an open bank line would fit come first. `one` looks up a single record. */
 export const outgoing = (db: Db, entity: string, one: string | null = null) => db.all(`SELECT x.* FROM (SELECT r.id,'refund' kind,o.number label,r.amount,r.day,'' supplier FROM refund r JOIN tender t ON t.id=r.tender JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND (?2 IS NULL OR r.id=?2) AND r.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||r.id)
   UNION ALL SELECT s.id,'consignment',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=s.supplier),''),s.amount,s.day,s.supplier FROM consign_statement s WHERE s.entity=?1 AND (?2 IS NULL OR s.id=?2) AND s.amount<>0 AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='settled:'||s.id)
+  UNION ALL SELECT f.id,'refund',COALESCE((SELECT json_extract(a.data,'$.legal_name') FROM doc q JOIN doc a ON a.id=json_extract(q.data,'$.account') WHERE q.id=f.quote),''),f.amount,f.day,'' FROM trade_refund f WHERE f.entity=?1 AND (?2 IS NULL OR f.id=?2) AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||f.id)
   UNION ALL SELECT b.id,'supplier',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=b.supplier),'')||' · '||b.number,b.amount,COALESCE(b.due,strftime('%Y-%m-%d',b.at/1000,'unixepoch')),b.supplier FROM supplier_invoice b WHERE b.entity=?1 AND (?2 IS NULL OR b.id=?2) AND b.paid IS NULL AND b.amount<>0) x ORDER BY EXISTS(SELECT 1 FROM bank_entry b INDEXED BY bank_open WHERE b.entity=?1 AND b.state='open' AND b.amount=-x.amount) DESC,x.day DESC LIMIT 60`, entity, one)
 define({
   'bank.book': {
@@ -51,7 +52,7 @@ define({
         const x = i.target ? (await outgoing(c.db, c.entity, i.target)).find(o => o.kind === i.as) : null; need(x, 'TARGET'); need(n === -x.amount, 'BANK_DIFFERENCE', 409, { difference: x.amount + n })
         // The settlement already took its money out of the bank account, so the line only confirms it. The reference lets each be seen once.
         if (i.as === 'consignment') return book('settled:' + x.id, [['bank', n], ['bank', -n]])
-        const kind = (await c.db.one('SELECT t.kind FROM refund r JOIN tender t ON t.id=r.tender WHERE r.id=?', x.id))!.kind; return book('repaid:' + x.id, [['bank', n], ['clearing:' + kind, -n]])
+        const kind = (await c.db.one('SELECT t.kind FROM refund r JOIN tender t ON t.id=r.tender WHERE r.id=?', x.id))?.kind ?? 'transfer'; return book('repaid:' + x.id, [['bank', n], ['clearing:' + kind, -n]])
       }
       if (i.bills.length) {
         // One transfer can pay several bills of one supplier, less its credit notes. Each is settled in full and only once.

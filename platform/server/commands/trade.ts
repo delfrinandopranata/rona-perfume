@@ -41,8 +41,13 @@ export async function standing(c: Ctx, account: string) {
   const reserved = open.reduce((a, p) => a + p.qty * priceOf(p, JSON.parse(p.data)), 0)
   return { owed, prepaid: 0 - prepaid, reserved, parcels: open.length }
 }
-async function lotFor(c: Ctx, sku: string, location: string, qty: number, used = new Map<string, number>()) {
-  const rows = await c.db.all("SELECT s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, location, sku, c.now + 30 * DAY)
+/** Where units go that do not leave after all. */
+const shelf = (l: Row) => l.state === 'released' ? 'available' : l.state === 'recalled' ? 'recall' : 'quarantine'
+/** What a buyer paid on one quote, less what was given back. */
+const PAID = "((SELECT COALESCE(sum(amount),0) FROM tender WHERE entity=?1 AND note='trade:'||?2 AND state='confirmed')-(SELECT COALESCE(sum(amount),0) FROM trade_refund WHERE entity=?1 AND quote=?2))"
+const paidOn = async (c: Ctx, quote: string) => (await c.db.one(`SELECT ${PAID} n`, c.entity, quote))!.n as number
+async function lotFor(c: Ctx, sku: string, location: string, qty: number, used = new Map<string, number>(), not = '') {
+  const rows = await c.db.all("SELECT s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) AND l.id<>? ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, location, sku, c.now + 30 * DAY, not)
   return { rows, take: (n: number) => { const f = rows.find(x => x.qty - (used.get(x.lot) ?? 0) >= n); need(f, 'SHORT', 409, { sku }); used.set(f.lot, (used.get(f.lot) ?? 0) + n); return f.lot as string }, qty }
 }
 /** Units promised to other channels stay theirs. */
@@ -88,10 +93,10 @@ define({
       const account = await accountOf(c, j.account), lines = quoteLines(j), want = new Map<string, number>()
       const bad = i.recipients.filter((r: Row) => !goodAddress(r.address)); need(!bad.length || j.partial, 'ADDRESS', 409, { bad: bad.length })
       for (const r of i.recipients) want.set(r.sku, (want.get(r.sku) ?? 0) + r.qty)
-      const before = await c.db.all(`SELECT p.sku,p.qty,p.unit,p.state FROM trade_parcel p WHERE p.quote=? AND ${COUNTED}`, q.id), earlier = new Map<string, number>(); for (const p of before) earlier.set(p.sku, (earlier.get(p.sku) ?? 0) + p.qty)
+      const before = await c.db.all(`SELECT p.sku,p.qty-p.back qty,p.unit,p.state FROM trade_parcel p WHERE p.quote=? AND ${COUNTED}`, q.id), earlier = new Map<string, number>(); for (const p of before) earlier.set(p.sku, (earlier.get(p.sku) ?? 0) + p.qty)
       const units = new Map([...want].map(([k, n]) => [k, unitAt(j, k, (earlier.get(k) ?? 0) + n)]))
       for (const [k, n] of want) need((earlier.get(k) ?? 0) + n <= (lines.find(l => l.sku === k)?.qty ?? 0), 'OVER_QUOTE', 409, { sku: k })
-      if (j.deposit) { const paid = (await c.db.one("SELECT COALESCE(sum(amount),0) n FROM tender WHERE entity=? AND note=? AND state='confirmed'", c.entity, 'trade:' + q.id))!.n; need(paid >= j.deposit, 'DEPOSIT_DUE', 409, { due: j.deposit - paid }) }
+      if (j.deposit) { const paid = await paidOn(c, q.id); need(paid >= j.deposit, 'DEPOSIT_DUE', 409, { due: j.deposit - paid }) }
       const now = await standing(c, j.account), waiting = before.filter(p => ['held', 'reserved'].includes(p.state) && units.has(p.sku)), value = [...want].reduce((a, [k, n]) => a + n * units.get(k)!, 0) + waiting.reduce((a, p) => a + p.qty * (units.get(p.sku)! - priceOf(p, j)), 0), room = account.credit_limit + now.prepaid - now.owed - now.reserved
       need(value <= room, 'CREDIT_LIMIT', 409, { room })
       c.guard('TRADE_CHANGED', "(SELECT count(*) FROM trade_parcel p JOIN doc d ON d.id=p.quote WHERE p.entity=? AND p.state IN ('held','reserved') AND json_extract(d.data,'$.account')=?)=?", c.entity, j.account, now.parcels)
@@ -123,10 +128,56 @@ define({
     roles: floor, input: { parcel: id, reason: s() },
     async run(c, i) {
       const p = await parcelOf(c, i.parcel, 'held', 'reserved')
-      if (p.lot) { const l = await lotOf(c, p.lot); move(c, p.lot, p.qty, [p.location, 'reserved'], [p.location, l.state === 'released' ? 'available' : l.state === 'recalled' ? 'recall' : 'quarantine'], 'trade release', p.id) }
-      const j = JSON.parse((await c.db.must('QUOTE', 'SELECT data FROM doc WHERE id=? AND entity=?', p.quote, c.entity)).data), taken = `(SELECT COALESCE(sum(p.qty),0) FROM trade_parcel p WHERE p.quote=? AND p.sku=? AND ${COUNTED})`, n = (await c.db.one(`SELECT ${taken} n`, p.quote, p.sku))!.n
+      if (p.lot) move(c, p.lot, p.qty, [p.location, 'reserved'], [p.location, shelf(await lotOf(c, p.lot))], 'trade release', p.id)
+      const j = JSON.parse((await c.db.must('QUOTE', 'SELECT data FROM doc WHERE id=? AND entity=?', p.quote, c.entity)).data), taken = `(SELECT COALESCE(sum(p.qty-p.back),0) FROM trade_parcel p WHERE p.quote=? AND p.sku=? AND ${COUNTED})`, n = (await c.db.one(`SELECT ${taken} n`, p.quote, p.sku))!.n
       c.guard('TRADE_CHANGED', taken + '=?', p.quote, p.sku, n)
       c.add("UPDATE trade_parcel SET state='purged',problem='RELEASED',recipient_enc=NULL WHERE id=?", p.id); reprice(c, p.quote, p.sku, unitAt(j, p.sku, n - p.qty))
+    }
+  },
+  'trade.swap': {
+    roles: floor, input: { parcel: id },
+    // The lot was stopped or is running out while the parcel waited. The same units come from another lot, and the parcel keeps its address and price.
+    async run(c, i) {
+      const p = await parcelOf(c, i.parcel, 'reserved'), old = await lotOf(c, p.lot), lot = (await lotFor(c, p.sku, p.location, p.qty, undefined, old.id)).take(p.qty)
+      c.guard('PARCEL', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND lot=?)', p.id, old.id); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", lot); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', old.id, old.rev)
+      move(c, old.id, p.qty, [p.location, 'reserved'], [p.location, shelf(old)], 'trade swap', p.id); move(c, lot, p.qty, [p.location, 'available'], [p.location, 'reserved'], 'trade swap', p.id); keepAllocated(c, p.sku, p.location)
+      c.add('UPDATE trade_parcel SET lot=? WHERE id=?', lot, p.id); return { id: p.id, lot: (await lotOf(c, lot)).code }
+    }
+  },
+  'trade.return': {
+    roles: floor, input: { parcel: id, qty: int(1, 10000), goods: oneOf('sealed', 'opened', 'lost'), note: s(200) },
+    // Units that came back or never arrived leave the invoice at the price they were sent at. Sealed ones wait in quarantine until a second person puts them back. The cost of the others stays.
+    async run(c, i) {
+      const p = await parcelOf(c, i.parcel, 'sent', 'purged'); need(p.problem !== 'RELEASED', 'PARCEL'); need(p.back + i.qty <= p.qty, 'RETURN_CEILING')
+      const q = JSON.parse((await c.db.must('QUOTE', 'SELECT data FROM doc WHERE id=? AND entity=?', p.quote, c.entity)).data), l = await lotOf(c, p.lot), d = await c.day(p.location), b = newId('tb'), sealed = i.goods === 'sealed', receivable = 'receivable:trade:' + q.account
+      const sent = await c.db.one("SELECT COALESCE(-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END),0) tax,COALESCE(sum(CASE WHEN l.account='cogs' THEN l.amount ELSE 0 END),0) cost FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=? AND j.ref=?", c.entity, 'trade:' + p.id) as Row
+      // Shares that add up however many returns it takes.
+      const share = (n: number) => Math.floor(n * (p.back + i.qty) / p.qty) - Math.floor(n * p.back / p.qty), value = priceOf(p, q) * i.qty, tax = share(sent.tax), due = await balance(c, receivable), clears = Math.max(0, Math.min(due, value))
+      c.guard('PARCEL', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND back=?)', p.id, p.back); c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, receivable, due); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev)
+      c.add('UPDATE trade_parcel SET back=back+? WHERE id=?', i.qty, p.id); c.add('INSERT INTO trade_back(id,entity,parcel,lot,qty,state,note,day,person,at) VALUES(?,?,?,?,?,?,?,?,?,?)', b, c.entity, p.id, l.id, i.qty, i.goods, i.note, d, c.actor.person, c.now)
+      move(c, l.id, i.qty, [p.location, 'sold'], [p.location, !sealed ? 'disposed' : l.state === 'recalled' ? 'recall' : 'quarantine'], 'trade return', b)
+      let cost = sealed ? l.unit_cost * i.qty : 0
+      if (sealed && l.ownership === 'consignment') {
+        // Paid supplier history stays as it was. The correction points at the statement it adjusts.
+        const src = await c.db.must('RETURN', 'SELECT statement,amount,gross,commission FROM consign_item WHERE ref=?', p.id), done = (await c.db.one('SELECT COALESCE(sum(qty),0) n FROM trade_back WHERE parcel=? AND state=?', p.id, 'sealed'))!.n, part = (n: number) => Math.floor(n * (done + i.qty) / p.qty) - Math.floor(n * done / p.qty), gross = part(src.gross); cost = part(src.amount)
+        c.add('INSERT INTO consign_item(ref,entity,supplier,lot,amount,gross,commission,adjusts,at) VALUES(?,?,?,?,?,?,?,?,?)', b, c.entity, l.supplier, l.id, -cost, -gross, src.gross ? cost - gross : 0, src.statement, c.now)
+      }
+      post(c, d, 'tradeback:' + b, 'Trade return', [['revenue:trade', value - tax], ['tax_payable', tax], [receivable, -clears], ['deposits:trade:' + q.account, clears - value], ['cogs', -cost], [l.ownership === 'consignment' ? 'payable:consignment' : 'inventory', cost]])
+      return { id: b, credited: value, cleared: clears, deposit: value - clears, waits: sealed && l.state !== 'recalled' }
+    }
+  },
+  'trade.refund': {
+    roles: ['finance'], place: async (i, c) => (await c.db.one("SELECT json_extract(data,'$.location') at FROM doc WHERE id=? AND entity=? AND kind='trade_quote'", i.quote, c.entity))?.at, dual: () => ['finance', 'owner'], input: { quote: id, amount: int(1), reason: s() },
+    // A buyer who paid more than was taken in the end. The money is sent by bank once a second person agrees, and the bank line settles it.
+    async run(c, i) {
+      const { q, j } = await quoteOf(c, i.quote, 'accepted', 'closed'); c.at(j.location, 'finance')
+      const deposits = 'deposits:trade:' + j.account, now = await standing(c, j.account), limit = JSON.parse((await c.db.must('TRADE_ACCOUNT', 'SELECT data FROM doc WHERE id=? AND entity=?', j.account, c.entity)).data).credit_limit as number, r = newId('tf'), d = await c.day(j.location)
+      need(i.amount <= Math.min(now.prepaid, await paidOn(c, q.id)), 'REFUND_CEILING')
+      const room = limit + now.prepaid - now.owed - now.reserved; need(!now.reserved || i.amount <= room, 'CREDIT_LIMIT', 409, { room })
+      c.guard('TRADE_CHANGED', "(SELECT count(*) FROM trade_parcel p JOIN doc d ON d.id=p.quote WHERE p.entity=? AND p.state IN ('held','reserved') AND json_extract(d.data,'$.account')=?)=?", c.entity, j.account, now.parcels)
+      c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, deposits, 0 - now.prepaid)
+      c.add('INSERT INTO trade_refund(id,entity,quote,amount,reason,day,person,at) VALUES(?,?,?,?,?,?,?,?)', r, c.entity, q.id, i.amount, i.reason, d, c.actor.person, c.now)
+      post(c, d, 'traderefund:' + r, 'Trade deposit given back', [[deposits, i.amount], ['clearing:transfer', -i.amount]]); c.object = q.id; return { id: r, amount: i.amount }
     }
   },
   'trade.dispatch': {
@@ -134,6 +185,7 @@ define({
     async run(c, i) {
       const p = await parcelOf(c, i.parcel, 'reserved'); need(p.recipient_enc, 'ADDRESS_EXPIRED')
       const q = JSON.parse((await c.db.must('QUOTE', 'SELECT data FROM doc WHERE id=? AND entity=?', p.quote, c.entity)).data), l = await lotOf(c, p.lot), value = priceOf(p, q) * p.qty, d = await c.day(p.location)
+      need(!l.expiry || l.expiry > c.now, 'LIFE_DATE')
       const k = await c.db.must('SKU', 'SELECT tax_class FROM sku WHERE id=?', p.sku), rate = (await taxRules(c, d)).get(k.tax_class); need(rate !== undefined, 'TAX_REVIEW')
       const tax = taxIn(value, rate), deposits = 'deposits:trade:' + q.account, held = await balance(c, deposits), use = Math.max(0, Math.min(-held, value))
       c.guard('TRADE_CHANGED', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND unit IS ?)', p.id, p.unit)

@@ -18,7 +18,7 @@ const stays = {
   // Who received a lot (that person may not release it), refills (a recall contacts those customers), and everything about a return.
   movement: "x.reason IN ('receive','refill') OR EXISTS(SELECT 1 FROM rma r WHERE r.id=x.ref)",
   // Payout restatements and trade sales are read by name, corrections by the month they correct, sampling by date.
-  journal: "x.original_ym IS NOT NULL OR x.ref LIKE 'statement:%' OR x.ref LIKE 'explain:%' OR x.ref LIKE 'trade:%' OR EXISTS(SELECT 1 FROM journal_line l WHERE l.journal=x.id AND l.account='sampling')",
+  journal: "x.original_ym IS NOT NULL OR x.ref LIKE 'statement:%' OR x.ref LIKE 'explain:%' OR x.ref LIKE 'trade:%' OR x.ref LIKE 'tradeback:%' OR EXISTS(SELECT 1 FROM journal_line l WHERE l.journal=x.id AND l.account='sampling')",
   audit: 'EXISTS(SELECT 1 FROM onboarding_row o WHERE o.batch=x.object)'
 }
 const month = (at: number, back: number) => { const d = new Date(at); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 1)).toISOString().slice(0, 7) }

@@ -4,6 +4,16 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Trade units that came back or got lost on the way can be recorded. Their price leaves the invoice, the report and the tax, and sealed units wait in quarantine. Before, the customer kept owing them.
+- A trade customer who paid more than they took can get the rest back. A second person agrees, and the bank line settles it.
+
+### Fixed
+
+- A reserved trade parcel whose lot was stopped says so, and one press takes the units from another lot. Before, it could only be released and reserved again. A lot past its date no longer leaves with a trade parcel.
+- The parcels of a trade quote read well on a phone.
+
 ## [0.31.0] - 2026-12-28
 
 ### Added
