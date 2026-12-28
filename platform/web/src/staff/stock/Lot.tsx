@@ -6,8 +6,8 @@ import { date, dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Link, go, useUrl } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
-import { Away, say } from '../office/parts.tsx'
-import { Button, Dialog, Facts, Field, Input, Notice, Outcome, Page, Ready, Section, State, Table, fieldName, thumb } from '../../ui/index.tsx'
+import { Away, say, useGrown } from '../office/parts.tsx'
+import { Button, Dialog, Facts, Field, Input, More, Notice, Outcome, Page, Ready, Section, State, Table, fieldName, thumb } from '../../ui/index.tsx'
 import { Records } from '../core/Records.tsx'
 import { show } from '../../ui/form.tsx'
 import { useMe } from '../me.ts'
@@ -15,7 +15,7 @@ import { Act, Dyed, Parts, Row2, To, dayOf, one, partOf, ref, text, useChoices, 
 
 const leaves: Record<string, string[]> = { available: ['quarantine', 'damaged', 'disposed', 'supplier_return'], quarantine: ['available', 'damaged', 'disposed', 'supplier_return'], damaged: ['quarantine', 'disposed', 'supplier_return'], exception: ['available', 'quarantine', 'damaged', 'disposed'], recall: ['disposed', 'supplier_return'] }
 export default function Lot({ params }: { params: Params }) {
-  useLang(); const me = useMe(), part = partOf(useUrl()), d = useView('lot', { id: params.id }), pick = useChoices(), base = '/staff/lots/' + params.id, reads = (k: string) => me.kinds.some(x => x.kind === k)
+  useLang(); const me = useMe(), part = partOf(useUrl()), d = useGrown('lot', { id: params.id }, 'orders'), pick = useChoices(), base = '/staff/lots/' + params.id, reads = (k: string) => me.kinds.some(x => x.kind === k)
   return <Ready of={d}>{x => { const file = x.ownership === 'own' ? 'lotfile' : 'authenticity', live = (x.stock as Row[]).filter(s => !['sold', 'consumed', 'disposed', 'supplier_return'].includes(s.bucket)), gone = (x.stock as Row[]).filter(s => !live.includes(s)); return <Page title={x.code} lead={<><Dyed field={x.field}><To href={'/staff/variants/' + x.sku}>{x.name} {volume(x.volume_ul)}</To></Dyed> · {t('v.ownership.' + x.ownership)}</>} action={<Row2><State of={x.state} />
     {x.state !== 'recalled' && <Act op="recall.open" label={t('rcl.open')} look="plain" shapes={why} fixed={{ lot: x.id }} warn={t('rcl.open.what')} done={r => me.grants.some(g => ['safety', 'owner', 'manager'].includes(g.role)) ? go('/staff/recalls/' + r.id) : d.reload()} />}</Row2>}>
     <Parts base={base} on={part} label={x.code} items={[{ id: '', label: t('lot.where') }, ...(x.deep ? [{ id: 'trace', label: t('lot.trace') }] : []), ...(reads(file) ? [{ id: 'file', label: t('kind.' + file) }] : [])]} />
@@ -30,8 +30,8 @@ export default function Lot({ params }: { params: Params }) {
         {'unit_cost' in x && x.ownership !== 'consignment' && !x.po && <Act op="lot.cost" size="sm" label={t('lot.cost')} shapes={{ unit_cost: whole(), ...why }} initial={{ unit_cost: x.unit_cost }} fixed={{ id: x.id }} about={t('lot.cost.what')} done={d.reload} />}</Row2>
       {gone.length > 0 && <Section title={t('lot.gone')}><Facts items={gone.map(s => [`${t('bucket.' + s.bucket)} · ${s.place}`, num(s.qty)])} /></Section>}</>}
     {part === 'trace' && x.deep && <><Section title={t('lot.contains')}><Links rows={x.contains} /></Section><Section title={t('lot.inside')}><Links rows={x.inside} /></Section>
-      <Section title={t('nav.orders')}>{x.orders.length ? <Table caption={t('nav.orders')} rows={x.orders as Row[]} id={r => r.id + r.state} cols={[{ at: 'lead', head: t('f.number'), cell: r => <To href={'/staff/orders/' + r.id}>{r.number}</To> }, { at: 'side', head: t('f.units'), cell: r => num(r.qty), num: true }, { at: 'note', head: 'Status', cell: r => t('hold.' + r.state) }]} /> : <p className="text-soft">{t('none')}</p>}</Section>
-      <Section title={t('lot.ledger')}><Away of={x} /><Table caption={t('lot.ledger')} rows={x.movements as Row[]} id={r => String(r.seq)} cols={[{ at: 'note', head: t('f.at'), cell: r => dateTime(r.at) }, { at: 'side', head: t('f.units'), cell: r => num(r.qty), num: true }, { at: 'fact', head: t('lot.from'), cell: r => r.from_bucket ? `${t('bucket.' + r.from_bucket)} · ${r.from_place}` : t('lot.outside') }, { at: 'fact', head: t('lot.to'), cell: r => `${t('bucket.' + r.to_bucket)} · ${r.to_place}` }, { at: 'note', head: t('reason'), cell: r => r.reason }]} /></Section></>}
+      <Section title={t('nav.orders')}>{x.orders.length ? <><Table whole caption={t('nav.orders')} rows={x.orders as Row[]} id={r => r.id + r.state} cols={[{ at: 'lead', head: t('f.number'), cell: r => <To href={'/staff/orders/' + r.id}>{r.number}</To> }, { at: 'side', head: t('f.units'), cell: r => num(r.qty), num: true }, { at: 'note', head: 'Status', cell: r => t('hold.' + r.state) }]} /><More of={d.long} /></> : <p className="text-soft">{t('none')}</p>}</Section>
+      <Section title={t('lot.ledger')}><Away of={x} /><Table whole caption={t('lot.ledger')} rows={x.movements as Row[]} id={r => String(r.seq)} cols={[{ at: 'note', head: t('f.at'), cell: r => dateTime(r.at) }, { at: 'side', head: t('f.units'), cell: r => num(r.qty), num: true }, { at: 'fact', head: t('lot.from'), cell: r => r.from_bucket ? `${t('bucket.' + r.from_bucket)} · ${r.from_place}` : t('lot.outside') }, { at: 'fact', head: t('lot.to'), cell: r => `${t('bucket.' + r.to_bucket)} · ${r.to_place}` }, { at: 'note', head: t('reason'), cell: r => r.reason }]} /><More of={d.list('movements', 'moved')} /></Section></>}
     {part === 'file' && reads(file) && <><Notice>{t(file === 'lotfile' ? 'dv.lotfile' : 'pt.auth')}</Notice><Records key={file} kind={file} subject={x.id} /></>}
   </Page> }}</Ready>
 }

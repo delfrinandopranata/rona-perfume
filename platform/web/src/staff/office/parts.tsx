@@ -116,8 +116,9 @@ export const csv = (rows: Row[]) => { if (!rows.length) return ''; const cols = 
 /** A page with one long list among its other facts: `rows` names the list, and `long` goes to <More>, which asks for a hundred rows more. */
 export function useGrown(name: string, q: Row, rows: string) {
   const [n, set] = useState(0), d = useView(name, n ? { ...q, n } : q), last = useRef<Row | null>(null); if (d.data) last.current = d.data
-  const data = d.data ?? (n ? last.current : null), have = (data?.[rows] as Row[] | undefined)?.length ?? 0
-  return { ...d, data, long: { ...d, data: data && { items: data[rows], more: data.more }, growing: n > 0 && !d.data && !d.error, ...(data?.more && have < 1000 ? { grow: () => set(have + 100) } : {}) } }
+  const data = d.data ?? (n ? last.current : null), list = (rows: string, more: string) => { const have = (data?.[rows] as Row[] | undefined)?.length ?? 0; return { ...d, data: data && { items: data[rows], more: data[more] }, growing: n > 0 && !d.data && !d.error, ...(data?.[more] && have < 1000 ? { grow: () => set(Math.max(n, have + 100)) } : {}) } }
+  // `list` is for a second list that the same view sends, with its own word for "there is more".
+  return { ...d, data, long: list(rows, 'more'), list }
 }
 /** A list as a file, with every row of it. The page itself shows only the first ones, so the file is loaded in parts. */
 export function Export({ view, q, name, row }: { view: string; q: Record<string, string>; name: string; row: (r: Row) => Row }) {
