@@ -72,3 +72,10 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   await p.goto(x.base + '/staff/trade/quotes/dc_closed'); await focus('Still to be paid').waitFor(); assert.match(await focus('Still to be paid').innerText(), due); assert.deepEqual(await sound(p, 'closed quote'), [])
   await p.getByRole('button', { name: 'Record payment' }).click(); await dialog(p).getByLabel(/^Amount/).waitFor(); assert.match(await dialog(p).getByLabel(/^Amount/).inputValue(), due); assert.deepEqual(await sound(p, 'its payment'), [])
 })
+for (const [lang, name] of [[0, 'Piutang dari Lazada'], [1, 'Belum terima daripada Lazada'], [2, 'Owed by Lazada']] as const) test(`${['id', 'ms', 'en'][lang]}: the books name what a marketplace owes and show a closed month in full`, async () => {
+  const p = await x.staff('finance', 'ID', '/staff', small); await setLang(p, lang)
+  await p.route('**/api/v1/staff/books*', async (r: any) => { const a = await r.fetch(), b = await a.json(); await r.fulfill({ response: a, json: { ...b, ym: '2026-09', periods: [{ ym: '2026-09', state: 'closed' }], accounts: [...b.accounts, { account: 'receivable:lazada', amount: 766, balance: 766 }] } }) })
+  await p.goto(x.base + '/staff/books?ym=2026-09'); await p.locator('main table').getByText(name, { exact: true }).waitFor()
+  const room = await p.locator('main select').first().evaluate((s: HTMLSelectElement) => { const c = document.createElement('canvas').getContext('2d')!, y = getComputedStyle(s); c.font = y.font; return s.clientWidth - parseFloat(y.paddingLeft) - parseFloat(y.paddingRight) - c.measureText(s.selectedOptions[0].text).width })
+  assert.ok((await p.locator('main select').first().evaluate((s: HTMLSelectElement) => s.selectedOptions[0].text)).includes(' · ')); assert.ok(room >= 20, `the month is cut off: ${room}`); assert.deepEqual(await sound(p, 'books'), [])
+})

@@ -46,6 +46,7 @@ const rules: Record<string, string> = {
   'the running totals match the entries': "SELECT r.key,r.period FROM running r WHERE r.entity=?1 AND r.kind='ledger' AND r.amount<>(SELECT COALESCE(sum(l.amount),0) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND l.account=r.key AND substr(j.day,1,7)=r.period)",
   'a credit is used by at most one live order': "SELECT used_order FROM benefit WHERE entity=?1 AND state='redeemed' AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.id=benefit.used_order AND o.state IN ('open','held','done'))"
 }
+const lastMonth = (day: string) => new Date(Date.parse(day.slice(0, 7) + '-01') - 86400000).toISOString().slice(0, 7)
 /** Everything that does not agree right now, in words. */
 export async function disagree(t: Rig, m: 'ID' | 'MY') {
   const out: string[] = [], e = t.w[m].entity
@@ -58,7 +59,7 @@ export async function disagree(t: Rig, m: 'ID' | 'MY') {
 /** Two screens that show the same thing have to show the same number. Everything that does not, in words. */
 export async function screens(t: Rig, m: 'ID' | 'MY') {
   const w = t.w[m], out: string[] = [], same = (what: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)}`) }
-  const sum = (rows: Row[], k: string) => rows.reduce((a, r) => a + r[k], 0), to = new Date(t.now + 7 * 3600000).toISOString().slice(0, 10), span = { from: '2020-01-01', to }, see = (name: string, p: Row = {}) => t.view(m, 'finance', name, p as Record<string, string>)
+  const sum = (rows: Row[], k: string) => rows.reduce((a, r) => a + r[k], 0), to = dayIn(m, t.now), span = { from: '2020-01-01', to }, see = (name: string, p: Row = {}) => t.view(m, 'finance', name, p as Record<string, string>)
   const report = await see('report', span), trend = await see('trend', span), margin = await see('margin', span), books = await see('books')
   for (const k of ['units', 'sales']) same(`${k} in the report and in the trend`, sum(report.lines, k), trend[k])
   for (const x of report.lines) { const { items } = await see('report.lines', { ...span, channel: x.channel, house: x.house, limit: '200' }); if (items.length < 200) for (const k of ['units', 'sales', 'tax', 'cost']) same(`${k} of ${x.channel}, ${x.house} and its rows`, x[k], sum(items, k)) }
@@ -117,7 +118,7 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
     if (!mine.some(q => q.state === 'closed' || q.expired)) same(`what the quotes of ${a.legal_name} still ask for and what it owes`, sum(mine, 'total') - sum(mine, 'paid') - sum(left, 'n'), a.owed - a.prepaid)
   }
   // Month end: each open item and the screen that it opens.
-  const tills = (await own2('shifts', 'finance', { n: '1000' })).items as Row[], last = new Date(Date.parse(day.slice(0, 7) + '-01') - 86400000).toISOString().slice(0, 7), oddMonth = new Map((await t.db.all(`SELECT id,${varianceMonth} ym FROM variance WHERE entity=?`, w.entity)).map(r => [r.id, r.ym as string]))
+  const tills = (await own2('shifts', 'finance', { n: '1000' })).items as Row[], last = lastMonth(day), oddMonth = new Map((await t.db.all(`SELECT id,${varianceMonth} ym FROM variance WHERE entity=?`, w.entity)).map(r => [r.id, r.ym as string]))
   for (const ym of [day.slice(0, 7), last]) {
     const road = await see('month', { ym }), open = new Map((road.steps as Row[]).flatMap(s => (s.items as Row[]).map(i => [i.code as string, i.n as number]))), by = (d: string) => d.slice(0, 7) <= ym, unsealed = tills.filter(r => r.state !== 'sealed' && by(r.day)).length
     const item = (code: string, n: number) => same(`${code} at the end of ${ym} and on its screen`, open.get(code) ?? 0, n)
@@ -129,6 +130,41 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   if (people.length === n0) same('points of all customers on the list and in the membership', sum(people, 'points'), club.balance)
   for (const c of people.slice(0, 10)) { const x = await own2('customer', 'care', { id: c.id, n: '1000' }); same(`points of a customer on the list and on the page, ${c.id}`, c.points, x.balance); same(`orders of a customer on the list and on the page, ${c.id}`, c.orders, x.orders.length) }
   same('credits that can still be used in the membership and in the records', sum(club.benefits.filter((b: Row) => b.state === 'granted'), 'n'), await n(`SELECT count(*) n FROM benefit WHERE entity=? AND state='granted' AND expires>${t.now}`))
+  return out
+}
+
+const profile = { ID: { legal_name: 'PT Contoh', tax_id: '0012345678901000', branch_id: '0012345678901000000000', street: 'Jalan Contoh 1', city: 'Jakarta', phone: '+62210000000', evidence: ['Synthetic'] }, MY: { legal_name: 'Contoh Sdn Bhd', tax_id: 'C1234567890', reg_no: '202601000001', msic: '47722', activity: 'Retail sale of perfume', street: 'Jalan Contoh 1', city: 'Kuala Lumpur', postcode: '50480', state_code: '14', phone: '+60300000000', evidence: ['Synthetic'] } }
+/** Clears what stops last month, closes it, files its tax and lets late things arrive. Returns what then disagrees. */
+export async function monthEnd(t: Rig, m: 'ID' | 'MY') {
+  const w = t.w[m], ym = lastMonth(dayIn(m, t.now)), out: string[] = [], same = (what: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)}`) }, sum = (rows: Row[], k: string) => rows.reduce((a, r) => a + r[k], 0); let nth = 0
+  const go = async (who: string, op: string, input: Row): Promise<any> => { w.who[who].stepUp = t.now + 3600000; return t.do(m, who, op, input, `month-end-of-the-practice-shop-${++nth}`) }, all = (sql: string) => t.db.all(sql, w.entity), both = async (by: string, op: string, input: Row) => { const a = await go('finance', op, input); return a.pending ? (await go(by, 'approval.decide', { id: a.pending, accept: true, reason: 'Checked' })).result : a }
+  await t.db.all('UPDATE session SET expires=expires+8640000000')
+  for (const s of await all("SELECT s.id,s.staff FROM shift s WHERE s.entity=? AND s.state='open'")) await go(Object.keys(w.who).find(k => w.who[k].staff === s.staff)!, 'shift.close', { shift: s.id, counted: 0 })
+  for (const s of await all("SELECT id FROM shift WHERE entity=? AND state='variance'")) await go('manager', 'shift.approve', { shift: s.id, reason: 'Counted again' })
+  for (const x of await all("SELECT id,note FROM tender WHERE entity=? AND state='review' AND note<>'returned'")) x.note === 'unverified' ? await go('finance', 'tender.dismiss', { id: x.id, reason: 'Not real' }) : await both('controller', 'tender.return', { id: x.id, reference: 'BACK-' + nth, reason: 'Sent back' })
+  const waiting = await all("SELECT r.id,r.amount,t.kind FROM refund r JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending'"), cash = sum(waiting.filter(r => r.kind === 'cash'), 'amount'), sh = (await go('cashier', 'shift.open', { till: w.till, float: cash })).id
+  for (const r of waiting) await go(r.kind === 'cash' ? 'cashier' : 'finance', 'refund.confirm', { id: r.id, outcome: 'confirmed', ...(r.kind === 'cash' ? { shift: sh } : { reference: 'BACK-' + nth }) })
+  for (const v of await all("SELECT id FROM variance WHERE entity=? AND state='open'")) await go('finance', 'variance.explain', { id: v.id, note: 'Seen' })
+  const see = (name: string, p: Record<string, string> = {}) => t.view(m, 'finance', name, p), road = await see('month', { ym }), before = await see('books', { ym })
+  same(`what still stops ${ym}`, before.blockers, []); same(`the step after ${ym} is clear`, road.steps.find((s: Row) => s.id === 'close').items.map((i: Row) => i.code), ['CLOSE_READY'])
+  await both('controller', 'period.close', { ym, stock_checked: true, tax_checked: true, supplier_checked: true, note: 'Checked' })
+  await t.approve(m, 'finance', 'controller', 'tax_profile', '', profile[m])
+  const booked = await all(`SELECT CASE WHEN j.ref LIKE 'fulfil:%' THEN CASE WHEN ${m === 'ID' ? '1' : `o.origin IN ('pos','web') AND o.total<=1000000`} THEN 'file' ELSE 'left' END WHEN j.ref LIKE 'trade:%' THEN 'trade' WHEN j.ref LIKE 'refund:%' THEN 'refund' ELSE substr(j.ref,1,instr(j.ref||':',':')-1) END kind,-sum(CASE WHEN l.account IN ('revenue','revenue:trade','tax_payable','shipping_income') THEN l.amount ELSE 0 END) worth,-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END) duty,count(DISTINCT j.id) n,count(DISTINCT o.id) orders
+    FROM journal j JOIN journal_line l ON l.journal=j.id LEFT JOIN hold h ON j.ref='fulfil:'||h.id LEFT JOIN orders o ON o.id=h.order_id WHERE j.entity=? AND substr(j.day,1,7)='${ym}' GROUP BY 1 HAVING worth<>0 OR duty<>0`), part = (k: string) => booked.find(b => b.kind === k) ?? { worth: 0, duty: 0, n: 0, orders: 0 }
+  const data = { template: m === 'ID' ? 'coretax_retail' : 'myinvois_month', template_version: m === 'ID' ? '1.A5/1.A9/1.B' : '1.0', tax_code: m === 'ID' ? 'Normal' : 'MY06', applicability: 'Consumers', month: ym }, id = (await go('finance', 'doc.save', { kind: 'filing', data })).id, file = await see('filing', { id }), doc = file.packet.document ?? { total: 0, tax: 0 }, note = (code: string) => file.findings.find((f: Row) => f.code === code)?.n ?? 0
+  same('the tax file and the handovers in the books', [doc.total, doc.tax], [part('file').worth, part('file').duty]); same('the tax of the month in the books and of all its parts', -(before.accounts.find((a: Row) => a.account === 'tax_payable')?.amount ?? 0), sum(booked, 'duty'))
+  same('kinds of entries with sales or tax', booked.map(b => b.kind).filter(k => !['file', 'left', 'trade', 'refund', 'explain'].includes(k)), [])
+  if (m === 'MY') same('sales the tax file leaves out', note('PLATFORM_SALES') + note('OVER_LIMIT'), part('left').orders)
+  same('trade parcels the tax file names', note('TRADE_SALES'), part('trade').n); same('refunds the tax file names', note('REFUNDS'), (await all(`SELECT count(*) n FROM journal j JOIN refund r ON j.ref='refund:'||r.id WHERE j.entity=? AND r.rma IS NOT NULL AND substr(j.day,1,7)='${ym}'`))[0].n)
+  if (file.file && m === 'ID') { const rows = file.file.text.trim().split('\r\n').slice(1).map((r: string) => r.split(',')); same('the rows of the tax file and its total', [rows.reduce((a: number, r: string[]) => a + +r[7] + +r[9], 0), rows.reduce((a: number, r: string[]) => a + +r[9], 0)], [doc.total, doc.tax]) }
+  if (file.file && m === 'MY') same('the lines of the tax file and its total', [...file.file.text.split('<cac:InvoiceLine>').slice(1).join('').matchAll(/<cbc:LineExtensionAmount[^>]*>([\d.]+)</g)].reduce((a, x) => a + Math.round(+x[1] * 100), 0), doc.total - doc.tax)
+  // What comes after the close belongs to today, and the closed month stays as it was.
+  await go('finance', 'bank.import', { account: 'MAIN', rows: [{ reference: 'LATE-LINE', amount: -1234, day: ym + '-20' }] }); await go('finance', 'bank.book', { bank: (await all("SELECT id FROM bank_entry WHERE entity=? AND reference='LATE-LINE'"))[0].id, as: 'rent', note: 'Late line' })
+  for (const f of await all("SELECT id FROM shift WHERE entity=? AND state='sealed' LIMIT 1")) await go('finance', 'shift.adjust', { shift: f.id, amount: 7, reason: 'Found later' })
+  const after = await see('books', { ym }), live = await monthReport(t.db, w.entity, ym); same('the closed month before and after late entries', after.accounts, before.accounts); same('the closed report and the entries of its month', live.accounts, before.accounts); same('the values at report', live.at_report, before.at_report); same('late entries under the closed month', after.adjustments.length >= 1, true)
+  for (const a of after.accounts as Row[]) { const l = await see('ledger', { account: a.account, ym, limit: '300' }); if (!l.more) same(`${a.account} in the closed month and in its ledger`, a.balance, l.opening + sum(l.items, 'amount')) }
+  await go('controller', 'doc.move', { id, rev: 1, to: 'approved', reason: 'Checked' }); await go('finance', 'doc.move', { id, rev: 1, to: 'pending', reason: 'Sent by hand' }); await go('finance', 'filing.result', { id, rev: 1, outcome: 'acknowledged', reference: 'REF-1' })
+  const end = await see('month', { ym }); same('steps left once the file is accepted', end.steps.filter((s: Row) => ['tills', 'payouts', 'close', 'file'].includes(s.id) && s.state !== 'done').map((s: Row) => s.id), [])
   return out
 }
 
@@ -254,7 +290,7 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
       if (n % 100 === 0 || n === steps) found.push(...await screens(t, m))
     }
     // The same shop a month later: quotes and requests have run out, and the old month waits to be closed.
-    if (!found.length) { t.now += 30 * 86400000; found.push(...await screens(t, m)) }
+    if (!found.length) { t.now += 30 * 86400000; found.push(...await screens(t, m)); if (!found.length) found.push(...await monthEnd(t, m), ...await disagree(t, m)) }
     return { found, did, log }
   } finally { await t.close() }
 }

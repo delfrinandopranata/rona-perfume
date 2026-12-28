@@ -22,4 +22,4 @@ export default function Month() {
       {done.length > 0 && <Section title={t('mo.ready')}><ol className="flex flex-wrap gap-x-6 gap-y-1">{done.map(s => <li key={s.id}><Link href={placeOf(s.id, r.ym)} className="flex min-h-11 items-center gap-2 hover:underline"><Mark n={0} state="done" />{t('mo.' + s.id)}</Link></li>)}</ol></Section>}</>
   }}</Ready></Page>
 }
-const Pick = ({ r }: { r: Road }) => <Field label={t('bk.month')} className="w-56 max-w-full"><Select value={r.ym} onChange={e => go('/staff/month?ym=' + e.target.value, true)}>{(r.months.some(m => m.ym === r.ym) ? r.months : [{ ym: r.ym, closed: 0 }, ...r.months]).map(m => <option key={m.ym} value={m.ym}>{monthName(m.ym)}{m.closed ? ' · ' + t('state.closed') : ''}</option>)}</Select></Field>
+const Pick = ({ r }: { r: Road }) => <Field label={t('bk.month')} className="w-72 max-w-full"><Select value={r.ym} onChange={e => go('/staff/month?ym=' + e.target.value, true)}>{(r.months.some(m => m.ym === r.ym) ? r.months : [{ ym: r.ym, closed: 0 }, ...r.months]).map(m => <option key={m.ym} value={m.ym}>{monthName(m.ym)}{m.closed ? ' · ' + t('state.closed') : ''}</option>)}</Select></Field>

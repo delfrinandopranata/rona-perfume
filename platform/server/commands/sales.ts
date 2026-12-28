@@ -189,7 +189,8 @@ define({
       if (r.kind !== 'cash' || i.outcome === 'failed') c.at(r.location, 'finance', 'manager', 'cashier')
       if (i.outcome === 'failed') { need(i.reason, 'REASON', 400); c.add("UPDATE refund SET state='failed' WHERE id=?", r.id); return }
       if (r.kind === 'cash') { need(i.shift, 'SHIFT', 400); await openShift(c, i.shift); shiftGuard(c, i.shift); inDrawer(c, i.shift, r.amount) } else { need(i.reference || r.kind === 'gift_value', 'REFERENCE_REQUIRED', 400); need(c.has('finance', 'manager'), 'FORBIDDEN', 403) }
-      c.add("UPDATE refund SET state='confirmed',reference=?,shift=? WHERE id=?", i.reference ?? null, i.shift ?? null, r.id)
+      // The day it was paid counts, in the books as in every report. It may have been asked for a month earlier.
+      const day = await c.day(r.location); c.add("UPDATE refund SET state='confirmed',reference=?,shift=?,day=? WHERE id=?", i.reference ?? null, i.shift ?? null, day, r.id)
       if (r.kind === 'gift_value') {
         // Back to the same gift. An ended one opens again for the approved term, so the holder can use what was returned.
         const g = await c.db.must('GIFT_CODE', "SELECT g.id,json_extract(d.data,'$.valid_days') days FROM gift_value_entry e JOIN gift_value g ON g.id=e.gift JOIN doc d ON d.id=g.approval WHERE e.kind='used' AND e.ref=? AND g.entity=?", r.tender, c.entity)
@@ -202,7 +203,7 @@ define({
         const upto = (n: number) => l.net ? Math.round(n * l.tax / l.net) : 0
         c.guard('REFUND', PAID + '=?', l.id, r.id, before); tax = upto(before + r.amount) - upto(before)
       }
-      post(c, await c.day(r.location), 'refund:' + r.id, 'Refund', r.rma ? [['sales_returns', r.amount - tax], ['tax_payable', tax], [account(r.kind), -r.amount]] : [['deposits', r.amount], [account(r.kind), -r.amount]])
+      post(c, day, 'refund:' + r.id, 'Refund', r.rma ? [['sales_returns', r.amount - tax], ['tax_payable', tax], [account(r.kind), -r.amount]] : [['deposits', r.amount], [account(r.kind), -r.amount]])
     }
   },
 

@@ -28,4 +28,4 @@ Finance downloads a file and uploads it by hand. RONA sends nothing to a tax off
 5. MyInvois: whether Rona is above the RM3 million yearly turnover that makes e-Invoices compulsory.
 6. MyInvois: that each marketplace issues the e-Invoice for sales on it.
 7. MyInvois: classifications 004 and 022, the tax type, and any digital signature. Layout 1.0 has none.
-8. Refund, credit and debit notes are filed separately. RONA counts the refunds of the month but writes no note file.
+8. Refund, credit and debit notes are filed separately. RONA counts the refunds of the month but writes no note file. A refund counts on the day it is paid. The month file also names the trade parcels sent in the month that have no invoice of their own yet.
