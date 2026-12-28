@@ -200,6 +200,18 @@ test('a sign-in that runs out covers the page and gives the half-filled form bac
   await f.goto(base + '/staff/records/tax'); let sent = 0; f.on('response', r => { if (r.url().includes('doc.save') && r.ok()) sent++ }); await button(f, 'New record').click(); await taxRule(d, 'kept'); await f.context().clearCookies(); await button(d, 'Save').click(); await door.waitFor()
   await enter(f, 1); await door.waitFor({ state: 'detached' }); await gone(f); await f.locator('main tbody').getByText('kept').first().waitFor(); assert.equal(sent, 1); await f.context().close()
 })
+test('a page is covered when another person signs in in a second tab, and nothing is done in their name', async () => {
+  const f = await person('finance', '/staff/records/tax', 390), d = dialog(f), door = f.getByRole('dialog', { name: 'Sign in again to go on' }), b = await person('buyer', '/staff', 390), theirs = await b.context().cookies(), mine = await f.context().cookies(), rows = await f.locator('main tbody tr').count()
+  // The other tab is slow to tell, so the page still stands open: the server refuses it.
+  await button(f, 'New record').click(); await taxRule(d, 'tabs'); await f.context().addCookies(theirs); await button(d, 'Save').click(); await door.waitFor()
+  assert.equal(await f.evaluate(async () => (await (await fetch('/api/v1/staff/me')).json()).grants[0].role), 'buyer')
+  // The first person is signed in again in the other tab: the page opens by itself, the form is as it was and goes out once.
+  await f.context().addCookies(mine); const two = await f.context().newPage(); await two.goto(base + '/staff'); await two.locator('main h1').first().waitFor(); await door.waitFor({ state: 'detached' }); await gone(f); await f.locator('main tbody').getByText('tabs').first().waitFor(); assert.equal(await f.locator('main tbody tr').count(), rows + 1)
+  // Another person opens Rona in the second tab: the first is covered at once, before anything is pressed there.
+  await f.context().addCookies(theirs); await two.reload(); await door.waitFor()
+  // Signed out in the second tab: covered as well.
+  await f.context().addCookies(mine); await two.reload(); await door.waitFor({ state: 'detached' }); await button(two, 'Menu').click(); await button(two, 'Sign out').click(); await door.waitFor(); await f.context().close(); await b.context().close()
+})
 test('two people who change one record both keep what they entered', async () => {
   const f = await person('finance', '/staff/records/tax', 390), d = dialog(f); await button(f, 'New record').click(); await taxRule(d, 'shared'); await button(d, 'Save').click(); await gone(f)
   await f.locator('main tbody').getByText('shared').first().click(); await button(d, 'Edit').click(); await d.getByLabel('Label').fill('Mine')

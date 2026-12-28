@@ -61,6 +61,8 @@ React, Vite, Tailwind and Radix (shadcn/ui style) under `platform/web`. `npm run
 - The style policy forbids injected style elements and inline style attributes in HTML. Use classes. Do not use Radix Select or Dialog, which inject styles.
 - Every command, read and record kind with its input is listed in `docs/platform/CONTRACTS.md`. Regenerate it with `node platform/tools/contracts.ts`.
 
+A staff page sends the staff id it was opened for in `x-rona-staff`, and the server answers `SIGN_IN` when somebody else is signed in by now. The tabs of one browser also tell each other who signed in or out, so a page of another person is covered at once.
+
 ## Link previews and search engines
 
 - `platform/server/head.ts` fills the head of shop pages: title, summary, picture, canonical and language links, and product details as JSON-LD. The body stays the static page. Names and summaries come from `platform/web/src/shop/lib/head.ts`, which the browser uses too.
