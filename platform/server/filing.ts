@@ -2,6 +2,7 @@
 // Compared on 2026-12-24 with: DJP "Sample Faktur PK Template v.1.6.1" and "Retail (Digunggung 1.A5, 1.A9, 1.B)",
 // and the LHDN MyInvois SDK page "Invoice v1.0" with its consolidated sample. Sources and open points: docs/commerce/TAX_EXPORTS.md
 import type { Ctx } from './bus.ts'
+import { dayIn } from './core.ts'
 import type { Row } from './core.ts'
 import { part } from './books.ts'
 import { monthGone } from './archive.ts'
@@ -56,7 +57,7 @@ async function sales(c: Ctx, d: Row, find: (code: string, stop: boolean, more?: 
       FROM journal j JOIN hold h ON h.id=substr(j.ref,8) JOIN orders o ON o.id=h.order_id JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND j.day BETWEEN ?2||'-01' AND ?2||'-31' AND j.ref LIKE 'fulfil:%' GROUP BY j.id ORDER BY o.number,j.day LIMIT ${LIMIT + 1}`, c.entity, d.month)
     if (await monthGone(c, d.month)) find('MONTH_ARCHIVED', true)
     if (rows.length > LIMIT) find('TOO_MANY', true, { n: LIMIT })
-    if (d.month >= new Date(c.now + 7 * 3600000).toISOString().slice(0, 7)) find('MONTH_OPEN', true)
+    if (d.month >= dayIn(c.actor.market, c.now).slice(0, 7)) find('MONTH_OPEN', true)
     const numbers = (xs: Row[]) => ({ n: new Set(xs.map(x => x.id)).size, list: [...new Set(xs.map(x => x.number as string))].slice(0, 20) })
     const own = rows.filter(r => r.own); if (own.length) find('OWN_DOCUMENT', false, numbers(own))
     let kept = rows.filter(r => !r.own)

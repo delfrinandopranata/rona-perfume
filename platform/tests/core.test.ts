@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { base32, totp } from '../server/auth.ts'
-import { meter } from '../server/core.ts'
+import { day, meter } from '../server/core.ts'
 import worker, { handle } from '../server/index.ts'
 import { modeFor, resetUsage } from '../server/usage.ts'
 import * as pub from '../server/public.ts'
@@ -63,6 +63,10 @@ test('R005 enrolment, sign-in, replayed codes, recovery and a fresh factor befor
   assert.equal(a.status, 200); assert.match(set, /^__Host-rona=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=Strict/)
   assert.equal((await http('/api/v1/login', { handle: 'nia', key: k.key, code: now1 })).body.code, 'SIGN_IN', 'a code works once'); assert.equal((await http('/api/v1/login', { handle: 'nobody', key: k.key, code: now1 })).body.code, 'SIGN_IN')
   const mine = set.split(';')[0]; assert.equal((await http('/api/v1/staff/me', undefined, { cookie: mine })).body.name, 'Nia')
+  // A page that names another person gets nothing and does nothing. One that names this person works.
+  const nia = (await t.db.one("SELECT id FROM staff WHERE handle='nia'"))!.id, as = (who: string) => ({ cookie: mine, headers: { 'x-rona-staff': who } })
+  assert.equal((await http('/api/v1/staff/work', undefined, as(nia))).status, 200); for (const [path, body] of [['work'], ['do/doc.save', {}], ['step-up', {}], ['logout', {}]] as [string, object?][]) assert.deepEqual([path, (await http('/api/v1/staff/' + path, body, as('st_other'))).body.code], [path, 'SIGN_IN'])
+  assert.equal((await http('/api/v1/staff/me', undefined, { cookie: mine })).status, 200)
   const pay = { kind: 'transfer', label: 'Bank', reference: 'NEW-ACCOUNT', reason: 'Moved bank' }, send = (key: string) => http('/api/v1/staff/do/merchant.save', pay, { cookie: mine, headers: { 'idempotency-key': key } })
   assert.equal((await send('pay-change-0001')).body.code, 'STEP_UP')
   const r = await http('/api/v1/recover', { handle: 'nia', recovery: k.recovery }); assert(r.body.invite); assert.equal((await http('/api/v1/staff/me', undefined, { cookie: mine })).status, 401); assert.equal((await http('/api/v1/recover', { handle: 'nia', recovery: k.recovery })).body.code, 'RECOVERY')
@@ -113,7 +117,7 @@ test('Browser rules: origin, header, content type, size, method and plain errors
 })
 test('R014 pressure slows bulk work, then stops checkout while reads continue', async () => {
   assert.equal(modeFor({ requests: 59999 }), 'NORMAL'); assert.equal(modeFor({ rows_read: 3000000 }), 'REVIEW'); assert.equal(modeFor({ rows_written: 75000 }), 'PAUSE_BULK'); assert.equal(modeFor({ requests: 90000 }), 'PRESERVE'); assert.equal(modeFor({ db_bytes: 500 * 1048576 }), 'BLOCK')
-  const day = new Date().toISOString().slice(0, 10); await t.db.batch([t.db.q('INSERT INTO usage_day(day,requests) VALUES(?,95000)', day)]); resetUsage()
+  const day = new Date().toISOString().slice(0, 10); await t.db.batch([t.db.q('INSERT INTO usage_day(day,requests) VALUES(?,95000) ON CONFLICT(day) DO UPDATE SET requests=95000', day)]); resetUsage()
   const c = await http('/api/v1/shop/catalogue?market=ID'); assert.equal(c.status, 200); assert.equal(c.body.checkout, false); assert.equal((await http('/api/v1/shop/quote', { market: 'ID', location: t.w.ID.store, fulfil: 'pickup', lines: [{ sku: t.w.ID.sku.S01, qty: 1 }] })).body.code, 'CHECKOUT_PAUSED')
   await t.db.batch([t.db.q('DELETE FROM usage_day')]); resetUsage(); assert.equal((await http('/api/v1/shop/catalogue?market=ID')).body.checkout, true)
   await t.do('ID', 'manager', 'ops.mode', { mode: 'BLOCK', reason: 'Drill' }); assert.equal((await http('/api/v1/shop/catalogue?market=ID')).body.checkout, false); assert.equal((await http('/api/v1/shop/catalogue?market=MY')).body.checkout, true, 'one seller never stops another'); await refuses(t.do('ID', 'manager', 'ops.mode', { mode: 'AUTO', reason: 'x' }), 'FORBIDDEN'); await t.do('ID', 'owner', 'ops.mode', { mode: 'AUTO', reason: 'Drill over' }); resetUsage()
@@ -143,4 +147,8 @@ test('R016 the health check names the build that answers and the release on reco
 test('R006 suspending an entity ends every session and closes its shop at once', async () => {
   await t.do('MY', 'owner', 'entity.state', { state: 'suspended', reason: 'Ownership check' }); await refuses(t.do('MY', 'buyer', 'house.save', { name: 'After', kind: 'partner' }), 'SESSION')
   await refuses(pub.catalogue(t.env, 'MY', t.now), 'MARKET'); assert((await pub.catalogue(t.env, 'ID', t.now)).items.length > 0)
+})
+test('a day that does not exist, or lies in the year 26, is refused with the name of its field', async () => {
+  for (const v of ['2026-02-30', '2026-02-29', '2026-13-01', '2026-00-10', '0026-12-10', '2026-1-1', '']) assert.throws(() => day(v, 'due'), (e: any) => e.code === 'INPUT' && e.detail.field === 'due', v)
+  for (const v of ['2028-02-29', '2000-01-01', '2026-12-31', '2199-12-31']) assert.equal(day(v, 'due'), v)
 })
