@@ -85,9 +85,27 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   const buy = await own2('reorder', 'buyer'); if (!lots.more) for (const r of buy.items as Row[]) same(`free units of ${r.code} in the buying advice and in the lot list`, r.free, sum(all.filter(x => x.sku === r.sku && x.location === r.location && x.bucket === 'available' && fit(x)), 'qty'))
   for (const r of buy.items as Row[]) { const { total: _t, lines } = await t.view(m, 'cashier', 'price', { lines: JSON.stringify([{ sku: r.sku, qty: 1 }]) }).catch(() => ({ total: 0, lines: [] })); if (lines[0] && r.location === w.store) same(`free units of ${r.code} at the till and in the buying advice`, lines[0].free, r.free) }
   const bar = await own2('discovery', 'manager'), n = async (sql: string) => (await t.db.one(sql, w.entity))!.n as number
-  same('open testers on their list and in the stock', bar.testers.length, sum(all.filter(r => r.bucket === 'tester'), 'qty'))
+  // A recall moves a tester aside with its lot, and it stays open until someone closes it.
+  const gone = new Set((lots.items as Row[]).filter(l => l.state === 'recalled').map(l => l.id)); same('open testers on their list and in the stock', (bar.testers as Row[]).filter(x => !gone.has(x.lot)).length, sum(all.filter(r => r.bucket === 'tester'), 'qty'))
   same('samples given on their list and in the movements', sum(bar.given, 'units'), await n("SELECT count(*) n FROM movement WHERE entity=? AND reason='giveaway'"))
   same('transfers on the way on their list and in the stock', sum((lots.transfers as Row[]).filter(x => x.state === 'sent'), 'sent'), sum(all.filter(r => r.bucket === 'transit'), 'qty'))
+  // Each kind of work on the start page and the screen that it opens.
+  const work = async (who: string) => new Map(((await own2('console', who)).work as Row[]).map(x => [x.kind ? x.id + x.kind : x.id, x.n as number])), due = new Map<string, Map<string, number>>(), is = async (who: string, id: string, rows: Row[], test: (r: Row) => unknown) => { if (!due.has(who)) due.set(who, await work(who)); same(`${id} on the start page of ${who} and on its screen`, due.get(who)!.get(id) ?? 0, rows.filter(test).length) }
+  const paid = await own2('tenders', 'finance'), ship = await own2('dispatch', 'warehouse'), back = await own2('returns', 'warehouse'), me = w.who.finance.person, sums = await own2('lotsums', 'finance'), desk = await own2('console', 'finance')
+  if (!paid.more) await is('finance', 'payment', paid.review, r => !r.asked && r.person !== me)
+  await is('finance', 'refund', paid.refunds, r => r.kind !== 'cash'); await is('cashier', 'payback', paid.refunds, r => r.kind === 'cash' && r.location === w.store); await is('manager', 'payback', paid.refunds, r => r.kind === 'cash' && r.location === w.store)
+  await is('finance', 'bank', pay.variances, r => r.kind !== 'till'); await is('finance', 'match', pay.bank, r => r.state === 'open'); await is('finance', 'count', lots.counts, r => r.person !== me)
+  await is('warehouse', 'pick', ship.orders, r => r.state === 'open' && ['paid', 'external'].includes(r.pay) && r.to_pick > 0); await is('warehouse', 'held', ship.orders, r => r.state === 'held'); await is('warehouse', 'parcel', ship.parcels, r => ['label_unknown', 'failed', 'claim'].includes(r.state))
+  await is('warehouse', 'pack', ship.orders, r => r.state === 'open' && ['paid', 'external'].includes(r.pay) && !r.to_pick && r.picked > 0 && r.fulfil !== 'pickup' && r.fulfil !== 'counter')
+  await is('warehouse', 'rma', back.items, r => r.state === 'requested'); await is('safety', 'inspect', back.items, r => r.state === 'received'); await is('warehouse', 'transfer', lots.transfers, r => r.state === 'sent'); await is('safety', 'lot', lots.items, r => r.state === 'quarantine')
+  await is('warehouse', 'trade', (await own2('trade', 'warehouse')).parcels, r => ['held', 'reserved'].includes(r.state)); await is('manager', 'tester', bar.testers, r => r.check_at < t.now); await is('manager', 'shift', (await own2('shifts', 'manager')).items, r => r.state === 'variance' && !r.mine); await is('channels', 'oversell', (await own2('channels', 'channels')).oversell, () => true)
+  same('stock ready to sell on the start page and above the lot list', desk.stock.available ?? 0, sum(sums.stock.filter((r: Row) => r.bucket === 'available' && r.released), 'qty'))
+  same('stock on hold on the start page and above the lot list', desk.stock.blocked ?? 0, sum(sums.stock.filter((r: Row) => ['quarantine', 'damaged', 'recall', 'exception'].includes(r.bucket) || r.bucket === 'available' && !r.released), 'qty'))
+  // Customers: the list, the profile and the membership figures.
+  const people = (await own2('customers', 'finance').catch(() => own2('customers', 'care'))).items as Row[], club = await own2('membership', 'finance'), n0 = await n("SELECT count(*) n FROM customer WHERE entity=? AND state<>'erased'")
+  if (people.length === n0) same('points of all customers on the list and in the membership', sum(people, 'points'), club.balance)
+  for (const c of people.slice(0, 10)) { const x = await own2('customer', 'care', { id: c.id, n: '1000' }); same(`points of a customer on the list and on the page, ${c.id}`, c.points, x.balance); same(`orders of a customer on the list and on the page, ${c.id}`, c.orders, x.orders.length) }
+  same('credits that can still be used in the membership and in the records', sum(club.benefits.filter((b: Row) => b.state === 'granted'), 'n'), await n(`SELECT count(*) n FROM benefit WHERE entity=? AND state='granted' AND expires>${t.now}`))
   return out
 }
 

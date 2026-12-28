@@ -32,9 +32,10 @@ export const jobs: Job[] = [
   { id: 'till', href: '/staff/till', who: ['cashier', 'manager'], from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff=?4 AND s.day<?6", late: '1', since: 's.opened' },
   { id: 'approval', href: '/staff/approvals', who: [], from: '' },
   { id: 'refused', href: '/staff/approvals', who: [], from: '' },
-  { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3", since: 't.at' },
-  { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
-  { id: 'payback', href: '/staff/till', who: ['cashier'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
+  { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3 AND NOT EXISTS(SELECT 1 FROM approval a WHERE a.entity=t.entity AND a.op='tender.return' AND a.state='pending' AND a.expires>?2 AND a.object=t.id)", since: 't.at' },
+  { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
+  // Cash leaves a drawer, so only people with a till can pay it out.
+  { id: 'payback', href: '/staff/till', who: ['cashier', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts BETWEEN ?2-${DAY} AND ?2+${DAY / 2}`, late: 's.starts<?2-3600000' },
   { id: 'care', href: '/staff/care', who: ['care', 'manager', 'adviser'], place: "json_extract(d.data,'$.location')", from: `doc d WHERE d.entity=?1 AND d.kind='care' AND d.state<>'closed' AND COALESCE(${mine},'') IN ('',?4)`, late: past },
   { id: 'rma', href: '/staff/returns', who: ['cashier', 'manager', 'warehouse'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='requested'", late: 'r.due<?2', since: 'r.at' },
@@ -48,6 +49,7 @@ export const jobs: Job[] = [
   { id: 'tester', href: '/staff/discovery?part=testers', who: ['manager', 'adviser'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND x.check_at<?2", late: '1' },
   { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND s.staff<>?4", since: 's.closed' },
   { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },
+  { id: 'match', href: '/staff/payments?part=bank', who: ['finance'], from: "bank_entry b WHERE b.entity=?1 AND b.state='open'" },
   { id: 'shop', href: '/staff/channels?tab=exceptions', who: ['channels'], from: `(SELECT max(last_try,COALESCE(last_ok,0)) at FROM connection WHERE entity=?1 AND (last_error<>'' OR mode='paused')
     UNION ALL SELECT i.at FROM connection n CROSS JOIN inbox i ON i.connection=n.id AND i.state IN ('new','review') WHERE n.entity=?1 AND i.state='review'
     UNION ALL SELECT at FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
