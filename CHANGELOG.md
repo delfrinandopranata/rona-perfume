@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-28
+
 ### Added
 
 - An order and a customer's profile show what the customer asked, with its date and a link to the request.
