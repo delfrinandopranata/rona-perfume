@@ -110,7 +110,8 @@ export const bool: Check = as({ t: 'bool' }, (v, p) => typeof v === 'boolean' ? 
 export const oneOf = (...xs: (string | number)[]): Check => as({ t: 'one', of: xs }, (v, p) => xs.includes(v) ? v : bad(p))
 export const opt = (c: Check, fallback?: any): Check => as({ ...(c.shape ?? { t: 'any' }), optional: true }, (v, p) => v === undefined || v === null || v === '' ? fallback : c(v, p))
 export const list = (c: Check, max = 100, min = 0): Check => as({ t: 'list', of: c.shape ?? { t: 'text' }, min, max }, (v, p) => Array.isArray(v) && v.length >= min && v.length <= max ? v.map((x, i) => c(x, p + '.' + i)) : bad(p))
-export const day: Check = as({ t: 'day' }, (v, p) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : bad(p))
+/** A day that exists. Date.parse takes 30 February for 2 March, and a year typed as 26 arrives as 0026. */
+export const day: Check = as({ t: 'day' }, (v, p) => typeof v === 'string' && /^2[01]\d\d-\d\d-\d\d$/.test(v) && new Date(Date.parse(v) || 0).toISOString().slice(0, 10) === v ? v : bad(p))
 export const obj = (shape: Record<string, Check>): Check => as({ t: 'obj', of: shapeOf(shape) }, (v, p = '') => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) bad(p || 'body')
   for (const k of Object.keys(v)) if (!Object.hasOwn(shape, k)) bad(p ? p + '.' + k : k)

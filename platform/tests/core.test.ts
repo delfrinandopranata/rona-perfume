@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { base32, totp } from '../server/auth.ts'
-import { meter } from '../server/core.ts'
+import { day, meter } from '../server/core.ts'
 import worker, { handle } from '../server/index.ts'
 import { modeFor, resetUsage } from '../server/usage.ts'
 import * as pub from '../server/public.ts'
@@ -147,4 +147,8 @@ test('R016 the health check names the build that answers and the release on reco
 test('R006 suspending an entity ends every session and closes its shop at once', async () => {
   await t.do('MY', 'owner', 'entity.state', { state: 'suspended', reason: 'Ownership check' }); await refuses(t.do('MY', 'buyer', 'house.save', { name: 'After', kind: 'partner' }), 'SESSION')
   await refuses(pub.catalogue(t.env, 'MY', t.now), 'MARKET'); assert((await pub.catalogue(t.env, 'ID', t.now)).items.length > 0)
+})
+test('a day that does not exist, or lies in the year 26, is refused with the name of its field', async () => {
+  for (const v of ['2026-02-30', '2026-02-29', '2026-13-01', '2026-00-10', '0026-12-10', '2026-1-1', '']) assert.throws(() => day(v, 'due'), (e: any) => e.code === 'INPUT' && e.detail.field === 'due', v)
+  for (const v of ['2028-02-29', '2000-01-01', '2026-12-31', '2199-12-31']) assert.equal(day(v, 'due'), v)
 })
