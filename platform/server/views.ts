@@ -1,7 +1,7 @@
 // Staff reads. Every query is bound to the session's entity, then to the outlets its role covers.
 import { banked, unusedSku } from './commands/shared.ts'
 import { pushState } from './push.ts'
-import { DAY, RANGE, TAIL, Fail, cut, ground, many, need, newId, shapeOf, unseal, unsettled } from './core.ts'
+import { DAY, dayIn, RANGE, TAIL, Fail, cut, ground, many, need, newId, shapeOf, unseal, unsettled } from './core.ts'
 import type { Row } from './core.ts'
 import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
@@ -17,7 +17,8 @@ import { office } from './office.ts'
 import { asTable, markOf, pastLines, withPast } from './archive.ts'
 import { isMonth, marketDay, outgoing } from './commands/finance.ts'
 import { channelViews } from './channel-views.ts'
-import { todo } from './today.ts'
+import { asksOf } from './asks.ts'
+import { todo, unheld } from './today.ts'
 
 /** `wide` marks company figures: a role that is limited to named stores does not open them. */
 export type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -128,7 +129,17 @@ export const views: Record<string, View> = {
     }
   },
   /** What somebody still has to finish comes first, so no number of newer records can push it off the list. */
-  docs: { roles: all, async run(c, p) { need(canRead(c, p.kind), 'FORBIDDEN', 403); const f = placed(c, p.kind), n = many(p, 100), page = cut((await c.db.all(`SELECT *,${aboutDoc} about FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY state IN ('open','review','pending','working','waiting','draft') DESC,updated DESC LIMIT ${n + 1}`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg)).map(d => shapeDoc(c, d)), n); await pointed(c, page.items); return page } },
+  docs: {
+    roles: all, async run(c, p) {
+      need(canRead(c, p.kind), 'FORBIDDEN', 403)
+      // Work with a date starts with what is due first, so that the oldest of a long list is never the part left out. `id` puts one record on top.
+      const f = placed(c, p.kind), n = many(p, 100), due = 'due' in kinds[p.kind].fields, held = p.kind === 'care' || p.kind === 'issue' ? unheld(p.kind, 'doc') : null
+      const [rows, sums] = await Promise.all([
+        c.db.all(`SELECT *,${aboutDoc} about${held ? `,${held} unheld` : ''} FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY id=? DESC,state IN ('open','review','pending','working','waiting','draft') DESC,${due ? "CASE WHEN state<>'closed' THEN COALESCE(nullif(json_extract(data,'$.due'),''),'9') END," : ''}updated DESC LIMIT ${n + 1}`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg, p.id ?? ''),
+        held ? c.db.one(`SELECT count(*) open,COALESCE(sum(json_extract(data,'$.due')<?),0) late,COALESCE(sum(${held}),0) unheld FROM doc WHERE entity=? AND kind=? AND state<>'closed' AND (${f.sql})`, dayIn(c.actor.market, c.now), c.entity, p.kind, f.arg) : null])
+      const page = cut(rows.map(d => shapeDoc(c, d)), n); await pointed(c, page.items); return { ...page, ...(sums ? { sums } : {}) }
+    }
+  },
   /** How many records of each kind wait for a review or run out soon, so the list of records starts with the work. */
   records: { roles: all, async run(c) {
     const mine = Object.keys(kinds).filter(k => canRead(c, k)), counted = "kind,sum(state='review') review,sum(state='approved' AND expires IS NOT NULL AND expires<=?1+60*86400000) expiring,count(*) n"
@@ -208,7 +219,7 @@ export const views: Record<string, View> = {
       const [lines, holds, tenders, refunds, parcels, rmas, ext, swap] = await Promise.all([c.db.all(`SELECT l.*,k.code,k.volume_ul,c.name,${ground('c')} FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=?`, o.id), c.db.all('SELECT h.*,l.code lot_code,l.state lot_state FROM hold h JOIN lot l ON l.id=h.lot WHERE h.order_id=?', o.id), pays ? c.db.all('SELECT id,kind,amount,reference,state,note,day FROM tender WHERE order_id=?', o.id) : [], pays ? c.db.all('SELECT * FROM refund WHERE order_id=?', o.id) : [], c.db.all('SELECT * FROM parcel WHERE order_id=?', o.id), c.db.all('SELECT * FROM rma WHERE order_id=?', o.id), c.db.all('SELECT ext_order,ext_line,origin,shop,attribution,deadline,state FROM ext_line WHERE order_id=?', o.id),
         // The goods an exchange replaces, and what is still to be paid back for them once refunds and requests are taken off.
         o.exchange_of ? c.db.one("SELECT r.id rma,x.id 'order',x.number,x.location,r.value-COALESCE((SELECT sum(f.amount) FROM refund f WHERE f.order_id=r.order_id AND f.rma=r.id AND f.state<>'failed'),0)-COALESCE((SELECT sum(json_extract(a.input,'$.amount')) FROM approval a WHERE a.entity=r.entity AND a.op='refund.request' AND a.state='pending' AND a.expires>? AND json_extract(a.input,'$.rma')=r.id),0) rest FROM rma r JOIN orders x ON x.id=r.order_id WHERE r.id=? AND r.entity=?", c.now, o.exchange_of, c.entity) : null])
-      return { ...rest, gift: { wrap: g.wrap, message: g.message, recipient: g.recipient, promise: g.promise, sets: g.sets ?? [] }, addressed: o.fulfil === 'delivery' && !!g.address, seller: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, exchange_for: swap?.number, exchange: pays ? swap : undefined, lines: lines.map(l => ({ ...l, snapshot: JSON.parse(l.snapshot) })), holds, tenders, refunds, parcels: parcels.map(x => ({ ...x, evidence: JSON.parse(x.evidence) })), returns: rmas, external: ext, /** Asked for, and waiting for a second person. */ asked: pays ? await c.db.all("SELECT json_extract(input,'$.amount') amount,json_extract(input,'$.rma') rma,json_extract(input,'$.tender') tender FROM approval WHERE entity=? AND op='refund.request' AND state='pending' AND expires>? AND json_extract(input,'$.order')=?", c.entity, c.now, o.id) : [] }
+      return { ...rest, gift: { wrap: g.wrap, message: g.message, recipient: g.recipient, promise: g.promise, sets: g.sets ?? [] }, addressed: o.fulfil === 'delivery' && !!g.address, seller: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, exchange_for: swap?.number, exchange: pays ? swap : undefined, lines: lines.map(l => ({ ...l, snapshot: JSON.parse(l.snapshot) })), holds, tenders, refunds, parcels: parcels.map(x => ({ ...x, evidence: JSON.parse(x.evidence) })), returns: rmas, asks: await asksOf(c, 'order', o.id), external: ext, /** Asked for, and waiting for a second person. */ asked: pays ? await c.db.all("SELECT json_extract(input,'$.amount') amount,json_extract(input,'$.rma') rma,json_extract(input,'$.tender') tender FROM approval WHERE entity=? AND op='refund.request' AND state='pending' AND expires>? AND json_extract(input,'$.order')=?", c.entity, c.now, o.id) : [] }
     }
   },
   tenders: {

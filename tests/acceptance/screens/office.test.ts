@@ -97,3 +97,21 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   await d.locator('button[type=submit]').click(); await p.waitForTimeout(500); assert.equal((sent[0].input ?? sent[0]).id, 'pa1')
   await p.keyboard.press('Escape'); await p.goto(x.base + '/staff/dispatch?part=parcels'); await p.locator('main').getByRole('button', { name: /^Update/ }).last().click(); await dialog(p).getByText('turned up after all', { exact: false }).waitFor()
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: what a customer asked reads in the language of the staff, and its order leads to it`, async () => {
+  const p = await x.staff('manager', market, '/staff', size), order = 'or_asked'; await setLang(p, market === 'ID' ? 0 : 1)
+  const data = { topic: 'Customer: return', order, location: 'none', note: '1 × Pagi, 30 ml. sealed. mind. Too sweet. For me', due: day(-1), owner: 'st_left' }, row = { id: 'dc_asked', kind: 'care', subject: '', state: 'open', rev: 1, updated: Date.now(), data, unheld: 1, next: [] }, hide = { ...row, id: 'dc_done', state: 'closed', data: { ...data, topic: 'Erasure request', note: '-' } }
+  await p.route('**/api/v1/staff/docs?*', (r: any) => r.fulfill({ json: { items: [row, hide], sums: { open: 140, late: 120, unheld: 7 } } })); await p.route('**/api/v1/staff/doc?*', (r: any) => r.fulfill({ json: { ...(r.request().url().includes('dc_done') ? hide : row), history: [] } }))
+  const nothing = { lines: [], holds: [], tenders: [], refunds: [], parcels: [], returns: [], external: [], asked: [] }
+  await p.route('**/api/v1/staff/order?*', (r: any) => r.fulfill({ json: { ...nothing, id: order, number: 'R-000077', origin: 'web', channel: 'web', fulfil: 'pickup', state: 'done', pay: 'paid', currency: market === 'ID' ? 'IDR' : 'MYR', total: 0, tax: 0, fee: 0, day: day(0), at: Date.now(), location: 'none', gift: {}, asks: [{ id: 'dc_asked', state: 'open', at: 1, topic: data.topic, note: data.note, due: data.due }] } }))
+  const [asks, mind, erase, nobody] = market === 'ID' ? ['Pelanggan ingin mengembalikan barang', 'Berubah pikiran', 'Permintaan hapus data', 'belum ada'] : ['Pelanggan ingin memulangkan barang', 'Berubah fikiran', 'Permintaan padam data', 'belum ada']
+  await p.goto(x.base + '/staff/orders/' + order); const link = p.locator('main').getByRole('link', { name: asks }); await link.waitFor(); const said = await p.locator('main tr', { hasText: asks }).innerText(); assert(said.includes(mind) && said.includes('Too sweet. For me') && !/sealed|mind\b/.test(said), said); assert.deepEqual(await sound(p, 'order'), [])
+  await link.click(); const d = dialog(p); await d.getByText(mind, { exact: false }).waitFor(); const open = await d.innerText(); assert(!open.includes('st_left') && open.toLowerCase().includes(nobody) && !/sealed/.test(open), open); assert.deepEqual(await sound(p, 'care request'), [])
+  await p.keyboard.press('Escape'); const focus = await p.locator('main section').first().innerText(); assert(/120/.test(focus) && /140/.test(focus) && /\b7\b/.test(focus), focus)
+  // A link to a finished request opens it, although the list hides the finished ones.
+  await p.goto(x.base + '/staff/care?id=dc_done'); await d.getByText(erase).first().waitFor()
+})
+test('a title of two lines keeps clear of the line below it on a phone', async () => {
+  const p = await x.staff('manager', 'ID', '/staff', small); await setLang(p, 2); await p.route('**/api/v1/staff/docs?*', (r: any) => r.fulfill({ json: { items: [{ id: 'dc_1', kind: 'issue', subject: '', state: 'open', rev: 1, updated: 1, unheld: 1, next: [], data: { topic: 'A rather long title that needs more than one line on a small phone', due: day(1), owner: '' } }], sums: { open: 1, late: 0, unheld: 1 } } }))
+  await p.goto(x.base + '/staff/operations'); const b = p.locator('main tbody tr button').first(); await b.waitFor(); const [title, next] = await p.locator('main tbody tr').first().evaluate((tr: any) => { const r = document.createRange(); r.selectNodeContents(tr.querySelector('button')); const owner = [...tr.children].at(-2).getBoundingClientRect(); return [r.getBoundingClientRect(), owner].map(q => ({ top: q.top, bottom: q.bottom, height: q.height })) })
+  assert(title.height > 40, 'two lines'); assert(next.top >= title.bottom - 1, JSON.stringify([title, next]))
+})

@@ -1,5 +1,5 @@
 import { layoutsOf, monthly } from '../layouts.ts'
-import { DAY, need, newId } from '../core.ts'
+import { DAY, dayIn, need, newId } from '../core.ts'
 import type { Db, Row } from '../core.ts'
 import type { Ctx } from '../bus.ts'
 /** Whether nothing stands on a product yet. ?1 company, ?2 product. */
@@ -7,7 +7,7 @@ export const unusedSku = "NOT EXISTS(SELECT 1 FROM lot WHERE entity=?1 AND sku=?
 /** Open one review case per reference. Repeats do not pile up. */
 export async function openIssue(c: Ctx, topic: string, ref: string) {
   const id = newId('dc')
-  c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT ?1,?2,'issue',?3,'open',1,NULL,?4,NULL,?5,NULL,?6 WHERE NOT EXISTS(SELECT 1 FROM doc WHERE entity=?2 AND kind='issue' AND subject=?3 AND state<>'closed')", id, c.entity, ref, JSON.stringify({ topic, ref, owner: '', outcome: '', due: new Date(c.now + 2 * DAY).toISOString().slice(0, 10) }), c.actor.person, c.now)
+  c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT ?1,?2,'issue',?3,'open',1,NULL,?4,NULL,?5,NULL,?6 WHERE NOT EXISTS(SELECT 1 FROM doc WHERE entity=?2 AND kind='issue' AND subject=?3 AND state<>'closed')", id, c.entity, ref, JSON.stringify({ topic, ref, owner: '', outcome: '', due: dayIn(c.actor.market, c.now + 2 * DAY) }), c.actor.person, c.now)
 }
 /** What the bank has shown of payout paper `s`: money that arrived, less what a bank line took off for a paper below zero. */
 export const banked = "(COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0)-COALESCE((SELECT sum(amount) FROM bank_offset WHERE target=s.id),0))"

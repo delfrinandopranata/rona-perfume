@@ -1,5 +1,5 @@
 // One bounded sweep. Every step is safe to repeat, and a missed run only delays it.
-import { DAY, Db, Fail, newId, secret } from './core.ts'
+import { DAY, Db, dayIn, Fail, newId, secret } from './core.ts'
 import type { Env } from './core.ts'
 import { Ctx } from './bus.ts'
 import { closeOrder } from './books.ts'
@@ -35,8 +35,8 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
 }
 /** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown. */
 async function expireContent(db: Db, now: number) {
-  for (const d of await db.all("SELECT * FROM doc d INDEXED BY doc_kind WHERE entity IN (SELECT id FROM entity) AND kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id) LIMIT 2", now))
-    await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,'system',NULL,?)", newId('dc'), d.entity, d.id, JSON.stringify({ where: d.kind === 'creator' ? 'Creator channels' : 'Marketplace and partner copies', item: d.id, verified: '', due: new Date(now + 7 * DAY).toISOString().slice(0, 10) }), now)])
+  for (const d of await db.all("SELECT d.*,(SELECT market FROM entity WHERE id=d.entity) market FROM doc d INDEXED BY doc_kind WHERE entity IN (SELECT id FROM entity) AND kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id) LIMIT 2", now))
+    await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,'system',NULL,?)", newId('dc'), d.entity, d.id, JSON.stringify({ where: d.kind === 'creator' ? 'Creator channels' : 'Marketplace and partner copies', item: d.id, verified: '', due: dayIn(d.market, now + 7 * DAY) }), now)])
 }
 /** `only` sends one row now, for someone who waits at the packing table. */
 export async function dispatch(env: Env, now: number, only = '') {

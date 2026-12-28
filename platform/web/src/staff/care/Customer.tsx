@@ -8,6 +8,7 @@ import { Badge, Facts, More, Notice, Page, Ready, Section, State, Table } from '
 import { useMe } from '../me.ts'
 import { Act, Split, key, text, useGrown, word } from '../office/parts.tsx'
 import { Ask } from './Ask.tsx'
+import { Asked } from './asked.tsx'
 import { To, useChoices, useFound } from '../parts/index.tsx'
 
 export default function Customer({ params }: { params: Params }) {
@@ -21,6 +22,7 @@ export default function Customer({ params }: { params: Params }) {
         {live && me.can.includes('customer.erase') && <Section title={t('cu.privacy')}><div><Act op="customer.erase" look="quiet" label={t('cu.erase')} lead={<Notice tone="warn">{t('cu.erase.lead')}</Notice>} shapes={{ basis: text() }} hints={{ basis: t('cu.erase.hint') }} fixed={{ id: c.id }} after={() => go('/staff/customers')} /></div></Section>}</>}>
       {live && <div className="flex flex-wrap gap-2">{!c.verified && <Act op="customer.verify" look="primary" label={t('cu.verify')} lead={<p>{t('cu.verify.lead')}</p>} shapes={{ evidence: text() }} hints={{ evidence: t('cu.verify.hint') }} fixed={{ id: c.id }} after={d.reload} />}{c.balance > 0 && <Act op="points.redeem" label={t('cu.redeem')} lead={<p>{t('cu.redeem.lead')}</p>} fixed={{ customer: c.id }} done={r => t('cu.redeem.done', { value: money(r.value, me.currency) })} after={d.reload} />}
         <Act op="customer.merge" label={t('cu.merge')} lead={<><p>{t(c.verified ? 'cu.merge.lead' : 'err.NOT_VERIFIED')}</p>{!!c.verified && others.find}</>} shapes={{ into: key, evidence: { t: 'text', max: 300 } }} picks={{ into: others.options }} fixed={{ from: c.id }} after={d.reload} /><Ask customer={c.id} places={pick.location} /></div>}
+      <Asked asks={c.asks} />
       <Section title={t('cu.orders')}>{c.orders.length ? <Table caption={t('cu.orders')} rows={c.orders as Row[]} id={o => o.id} cols={[{ at: 'lead', head: t('f.order'), cell: o => <To href={'/staff/orders/' + o.id}>{o.number}</To> }, { at: 'note', head: t('of.day'), cell: o => date(o.day) }, { at: 'side', head: t('of.total'), num: true, cell: o => money(o.total, o.currency) }, { at: 'note', head: t('of.status'), cell: o => <State of={o.state} /> }]} /> : <p className="text-soft">{t('none.order')}</p>}<More of={d.long} /></Section>
       <Section title={t('cu.consent')}>{latest.length ? <Table caption={t('cu.consent')} rows={latest} id={x => String(x.seq)} cols={[{ head: t('cu.purpose'), cell: x => word('purpose', x.purpose) }, { head: t('f.channel'), cell: x => word('channel', x.channel) }, { head: t('of.status'), cell: x => <State of={x.state} /> }, { head: t('of.when'), cell: x => dateTime(x.at) }, { head: t('cu.policy'), cell: x => x.policy }]} /> : <p className="text-soft">{t('cu.consent.none')}</p>}</Section>
       {c.benefits.length > 0 && <Section title={t('me.benefits')}><Table caption={t('me.benefits')} rows={c.benefits as Row[]} id={b => b.id} cols={[{ head: t('f.kind'), cell: b => word('benefit', b.kind) }, { head: t('f.amount'), num: true, cell: b => money(b.value, b.currency) }, { head: t('of.status'), cell: b => <State of={b.state} /> }, { head: t('f.expires'), cell: b => date(b.expires) }]} /></Section>}
