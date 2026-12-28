@@ -179,6 +179,12 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Growth.** Performance shows sales by day, in weeks beyond 62 days, beside the same number of days just before, with the products that sold most and those that fell most. The figures add up as in the report: goods count once they are handed over, on the day of the order. A span over a year has no comparison.
 
+**Finding orders and lots.** Orders are narrowed by store, payment and days besides number, status and channel. Under stock and lots, "Expires within 90 days" lists every lot in hand that runs out or has run out, soonest first, however old the delivery is.
+
+**Care requests** start from the page of the order or customer they are about. A request keeps the number and name of an old order or customer, which the lists of the newest ones no longer hold.
+
+**Older records in forms.** Matching a payment finds any order that still waits for money by its number, and merging a double profile finds the other profile by name. Both lists show the newest first. What was chosen stays chosen while someone searches on.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.

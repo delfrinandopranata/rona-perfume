@@ -9,7 +9,7 @@ import { Link, go } from '../../lib/router.tsx'
 import { watchDraft } from '../../lib/unsure.ts'
 import { ShapeForm } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
-import { Button, Dialog, Field, Notice, Outcome, Select, cn } from '../../ui/index.tsx'
+import { Button, Dialog, Field, Input, Notice, Outcome, Select, cn } from '../../ui/index.tsx'
 import { holds, may, useMe } from '../me.ts'
 
 export const text = (max = 200, optional = false): Shape => ({ t: 'text', min: 1, max, optional })
@@ -47,6 +47,13 @@ export function Parts({ base, on, items, label, ready = true }: { /** False whil
 }
 export const partOf = (url: string) => new URLSearchParams(url.split('?')[1] ?? '').get('part') ?? ''
 
+/** Choices for a field that can name far more than a list holds: the newest at first, then whatever is searched for. What was found stays on offer, so a choice made earlier never disappears behind a new search. */
+export function useFound(view: string, q: Record<string, string>, words: { label: string; none: string }, keep: (r: Row) => boolean, name: (r: Row) => string) {
+  const [typed, type] = useState(''), [ask, setAsk] = useState(''), d = useView(view, { ...q, q: ask }), all = useRef(new Map<string, { value: string; label: string }>())
+  useEffect(() => { const h = setTimeout(() => setAsk(typed.trim()), 300); return () => clearTimeout(h) }, [typed])
+  const now = ((d.data?.items ?? []) as Row[]).filter(keep).map(r => ({ value: r.id as string, label: name(r) })), ids = new Set(now.map(o => o.value)); for (const o of now) all.current.set(o.value, o)
+  return { options: [...now, ...[...all.current.values()].filter(o => !ids.has(o.value))], find: <><Field label={words.label}><Input type="search" autoComplete="off" value={typed} onChange={e => type(e.target.value)} /></Field><p role="status" className="text-sm text-soft empty:hidden">{ask && d.data ? now.length ? t('fd.found', { n: num(now.length) }) : words.none : ''}</p></> }
+}
 export interface ActProps { op: string; label: ReactNode; title?: string; shapes?: Shapes; fixed?: Row; initial?: Row; picks?: Picks; hints?: Record<string, ReactNode>; about?: ReactNode; warn?: ReactNode; look?: 'primary' | 'plain' | 'quiet' | 'danger'; size?: 'sm' | 'md'; submit?: string; /** Open straight away, for a link that asks for this job. */ start?: boolean; /** The usual answer as one button above the form. */ quick?: { label: string; values: Row }; /** Keeps the typed answers under this name until they are saved or the dialog is closed, also through a reload. */ keep?: string; /** Sends the form once this holds. */ full?: (v: Row) => boolean; zone?: (v: Row) => string | undefined; more?: string[]; /** The store it acts in, when the server finds that out from the record. Taken from `fixed` otherwise. */ where?: string; done?: (r: Row) => void; shape?: (v: Row) => Row; disabled?: boolean; /** Runs when the form opens, for choices worth reading only then. */ opened?: () => void; /** Another way to fill the form in, such as a camera. What it hands over is sent at once and stays in the form if that fails. */ extra?: (fill: (v: Row) => void) => ReactNode }
 /** One command behind one button: what it changes, its fields, and a refusal that stays on screen. Hidden when the role cannot run it. */
 /** These warn about a detail but stop or remove nothing, so their last button is not red. */
