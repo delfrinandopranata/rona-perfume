@@ -27,6 +27,13 @@ const find = (q: string, extra: Partial<Filters> = {}, m: 'ID' | 'MY' = 'ID') =>
 const memory = (start: Record<string, string> = {}) => { const m = new Map(Object.entries(start)); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) }, removeItem: (k: string) => { m.delete(k) }, m } }
 
 test('R048 local names for one smell find the same scent', () => { for (const q of ['jasmine', 'melati', 'melur']) assert(find(q).includes('sela'), q) })
+test('R048 a search written as a sentence finds what a shopper means, in all three languages', () => {
+  const daily = all.ID.filter(x => x.occasion === 'day').map(x => x.slug), evening = all.ID.filter(x => x.occasion === 'evening').map(x => x.slug)
+  for (const q of ['parfum segar untuk siang', 'minyak wangi segar untuk pejabat', 'a fresh scent for the office']) { const got = find(q); assert.equal(got[0], 'pagi', q); assert(got.every(k => daily.includes(k)), q) }
+  for (const q of ['wangi untuk malam', 'perfume for evening']) assert.deepEqual(find(q).sort(), [...evening].sort(), q)
+  const strong = all.ID.filter(x => !isSet(x) && x.intensity > 3).map(x => x.slug); for (const q of ['parfum kuat', 'something strong']) assert.deepEqual(find(q).sort(), [...strong].sort(), q)
+  assert.equal(find('parfum').length, find('').length, 'words that say nothing about a scent leave the list whole'); assert(find('akar wangi').length > 0 && find('akar wangi').length < find('').length); assert.equal(find('parfum xyzzy').length, 0)
+})
 test('R048 search forgives one slip but not nonsense', () => {
   assert(find('jasmin').includes('sela')); assert(find('cendnaa').includes('bara')); assert.equal(find('pgai')[0], 'pagi')
   assert.deepEqual(find('zzzzqq'), []); assert.equal(slips('abc', 'abcdefgh', 1), 2)
