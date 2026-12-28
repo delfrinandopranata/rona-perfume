@@ -108,7 +108,7 @@ export default function ShopShell() {
   } : null
   const nav: [Page, string][] = [['collection', s('nav_collection')], ['sets', s('nav_sets')], ['finder', s('nav_finder')], ['journal', s('nav_journal')]]
   const swap = (m: Market, l: Lang) => { setLang(l); go(route ? href({ market: m, lang: l }, route.page, route.slug, m === market ? route.query : '') : href({ market: m, lang: l }), true) }
-  return <div className="flex min-h-dvh flex-col overflow-x-clip">
+  return <div data-shop-page className="flex min-h-dvh flex-col overflow-x-clip">
     <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-paper focus:p-3">{s('skip')}</a>
     {(!data || data.synthetic) && <aside aria-label={s('demo')} className="grid min-h-14 content-center bg-wine px-4 py-2 text-center text-sm text-paper sm:min-h-9">{s('demo')}</aside>}
     <div data-field={field || undefined} className="bg-(--field) text-(--on) transition-colors duration-700 ease-pour"><header ref={header} className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 max-[22.4rem]:gap-x-1.5 gap-y-1 px-4 pt-4 sm:gap-x-8 pb-2 sm:pb-4 sm:px-8">

@@ -52,6 +52,18 @@
   .font-display { font-variant-numeric: lining-nums }
   /* No transition at all: even a short one passes an inherited colour on one element a frame, so text would stand on the new ground in its old colour. */
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; transition: none !important; scroll-behavior: auto !important } }
+  /* With the system's own high contrast colours every ground is gone, so a border says what can be pressed and an outline what is chosen. */
+  @media (forced-colors: active) {
+    :is(button, a:is(.bg-wine, .bg-bad, [class*='bg-(--btn)'])):not(:focus-visible) { outline: 1px solid ButtonText; outline-offset: -1px }
+    label:has(input:is(.opacity-0, .sr-only):checked), button:is([aria-pressed=true], [aria-checked=true], [aria-selected=true]) { outline: 3px solid Highlight; outline-offset: -3px }
+  }
+  /* A shop page on paper: what it says in ink, without what can only be pressed. */
+  @media print {
+    [data-shop-page], [data-shop-page] [data-field] { --field: transparent !important; --on: var(--color-ink) !important; --word: var(--color-wine) !important }
+    [data-shop-page] :is(header nav, header nav + div, footer, button, select, form, details, [data-buy], [data-said]), [data-shop-page] a:is(.bg-wine, [class*='bg-(--btn)']) { display: none !important }
+    [data-shop-page], [data-shop-page] main { min-height: 0 !important; padding-bottom: 0 !important }
+    [data-shop-page] li { break-inside: avoid }
+  }
   /* Receipts fill an 80 mm or 58 mm roll. On office paper they keep roll width. */
   @page receipt { margin: 3mm }
   @page label { size: 50mm 25mm; margin: 2mm }
