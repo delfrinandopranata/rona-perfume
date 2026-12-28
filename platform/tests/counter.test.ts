@@ -1,4 +1,5 @@
 // Jobs around the counter: visitors booked by staff, and money that has to go back.
+import { hours } from '../web/src/staff/service/hours.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { open, refuses } from './rig.ts'
@@ -49,4 +50,17 @@ test('a visit time is corrected or withdrawn, and a guest who booked keeps the h
     const seen = await t.view(m, 'manager', 'visits'); assert.equal(seen.slots.find((s: any) => s.id === id).state, 'withdrawn'); assert.equal(seen.bookings.filter((b: any) => b.slot === id).length, 2, 'staff still see whom to tell')
     const empty = (await t.do(m, 'manager', 'slot.save', { ...body, starts: at + 7200000 })).id; await t.do(m, 'manager', 'slot.drop', { id: empty, booked: 0, reason: 'Wrong day' }); assert.ok(!(await t.view(m, 'manager', 'visits')).slots.some((s: any) => s.id === empty))
   } finally { await t.close() }
+})
+test('the hours of a week open together, and an hour that the person already has is left out', async () => {
+  const t = await open()
+  try {
+    const m = 'ID' as const, w = t.w[m], H = 3600000, from = t.now + 30 * H, body = { location: w.store, service: 'consultation', langs: '0,2', operator: w.who.adviser.staff, capacity: 1, minutes: 60 }, n = async () => (await t.db.one('SELECT count(*) n FROM slot WHERE operator=?', w.who.adviser.staff))!.n, was = await n()
+    const { minutes: _, ...one } = body; await t.do(m, 'adviser', 'slot.save', { ...one, starts: from + 1.5 * H }); const starts = [0, 1, 2, 3, 24].map(x => from + x * H)
+    assert.deepEqual(await t.do(m, 'adviser', 'slot.load', { ...body, starts }), { set: 3, left: 2 }); assert.equal(await n(), was + 4); assert.deepEqual(await t.do(m, 'manager', 'slot.load', { ...body, starts }), { set: 0, left: 5 }); assert((await pub.slots(t.env, m, t.now)).items.some((s: any) => s.starts === from + 24 * H))
+    await refuses(t.do(m, 'adviser', 'slot.load', { ...body, starts: [from, from + H / 2] }), 'INPUT'); await refuses(t.do(m, 'adviser', 'slot.load', { ...body, starts: [t.now - H, from] }), 'PAST'); await refuses(t.do(m, 'adviser', 'slot.load', { ...body, location: w.second!, starts }), 'LOCATION'); await refuses(t.do(m, 'manager', 'slot.load', { ...body, operator: t.w.MY.who.adviser.staff, starts }), 'OPERATOR'); await refuses(t.do(m, 'cashier', 'slot.load', { ...body, starts }), 'FORBIDDEN'); await refuses(t.do(m, 'manager', 'slot.load', { ...body, service: 'refill', operator: w.who.manager.staff, starts }), 'REFILL_NOT_APPROVED')
+  } finally { await t.close() }
+})
+test('the hours form counts the days and times that were chosen and stops at a wrong year', () => {
+  const v = { from: '2027-01-04', to: '2027-01-10', week: [1, 2, 3, 4, 5], first: '10:00', last: '17:00' }, all = hours(v, 60); assert.equal(all.length, 40); assert.equal(all[0], '2027-01-04T10:00'); assert.equal(all.at(-1), '2027-01-08T17:00'); assert.equal(hours({ ...v, last: '10:50' }, 45).length, 10)
+  assert.deepEqual(hours({ ...v, to: '2027-01-01' }, 60), []); assert.deepEqual(hours({ ...v, from: '' }, 60), []); assert(hours({ ...v, to: '9999-12-31' }, 15).length < 260)
 })

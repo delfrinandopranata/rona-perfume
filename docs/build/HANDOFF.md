@@ -173,6 +173,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Picking in one walk.** Packing, "Walking list" shows what to fetch for every paid order at once, one line for each lot with its orders, and prints. Scanning stays per order. After an order is picked, the next one is one press away. Marketplace orders that are picked in full are packed together, one parcel each. The packing page puts the soonest deadline first; an order without one counts as due two days after it was placed.
 
+**Hours and counts together.** Visits, "Open hours for several days" opens up to 200 visit times from a date range, weekdays and times. An hour that overlaps one the person already has is left out, so sending a week twice adds nothing. Under stock counts, a manager ticks the differences they have checked and approves them with one reason. Each count is still its own record, nobody approves their own, and it stops at the first one the server refuses.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
