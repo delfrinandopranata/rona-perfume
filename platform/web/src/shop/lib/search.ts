@@ -15,13 +15,17 @@ const words: Record<Family, string> = {
 const moments: Record<string, string> = { day: 'siang harian kantor kerja pejabat day daytime daily everyday office work', evening: 'malam evening night kencan date dinner', discovery: 'coba cuba try' }
 const power: Record<Strength, string> = { soft: 'lembut halus soft subtle gentle', medium: 'sedang sederhana medium moderate', strong: 'kuat strong bold intense' }
 /** Words of a whole sentence that say nothing about a scent. They never empty the list. */
-const filler = new Set('parfum perfume perfumes fragrance scent scents minyak wangi aroma bau yang untuk buat ke di dan atau dengan pada for a an the and or with to in of my i saya aku mau nak cari want something'.split(' '))
+const filler = new Set('parfum perfume perfumes fragrance scent scents minyak wangi aroma bau yang untuk buat ke di dan atau dengan pada for a an the and or with to in of my i saya aku mau nak cari want something wangi wangian haruman pewangi botol bottle pria wanita lelaki perempuan cowok cewek laki unisex men man mens women woman womens male female him her'.split(' '))
+/** Asking for a low price is no smell either. It puts the lowest price first. */
+const thrifty = new Set('murah termurah terjangkau hemat cheap cheapest affordable budget'.split(' '))
 // Names shoppers use for the same smell on either side of the strait.
 const same = [['melati', 'melur', 'jasmine', 'sambac'], ['cendana', 'sandalwood', 'santal'], ['vetiver', 'vetivert', 'akar wangi'], ['musk', 'kesturi', 'kasturi'], ['jeruk', 'limau', 'citrus', 'sitrus', 'oren', 'orange'], ['teh', 'tea'], ['pir', 'pear'], ['vial', 'sampel', 'sample', 'tester']]
 
 export const fold = (s: string): string =>
   s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
 
+/** The words of a search. A size is one word, however it is written. */
+const terms = (q: string): string[] => fold(q).replace(/\b(\d+) ml\b/g, '$1ml').split(' ').filter(t => t && !filler.has(t) && !thrifty.has(t))
 /** Edit distance that counts a swapped pair as one slip, stopping once past the limit. */
 export function slips(a: string, b: string, limit: number): number {
   if (Math.abs(a.length - b.length) > limit) return limit + 1
@@ -41,6 +45,8 @@ export function slips(a: string, b: string, limit: number): number {
 function near(term: string, word: string): number {
   if (word === term) return 3
   if (term.length >= 2 && word.startsWith(term)) return 2
+  // Another number is another size or another scent, never a slip.
+  if (/\d/.test(term)) return 0
   const limit = term.length >= 8 ? 2 : term.length >= 4 ? 1 : 0
   return limit && slips(term, word, limit) <= limit ? 1 : 0
 }
@@ -48,7 +54,7 @@ const cache = new WeakMap<Scent, string[]>()
 function index(s: Scent): string[] {
   let own = cache.get(s)
   if (!own) {
-    const text = ' ' + fold([s.name, s.house, words[s.family], moments[s.occasion] ?? '', isSet(s) ? '' : power[strength(s.intensity)], ...s.copy.flatMap(c => [c.opening, c.heart, c.drydown, c.synonyms])].join(' ')) + ' '
+    const text = ' ' + fold([s.name, s.house, words[s.family], moments[s.occasion] ?? '', ...s.items.map(i => `${i.ml}ml`), isSet(s) ? 'hadiah kado gift present' : power[strength(s.intensity)], ...s.copy.flatMap(c => [c.opening, c.heart, c.drydown, c.synonyms])].join(' ')) + ' '
     own = [...new Set((text + same.filter(g => g.some(w => text.includes(` ${w} `))).flat().join(' ')).split(' ').filter(Boolean))]
     cache.set(s, own)
   }
@@ -56,24 +62,26 @@ function index(s: Scent): string[] {
 }
 /** Every word typed must match something. Zero means no match. */
 export function relevance(s: Scent, q: string): number {
-  const terms = fold(q).split(' ').filter(t => t && !filler.has(t))
-  if (!terms.length) return 1
+  const asked = terms(q)
+  if (!asked.length) return 1
   const own = index(s), name = fold(s.name).split(' ')
   let score = 0
-  for (const t of terms) {
-    const best = Math.max(...own.map(w => near(t, w)))
+  for (const t of asked) {
+    // One letter left out of a short name, as in "pgi".
+    const short = t.length === 3 && name.some(w => w.length === 4 && w[0] === t[0] && slips(t, w, 1) === 1), best = Math.max(short ? 1 : 0, ...own.map(w => near(t, w)))
     if (!best) return 0
     score += best + Math.max(...name.map(w => near(t, w)))
   }
   return score
 }
 export function search(all: Scent[], f: Filters, store: string): Scent[] {
+  const sort = f.sort || (fold(f.q).split(' ').some(t => thrifty.has(t)) ? 'low' : '')
   return all.map((s, i) => ({ s, i, r: relevance(s, f.q) }))
     .filter(({ s, r }) => r > 0 && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.intensity || strength(s.intensity) === f.intensity)
       // One format has to satisfy size, budget and stock together.
       && s.items.some(i => (!f.format || formatOf(i) === f.format) && (f.max === null || i.price <= f.max) && (!f.available || level(i, store) !== 'none')))
     // The price is the one its tile shows.
-    .sort((a, b) => (f.sort ? (a.s.items[0]!.price - b.s.items[0]!.price) * (f.sort === 'low' ? 1 : -1) : 0) || b.r - a.r || a.i - b.i).map(x => x.s)
+    .sort((a, b) => (sort ? (a.s.items[0]!.price - b.s.items[0]!.price) * (sort === 'low' ? 1 : -1) : 0) || b.r - a.r || a.i - b.i).map(x => x.s)
 }
 /** Choices come only from what the server released for this country, so hidden houses never leak. */
 export const facets = (all: Scent[]) => ({
