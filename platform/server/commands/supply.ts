@@ -419,6 +419,33 @@ define({
       move(c, l.id, i.qty, [i.from, 'available'], [i.to, 'transit'], 'transfer', t); keepPromised(c, l.sku, i.from); c.add("INSERT INTO transfer(id,entity,lot,from_loc,to_loc,sent,received,state) VALUES(?,?,?,?,?,?,NULL,'sent')", t, c.entity, l.id, i.from, i.to, i.qty); return { id: t }
     }
   },
+  // One shipment with many products. Each lot travels as a transfer of its own, so a short or a wrong one is settled alone.
+  'transfer.load': {
+    roles: ['warehouse', 'manager'], place: i => i.from, input: { from: id, to: id, rows: list(obj({ lot: id, qty: int(1, 1000000) }), 300, 1) },
+    async run(c, i) {
+      need(i.from !== i.to, 'SAME_LOCATION', 400); await c.location(i.from); const to = await c.location(i.to), n = i.rows.length
+      if (to.kind === 'store') await c.db.must('SOURCE_NOT_APPROVED', 'SELECT 1 FROM store_source WHERE entity=? AND store=? AND warehouse=?', c.entity, i.to, i.from)
+      need(new Set(i.rows.map((x: Row) => x.lot)).size === n, 'TWICE'); const body = JSON.stringify(i.rows.map((x: Row) => ({ ...x, id: newId('tr') }))), j = (k: string) => `json_extract(x.value,'$.${k}')`
+      const ours = `(SELECT count(*) FROM json_each(?2) x JOIN lot l ON l.id=${j('lot')} WHERE l.entity=?1`; need((await c.db.one(`SELECT ${ours})=?3 ok`, c.entity, body, n))!.ok, 'LOT', 404)
+      c.object = i.to; c.guard('LOT_HELD', `${ours} AND l.state='released')=?3`, c.entity, body, n)
+      c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT ?1,${j('lot')},${j('qty')},?2,'available',?3,'transit','transfer',${j('id')},?4,CAST(?5 AS INTEGER) FROM json_each(?6) x`, c.entity, i.from, i.to, c.actor.person, c.now, body)
+      // What another channel can still sell from here stays here, as in keepPromised.
+      c.guard('ALLOCATED', `NOT EXISTS(SELECT 1 FROM (SELECT DISTINCT l.sku FROM json_each(?3) x JOIN lot l ON l.id=${j('lot')}) k WHERE COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=k.sku),0)<COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=k.sku),0))`, c.entity, i.from, body)
+      c.add(`INSERT INTO transfer(id,entity,lot,from_loc,to_loc,sent,received,state) SELECT ${j('id')},?1,${j('lot')},?2,?3,${j('qty')},NULL,'sent' FROM json_each(?4) x`, c.entity, i.from, i.to, body)
+      return { lines: n, units: i.rows.reduce((a: number, x: Row) => a + x.qty, 0) }
+    }
+  },
+  // Everything on the list arrived in full. A line that is short is received on its own.
+  'transfer.take': {
+    roles: ['warehouse', 'manager'], place: i => i.location, input: { location: id, ids: list(id, 300, 1) },
+    async run(c, i) {
+      const body = JSON.stringify(i.ids), n = i.ids.length, open = "(SELECT count(*) FROM json_each(?2) x JOIN transfer t ON t.id=x.value WHERE t.entity=?1 AND t.to_loc=?3 AND t.state='sent')=?4"
+      need(new Set(i.ids).size === n, 'TWICE'); need((await c.db.one(`SELECT ${open} ok`, c.entity, body, i.location, n))!.ok, 'TRANSFER', 404)
+      c.object = i.location; c.guard('TRANSFER', open, c.entity, body, i.location, n)
+      c.add("INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT t.entity,t.lot,t.sent,t.to_loc,'transit',t.to_loc,CASE l.state WHEN 'released' THEN 'available' WHEN 'recalled' THEN 'recall' ELSE 'quarantine' END,'transfer',t.id,?1,CAST(?2 AS INTEGER) FROM json_each(?3) x JOIN transfer t ON t.id=x.value JOIN lot l ON l.id=t.lot", c.actor.person, c.now, body)
+      c.add("UPDATE transfer SET received=sent,state='received' WHERE id IN (SELECT value FROM json_each(?))", body); return { lines: n }
+    }
+  },
   'transfer.cancel': {
     roles: ['warehouse', 'manager'], input: { id, reason: s() }, place: async (i, c) => (await c.db.one('SELECT from_loc FROM transfer WHERE id=? AND entity=?', i.id, c.entity))?.from_loc,
     // For a transfer that never left or went to the wrong store. The units go back where they came from, as far as the lot allows by now.
