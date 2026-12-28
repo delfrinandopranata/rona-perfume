@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { totp } from '../server/auth.ts'
 import { secret, sha } from '../server/core.ts'
+import { parse } from './gate.ts'
 
 const root = join(import.meta.dirname, '..', '..'), STEP = 30000
 export interface Access { site: string; handle: string; secret: string; key: string; recovery: string }
@@ -18,7 +19,9 @@ const post = async (ask: Ask, site: string, path: string, body: object, cookie =
   if (!r.ok) throw Error(data.code ?? 'HTTP ' + r.status); return { data, cookie: (r.headers.get('set-cookie') ?? '').split(';')[0] }
 }
 /** The lines of the private file: `handle: https://site/staff#invite=token`. Only the test site and a local one are accepted. */
-export const links = (text: string) => text.split('\n').flatMap(l => { const m = /^([\w.]+): (https:\/\/rona-synthetic\.[\w.-]+\.workers\.dev|http:\/\/127\.0\.0\.1:\d+)\/staff#invite=([\w-]+)$/.exec(l.trim()); return m ? [{ handle: m[1], site: m[2], invite: m[3] }] : [] })
+export const links = (text: string) => text.split('\n').flatMap(l => { const m = /^([\w.]+): (https:\/\/rona(?:-synthetic)?\.[\w.-]+\.workers\.dev|http:\/\/127\.0\.0\.1:\d+)\/staff#invite=([\w-]+)$/.exec(l.trim()); return m ? [{ handle: m[1], site: m[2], invite: m[3] }] : [] })
+/** The accounts live in the database, not in the address. When the site has moved, links and accounts kept from the address before are used at the new one. */
+export const follow = <T extends { site: string }>(all: T[], origin?: string) => all.map(x => origin && x.site.startsWith('https://') ? { ...x, site: origin } : x)
 /** Makes a link of 2 days for each owner who has not set up an account yet, and ends the links before it. `run` carries out one SQL statement. An owner with an account gets a link that opens nothing. */
 export async function invite(run: (sql: string) => unknown, site: string, handles: string[], now = Date.now()) {
   const lines: string[] = []
@@ -39,13 +42,15 @@ export async function proveSignIn(ask: Ask, a: Access, now = Date.now) {
   const who = await me.json() as Record<string, any>; await post(ask, a.site, 'staff/logout', {}, cookie); return { market: who.market as string, roles: (who.grants as { role: string }[]).map(g => g.role) }
 }
 
-const file = join(root, 'proof', 'owner-access.json'), kept = (): Access[] => existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
+/** The address of the last deployment from this computer. */
+const origin = (): string | undefined => { const f = join(root, 'platform/wrangler.jsonc'); return existsSync(f) ? parse(readFileSync(f, 'utf8')).vars?.ORIGIN : undefined }
+const file = join(root, 'proof', 'owner-access.json'), kept = (): Access[] => existsSync(file) ? follow(JSON.parse(readFileSync(file, 'utf8')) as Access[], origin()) : []
 const keep = (all: Access[]) => { writeFileSync(file + '.new', JSON.stringify(all, null, 2), { mode: 0o600 }); renameSync(file + '.new', file); chmodSync(file, 0o600) }
 const country = (h: string) => h.startsWith('my') ? 'Malaysia' : 'Indonesia'
 /** One statement on the test site's own database, with the Wrangler sign-in of this computer. */
 const remote = (sql: string) => execFileSync(process.execPath, [join(root, 'node_modules/wrangler/bin/wrangler.js'), 'd1', 'execute', 'rona-synthetic', '--remote', '--json', '-c', join(root, 'platform/wrangler.jsonc'), '--command', sql], { cwd: join(root, 'platform'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' } })
 async function setup() {
-  const invites = join(root, 'proof', 'owner-invitations.txt'), read = () => existsSync(invites) ? links(readFileSync(invites, 'utf8')) : []; let bad = false
+  const invites = join(root, 'proof', 'owner-invitations.txt'), read = () => existsSync(invites) ? follow(links(readFileSync(invites, 'utf8')), origin()) : []; let bad = false
   for (const l of read()) {
     if (kept().some(a => a.handle === l.handle && a.site === l.site)) { console.log(`✓ ${country(l.handle)}: was set up before`); continue }
     const use = async (token: string) => { const a = await enrolOwner(fetch, l.site, token); keep([...kept(), a]); console.log(`✓ ${country(l.handle)}: owner account set up`) }

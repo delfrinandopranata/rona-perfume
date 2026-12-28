@@ -1,6 +1,6 @@
 // Copy to wrangler.jsonc (ignored by git) and fill in the database id. Run `npm run platform:gate` before every deploy.
 {
-  "name": "rona-synthetic",
+  "name": "rona",
   "main": "server/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,

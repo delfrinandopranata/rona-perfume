@@ -9,10 +9,10 @@ import { pushHosts } from '../server/vendors/push.ts'
 const root = join(import.meta.dirname, '..')
 /** Configuration that stays inside Workers Free, Static Assets and D1 Free. Everything unlisted is refused, so a new product needs a decision here first. */
 const allowed: Record<string, (v: any) => boolean> = {
-  $schema: () => true, name: v => /^rona-/.test(v), main: v => v === 'server/index.ts', compatibility_date: () => true, workers_dev: v => typeof v === 'boolean', preview_urls: v => v === false, account_id: () => true,
+  $schema: () => true, name: v => v === 'rona', main: v => v === 'server/index.ts', compatibility_date: () => true, workers_dev: v => typeof v === 'boolean', preview_urls: v => v === false, account_id: () => true,
   assets: v => Object.keys(v).every(k => ['directory', 'binding', 'not_found_handling', 'run_worker_first'].includes(k)) && v.directory === 'web/dist' && v.binding === 'ASSETS' && String(v.run_worker_first) === first.join(),
   d1_databases: v => v[0]?.binding === 'DB' && /^rona-/.test(v[0].database_name) && (v.length === 1 || (v.length === 2 && v[1].binding === 'ARCHIVE' && v[1].database_name === v[0].database_name + '-archive' && v[1].database_id !== v[0].database_id)), triggers: v => Object.keys(v).join() === 'crons' && v.crons.length <= 1,
-  vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION', 'ORIGIN'].includes(k)) && v.PROFILE === 'synthetic' && (v.ORIGIN === undefined || /^https:\/\/rona-synthetic\.[\w-]+\.workers\.dev$/.test(v.ORIGIN))
+  vars: v => Object.keys(v).every(k => ['PROFILE', 'VERSION', 'ORIGIN'].includes(k)) && v.PROFILE === 'synthetic' && (v.ORIGIN === undefined || /^https:\/\/rona\.[\w-]+\.workers\.dev$/.test(v.ORIGIN))
 }
 export function checkConfig(c: Record<string, any>) { return Object.entries(c).flatMap(([k, v]) => !allowed[k] ? [`${k}: not classified as free`] : allowed[k](v) ? [] : [`${k}: value not allowed`]) }
 /** The official marketplace addresses, read from each vendor's own pages (docs/commerce/VENDOR_APIS.md). Calling them costs nothing. Only server/vendors/ may name them. */

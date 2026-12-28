@@ -1,5 +1,5 @@
 // Publishes the synthetic build to Cloudflare Free. Run it where `npx wrangler login` was done: `npm run platform:deploy`.
-// It proves the plan first, touches only resources named rona-synthetic, seeds an empty database once and never prints a secret.
+// It proves the plan first, touches only the Worker rona and the database rona-synthetic, seeds an empty database once and never prints a secret.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -8,11 +8,15 @@ import { parse } from './gate.ts'
 import { invite } from './owner.ts'
 import { quote, syntheticSql } from './synthetic.ts'
 
-const platform = join(import.meta.dirname, '..'), root = join(platform, '..'), proof = join(root, 'proof'), config = join(platform, 'wrangler.jsonc'), name = 'rona-synthetic'
+const platform = join(import.meta.dirname, '..'), root = join(platform, '..'), proof = join(root, 'proof'), config = join(platform, 'wrangler.jsonc'), name = 'rona-synthetic', site = 'rona'
 const say = (s: string) => console.log(s)
 const wrangler = (args: string[], input?: string) => execFileSync('npx', ['wrangler', ...args], { cwd: platform, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, maxBuffer: 64e6 })
 const failure = (f: () => string) => { try { f(); return null } catch (e: any) { return String(e.stdout) + String(e.stderr) } }
 mkdirSync(proof, { recursive: true })
+
+// 0. The Worker had another name before. A second one beside it would start without the application key that sealed the stored data, so the old one is renamed, never replaced.
+const there = (worker: string) => { const f = failure(() => wrangler(['secret', 'list', '--name', worker])); if (f && !/10007|not found|does not exist/i.test(f)) { say('✗ The Workers of this account could not be read:\n' + f.slice(-600)); process.exit(1) } return !f }
+if (!there(site) && there(name)) { say(`✗ Rename the Worker ${name} to ${site} first (docs/build/HANDOFF.md, "Address"). Nothing was deployed.`); process.exit(1) }
 
 // 1. The Free plan refuses a CPU limit. A paid plan accepts it, and then nothing else happens.
 const probe = join(proof, 'probe.jsonc'); writeFileSync(join(proof, 'probe.js'), 'export default { fetch() { return new Response(null, { status: 503 }) } }')
@@ -44,7 +48,7 @@ if (!rows('SELECT count(*) n FROM entity')[0].n) {
 
 // 5. The application key is made here, sent once to the secret store and forgotten.
 const deployed = wrangler(['deploy', '-c', config]); if (!/APP_KEY/.test(wrangler(['secret', 'list', '-c', config]))) wrangler(['secret', 'put', 'APP_KEY', '-c', config], secret(32))
-const url = /https:\/\/rona-synthetic\.[\w.-]+\.workers\.dev/.exec(deployed)?.[0]; if (!url) { say('✗ No address in the deployment output'); process.exit(1) }
+const url = /https:\/\/rona\.[\w-]+\.workers\.dev/.exec(deployed)?.[0]; if (!url) { say('✗ No address in the deployment output'); process.exit(1) }
 let live = deployed; if (c.vars.ORIGIN !== url) { c.vars.ORIGIN = url; writeFileSync(config, JSON.stringify(c, null, 2)); live = wrangler(['deploy', '-c', config]) }
 const worker = /Version ID:\s*([\w-]+)/.exec(live)?.[1] ?? 'unknown'
 rows(`INSERT INTO release(version,worker,schema,replaced,at) SELECT ${quote(version)},${quote(worker)},(SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1),coalesce((SELECT worker FROM release ORDER BY id DESC LIMIT 1),''),${Date.now()}`)

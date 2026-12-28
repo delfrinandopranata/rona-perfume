@@ -5,7 +5,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 ## State
 
 - The server covers all 30 modules, with 56 staff addresses and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
-- Round 22 (pull requests up to 74, 2026-12-28): on GitHub all 868 server tests, 256 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. A contrast check in `platform/tests/shop-browser.test.ts` that had failed twice has a likely cause, removed in pull request 70; it prints the colours it read if it fails again. `specs/status.json` names the evidence for each requirement.
+- Round 23 (pull requests up to 80, 2026-12-28): on GitHub all 880 server tests, 264 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. A contrast check in `platform/tests/shop-browser.test.ts` that had failed twice has a likely cause, removed in pull request 70; it prints the colours it read if it fails again. `specs/status.json` names the evidence for each requirement.
 - `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`. The logs of the five check jobs of a merged pull request serve too (`gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`), once the time stamps in front of each line are taken off. The tool notes the checked-out revision, so check out the one that was tested; never edit it by hand to a better state.
 - Each blocked or waiting requirement names its reason and next action in that file.
 - Nothing in the software is known to be missing for the 34 open requirements. Each waits for a person, a contract, a device or a seller account.
@@ -145,7 +145,7 @@ Measured on 2026-12-25 with `node platform/tools/archive.ts proof 50000 200000` 
 
 The demo data is only for the synthetic site. A real company starts empty:
 
-1. Create a separate database and Worker for it, and apply the migrations. No tool here creates them, because that is the owner's decision. `platform:deploy` only handles `rona-synthetic`.
+1. Create a separate database and Worker for it, and apply the migrations. No tool here creates them, because that is the owner's decision. `platform:deploy` only handles the Worker `rona` and the database `rona-synthetic`.
 2. `node platform/tools/begin.ts <address> ID "<registered name>" "<owner>" MY "<registered name>" "<owner>"` writes `proof/begin.sql` for the empty database and a private file with the owners' links, valid for 2 days. It sends nothing.
 3. The owner signs in and follows **First steps** (`/staff/setup`): staff, store, payment account, tax rule, products, texts, product files, prices, stock, till. The last step opens the web shop and needs a second person (`shop.open`). A step that was sent for approval or review names the people who may decide, or says that nobody else holds the role yet. Below the steps, the page lists what can be added later (transfers and QR, delivery, visits, points, tax documents, gift value, marketplaces) and whether each is on.
 
@@ -187,6 +187,14 @@ To try it locally, run `npm run platform:build`, then `node platform/tools/dev.t
 
 While the web shop is closed it says so in the visitor's language. Orders, memberships, gifts and visits that already exist still open. On a live shop its pages then tell search engines not to list them, and the site map leaves that country out.
 
+## Address
+
+- The site belongs at `https://rona.<account subdomain>.workers.dev`, so its Worker is named `rona`. It was `rona-synthetic` before; the database keeps that name.
+- Rename the Worker, never deploy a second one: `APP_KEY` lives only in the Worker and seals authenticator secrets, contacts, push keys and marketplace grants in the database. A new Worker would get a new key and could not open them. The API call is `PATCH /accounts/<account>/workers/workers/<worker id>` with `{"name": "rona"}`. `platform:deploy` stops while only `rona-synthetic` exists.
+- After a change of name or account subdomain, run `platform:deploy` once: it reads the address from Cloudflare's answer and stores it as `ORIGIN`. Links, marketplace callbacks and the push contact use that value.
+- Accounts are not tied to the address. `owner.ts` uses the address of the last deployment. What a browser holds is tied to it: people sign in again, turn on order notices again and add Rona to the Home Screen again.
+- Marketplace apps name the callback and push address exactly. None is registered yet, so register them with the new address (docs/commerce/SELLER_ACCESS.md).
+
 ## Random shop days
 
 `node platform/tests/days.ts [first seed] [how many] [steps]` plays random days of sales, returns, counts, transfers, gift value, consignment and recalls, some at the same moment. After them stock, payments, points, gift value and the books must agree. `SHOW=1` prints what was done and refused. Two short days are part of the regular tests (`platform/tests/agree.test.ts`). A failure prints the seed that repeats it.
@@ -194,4 +202,4 @@ While the web shop is closed it says so in the visitor's language. Orders, membe
 ## Outside this repository
 
 - Live marketplace calls: no partner app credentials or seller grants exist. Packing, handover, labels, prices, names (Shopee and TikTok Shop) and reading returns are built and switched off, tested with made-up answers only. What is left out and why is in `docs/commerce/VENDOR_APIS.md`. `docs/commerce/SELLER_ACCESS.md` lists what the owner supplies. The build environment cannot reach the vendor sites, so their pages were read in a normal browser. `docs/commerce/VENDOR_APIS.md` has the facts, and Shopee's signature is unproven until a sandbox or live call succeeds.
-- Cloudflare deployment: the synthetic build is live on Workers Free as `rona-synthetic`, with its own D1 database; its health address names the revision. On the first version, `08c30a8`, a pickup order was placed, looked up and cancelled there in both markets on 2026-12-24. Owner sign-in, delivery, payment and load are not tested on the live site. `npm run platform:deploy` publishes a new version from the computer where Wrangler is signed in. Run `npm run platform:build && npm run platform:rehearse` first.
+- Cloudflare deployment: the synthetic build is live on Workers Free with its own D1 database `rona-synthetic` (Worker: see Address); its health address names the revision. On the first version, `08c30a8`, a pickup order was placed, looked up and cancelled there in both markets on 2026-12-24. Owner sign-in, delivery, payment and load are not tested on the live site. `npm run platform:deploy` publishes a new version from the computer where Wrangler is signed in. Run `npm run platform:build && npm run platform:rehearse` first.
