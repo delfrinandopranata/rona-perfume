@@ -7,9 +7,9 @@ import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import { Badge, Button, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
 import { shopName } from '../channels/parts.tsx'
-import { useMe } from '../me.ts'
+import { holds, useMe } from '../me.ts'
 import type { Role } from '../registry.ts'
-import { useChoices } from '../parts/index.tsx'
+import { To, useChoices } from '../parts/index.tsx'
 import { channel } from '../products/Variant.tsx'
 import { setWork } from '../work.ts'
 import { homeOf } from './homes.ts'
@@ -30,6 +30,8 @@ const desks: Partial<Record<Role, [string, string][]>> = {
   safety: [['/staff/market-files', 'nav.marketfiles'], ['/staff/lots', 'nav.lots']], studio: [['/staff/development', 'nav.development'], ['/staff/fragrances', 'nav.fragrances']],
   channels: [['/staff/channels', 'nav.shops'], ['/staff/orders', 'nav.orders']], owner: [['/staff/approvals', 'nav.approvals'], ['/staff/performance', 'nav.performance']]
 }
+/** Who can open the marketplace page. The others have no use for its state here. */
+const shops: Role[] = ['channels', 'owner', 'manager', 'finance']
 function Holds({ rows }: { rows: Row[] }) {
   const pick = useChoices(), what = (r: Row) => r.target === 'sales' ? t('mf.allsales') : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? (pick.ready ? r.target : '…')
   return <Table caption={t('td.holds')} rows={rows} id={r => r.scope + r.target + r.channel} cols={[{ head: t('f.scope'), cell: r => t('v.scope.' + r.scope) }, { head: t('f.subject'), cell: what }, { head: t('f.channel'), cell: r => channel(r.channel) }]} />
@@ -52,6 +54,6 @@ export default function Today() {
     return <>{late.length > 0 && <Work title={t('td.first')} items={late} />}{next.length > 0 && <Work title={t('td.next')} items={next} />}{!work.length && <Notice tone="good" title={t('td.clear')}>{t('td.clear.at', { at: dateTime(d.at) })}</Notice>}
       <Section title={t('td.now')}><dl className="flex flex-wrap gap-x-10 gap-y-3">{facts.map(([k, v]) => <div key={k}><dt className="text-sm text-soft">{t(k)}</dt><dd className="text-xl font-bold tabular-nums">{v}</dd></div>)}</dl></Section>
       {c.holds.length > 0 && <Section title={t('td.holds')}><Holds rows={c.holds} /></Section>}
-      {c.channels.length > 0 && <Section title={t('td.channels')}><ul className="divide-y divide-line text-sm">{(c.channels as Row[]).map(r => <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5"><span className="font-bold">{shopName(r)}</span><span className="flex flex-wrap items-center gap-2 text-soft"><State of={r.mode} />{t('td.last')}: {r.last_ok ? dateTime(r.last_ok) : t('td.never')}</span></li>)}</ul></Section>}</>
+      {c.channels.length > 0 && holds(me, shops) && <Section title={t('td.channels')}><ul className="divide-y divide-line text-sm">{(c.channels as Row[]).map(r => <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5"><To href={'/staff/channels?shop=' + r.id}>{shopName(r)}</To><span className="flex flex-wrap items-center gap-2 text-soft"><State of={r.mode} />{t('td.last')}: {r.last_ok ? dateTime(r.last_ok) : t('td.never')}</span></li>)}</ul></Section>}</>
   }}</Ready></Page>
 }
