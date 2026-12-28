@@ -45,7 +45,7 @@ test('R048 filters survive the address bar and junk is ignored', () => {
 test('R045 skipping every question ranks nothing', () => { const r = recommend(all.ID, { dislikes: [] }); assert(!answered({ dislikes: [] })); assert(r.length >= 4); assert(r.every(x => x.score === 0 && !x.reasons.length)) })
 test('a product page leads on to the nearest scents and says truly how they differ', () => {
   for (const m of ['ID', 'MY'] as const) for (const of of all[m]) {
-    const got = near(all[m], of); assert(got.length > 0 && got.length <= 3); assert(!got.includes(of)); assert(got.every(x => !isSet(x))); if (isSet(of)) assert(got.every(x => x.own))
+    const got = near(all[m], of); assert(got.length > 0 && got.length <= 3); assert(!got.includes(of)); assert(got.every(x => !isSet(x))); if (isSet(of)) assert.deepEqual(got.map(x => x.name), [of.copy[2]!.opening, of.copy[2]!.heart, of.copy[2]!.drydown], 'a set shows exactly its own vials')
     for (const to of got) for (const k of steps(of, to)) assert({ softer: to.intensity < of.intensity, stronger: to.intensity > of.intensity, brighter: to.brightness > of.brightness, deeper: to.brightness < of.brightness, warmer: to.warmth > of.warmth, cooler: to.warmth < of.warmth }[k], `${of.slug} to ${to.slug}: ${k}`)
   }
   const pagi = all.ID.find(x => x.slug === 'pagi')!; assert.deepEqual(steps(pagi, pagi), [])

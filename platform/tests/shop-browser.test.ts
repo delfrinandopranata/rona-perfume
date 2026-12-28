@@ -136,6 +136,11 @@ test('a range of 130 partner scents is drawn in steps, and Back returns to the s
   await page.goto(`${x.base}/my/en/finder`); await ready(page); await count(48); const notes = page.getByRole('checkbox'), few = await notes.count(); assert(few <= 25, `${few} notes`); await page.getByRole('button', { name: s('more_notes') }).click(); assert(await notes.count() > 100); await sound(page, 'finder-130@390')
   await page.goto(`${x.base}/my/en`); await ready(page); assert.equal(await page.locator('a[href*="/scent/zz-"]').count(), 6); assert.deepEqual(wrong, []); await ctx.close()
 })
+test('a set shows every scent inside it on a phone, and a single size is no choice', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/trio`); await ready(page)
+  const inside = page.locator('section', { has: page.getByRole('heading', { name: s('inside'), exact: true }) }); assert.deepEqual((await inside.getByRole('heading', { level: 3 }).allTextContents()).map(n => n.trim()), ['Pagi', 'Sela', 'Bara']); assert.equal(await page.locator('main form input[type=radio]').count(), 0); await sound(page, 'set-inside@390')
+  await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); assert.equal(await page.locator('main form input[type=radio]').count(), 2); assert.deepEqual(wrong, []); await ctx.close()
+})
 test('visit times can be narrowed to one store', { skip }, async () => {
   const { ctx, page, wrong } = await visit(390), s = say(2); await page.route('**/slots?*', r => r.fulfill({ json: { items: ['A', 'B', 'B'].map((store, i) => ({ id: 's' + i, service: 'consultation', starts: Date.now() + 86400000 * (i + 1), langs: 'en', store: 'Store ' + store, tz: 'Asia/Kuala_Lumpur', free: 1 })) } }))
   await page.goto(`${x.base}/my/en/visit`); await ready(page); const times = page.locator('main input[type=radio]'); await times.first().waitFor(); assert.equal(await times.count(), 3); await times.first().check()
