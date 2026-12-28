@@ -463,7 +463,7 @@ define({
     async run(c, i) {
       const t = await c.db.must('TRANSFER', "SELECT * FROM transfer WHERE id=? AND entity=? AND state='sent'", i.id, c.entity); need(i.received <= t.sent, 'OVER_RECEIVED')
       const l = await lotOf(c, t.lot)
-      c.guard('TRANSFER', "EXISTS(SELECT 1 FROM transfer WHERE id=? AND state='sent')", t.id)
+      c.guard('TRANSFER', "EXISTS(SELECT 1 FROM transfer WHERE id=? AND state='sent')", t.id).guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev)
       if (i.received) move(c, t.lot, i.received, [t.to_loc, 'transit'], [t.to_loc, l.state === 'released' ? 'available' : l.state === 'recalled' ? 'recall' : 'quarantine'], 'transfer', t.id)
       if (i.received < t.sent) { move(c, t.lot, t.sent - i.received, [t.to_loc, 'transit'], [t.to_loc, 'exception'], 'transfer short', t.id); await openIssue(c, `Transfer short by ${t.sent - i.received}`, 'transfer:' + t.id) }
       c.add('UPDATE transfer SET received=?,state=? WHERE id=?', i.received, i.received < t.sent ? 'exception' : 'received', t.id)
@@ -474,7 +474,8 @@ define({
     roles: ['warehouse', 'manager', 'cashier'], place: i => i.location, input: { location: id, lot: id, counted: int(0, 1000000) },
     // Blind: the counter gets no book figure back.
     async run(c, i) {
-      await lotOf(c, i.lot); const k = newId('ct')
+      // Only units for sale are counted. Those of a held or recalled lot stand in quarantine, and counting them would add them a second time.
+      await lotOf(c, i.lot); const k = newId('ct'); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", i.lot)
       // A recount replaces the same person's waiting count, unless it only repeats the book figure: then the difference found first stays for the manager.
       // A colleague's count always stays. A matching count needs a decision only while another count of the lot waits.
       const book = "COALESCE((SELECT qty FROM stock WHERE entity=?2 AND lot=?4 AND location=?3 AND bucket='available'),0)"
@@ -488,7 +489,7 @@ define({
       const k = await c.db.must('COUNT', "SELECT * FROM stock_count WHERE id=? AND entity=? AND state='open'", i.id, c.entity); need(k.person !== c.actor.person, 'SELF_APPROVAL', 403); c.at(k.location, 'manager', 'finance')
       c.guard('COUNT', "EXISTS(SELECT 1 FROM stock_count WHERE id=? AND state='open')", k.id)
       if (!i.accept) { c.add("UPDATE stock_count SET state='rejected' WHERE id=?", k.id); return }
-      const l = await lotOf(c, k.lot), diff = k.counted - k.book
+      const l = await lotOf(c, k.lot), diff = k.counted - k.book; c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id)
       c.guard('BOOK_MOVED', "COALESCE((SELECT qty FROM stock WHERE entity=? AND lot=? AND location=? AND bucket='available'),0)=?", c.entity, k.lot, k.location, k.book)
       // Units found again are first the ones that were missing here. Their value never left the books, so only what goes beyond them is new.
       const missing = diff > 0 ? (await c.db.one("SELECT qty FROM stock WHERE entity=? AND lot=? AND location=? AND bucket='exception'", c.entity, k.lot, k.location))?.qty ?? 0 : 0, back = Math.min(diff, missing), extra = diff - back
@@ -535,6 +536,25 @@ define({
       c.object = l; return { id: l }
     }
   },
+  /** Takes sets apart, for example when a season is over or one was assembled by mistake. Their vials come back under the lots they came from. */
+  'kit.split': {
+    roles: ['warehouse', 'studio', 'manager'], place: i => i.location, input: { lot: id, location: id, units: int(1, 10000), reason: s() },
+    async run(c, i) {
+      const l = await lotOf(c, i.lot), k = await skuOf(c, l.sku); need(k.kind === 'kit', 'KIND'); need(['released', 'quarantine', 'held'].includes(l.state), 'LOT_STATE')
+      const parts = await c.db.all("SELECT p.units,l.*,(SELECT count(*) FROM lot_component q JOIN lot x ON x.id=q.child WHERE q.parent=p.parent AND x.sku=l.sku) same FROM lot_component p JOIN lot l ON l.id=p.child WHERE p.parent=? ORDER BY l.id", l.id); need(parts.length, 'RECIPE', 404)
+      const made = (await c.db.must('RECIPE', "SELECT qty,to_loc FROM movement WHERE entity=? AND lot=? AND reason='receive' AND ref=?", c.entity, l.id, l.id)), bucket = l.state === 'released' ? 'available' : 'quarantine'
+      // With two lots of one vial in the batch nobody can tell which set holds which, so only the whole batch can go back.
+      need(i.units <= made.qty, 'SHORT', 409, { sku: l.sku }); need(i.units === made.qty || parts.every(p => p.same === 1), 'SPLIT_MIXED')
+      c.guard('SHORT', 'COALESCE((SELECT qty FROM stock WHERE entity=? AND lot=? AND location=? AND bucket=?),0)>=?', c.entity, l.id, i.location, bucket, i.units); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev)
+      const ref = newId('x'); let worth = 0; move(c, l.id, i.units, [i.location, bucket], [i.location, 'consumed'], 'split', ref); keepSpoken(c, l.id, i.location, bucket); if (bucket === 'available') keepPromised(c, k.id, i.location)
+      for (const p of parts) {
+        const n = p.units * i.units / made.qty; worth += n * p.unit_cost; c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', p.id, p.rev)
+        move(c, p.id, n, [made.to_loc, 'consumed'], [i.location, p.state === 'released' ? 'available' : p.state === 'recalled' ? 'recall' : 'quarantine'], 'split', ref)
+      }
+      const rest = worth - l.unit_cost * i.units; post(c, await c.day(i.location), 'split:' + ref, 'Sets taken apart', [['inventory', rest], ['write_off', -rest]])
+      c.object = l.id; return { id: l.id, vials: parts.reduce((a, p) => a + p.units * i.units / made.qty, 0) }
+    }
+  },
   'sample.give': {
     roles: ['adviser', 'cashier', 'manager'], place: i => i.location, input: { location: id, sku: id, ref: id, subject: s(80), campaign: opt(s(80), '') },
     async run(c, i) {
@@ -550,7 +570,7 @@ define({
   },
   'tester.open': {
     roles: ['manager', 'adviser'], place: i => i.location, input: { location: id, lot: id, check_days: int(7, 365) },
-    async run(c, i) { const l = await lotOf(c, i.lot), k = await skuOf(c, l.sku); need(['bottle', 'partner'].includes(k.kind), 'KIND'); const t = newId('ts'); move(c, l.id, 1, [i.location, 'available'], [i.location, 'tester'], 'tester', t); keepPromised(c, k.id, i.location, 'pos'); c.add("INSERT INTO tester(id,entity,lot,location,opened,check_at,state) VALUES(?,?,?,?,?,?,'open')", t, c.entity, l.id, i.location, c.now, c.now + i.check_days * DAY); if (l.ownership !== 'consignment') post(c, await c.day(i.location), 'tester:' + t, 'Tester opened', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]]); return { id: t } }
+    async run(c, i) { const l = await lotOf(c, i.lot), k = await skuOf(c, l.sku); need(['bottle', 'partner'].includes(k.kind), 'KIND'); const t = newId('ts'); move(c, l.id, 1, [i.location, 'available'], [i.location, 'tester'], 'tester', t); keepPromised(c, k.id, i.location, 'pos'); c.add("INSERT INTO tester(id,entity,lot,location,opened,check_at,state) VALUES(?,?,?,?,?,?,'open')", t, c.entity, l.id, i.location, c.now, Math.min(c.now + i.check_days * DAY, l.expiry ?? Infinity)); if (l.ownership !== 'consignment') post(c, await c.day(i.location), 'tester:' + t, 'Tester opened', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]]); return { id: t } }
   },
   'tester.close': { roles: ['manager', 'adviser'], input: { id, outcome: s() }, async run(c, i) { const t = await c.db.must('TESTER', "SELECT * FROM tester WHERE id=? AND entity=? AND state='open'", i.id, c.entity), l = await lotOf(c, t.lot); c.at(t.location, 'manager', 'adviser'); c.guard('TESTER', "EXISTS(SELECT 1 FROM tester WHERE id=? AND state='open')", t.id); move(c, t.lot, 1, [t.location, l.state === 'recalled' ? 'recall' : 'tester'], [t.location, 'disposed'], 'tester', t.id); c.add("UPDATE tester SET state='disposed',outcome=? WHERE id=?", i.outcome, t.id) } }
 })

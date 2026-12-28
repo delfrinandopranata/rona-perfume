@@ -13,6 +13,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A guest who did not come can be marked with one press, which frees the place. It can be taken back while the place is free.
 - A visit page that is open shows the new time when the store moves the visit, and says so. The calendar entry says where to check the time.
 - Refills that nobody finished show on the start page of advisers and managers.
+- Assembled sets can be taken apart again on the page of their lot. The vials go back into stock under the lots they came from, and the books follow.
 
 ### Fixed
 
@@ -28,6 +29,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A visit time whose adviser left or changed stores says so, shows on the start page, and gets someone else with one press. Before, guests kept booking it and nobody was told.
 - Only someone who receives visitors in that store can be put on a visit time, and only once for each hour.
 - A visit without an answer stays on the start page and in the schedule for a week. Before, it vanished after a day.
+- A tester whose lot is on hold or recalled stands first in the list, says to take it off the shelf, and shows on the start page. Before, it stayed out until its check date.
+- A tester is checked no later than its lot expires.
+- Units of a lot on hold can no longer be counted back into stock for sale. An earlier count of such a lot can only be rejected.
+- A transfer that is received at the moment its lot is recalled no longer puts the units back on sale.
 - A time that has just begun can still be withdrawn from the screen. A refill without a passed inspection says what is missing instead of offering a button that is refused.
 - On a phone, a title of two lines no longer runs into the line below it.
 

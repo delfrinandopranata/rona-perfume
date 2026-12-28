@@ -9,7 +9,7 @@ import { say } from '../office/parts.tsx'
 import { may, useMe } from '../me.ts'
 
 export function Checked({ rows, place, done }: { rows: Row[]; place: (id: string) => string; done: () => void }) {
-  const me = useMe(), [open, set] = useState(false), mine = rows.filter(r => r.person !== me.person && may(me, 'count.approve', r.location)), shut = () => { set(false); done() }
+  const me = useMe(), [open, set] = useState(false), mine = rows.filter(r => r.lot_state === 'released' && r.person !== me.person && may(me, 'count.approve', r.location)), shut = () => { set(false); done() }
   return <>{mine.length > 1 && <Button look="plain" className="justify-self-start" onClick={() => set(true)}>{t('cy.go')} ({num(mine.length)})</Button>}<Dialog open={open} onClose={shut} title={t('cy.go')}>{open && <Many first={mine} place={place} close={shut} />}</Dialog></>
 }
 function Many({ first, place, close }: { first: Row[]; place: (id: string) => string; close: () => void }) {
