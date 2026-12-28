@@ -40,3 +40,10 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   await p.getByRole('complementary', { name: 'Next' }).getByRole('link').click(); await p.waitForURL('**/staff/settlement?tab=gaps'); assert.equal(await p.getByRole('tab', { name: /Differences/ }).getAttribute('aria-selected'), 'true')
   await p.goto(x.base + '/staff/month'); await p.getByRole('heading', { name: 'Still open' }).waitFor(); assert.deepEqual(await sound(p, 'month'), []); const list = await p.locator('main ol').first().innerText(); assert.ok(list.indexOf('Marketplace payouts') < list.indexOf('Bank matching') && !list.includes('Tills'), 'open steps first, finished ones apart')
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: a payment asked to be sent back says so instead of asking twice, and names its order`, async () => {
+  const p = await x.staff('finance', market, '/staff', size); await setLang(p, 2); const row = { kind: 'transfer', amount: 7500000, currency: market === 'ID' ? 'IDR' : 'MYR', note: 'late', person: 'someone', at: Date.now(), order_id: 'or_1', number: 'R-000077', total: 7500000 }
+  await p.route('**/api/v1/staff/tenders*', (r: any) => r.fulfill({ json: { review: [{ ...row, id: 'tn_1', reference: 'ASKED-1', asked: true }, { ...row, id: 'tn_2', reference: 'FREE-1', asked: false }], refunds: [], unbanked: [] } }))
+  await p.goto(x.base + '/staff/payments'); const [asked, free] = ['ASKED-1', 'FREE-1'].map(t => p.locator('main tr').filter({ hasText: t })); await asked.waitFor()
+  assert.equal(await asked.getByRole('link', { name: 'Return waits for approval' }).getAttribute('href'), '/staff/approvals'); assert.equal(await asked.getByRole('button', { name: /^Send back/ }).count(), 0); assert.equal(await free.getByRole('button', { name: /^Send back/ }).count(), 1)
+  assert.equal(await free.getByRole('link', { name: 'R-000077' }).count(), 1); assert.deepEqual(await sound(p, 'payments'), [])
+})

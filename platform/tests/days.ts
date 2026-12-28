@@ -51,6 +51,21 @@ export async function disagree(t: Rig, m: 'ID' | 'MY') {
   return out
 }
 
+/** Two screens that show the same thing have to show the same number. Everything that does not, in words. */
+export async function screens(t: Rig, m: 'ID' | 'MY') {
+  const out: string[] = [], same = (what: string, a: unknown, b: unknown) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${what}: ${JSON.stringify(a)} and ${JSON.stringify(b)}`) }
+  const sum = (rows: Row[], k: string) => rows.reduce((a, r) => a + r[k], 0), to = new Date(t.now + 7 * 3600000).toISOString().slice(0, 10), span = { from: '2020-01-01', to }, see = (name: string, p: Row = {}) => t.view(m, 'finance', name, p as Record<string, string>)
+  const report = await see('report', span), trend = await see('trend', span), margin = await see('margin', span), books = await see('books')
+  for (const k of ['units', 'sales']) same(`${k} in the report and in the trend`, sum(report.lines, k), trend[k])
+  for (const x of report.lines) { const { items } = await see('report.lines', { ...span, channel: x.channel, house: x.house, limit: '200' }); if (items.length < 200) for (const k of ['units', 'sales', 'tax', 'cost']) same(`${k} of ${x.channel}, ${x.house} and its rows`, x[k], sum(items, k)) }
+  const own = report.lines.filter((x: Row) => x.channel !== 'trade'); if (!margin.partial) for (const g of ['store', 'house', 'cohort', 'sku']) { same(`units in the report and in the margin by ${g}`, sum(own, 'units'), sum(margin[g], 'units')); same(`margin by ${g} and by store`, sum(margin[g], 'margin'), sum(margin.store, 'margin')); same(`margin by ${g} and its parts`, sum(margin[g], 'margin'), sum(margin[g], 'sales') - sum(margin[g], 'cost') + sum(margin[g], 'fees')) }
+  for (const a of books.accounts) { const l = await see('ledger', { account: a.account, limit: '300' }); if (!l.more) same(`${a.account} in the month and in its ledger`, a.balance, l.opening + sum(l.items, 'amount')) }
+  const booked = sum(books.accounts.filter((a: Row) => a.account === 'cogs'), 'balance'), trade = sum(report.lines.filter((x: Row) => x.channel === 'trade'), 'cost')
+  if (!margin.partial) same('cost of the goods that stayed with buyers in the margin and in the books', sum(margin.store, 'cost') + trade, booked)
+  same('sales without tax in the report and in the books', sum(report.lines, 'sales') - sum(report.lines, 'tax'), -sum(books.accounts.filter((a: Row) => ['revenue', 'revenue:trade'].includes(a.account)), 'balance'))
+  return out
+}
+
 export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', every = 10) {
   const t = await open(), w = t.w[m], rnd = draw(seed), int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1)), pick = <T>(x: T[]) => x[Math.floor(rnd() * x.length)], one = (sql: string, ...a: any[]) => t.db.all(sql, w.entity, ...a).then(r => r.length ? pick(r) : null)
   const did: Record<string, [number, Record<string, number>]> = {}, log: string[] = [], sellable = ['S01', 'S02', 'S03', 'P01', 'P02', 'V01', 'V02', 'V03', 'D01'].filter(k => w.sku[k]), qr = m === 'ID' ? 'qris' : 'duitnow', cash = (n: number) => m === 'ID' ? n * 1000 : n * 10
@@ -146,6 +161,7 @@ export async function days(seed: number, steps: number, m: 'ID' | 'MY' = 'ID', e
         try { await act[2](); if (log.length > mark || act[1] === 'web order' || act[1] === 'pick') seen[0]++ } catch (e: any) { if (!(e instanceof Fail)) { found.push(`${act[1]} broke: ${e.message}`); return } seen[1][e.code] = (seen[1][e.code] ?? 0) + 1; if ((e.status >= 500 && e.code !== 'CHECKOUT_PAUSED') || ['INVARIANT', 'REFERENCE', 'WHOLE_UNITS'].includes(e.code)) found.push(`${act[1]} answered ${e.code}`) }
       }))
       if (n % every === 0 || n === steps) found.push(...await disagree(t, m))
+      if (n % 100 === 0 || n === steps) found.push(...await screens(t, m))
     }
     return { found, did, log }
   } finally { await t.close() }

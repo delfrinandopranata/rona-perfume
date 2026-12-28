@@ -305,7 +305,10 @@ for (const m of markets) test(`R110 ${m}: the month path names the oldest open m
     let x = await see(); assert.equal(x.ym, '2026-11'); assert.equal(x.running, true); assert.equal(statesOf(x).close, 'wait'); assert.deepEqual(codes(x, 'bank'), ['BANK_OPEN:1']); assert.deepEqual(codes(x, 'tills'), ['PAYMENT_UNRESOLVED:1']); assert.equal(x.next, 'tills')
     r.now = Date.parse('2026-12-03T04:00:00Z'); for (const who of Object.values(r.w[m].who)) (who as Row).stepUp = r.now + 3600000
     x = await see(); assert.equal(x.ym, '2026-11', 'the month that needs work comes first'); assert.equal(x.running, false); assert.deepEqual(statesOf(x), { tills: 'open', payouts: 'done', bank: 'open', close: 'later', file: 'later' })
-    const tender = (await r.db.one("SELECT id FROM tender WHERE entity=? AND state='review'", e))!.id; const back = await r.do(m, 'finance', 'tender.return', { id: tender, reference: 'BACK-1', reason: 'Sent back' }); await r.do(m, 'owner', 'approval.decide', { id: back.pending, accept: true, reason: 'Checked' })
+    const tender = (await r.db.one("SELECT id FROM tender WHERE entity=? AND state='review'", e))!.id; const back = await r.do(m, 'finance', 'tender.return', { id: tender, reference: 'BACK-1', reason: 'Sent back' })
+    // While the request waits for a second person, the list says so. A request that ran out can be made again.
+    const listed = async () => (await r.view(m, 'finance', 'tenders')).review.map((x: any) => x.asked); assert.deepEqual(await listed(), [true]); r.now += 4 * 86400000; assert.deepEqual(await listed(), [false]); r.now -= 4 * 86400000
+    await r.do(m, 'owner', 'approval.decide', { id: back.pending, accept: true, reason: 'Checked' })
     x = await see(); assert.deepEqual(statesOf(x), { tills: 'done', payouts: 'done', bank: 'open', close: 'open', file: 'open' }, 'an open bank line does not stop the close'); assert.deepEqual(codes(x, 'file'), ['NO_SELLER', 'FILE_AFTER'], 'the tax identity is asked for before the close'); assert.equal(x.next, 'bank')
     const asked = await r.do(m, 'finance', 'period.close', { ym: '2026-11', stock_checked: true, tax_checked: true, supplier_checked: true, note: 'Checked' })
     assert.deepEqual(codes(await see(), 'close'), ['CLOSE_SENT']); assert.deepEqual(codes(await see('owner'), 'close'), ['CLOSE_ASKED'])

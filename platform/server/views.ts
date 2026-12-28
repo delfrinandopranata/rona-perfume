@@ -6,6 +6,7 @@ import type { Row } from './core.ts'
 import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
+import { owed } from './books.ts'
 import { homeOf } from './commands/supply.ts'
 import { freeUnits, releaseReasons } from './policy.ts'
 import { storeViews, whereabouts } from './store-views.ts'
@@ -198,9 +199,9 @@ export const views: Record<string, View> = {
   tenders: {
     roles: ['finance', 'owner', 'manager'], async run(c, p) {
       // Money that names no order belongs to no store, so only people who work for the whole company see it.
-      const n = many(p, 60), f = scoped(c, ['finance', 'owner', 'manager'], 'o.location'), review = await c.db.all(`SELECT t.*,o.number,o.total FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='review' AND t.note<>'returned' AND (${f.sql}) ORDER BY t.at LIMIT ${n + 1}`, c.entity, f.arg)
+      const n = many(p, 60), f = scoped(c, ['finance', 'owner', 'manager'], 'o.location'), review = await c.db.all(`SELECT t.*,o.number,o.total FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='review' AND t.note<>'returned' AND (${f.sql}) ORDER BY t.at LIMIT ${n + 1}`, c.entity, f.arg), asked = new Set((await c.db.all("SELECT object FROM approval WHERE entity=? AND op='tender.return' AND state='pending' AND expires>?", c.entity, c.now)).map(a => a.object))
       return {
-        ...(review.length > n ? { more: true } : {}), review: review.slice(0, n),
+        ...(review.length > n ? { more: true } : {}), /** `asked`: someone asked to send it back, and a second person has not answered yet. */ review: review.slice(0, n).map((r): Row => ({ ...r, asked: asked.has(r.id) })),
         refunds: await c.db.all(`SELECT r.*,o.number,o.location,t.kind FROM refund r JOIN orders o ON o.id=r.order_id JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending' AND (${f.sql})`, c.entity, f.arg),
         unbanked: await c.db.all(`SELECT t.id,t.kind,t.amount-t.banked amount,t.reference,t.day FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND t.banked<t.amount AND (${f.sql}) ORDER BY t.at LIMIT ${p.all === '1' ? 2000 : 300}`, c.entity, f.arg)
       }
@@ -274,11 +275,11 @@ export const views: Record<string, View> = {
   }
 }
 async function margin(c: Ctx, sku: string) {
-  const lot = await c.db.one("SELECT unit_cost FROM lot WHERE entity=? AND sku=? AND state<>'rejected' ORDER BY received_at DESC LIMIT 1", c.entity, sku), out: Row[] = []
+  const lot = await c.db.one("SELECT unit_cost,commission_bp FROM lot WHERE entity=? AND sku=? AND state<>'rejected' ORDER BY received_at DESC LIMIT 1", c.entity, sku), out: Row[] = []
   const rows = stages(await c.db.all("SELECT location,channel,amount,starts,ends,state FROM price WHERE entity=?1 AND sku=?2 AND state='approved' AND starts<=?3 AND (ends IS NULL OR ends>?3) ORDER BY starts DESC,id DESC", c.entity, sku, c.now), c.now)
   for (const p of rows.filter(r => r.stage === 'now').slice(0, 12)) {
-    const fees = p.channel === '*' || ['web', 'pos'].includes(p.channel) ? { v: 0, s: 'none' } : { v: null, s: 'missing' }
-    out.push({ location: p.location, channel: p.channel, price: p.amount, landed: lot?.unit_cost ?? null, fee: fees.v, fee_status: fees.s, contribution: lot && fees.v !== null ? p.amount - lot.unit_cost - fees.v : null, status: 'estimate before tax, returns and packaging' })
+    const fees = p.channel === '*' || ['web', 'pos'].includes(p.channel) ? { v: 0, s: 'none' } : { v: null, s: 'missing' }, landed = lot ? owed(lot, 1, p.amount).amount : null
+    out.push({ location: p.location, channel: p.channel, price: p.amount, landed, fee: fees.v, fee_status: fees.s, contribution: landed !== null && fees.v !== null ? p.amount - landed - fees.v : null, status: 'estimate before tax, returns and packaging' })
   }
   return out
 }
