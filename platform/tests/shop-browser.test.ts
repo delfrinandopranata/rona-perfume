@@ -283,7 +283,9 @@ test('bags stay with their country and the language never changes the price', { 
 test('one visit is enough to open the shop offline, and nothing private is kept', { skip }, async () => {
   const { ctx, page } = await visit(390), s = say(2); await page.goto(`${x.base}/my/en/scent/pagi`); await ready(page); await until(page, "caches.keys().then(async k => k.length === 1 && (await (await caches.open(k[0])).keys()).some(r => /shell-.*js$/.test(r.url)))")
   const held = await page.evaluate<string[]>("caches.keys().then(async k => (await (await caches.open(k[0])).keys()).map(r => new URL(r.url).pathname))"); assert(held.every(p => p === '/' || /^\/(app|assets)\//.test(p)), held.join())
-  await ctx.setOffline(true); await page.getByText(s('off_b')).waitFor(); await sound(page, 'my-en-lost@390'); await page.reload(); await page.getByText(s('e_OFFLINE')).waitFor(); assert.equal(await page.getByText(/RM\s?\d/).count(), 0, 'no old price is shown'); await sound(page, 'my-en-offline@390')
+  await ctx.setOffline(true); await page.getByText(s('off_b')).waitFor(); await sound(page, 'my-en-lost@390')
+  // Beside an order the notice speaks of the page, not of stock.
+  await page.locator('footer').getByRole('link', { name: s('nav_order') }).click(); await page.getByText(s('off_ab')).waitFor(); assert.equal(await page.getByText(s('off_t')).count(), 0); await page.goBack(); await page.getByText(s('off_b')).waitFor(); await page.reload(); await page.getByText(s('e_OFFLINE')).waitFor(); assert.equal(await page.getByText(/RM\s?\d/).count(), 0, 'no old price is shown'); await sound(page, 'my-en-offline@390')
   await ctx.setOffline(false); await page.locator('main h1', { hasText: 'Pagi' }).waitFor(); await page.goto(x.base); await page.waitForURL('**/my/en'); await ctx.close()
 })
 test('a new release is offered, and only the page that accepts it reloads', { skip }, async () => {

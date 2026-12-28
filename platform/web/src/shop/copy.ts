@@ -173,6 +173,7 @@ export const copy = {
   vs_cancelled: ['Dibatalkan', 'Dibatalkan', 'Cancelled'],
   vs_attended: ['Sudah datang', 'Telah hadir', 'Attended'],
   off_t: ['Stok belum dapat dikonfirmasi', 'Stok belum dapat disahkan', 'Stock is unconfirmed'],
+  off_at: ['Koneksi terputus', 'Sambungan terputus', 'The connection was lost'], off_ab: ['Yang tampil di sini mungkin sudah berubah.', 'Yang dipaparkan di sini mungkin sudah berubah.', 'What you see here may have changed.'],
   off_b: ['Koneksi terputus. Harga dan stok di layar mungkin sudah berubah.', 'Sambungan terputus. Harga dan stok pada skrin mungkin sudah berubah.', 'The connection was lost. Prices and stock on screen may have changed.'],
   see_sum: ['Lihat ringkasan', 'Lihat ringkasan', 'See the summary'],
   home_add: ['Pasang Rona di layar utama', 'Pasang Rona pada skrin utama', 'Add Rona to your home screen'],

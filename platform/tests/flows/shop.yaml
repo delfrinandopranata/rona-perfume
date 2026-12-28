@@ -1,0 +1,149 @@
+# Walks the shop as a customer in Indonesia and in Malaysia, from finding a scent to placing an order and cancelling it, for open-simulator (https://github.com/delfrinandopranata/open-simulator).
+# .github/workflows/safari.yml runs it in the engine of Safari. By hand, in any engine: see docs/build/HANDOFF.md, "Safari".
+# Passed over: the certificate of the local server, a viewport word that only Chrome knows, and the membership of an order without contact details, which the page explains.
+target: browser
+device: iPhone 17
+engine: webkit
+steps:
+  # Indonesia
+  - open: https://localhost:5443/id/id
+  - scrollTo: "Cari aromamu"
+  - assertLabels
+  - scrollTo: "Cari aromamu"
+  - tap: "Cari aromamu"
+  - assertAddress: "/finder"
+  - waitFor: "Kayu"
+  - tap: "Kayu"
+  - scrollTo: "Belum yakin? Coba di kulitmu dulu"
+  - assertLabels
+  - scrollTo: "Koleksi"
+  - tap: "Koleksi"
+  - assertAddress: "/collection"
+  - scrollTo: "Cari nama atau aroma"
+  - type: { text: "parfum segar untuk siang", into: "Cari nama atau aroma" }
+  - scrollTo: "1 aroma"
+  - assertLabels
+  - open: https://localhost:5443/id/id/scent/pagi
+  - scrollTo: "Simpan untuk dibandingkan"
+  - tap: "Simpan untuk dibandingkan"
+  - assertLabels
+  - open: https://localhost:5443/id/id/scent/sela
+  - scrollTo: "Simpan untuk dibandingkan"
+  - tap: "Simpan untuk dibandingkan"
+  - open: https://localhost:5443/id/id/compare
+  - scrollTo: "Ukuran dan harga"
+  - assertLabels
+  - open: https://localhost:5443/id/id/sets
+  - scrollTo: "Tambah Bara"
+  - tap: "Tambah Bara"
+  - scrollTo: "Tambah Pagi"
+  - tap: "Tambah Pagi"
+  - scrollTo: "Tambah Sela"
+  - tap: "Tambah Sela"
+  - scrollTo: { matches: "Ambil\\ set\\ jadi,\\ .*" }
+  - tap: { matches: "Ambil\\ set\\ jadi,\\ .*" }
+  - assertLabels
+  - open: https://localhost:5443/id/id/bag
+  - scrollTo: "Subtotal"
+  - assertLabels
+  - scrollTo: "Lanjut ke pemesanan"
+  - tap: "Lanjut ke pemesanan"
+  - scrollTo: { matches: "Pesan,\\ .*" }
+  - assertLabels
+  - scrollTo: { matches: "Pesan,\\ .*" }
+  - tap: { matches: "Pesan,\\ .*" }
+  - scrollTo: "Menunggu pembayaran"
+  - assertLabels
+  - scrollTo: "Ingat di perangkat ini"
+  - tap: "Ingat di perangkat ini"
+  - open: https://localhost:5443/id/id
+  - scrollTo: "Lihat pesanan"
+  - tap: "Lihat pesanan"
+  - scrollTo: "Menunggu pembayaran"
+  - scrollTo: "Batalkan pesanan"
+  - tap: "Batalkan pesanan"
+  - scrollTo: "Tidak jadi"
+  - tap: { text: "Batalkan pesanan", near: "Tidak jadi", exact: true }
+  - scrollTo: "Dibatalkan"
+  - open: https://localhost:5443/id/id/visit
+  - scrollTo: "Kunjungi toko"
+  - assertLabels
+  - open: https://localhost:5443/id/id/journal
+  - scrollTo: "Jurnal"
+  - open: https://localhost:5443/id/id/member
+  - scrollTo: "Keanggotaan"
+  - assertLabels
+  - open: https://localhost:5443/id/id/gift
+  - scrollTo: "Ada hadiah untukmu"
+  - assertLabels
+  - assertNoErrors: { except: [certificate, interactive-widget, shop/profile] }
+  # Malaysia. The scents saved for comparing are still there.
+  - open: https://localhost:5443/my/ms
+  - scrollTo: "Cari haruman anda"
+  - assertLabels
+  - scrollTo: "Cari haruman anda"
+  - tap: "Cari haruman anda"
+  - assertAddress: "/finder"
+  - waitFor: "Kayu"
+  - tap: "Kayu"
+  - scrollTo: "Belum pasti? Cuba pada kulit anda dahulu"
+  - assertLabels
+  - scrollTo: "Koleksi"
+  - tap: "Koleksi"
+  - assertAddress: "/collection"
+  - scrollTo: "Cari nama atau haruman"
+  - type: { text: "minyak wangi segar untuk pejabat", into: "Cari nama atau haruman" }
+  - scrollTo: "1 haruman"
+  - assertLabels
+  - open: https://localhost:5443/my/ms/scent/pagi
+  - assertLabels
+  - open: https://localhost:5443/my/ms/scent/sela
+  - open: https://localhost:5443/my/ms/compare
+  - scrollTo: "Saiz dan harga"
+  - assertLabels
+  - open: https://localhost:5443/my/ms/sets
+  - scrollTo: "Tambah Bara"
+  - tap: "Tambah Bara"
+  - scrollTo: "Tambah Pagi"
+  - tap: "Tambah Pagi"
+  - scrollTo: "Tambah Sela"
+  - tap: "Tambah Sela"
+  - scrollTo: { matches: "Ambil\\ set\\ sedia,\\ .*" }
+  - tap: { matches: "Ambil\\ set\\ sedia,\\ .*" }
+  - assertLabels
+  - open: https://localhost:5443/my/ms/bag
+  - scrollTo: "Jumlah kecil"
+  - assertLabels
+  - scrollTo: "Teruskan ke pesanan"
+  - tap: "Teruskan ke pesanan"
+  - scrollTo: { matches: "Pesan,\\ .*" }
+  - assertLabels
+  - scrollTo: { matches: "Pesan,\\ .*" }
+  - tap: { matches: "Pesan,\\ .*" }
+  - scrollTo: "Menunggu bayaran"
+  - assertLabels
+  - scrollTo: "Ingat pada peranti ini"
+  - tap: "Ingat pada peranti ini"
+  - open: https://localhost:5443/my/ms
+  - scrollTo: "Lihat pesanan"
+  - tap: "Lihat pesanan"
+  - scrollTo: "Menunggu bayaran"
+  - scrollTo: "Batalkan pesanan"
+  - tap: "Batalkan pesanan"
+  - scrollTo: "Tidak jadi"
+  - tap: { text: "Batalkan pesanan", near: "Tidak jadi", exact: true }
+  - scrollTo: "Dibatalkan"
+  - open: https://localhost:5443/my/ms/visit
+  - scrollTo: "Lawati kedai"
+  - assertLabels
+  - open: https://localhost:5443/my/ms/journal
+  - scrollTo: "Jurnal"
+  - open: https://localhost:5443/my/ms/member
+  - scrollTo: "Keahlian"
+  - assertLabels
+  - open: https://localhost:5443/my/ms/gift
+  - scrollTo: "Ada hadiah untuk anda"
+  - assertLabels
+  - assertNoErrors: { except: [certificate, interactive-widget, shop/profile] }
+  # Last, because in Safari's engine a screenshot adds a style of its own, which the site's policy refuses.
+  - screenshot: shop

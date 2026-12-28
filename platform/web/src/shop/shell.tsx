@@ -95,6 +95,8 @@ export default function ShopShell() {
   useEffect(() => { if (!header.current) return; const o = new IntersectionObserver(([e]) => setGone(!e!.isIntersecting)); o.observe(header.current); return () => o.disconnect() }, [path === '/'])
   useEffect(() => { document.documentElement.style.scrollPaddingTop = along ? '4rem' : ''; return () => { document.documentElement.style.scrollPaddingTop = '' } }, [along])
   if (path === '/') return null
+  // A lost connection is about stock only where goods are chosen, not beside an order that is already placed.
+  const goods = !route || (!stays.includes(route.page) && route.page !== 'journal')
   const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
   const store = data ? data.stores.find(x => x.id === stores[market])?.id ?? bestStore(data) : '', Screen = route ? screens[route.page] : null
   const value: Shop | null = data && route ? {
@@ -119,7 +121,7 @@ export default function ShopShell() {
       </div>
     </header></div>
     <main id="main" tabIndex={-1} className={'mx-auto min-h-dvh w-full max-w-7xl flex-1 px-4 pb-20 outline-none sm:px-8'}>
-      {(lost || cat.error) && data && <div className="py-3"><Notice tone="warn" title={s('off_t')} action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{cat.error && !lost ? explain(cat.error) : s('off_b')}</Notice></div>}
+      {(lost || cat.error) && data && <div className="py-3"><Notice tone="warn" title={s(goods ? 'off_t' : 'off_at')} action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{cat.error && !lost ? explain(cat.error) : s(goods ? 'off_b' : 'off_ab')}</Notice></div>}
       {!route ? <Missing to={to} /> : data?.closed && route && !stays.includes(route.page) ? <Closed to={to} /> : value && Screen ? <ShopContext value={value}><Suspense fallback={<Wait />}><Screen key={market + route.page + (route.page === 'scent' ? route.slug : '')} /></Suspense></ShopContext>
         : cat.error ? <div className="grid gap-4 py-16"><Notice tone="bad" action={<Button look="plain" size="sm" onClick={cat.reload}>{s('retry')}</Button>}>{explain(cat.error)}</Notice></div> : <p role="status" className="py-24 text-(--on) in-[:root[data-field]]:pt-[min(50svh,104vw)]">{s('loading')}</p>}
     </main>
