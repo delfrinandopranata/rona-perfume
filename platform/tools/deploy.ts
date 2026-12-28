@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { secret } from '../server/core.ts'
-import { cloud, refuse, wranglerEnv } from './cloud.ts'
+import { cloud, refuse, release, wranglerEnv } from './cloud.ts'
 import { parse } from './gate.ts'
 import { invite } from './owner.ts'
 import { quote, syntheticSql } from './synthetic.ts'
@@ -34,7 +34,8 @@ let db = list().find(d => d.name === name); if (!db) { wrangler(['d1', 'create',
 const c = parse(String(readFileSync(join(platform, 'wrangler.example.jsonc')))); c.d1_databases[0].database_id = db.uuid
 // The second database for old records is a person's decision. It is used when it exists and never created here.
 const far = list().find(d => d.name === name + '-archive'); if (far) c.d1_databases.push({ binding: 'ARCHIVE', database_name: far.name, database_id: far.uuid, migrations_dir: 'archive' })
-let version = 'local'; try { version = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() } catch { version = process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7) ?? version }
+let revision = 'local'; try { revision = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() } catch { revision = process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7) ?? revision }
+const version = release(JSON.parse(String(readFileSync(join(root, 'package.json')))).version, revision)
 c.vars.VERSION = version; writeFileSync(config, JSON.stringify(c, null, 2)); say('✓ Database ready')
 
 // 3. Build and gate.

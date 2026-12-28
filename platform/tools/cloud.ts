@@ -1,6 +1,8 @@
 // What changes when Cloudflare's own build machine runs the deployment (Workers Builds) instead of a person's computer.
 /** The only branch that is published. A tested round is pushed here, nothing else. */
 export const RELEASE = 'release/live'
+/** What the health address shows: the number in package.json, and the revision as SemVer build metadata, such as 0.2.0+8053b97. */
+export const release = (number: string, revision: string) => { if (!/^\d+\.\d+\.\d+(-[\w.-]+)?$/.test(number)) throw Error('package.json needs a SemVer number, not ' + number); return `${number}+${revision}` }
 type Vars = Record<string, string | undefined>
 export const cloud = (env: Vars) => env.WORKERS_CI === '1'
 /** Why this build must not publish, or null. */
