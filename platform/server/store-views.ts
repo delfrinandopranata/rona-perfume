@@ -172,9 +172,11 @@ export const storeViews: Record<string, View> = {
     }
   },
   shifts: {
-    roles: shiftRoles, async run(c) {
-      const f = within(c, shiftRoles, 's.location')
-      return { tills: await c.db.all(`SELECT s.id,s.name,s.location,n.name store FROM till s JOIN location n ON n.id=s.location WHERE s.entity=? AND ${f.sql} ORDER BY n.name,s.name`, c.entity, f.arg), items: await c.db.all(`SELECT s.id,s.state,s.day,s.float_amount,s.counted,s.expected,s.note,s.opened,s.closed,t.name till,n.name store,p.name cashier,(s.staff=?1) mine,COALESCE((SELECT sum(amount) FROM cash_move m WHERE m.shift=s.id AND m.kind='late_adjust'),0) adjusted FROM shift s JOIN till t ON t.id=s.till JOIN location n ON n.id=s.location JOIN staff p ON p.id=s.staff WHERE s.entity=?2 AND (${f.sql.replace('?', '?3')}) AND (s.id IN (SELECT id FROM shift INDEXED BY shift_unsealed WHERE entity=?2 AND state<>'sealed') OR s.id IN (SELECT s.id FROM shift s INDEXED BY shift_recent WHERE s.entity=?2 AND (${f.sql.replace('?', '?3')}) ORDER BY s.opened DESC LIMIT 60)) ORDER BY s.state='variance' DESC,s.opened DESC LIMIT 400`, c.actor.staff, c.entity, f.arg) }
+    roles: shiftRoles, async run(c, p) {
+      // Unsealed shifts are always here. Of the sealed ones the newest come first, and older ones on request.
+      const f = within(c, shiftRoles, 's.location'), n = many(p, 60), day = /^\d{4}-\d\d-\d\d$/.test(p.until ?? '') ? p.until! : '', end = day && Date.parse(day) + DAY - (c.actor.market === 'ID' ? 7 : 8) * 3600000 || Number.MAX_SAFE_INTEGER
+      const old = await c.db.all(`SELECT s.id FROM shift s INDEXED BY shift_recent WHERE s.entity=?1 AND s.opened<?2 AND (?3='' OR s.location=?3) AND (${f.sql.replace('?', '?4')}) ORDER BY s.opened DESC LIMIT ${n + 1}`, c.entity, end, p.at ?? '', f.arg), more = old.length > n
+      return { more, tills: await c.db.all(`SELECT s.id,s.name,s.location,n.name store FROM till s JOIN location n ON n.id=s.location WHERE s.entity=? AND ${f.sql} ORDER BY n.name,s.name`, c.entity, f.arg), items: await c.db.all(`SELECT s.id,s.state,s.day,s.float_amount,s.counted,s.expected,s.note,s.opened,s.closed,t.name till,n.name store,p.name cashier,(s.staff=?1) mine,COALESCE((SELECT sum(amount) FROM cash_move m WHERE m.shift=s.id AND m.kind='late_adjust'),0) adjusted FROM shift s JOIN till t ON t.id=s.till JOIN location n ON n.id=s.location JOIN staff p ON p.id=s.staff WHERE s.entity=?2 AND (${f.sql.replace('?', '?3')}) AND s.opened<?5 AND (?6='' OR s.location=?6) AND (s.id IN (SELECT id FROM shift INDEXED BY shift_unsealed WHERE entity=?2 AND state<>'sealed') OR s.id IN (SELECT value FROM json_each(?4))) ORDER BY s.state='variance' DESC,s.opened DESC LIMIT ${n + 400}`, c.actor.staff, c.entity, f.arg, JSON.stringify(old.slice(0, n).map(x => x.id)), end, p.at ?? '') }
     }
   },
   /** Who can run a visit. Names only. */

@@ -417,3 +417,7 @@ test('people are found by name, role, store and by not having signed in', async 
   await o.getByLabel('Find a name').fill('cashier'); await o.waitForTimeout(100); assert.deepEqual((await rows.count()), items.filter(s => s.name.includes('cashier')).length); await clear(); await o.getByLabel('Role').selectOption({ label: 'Finance' }); await o.waitForTimeout(100); assert.ok(await rows.count() > 0 && await rows.count() < all); await wide(o); if (process.env.SHOTS) await o.screenshot({ path: process.env.SHOTS + '-people.png' })
   await clear(); await o.getByLabel('Not used for 30 days').check(); await o.waitForTimeout(100); assert.equal(await rows.filter({ hasText: 'my.owner' }).count(), 0); assert.equal(await rows.count(), items.filter(s => s.state === 'active' && !(s.used > Date.now() - 30 * 864e5)).length); await clear(); await o.getByLabel('Find a name').fill('zzz'); await o.getByText('Nobody matches.').waitFor(); await o.context().close()
 })
+test('past till shifts are found by day, and older ones load on request', async () => {
+  const f = await person('finance', '/staff/shifts', 390), x = await api(f, 'shifts'); assert.equal(typeof x.more, 'boolean'); await f.getByLabel('Up to day').fill('2020-01-01'); await f.getByText('No shifts match.').waitFor(); await wide(f); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '-shifts.png' })
+  await button(f, 'Clear filters').click(); await (x.items.length ? f.getByRole('table', { name: 'Tills' }).first() : f.getByText('No shifts yet.')).waitFor(); await f.context().close()
+})

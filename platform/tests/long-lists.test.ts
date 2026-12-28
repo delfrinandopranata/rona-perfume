@@ -90,6 +90,11 @@ test('marketplace orders, messages, returns, cash and supplier bills that wait a
     // Cash: a difference that nobody has explained stands on top of 150 later shifts.
     const shift = (await db.one('SELECT * FROM shift WHERE entity=? LIMIT 1', e))!, till = (id: string, state: string, opened: number) => copy('shift', shift, { id, state, opened, closed: opened, expected: 5, counted: 1 })
     await db.batch([till('sf_old', 'variance', t.now - 9 * day), ...many(i => till('sf_x' + i, 'sealed', t.now + i))]); assert.equal((await t.view('ID', 'finance', 'shifts')).items[0].id, 'sf_old')
+    // The sealed ones beyond the first 60 are reached by asking for more, by day and by store.
+    const past = (q: Record<string, string> = {}, who: 'finance' | 'manager' = 'finance') => t.view('ID', who, 'shifts', q), first = await past(); assert.equal(first.more, true); assert.equal(first.items.filter((x: Row) => x.id.startsWith('sf_x')).length, 60)
+    const whole = await past({ n: '500' }); assert.equal(whole.more, false); assert.equal(whole.items.filter((x: Row) => x.id.startsWith('sf_x')).length, 150)
+    const before = new Date(t.now - 8 * day).toISOString().slice(0, 10); assert.deepEqual((await past({ until: before })).items.map((x: Row) => x.id), ['sf_old']); assert.equal((await past({ until: 'x' })).items.length, first.items.length)
+    assert.equal((await past({ at: shift.location })).items.length, first.items.length); assert.equal((await past({ at: 'nowhere' })).items.length, 0)
     // Bills: the total covers all of them, and an order shows its own bill however old it is.
     const supplier = (await db.one("SELECT id FROM doc WHERE entity=? AND kind='supplier' LIMIT 1", e))!.id, bill = (id: string, amount: number, at: number, paid = false) => db.q('INSERT INTO supplier_invoice(id,entity,supplier,number,po,amount,due,at,paid) VALUES(?,?,?,?,?,?,?,?,?)', id, e, supplier, id, id === 'si_old' ? 'po_old' : 'po_new', amount, '2020-01-01', at, paid ? at : null)
     await db.batch([...['po_old', 'po_new'].map(id => db.q("INSERT INTO po(id,entity,supplier,number,state,currency) VALUES(?,?,?,?,'open','IDR')", id, e, supplier, id)), bill('si_old', 7, t.now - 99 * day, true), ...many(i => [bill('si_a' + i, 10, t.now + i), bill('si_b' + i, 10, t.now + i)]).flat(), bill('si_last', 10, t.now + 999)])

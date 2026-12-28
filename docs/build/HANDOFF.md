@@ -193,6 +193,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Staff access.** People are found by name, role and store, and each account shows when it was last used, so access that nobody uses for 30 days can be removed. The day comes from the session, or from the audit trail once the session is gone.
 
+**Past shifts.** The Tills page shows the newest 60 shifts and every shift that still needs work. Older ones load on request, by store and up to a chosen day.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
