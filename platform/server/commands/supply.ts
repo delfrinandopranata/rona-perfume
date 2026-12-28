@@ -172,7 +172,7 @@ define({
       need(d.rev === i.rev, 'STALE'); need(!['retired', 'acknowledged', 'printed'].includes(d.state) && !k.locked?.includes(d.state), 'CLOSED')
       const caseLike = !k.reviewed.length, state = caseLike ? d.state : k.first
       c.revision = d.rev + 1; await impact(c, d, d.state, state)
-      c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=?)', d.id, d.rev)
+      c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
       c.add('UPDATE doc SET rev=rev+1,state=?,data=?,expires=?,editor=?,reviewer=NULL,updated=? WHERE id=?', state, body, expires, c.actor.person, c.now, d.id)
       c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev + 1, state, body, c.actor.person, 'edited', c.now)
       return { id: d.id, rev: d.rev + 1, state }

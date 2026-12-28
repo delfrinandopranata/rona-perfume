@@ -76,6 +76,8 @@ test('R096 erasing a profile clears what care requests and labels say about the 
   const customer = (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer, care = await t.do('MY', 'care', 'doc.save', { kind: 'care', data: { topic: 'Call Zubaidah', customer, location: t.w.MY.store, note: 'Zubaidah prefers mornings', due: '2026-12-20' } })
   await t.do('MY', 'adviser', 'doc.save', { kind: 'personal', subject: 'erase', data: { order: w.o.id, label: 'For Zubaidah', covers_warning: false, customer_ok: true, reprints: 0, waste: 0 } })
   await t.do('MY', 'care', 'customer.erase', { id: customer, basis: 'Request' }); const all = JSON.stringify([await t.db.all('SELECT data FROM doc'), await t.db.all('SELECT data FROM doc_rev')]); assert(!/left arm|Zubaidah/.test(all))
+  // A colleague had the request open and saves what stands on the screen.
+  await refuses(t.do('MY', 'care', 'doc.save', { id: care.id, rev: care.rev, kind: 'care', data: { topic: 'Call Zubaidah', customer, location: t.w.MY.store, note: 'Zubaidah prefers mornings', due: '2026-12-20' } }), 'STALE'); assert.equal((await t.db.one("SELECT count(*) n FROM doc_rev WHERE id=? AND note='erased'", care.id))!.n, 1)
   const d = (await t.db.one('SELECT * FROM doc WHERE id=?', care.id))!; assert.equal(d.state, 'open'); await t.do('MY', 'care', 'doc.move', { id: d.id, rev: d.rev, to: 'closed', reason: 'Done' })
 })
 test('R096 erasing a profile takes its reviews down', async () => {
