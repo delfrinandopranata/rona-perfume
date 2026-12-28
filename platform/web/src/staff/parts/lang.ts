@@ -2,6 +2,11 @@
 import type { Pack } from '../../lib/lang.ts'
 export const words: Pack = {
   // Reading a report file
+  'rp.option': ['Nama variasi', 'Nama variasi', 'Variation name'], 'rp.code': ['Kode SKU kita', 'Kod SKU kita', 'Our SKU code'], 'rp.size': ['Ukuran', 'Saiz', 'Size'],
+  'rp.item': ['Kode produk di toko', 'Kod produk di kedai', 'Product code in the shop'], 'rp.variation': ['Kode variasi', 'Kod variasi', 'Variation code'], 'rp.units': ['Jumlah barang', 'Kuantiti barang', 'Quantity'], 'rp.price': ['Harga setelah diskon penjual', 'Harga selepas diskaun penjual', 'Price after the seller\'s discount'],
+  'rp.priceof': ['Harga ini untuk', 'Harga ini untuk', 'This price is for'], 'rp.perunit': ['Satu barang', 'Satu barang', 'One item'], 'rp.perrow': ['Seluruh baris', 'Seluruh baris', 'The whole row'], 'rp.line': ['Nomor baris pesanan', 'Nombor baris pesanan', 'Order line number'], 'rp.due': ['Batas waktu kirim', 'Had masa penghantaran', 'Ship by'],
+  'rp.status': ['Kolom status', 'Lajur status', 'Status column'], 'rp.states': ['Pilih arti tiap status di laporan ini.', 'Pilih maksud setiap status dalam laporan ini.', 'Choose what each status in this report means.'], 'rp.take': ['Terima pesanan', 'Terima pesanan', 'Take the order'], 'rp.cancelled': ['Dibatalkan', 'Dibatalkan', 'Cancelled'], 'rp.leaveout': ['Lewati', 'Tinggalkan', 'Leave out'],
+  'rp.sales': ['{n} baris dari {orders} pesanan. {skipped} baris dilewati karena statusnya.', '{n} baris daripada {orders} pesanan. {skipped} baris ditinggalkan kerana statusnya.', '{n} lines from {orders} orders. {skipped} rows left out by status.'],
   'rp.file': ['File laporan', 'Fail laporan', 'Report file'], 'rp.file.what': ['CSV atau Excel (.xlsx), seperti diunduh dari bank atau marketplace.', 'CSV atau Excel (.xlsx), seperti dimuat turun daripada bank atau marketplace.', 'CSV or Excel (.xlsx), as downloaded from the bank or marketplace.'],
   'rp.unread': ['File ini tidak bisa dibaca. Simpan sebagai CSV atau .xlsx, paling besar 8 MB.', 'Fail ini tidak dapat dibaca. Simpan sebagai CSV atau .xlsx, paling besar 8 MB.', 'This file cannot be read. Save it as CSV or .xlsx, 8 MB at most.'],
   'rp.sheet': ['Lembar', 'Helaian', 'Sheet'], 'rp.head': ['Baris berisi nama kolom', 'Baris yang ada nama lajur', 'Row with the column names'], 'rp.column': ['Kolom {n}', 'Lajur {n}', 'Column {n}'],

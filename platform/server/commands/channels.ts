@@ -33,9 +33,13 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
   const booked = byId(ends.length ? await many('SELECT * FROM order_line WHERE entity=? AND id IN (SELECT value FROM json_each(?))', ends.map(x => x.line), c.entity) : []), placedBefore = byId(ends.length ? await many('SELECT * FROM orders WHERE entity=? AND id IN (SELECT value FROM json_each(?))', ends.map(x => x.order_id), c.entity) : [])
   const listings = new Map((await many('SELECT * FROM listing WHERE connection=? AND item IN (SELECT value FROM json_each(?))', o.lines.map(l => l.item), conn.id)).map(x => [x.item + '\n' + x.variation, x]))
   const drop = new Map<string, Map<string, number>>()
+  // An export without line numbers gets names that start with "row.". When the shop later sends the same order with its own numbers, the lines are matched by what they say, so the order is not booked twice.
+  const filed = (line: string) => line.startsWith('row.'), used = new Set(o.lines.map(l => l.line))
   const fresh: (ExtLine & { sku: string; fp: string })[] = []; let duplicates = 0, cancelled = 0, stale = 0; const gone = new Set<string>(), touched = new Map<string, { ro: Row; sent: boolean }>()
   for (const l of o.lines) {
-    const fp = JSON.stringify([conn.origin, l.item, l.variation, l.units, l.amount, o.currency]), was = seen.find(x => x.ext_line === l.line)
+    const fp = JSON.stringify([conn.origin, l.item, l.variation, l.units, l.amount, o.currency]), other = seen.filter(x => filed(x.ext_line) !== filed(l.line) && !used.has(x.ext_line)), exact = seen.find(x => x.ext_line === l.line), was = exact ?? other.find(x => x.fingerprint === fp)
+    if (!was && other.length) throw new Fail('LINE_SOURCE', 409, { line: l.line })
+    if (was && !exact) { used.add(was.ext_line); if (filed(was.ext_line)) c.add('UPDATE ext_line SET ext_line=? WHERE order_id=? AND line=?', l.line, was.order_id, was.line) }
     if (was) {
       if (was.origin !== conn.origin) throw new Fail('ORIGIN_CONFLICT', 409, { line: l.line })
       if (l.revision < was.revision || (was.state === 'cancelled' && l.status === 'new')) { stale++; continue }
@@ -163,6 +167,25 @@ define({
       c.object = i.connection + '/' + i.item
       c.add('INSERT INTO listing(connection,entity,item,variation,sku,title,volume_ul,price,locked,pickup_point,state) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(connection,item,variation) DO UPDATE SET sku=excluded.sku,title=excluded.title,volume_ul=excluded.volume_ul,price=excluded.price,locked=excluded.locked,pickup_point=excluded.pickup_point,state=excluded.state', i.connection, c.entity, i.item, i.variation, i.sku ?? null, i.title, i.volume_ul ?? null, i.price ?? null, i.locked ? 1 : 0, i.pickup_point, state)
       return { state, why }
+    }
+  },
+  // A shop's whole product list. Our own code and the size have to agree before an item is matched. What a person matched before keeps its match.
+  'listing.load': {
+    roles: ['channels'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, rows: list(obj({ item: id, variation: opt(id, ''), title: opt(s(200), ''), code: opt(s(64), ''), volume_ul: opt(int(1)), price: opt(int(1)), pickup_point: opt(id, '') }), 400, 1) },
+    async run(c, i) {
+      const x = await connection(c, i.connection), key = (r: Row) => r.item + '/' + r.variation, keys = i.rows.map(key); need(new Set(keys).size === keys.length, 'TWICE', 400)
+      const had = new Map((await c.db.all('SELECT item,variation,sku,state FROM listing WHERE connection=?', x.id)).map(l => [key(l), l])), skus = new Map((await c.db.all('SELECT id,upper(code) code,volume_ul,kind FROM sku WHERE entity=?1 AND upper(code) IN (SELECT upper(value) FROM json_each(?2))', c.entity, JSON.stringify(i.rows.map((r: Row) => r.code)))).map(k => [k.code, k]))
+      const why: Record<string, number> = {}, out: Row[] = []; let mapped = 0, kept = 0
+      for (const r of i.rows as Row[]) {
+        const was = had.get(key(r)); if (was?.sku || was?.state === 'delisted') { kept++; out.push({ ...r, sku: null, state: 'review' }); continue }
+        const k = r.code ? skus.get(r.code.toUpperCase()) : undefined, no = !k ? 'NO_SKU' : k.kind === 'tester' ? 'TESTER' : !r.volume_ul ? 'VOLUME_UNKNOWN' : r.volume_ul !== k.volume_ul ? 'VOLUME' : x.provider === 'blibli' && !r.pickup_point ? 'PICKUP_POINT' : ''
+        if (no) why[no] = (why[no] ?? 0) + 1; else mapped++; out.push({ ...r, sku: no ? null : k!.id, state: no ? 'review' : 'mapped' })
+      }
+      c.object = x.id
+      c.add(`INSERT INTO listing(connection,entity,item,variation,sku,title,volume_ul,price,locked,pickup_point,state) SELECT ?1,?2,value->>'item',value->>'variation',value->>'sku',value->>'title',value->>'volume_ul',value->>'price',0,value->>'pickup_point',value->>'state' FROM json_each(?3) WHERE true
+        ON CONFLICT(connection,item,variation) DO UPDATE SET title=CASE WHEN excluded.title<>'' THEN excluded.title ELSE title END,price=COALESCE(excluded.price,price),sku=COALESCE(sku,excluded.sku),
+        volume_ul=CASE WHEN sku IS NULL AND state='review' THEN excluded.volume_ul ELSE volume_ul END,pickup_point=CASE WHEN sku IS NULL AND state='review' THEN excluded.pickup_point ELSE pickup_point END,state=CASE WHEN sku IS NULL AND state='review' THEN excluded.state ELSE state END`, x.id, c.entity, JSON.stringify(out))
+      return { mapped, kept, review: i.rows.length - mapped - kept, why }
     }
   },
   'alias.order': { roles: ['channels'], place: (i, c) => shopAt(c, i.connection), input: { connection: id, alias: id, canonical: id, verified: bool, evidence: s(200) }, async run(c, i) { const x = await connection(c, i.connection); need(i.alias !== i.canonical, 'ALIAS', 400); need(!(await c.db.one('SELECT 1 FROM ext_line WHERE entity=? AND namespace=? AND shop=? AND ext_order=?', c.entity, x.namespace, x.shop, i.alias)), 'ALREADY_IMPORTED'); c.object = i.alias; c.add('INSERT INTO order_alias(entity,namespace,shop,alias,canonical,state) VALUES(?,?,?,?,?,?) ON CONFLICT(entity,namespace,shop,alias) DO UPDATE SET canonical=excluded.canonical,state=excluded.state', c.entity, x.namespace, x.shop, i.alias, i.canonical, i.verified ? 'verified' : 'review'); if (!i.verified) await openIssue(c, 'Order alias needs proof', `ordalias:${x.id}:${i.alias}`) } },
