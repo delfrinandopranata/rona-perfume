@@ -83,7 +83,7 @@ export const title = 'font-display text-5xl leading-[.92] tracking-tight break-w
 /** Headings inside a page. Three sizes carry the whole shop: `title` for the page, this for its parts, bold text for a label. */
 export const sub = 'font-display text-3xl leading-none text-wine sm:text-4xl'
 export const Section = ({ title: name, children }: { title: ReactNode; children: ReactNode }) => <section className="grid min-w-0 content-start gap-4 border-t border-line pt-6"><h2 className={sub}>{name}</h2>{children}</section>
-export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-4 pt-10 pb-8 lg:pt-14 lg:pb-10"><h1 className={cn(title, 'max-w-4xl text-wine')}>{name}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
+export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-4 pt-10 pb-8 lg:pt-14 lg:pb-10"><h1 className={cn(title, 'min-w-0 max-w-4xl text-wine')}>{name}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
 export function Copy({ text, label }: { text: string; label: string }) {
   const [done, set] = useState(false)
   return <Button look="plain" size="sm" className="min-h-11" aria-label={`${s('copy')}: ${label}`} onClick={() => { navigator.clipboard?.writeText(text).then(() => set(true)).catch(() => {}) }}><span aria-live="polite">{s(done ? 'copied' : 'copy')}</span></Button>

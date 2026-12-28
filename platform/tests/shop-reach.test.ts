@@ -81,4 +81,27 @@ for (const [code, width, l] of [['id/id', 320, 0], ['my/ms', 320, 1], ['id/en', 
     await page.locator('button[type=submit]').click(); await page.locator('[data-key]').waitFor(); await look('order placed'); assert.deepEqual(faults, [])
   } finally { await big.close() }
 })
+// WCAG 1.4.12: a person may widen letters, words and lines. Nothing leaves the screen and no text runs into another.
+const roomy = '*{line-height:1.5!important;letter-spacing:.12em!important;word-spacing:.16em!important}p{margin-bottom:2em!important}'
+// Letters are taken as .72 of their size around the middle of the line, since a font's own box is far taller than what it draws.
+const crowded = `(() => { const w = document.documentElement.clientWidth, out = [], all = []; if (document.documentElement.scrollWidth > w) out.push('the page is ' + document.documentElement.scrollWidth + ' wide')
+  for (const e of document.querySelectorAll('header *, main *')) { if (![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) || e.closest('select,.sr-only,[data-buy],[class*=line-clamp]') || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue
+    for (const n of e.childNodes) if (n.nodeType === 3 && n.data.trim()) { const g = document.createRange(); g.selectNodeContents(n); for (const r of g.getClientRects()) if (r.width > 4) { if (r.left < -1 || r.right > w + 1) out.push('off: ' + n.data.trim().slice(0, 40)); const mid = (r.top + r.bottom) / 2, half = parseFloat(getComputedStyle(e).fontSize) * .36; all.push([{ left: r.left, right: r.right, top: mid - half, bottom: mid + half, height: half * 2 }, n.data.trim().slice(0, 25)]) } } }
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) { const [a, x] = all[i], [b, y] = all[j]; if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) * .1) out.push(x + ' over ' + y) } return [...new Set(out)] })()`
+for (const code of ['id/id', 'my/ms', 'my/en']) test(`wider letters, words and lines fit: ${code}`, { skip }, async () => {
+  const ctx = await x.browser.newContext({ bypassCSP: true, reducedMotion: 'reduce' }), page = await ctx.newPage(), faults: string[] = []; page.setDefaultTimeout(10000)
+  try {
+    for (const width of [320, 390, 768, 1280]) { await page.setViewportSize({ width, height: 800 }); for (const p of ['', 'scent/pagi', 'scent/trio', 'collection', 'finder', 'sets', 'bag', 'journal', 'visit', 'order', 'member', 'gift']) {
+      await page.goto(`${x.base}/${code}/${p}`); await ready(page); await page.addStyleTag({ content: roomy }); faults.push(...(await page.evaluate<string[]>(crowded)).map(f => `${p || 'home'} at ${width}: ${f}`)) } }
+    assert.deepEqual(faults, [])
+  } finally { await ctx.close() }
+})
+test('the big name stays clear of the headline and the choice of scent', { skip }, async () => {
+  const ctx = await x.browser.newContext({ reducedMotion: 'reduce' }), page = await ctx.newPage(), faults: string[] = []; page.setDefaultTimeout(10000)
+  for (const [width, height] of [[1024, 768], [1280, 600], [1280, 720], [1366, 650], [1440, 700], [1440, 900], [1920, 940]] as const) for (const code of ['id/id', 'my/ms', 'my/en']) {
+    await page.setViewportSize({ width, height }); await page.goto(`${x.base}/${code}`); await ready(page)
+    faults.push(...(await page.evaluate<string[]>(crowded)).map(f => `${code} at ${width} by ${height}: ${f}`))
+  }
+  assert.deepEqual(faults, []); await ctx.close()
+})
 })

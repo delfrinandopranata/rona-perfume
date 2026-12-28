@@ -101,7 +101,8 @@ The last column says how Rona checks an item today:
 | Check | WCAG | In Rona |
 |---|---|---|
 | Special modes, such as high contrast | 1.4.1 | test, in the shop and on four staff pages |
-| Text at 200 percent | 1.4.4 | test in the office pages. Elsewhere: review |
+| Text at 200 percent | 1.4.4 | test in the shop, down to 320 pixels, and in the office pages. Elsewhere: review |
+| Wider letters, words and lines | 1.4.12 | test in the shop at four widths (`platform/tests/shop-reach.test.ts`). In the staff area: review. The checklist has no line for it, WCAG 2.2 AA does |
 | Related things stand close together | 1.3.3 | review |
 | Colour is never the only sign | 1.4.1 | review |
 | Instructions rest on more than sight or sound | 1.3.3 | review |

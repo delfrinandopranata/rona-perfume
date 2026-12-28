@@ -13,9 +13,8 @@ import { Bottle, Spot, Word, fieldOf } from './stage.tsx'
 
 export const Poster = ({ scent, kind, eager, heading, className }: { scent: Scent; kind?: Item['kind']; eager?: boolean; heading: 'h2' | 'h3'; className?: string }) => <Link href={useShop().to('scent', scent.slug, kind === 'vial' ? 'size=vial' : '')} data-field={fieldOf(scent)} className={cn('group @container relative block aspect-[5/4] overflow-clip bg-(--field) sm:aspect-[4/5]', className)}>
   {!scent.own && <Spot family={scent.family} className="top-[-14%] right-[-12%] w-[62%] transition-transform duration-700 ease-pour group-hover:scale-105" />}
-  <Word as={heading} name={scent.name} share={92} high="100cqi" className={scent.own ? 'absolute inset-x-0 top-[6%]' : 'absolute bottom-[21%] left-[4%] tight:bottom-[34%]'} />
-  {scent.own ? <Bottle scent={scent} kind={kind} sizes="(min-width: 1024px) 24vw, (min-width: 640px) 36vw, 60vw" eager={eager} className={cn('absolute bottom-[7%] left-1/2 -translate-x-1/2 transition-transform duration-700 ease-pour group-hover:-translate-y-[3%]', isSet(scent) ? 'h-[74%]' : 'h-[70%] sm:h-[64%]')} />
-    : <span className="absolute bottom-[8%] left-[4%] text-(--on)">{scent.house}</span>}
+  {scent.own ? <><Word as={heading} name={scent.name} share={92} high="100cqi" className="absolute inset-x-0 top-[6%]" /><Bottle scent={scent} kind={kind} sizes="(min-width: 1024px) 24vw, (min-width: 640px) 36vw, 60vw" eager={eager} className={cn('absolute bottom-[7%] left-1/2 -translate-x-1/2 transition-transform duration-700 ease-pour group-hover:-translate-y-[3%]', isSet(scent) ? 'h-[74%]' : 'h-[70%] sm:h-[64%]')} /></>
+    : <div className="absolute inset-x-[4%] bottom-[8%] grid"><Word as={heading} name={scent.name} share={92} high="100cqi" className="text-left" /><span className="grid min-h-[13cqi] content-end pt-1 text-(--on)">{scent.house}</span></div>}
 </Link>
 /** One scent in the collection: its colour and bottle, how it opens and settles, then what it costs. */
 export function ScentTile({ scent, item, eager, note, heading = 'h2' }: { scent: Scent; /** The size it sells, where not the first. */ item?: Item; eager?: boolean; note?: ReactNode; heading?: 'h2' | 'h3' }) {
