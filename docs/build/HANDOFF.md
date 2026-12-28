@@ -175,6 +175,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Hours and counts together.** Visits, "Open hours for several days" opens up to 200 visit times from a date range, weekdays and times. An hour that overlaps one the person already has is left out, so sending a week twice adds nothing. Under stock counts, a manager ticks the differences they have checked and approves them with one reason. Each count is still its own record, nobody approves their own, and it stops at the first one the server refuses.
 
+**One answer after another.** On the approvals page, and on every list of reviewed records, the next request that waits for the same person opens in the same window once one is answered. Its reason starts empty, so no answer is given by accident. "Decide later" goes on without an answer. The stock counts page holds the oldest 200 and says so when more wait.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
