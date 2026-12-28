@@ -89,3 +89,11 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   await p.goto(x.base + '/staff/settlement?tab=bank'); await p.getByRole('button', { name: /TRF-9/ }).click(); await dialog(p).getByLabel(/PAPER-LOW .* taken off/).check(); await dialog(p).getByLabel(/^PAPER-HIGH/).fill(market === 'ID' ? '1000000' : '10000.00'); assert.deepEqual(await sound(p, 'payout match'), [])
   await dialog(p).locator('button[type=submit]').click(); await p.waitForTimeout(500); assert.deepEqual(said(sent[1]).sort(), [-300000, 1000000])
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`${market}: a claimed parcel is marked as lost or delivered from the parcel list`, async () => {
+  const p = await x.staff('manager', market, '/staff', size), sent: any[] = []; await setLang(p, 2)
+  await p.route('**/api/v1/staff/dispatch*', async (r: any) => { const a = await r.fetch(), b = await a.json(), at = b.orders[0]?.location ?? (await (await p.request.get(x.base + '/api/v1/staff/me')).json()).locations?.[0]; await r.fulfill({ response: a, json: { ...b, parcels: [{ id: 'pa1', order_id: 'or1', number: 'R-000077', state: 'claim', tracking: 'TRK-7', at: Date.now(), origin: 'web', ...(at ? { location: at } : {}) }] } }) })
+  p.on('request', (r: any) => { if (r.method() === 'POST' && /parcel\.lost/.test(r.url() + r.postData())) sent.push(JSON.parse(r.postData())) })
+  await p.goto(x.base + '/staff/dispatch?part=parcels'); await p.getByRole('button', { name: 'Mark as lost' }).click(); const d = dialog(p); await d.getByText('the buyer can be paid back', { exact: false }).waitFor(); await d.locator('textarea, input').first().fill('Carrier wrote'); assert.deepEqual(await sound(p, 'lost'), [])
+  await d.locator('button[type=submit]').click(); await p.waitForTimeout(500); assert.equal((sent[0].input ?? sent[0]).id, 'pa1')
+  await p.keyboard.press('Escape'); await p.goto(x.base + '/staff/dispatch?part=parcels'); await p.locator('main').getByRole('button', { name: /^Update/ }).last().click(); await dialog(p).getByText('turned up after all', { exact: false }).waitFor()
+})

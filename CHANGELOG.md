@@ -4,6 +4,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- A manager can mark a claimed parcel as lost by the carrier. The buyer can then be paid back although nothing comes back, and the claim leaves the start page. A claimed parcel that turns up after all can be marked as delivered. Before, neither was possible.
+
 ## [0.30.0] - 2026-12-28
 
 ### Fixed

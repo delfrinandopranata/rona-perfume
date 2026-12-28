@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { iso, open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { DAY } from '../server/core.ts'
+import type { Row } from '../server/core.ts'
 
 let t: Rig, lane = ''
 before(async () => {
@@ -71,4 +72,20 @@ test('parcels that wait for the store stand before those that are already on the
   const w = t.w.ID, pack = async () => { const o = await deliver([{ sku: w.sku.S02, qty: 1 }]), h = (await t.db.one('SELECT id FROM hold WHERE order_id=?', o.id))!.id; return { o: o.id, h } }, first = await pack(); await send(first.o, [first.h]); t.now += 60000
   const next = await pack(); await t.do('ID', 'warehouse', 'parcel.pack', { documents: 'Example form', order: next.o, holds: [next.h], lane }); const d = await t.view('ID', 'warehouse', 'dispatch'), at = (id: string) => d.parcels.findIndex((p: any) => p.order_id === id)
   assert(at(next.o) >= 0 && at(first.o) > at(next.o)); assert.equal(d.more, false); assert.equal(d.parcels[at(next.o)].ext, null)
+})
+test('R064 and R059 a parcel the carrier lost ends the claim, and the buyer is paid back without goods', async () => {
+  const w = t.w.ID, o = await deliver([{ sku: w.sku.S01, qty: 2 }, { sku: w.sku.S02, qty: 1 }]), hold = await t.db.all('SELECT id,line,lot,qty FROM hold WHERE order_id=?', o.id); await send(o.id, hold.map(h => h.id))
+  const p = (await t.db.one('SELECT id FROM parcel WHERE order_id=?', o.id))!.id, lost = () => t.do('ID', 'manager', 'parcel.lost', { id: p, evidence: 'Carrier wrote on 10 December' }), todo = async () => ((await t.view('ID', 'warehouse', 'dispatch')).parcels as Row[]).some(x => x.id === p)
+  await refuses(lost(), 'PARCEL'); await t.do('ID', 'warehouse', 'parcel.update', { id: p, to: 'claim', evidence: 'Not arrived' }); assert.equal(await todo(), true); await refuses(t.do('ID', 'warehouse', 'parcel.lost', { id: p, evidence: 'x' }), 'FORBIDDEN')
+  // One unit had been asked back before. That request keeps its unit, and the rest is written off here.
+  const asked = await t.do('ID', 'cashier', 'rma.open', { order: o.id, line: hold.find(h => h.qty === 2)!.line, qty: 1, reason: 'Never came', seal: 'unknown' }), sell = await t.qty(w.lot.S01, 'available'), cogs = await t.account('ID', 'cogs')
+  assert.equal((await lost()).units, 2); await refuses(lost(), 'PARCEL'); await refuses(t.do('ID', 'warehouse', 'parcel.update', { id: p, to: 'delivered', evidence: 'Found' }), 'TRANSITION'); assert.equal(await todo(), false)
+  assert.equal(await t.qty(w.lot.S01, 'available'), sell, 'nothing goes back to the shelf'); assert.equal(await t.account('ID', 'cogs'), cogs, 'the cost stays')
+  const back = await t.db.all("SELECT * FROM rma WHERE order_id=? AND state='closed' ORDER BY value", o.id), pay = (await t.db.one('SELECT id FROM tender WHERE order_id=?', o.id))!.id, net = (await t.db.one('SELECT sum(net) n FROM order_line WHERE order_id=?', o.id))!.n; assert.deepEqual(back.map(r => r.disposition), ['lost', 'lost']); assert.equal(back.reduce((a, r) => a + r.value, asked.value), net)
+  const deposits = await t.account('ID', 'deposits'); for (const r of back) { const f = (await t.dual('ID', 'care', 'finance', 'refund.request', { order: o.id, tender: pay, amount: r.value, rma: r.id, reason: 'Lost' })) as Row; await t.do('ID', 'finance', 'refund.confirm', { id: f.id, outcome: 'confirmed', reference: 'LOST-' + r.id.slice(-5) }) }
+  assert.equal(await t.account('ID', 'deposits'), deposits); await t.balanced()
+})
+test('R064 a claimed parcel that turns up is delivered', async () => {
+  const o = await deliver([{ sku: t.w.ID.sku.S01, qty: 1 }]); await send(o.id, (await t.db.all('SELECT id FROM hold WHERE order_id=?', o.id)).map(h => h.id)); const p = (await t.db.one('SELECT id FROM parcel WHERE order_id=?', o.id))!.id
+  for (const to of ['claim', 'delivered']) await t.do('ID', 'warehouse', 'parcel.update', { id: p, to, evidence: 'Seen' }); assert.equal((await t.db.one('SELECT state FROM parcel WHERE id=?', p))!.state, 'delivered'); await refuses(t.do('ID', 'manager', 'parcel.lost', { id: p, evidence: 'x' }), 'PARCEL')
 })
