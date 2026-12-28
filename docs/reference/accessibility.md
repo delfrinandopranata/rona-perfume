@@ -67,7 +67,7 @@ The last column says how Rona checks an item today:
 | Controls have a focus state | 2.4.7 | review |
 | Buttons use `button` | 1.3.1 | review |
 | A skip link that shows when focused | 2.4.1 | test in the shop. The staff area has one too |
-| Links that open a new tab say so | G201 | **open**: "Open the label to print" on a marketplace shipment does not |
+| Links that open a new tab say so | G201 | review. The one link that does, to a marketplace's shipping label, says it |
 
 ## Tables
 
@@ -75,7 +75,7 @@ The last column says how Rona checks an item today:
 |---|---|---|
 | Tables hold tabular data | 1.3.1 | review |
 | Header cells use `th`, with `scope` where needed | 4.1.1 | axe in part, review |
-| Each table has a `caption` | 2.4.6 | The shared `Table` of the staff area takes one |
+| Each table has a `caption` | 2.4.6 | The shared `Table` of the staff area takes one. On a phone it is drawn as cards, and a test checks that its parts keep their table roles |
 
 ## Forms
 
@@ -84,8 +84,8 @@ The last column says how Rona checks an item today:
 | Every field has a label | 3.2.2 | axe |
 | Groups use `fieldset` and `legend` | 1.3.1 | review |
 | Fields use `autocomplete` | 1.3.5 | axe checks the values. Their use: test on every shop page, review in the staff area |
-| Mistakes are listed after sending | 3.3.1 | test. A staff form names every empty field at once and goes to the first. A shop form with more than one field lists them above itself, each as a link to its field |
-| A mistake is tied to its field | 3.3.1 | review |
+| Mistakes are listed after sending | 3.3.1 | test. A form with more than one gap lists them above, each leading to its field, in the shop and in the staff area |
+| A mistake is tied to its field | 3.3.1 | review. The shared `Field` and `Fields` of the staff area do it, for tick boxes and groups too |
 | Error, warning and success never rest on colour alone | 1.4.1 | review. Every state has words |
 
 ## Media
@@ -100,7 +100,7 @@ The last column says how Rona checks an item today:
 
 | Check | WCAG | In Rona |
 |---|---|---|
-| Special modes, such as high contrast | 1.4.1 | test in the shop. **open** in the staff area |
+| Special modes, such as high contrast | 1.4.1 | test, in the shop and on four staff pages |
 | Text at 200 percent | 1.4.4 | test in the office pages. Elsewhere: review |
 | Related things stand close together | 1.3.3 | review |
 | Colour is never the only sign | 1.4.1 | review |
@@ -124,7 +124,7 @@ The last column says how Rona checks an item today:
 
 | Check | WCAG | In Rona |
 |---|---|---|
-| Works in any orientation | 1.3.4 | test on every shop page. **open** in the staff area. Nothing locks it |
+| Works in any orientation | 1.3.4 | test on every shop page and three staff pages. Nothing locks it |
 | No horizontal scrolling | 1.4.10 | test, on every page above |
 | Buttons and icons are easy to press | 2.5.5 | axe and test for the smallest size. Full finger width, 44 by 44, is tested on every shop page and for five counter jobs. A link inside a sentence may be lower |
 | Room between controls for scrolling | 2.4.1 | review |

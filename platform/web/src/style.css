@@ -55,7 +55,7 @@
   /* With the system's own high contrast colours every ground is gone, so a border says what can be pressed and an outline what is chosen. */
   @media (forced-colors: active) {
     :is(button, a:is(.bg-wine, .bg-bad, [class*='bg-(--btn)'])):not(:focus-visible) { outline: 1px solid ButtonText; outline-offset: -1px }
-    label:has(input:is(.opacity-0, .sr-only):checked), button:is([aria-pressed=true], [aria-checked=true], [aria-selected=true]) { outline: 3px solid Highlight; outline-offset: -3px }
+    label:has(input:is(.opacity-0, .sr-only):checked), :root :is(a, button):is([aria-pressed=true], [aria-checked=true], [aria-selected=true], [aria-current]:not([aria-current=false])):not(:focus-visible) { outline: 3px solid Highlight; outline-offset: -3px }
   }
   /* A shop page on paper: what it says in ink, without what can only be pressed. */
   @media print {
