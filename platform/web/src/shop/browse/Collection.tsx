@@ -4,9 +4,9 @@ import { Link, go } from '../../lib/router.tsx'
 import { Button, Check, Field, Input, Select, cn } from '../../ui/index.tsx'
 import { useShop } from '../context.tsx'
 import { s } from '../lang.ts'
-import { budgets, facets, fromQuery, noFilters, search, toQuery } from '../lib/search.ts'
+import { budgets, closest, facets, fromQuery, noFilters, search, shown, toQuery } from '../lib/search.ts'
 import type { Filters } from '../lib/search.ts'
-import { CompareBar, Head, StorePick } from '../parts.tsx'
+import { CompareBar, Head, StorePick, sub } from '../parts.tsx'
 import { Spot } from '../stage.tsx'
 import { ScentTile, Steps } from '../tile.tsx'
 
@@ -14,7 +14,7 @@ export function Collection() {
   const { scents, route, market, store, currency, to } = useShop(), [f, setF] = useState<Filters>(() => fromQuery(route.query)), count = useRef<HTMLParagraphElement>(null), [more, setMore] = useState(false)
   // The first rows are drawn at once and the rest right after, so the first pictures do not wait for all of them.
   const [all, setAll] = useState(false); useEffect(() => startTransition(() => setAll(true)), [])
-  const have = facets(scents), found = search(scents, useDeferredValue(f), store), q = toQuery(f)
+  const have = facets(scents), typed = useDeferredValue(f), found = search(scents, typed, store, market), close = found.length ? null : closest(scents, typed, store, market), q = toQuery(f)
   useEffect(() => { if (q !== route.query) go(to('collection', '', q), true) }, [q])
   // Back and forward change the address, so the filters follow it.
   useEffect(() => { if (route.query !== q) setF(fromQuery(route.query)) }, [route.query])
@@ -38,7 +38,8 @@ export function Collection() {
       <Check label={s('f_stock')} checked={f.available} onChange={e => set({ available: e.target.checked })} /></div></div>
     </form>
     <div className="flex flex-wrap items-center gap-3 pb-6"><p ref={count} tabIndex={-1} role="status" className="font-bold">{s('results', { n: found.length })}</p>{active.length > 0 && found.length > 0 && active.map(([name, p]) => <Button key={name} look="plain" size="sm" className="min-h-11" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}<StorePick className="ml-auto" /></div>
-    {found.length ? <Steps of={q} rows={all ? found : found.slice(0, 3)} className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{(x, i) => <ScentTile key={x.slug} scent={x} eager={i < 3} />}</Steps> : <section className="grid justify-items-start gap-4 border-t border-line py-12"><h2 className="font-display text-4xl text-wine">{s('none_t')}</h2>{active.length > 0 && <><p>{s('none_b')}</p><div className="flex flex-wrap gap-2">{active.map(([name, p]) => <Button key={name} look="plain" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}</div><Button onClick={() => drop({ ...noFilters, sort: f.sort })}>{s('clear')}</Button></>}<Link href={to('finder')} className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{s('home_quiz')}</Link></section>}
+    {found.length ? <Steps of={q} rows={all ? found : found.slice(0, 3)} className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{(x, i) => <ScentTile key={x.slug} scent={x} item={shown(x, typed, store, market)} eager={i < 3} />}</Steps> : <section className="grid justify-items-start gap-4 border-t border-line py-12"><h2 className="font-display text-4xl text-wine">{s('none_t')}</h2>{active.length > 0 && <><p>{s('none_b')}</p><div className="flex flex-wrap gap-2">{active.map(([name, p]) => <Button key={name} look="plain" aria-label={s('drop', { x: name })} onClick={() => drop(p)}>{name} <span aria-hidden>×</span></Button>)}</div><Button onClick={() => drop({ ...noFilters, sort: f.sort })}>{s('clear')}</Button></>}<Link href={to('finder')} className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{s('home_quiz')}</Link></section>}
+    {close && close.scents.length > 0 && <section aria-labelledby="close" className="border-t border-line pt-10"><h2 id="close" className={cn(sub, 'pb-8')}>{s(close.some ? 'close_some' : 'close_all')}</h2><Steps of={q} rows={close.scents} className="grid gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">{x => <ScentTile key={x.slug} scent={x} item={shown(x, typed, store, market)} heading="h3" />}</Steps></section>}
     <CompareBar />
   </>
 }

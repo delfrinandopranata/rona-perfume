@@ -74,14 +74,34 @@ export function relevance(s: Scent, q: string): number {
   }
   return score
 }
-export function search(all: Scent[], f: Filters, store: string): Scent[] {
-  const sort = f.sort || (fold(f.q).split(' ').some(t => thrifty.has(t)) ? 'low' : '')
-  return all.map((s, i) => ({ s, i, r: relevance(s, f.q) }))
-    .filter(({ s, r }) => r > 0 && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.intensity || strength(s.intensity) === f.intensity)
-      // One format has to satisfy size, budget and stock together.
-      && s.items.some(i => (!f.format || formatOf(i) === f.format) && (f.max === null || i.price <= f.max) && (!f.available || level(i, store) !== 'none')))
+/** A price in a search, as in "di bawah 100 ribu" or "under RM50", taken out of its words and given in the smallest unit. */
+export function priced(q: string, market: Market): { q: string; max: number | null } {
+  const m = [...q.matchAll(/(?:^|\s)((?:di ?)?bawah|kurang (?:dari|daripada)|maks(?:imal|imum)?|hingga|sampai|under|below|less than|up to|max)?\s*(rp|idr|rm|myr)?\.?\s*(\d[\d.,]*)\s*(ribu|rb|k|juta|jt|ringgit|rupiah)?(?=\s|$)/gi)].find(x => x[1] || x[2] || x[4])
+  if (!m) return { q, max: null }
+  const unit = m[4]?.toLowerCase() ?? '', thousands = /^(ribu|rb|k)$/.test(unit) ? 1000 : /^(juta|jt)$/.test(unit) ? 1e6 : 1
+  // Three digits behind a mark are thousands. Fewer are a fraction.
+  const n = Number(m[3]!.replace(/[.,](?=\d{3}(?!\d))/g, '').replace(',', '.').replace(/\.$/, '')) * thousands
+  // Nobody means one hundred rupiah.
+  const max = market === 'MY' ? Math.round(n * 100) : Math.round(n < 1000 ? n * 1000 : n)
+  return max > 0 && Number.isSafeInteger(max) ? { q: q.replace(m[0], ' ').trim(), max } : { q, max: null }
+}
+/** What comes nearest to a search that found nothing: scents with some of its words, or else all that the other filters leave. */
+export function closest(all: Scent[], f: Filters, store: string, market: Market = 'ID'): { some: boolean; scents: Scent[] } {
+  const asked = terms(priced(f.q, market).q), found = asked.map(q => search(all, { ...f, q }, store, market)), hits = new Map<Scent, number>()
+  if (asked.length > 1) for (const s of found.flat()) hits.set(s, (hits.get(s) ?? 0) + 1)
+  return hits.size ? { some: true, scents: [...hits].sort((a, b) => b[1] - a[1]).map(([s]) => s) } : { some: false, scents: f.q.trim() ? search(all, { ...f, q: '' }, store, market) : [] }
+}
+/** The filters with a price from the search among them. */
+const read = (f: Filters, market: Market): Filters => { const said = priced(f.q, market); return { ...f, q: said.q, max: said.max === null ? f.max : Math.min(said.max, f.max ?? Infinity) } }
+/** The first size that satisfies format, budget and stock together. */
+const fit = (s: Scent, f: Filters, store: string): Item | undefined => s.items.find(i => (!f.format || formatOf(i) === f.format) && (f.max === null || i.price <= f.max) && (!f.available || level(i, store) !== 'none'))
+/** The size a tile names, prices and sells. Whoever asks for a vial or a low price is not handed the large bottle. */
+export const shown = (s: Scent, f: Filters, store: string, market: Market): Item => fit(s, read(f, market), store) ?? s.items[0]!
+export function search(all: Scent[], filters: Filters, store: string, market: Market = 'ID'): Scent[] {
+  const f = read(filters, market), sort = f.sort || (fold(f.q).split(' ').some(t => thrifty.has(t)) ? 'low' : '')
+  return all.flatMap((s, i) => { const r = relevance(s, f.q), item = fit(s, f, store); return r > 0 && item && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.intensity || strength(s.intensity) === f.intensity) ? [{ s, i, r, price: item.price }] : [] })
     // The price is the one its tile shows.
-    .sort((a, b) => (sort ? (a.s.items[0]!.price - b.s.items[0]!.price) * (sort === 'low' ? 1 : -1) : 0) || b.r - a.r || a.i - b.i).map(x => x.s)
+    .sort((a, b) => (sort ? (a.price - b.price) * (sort === 'low' ? 1 : -1) : 0) || b.r - a.r || a.i - b.i).map(x => x.s)
 }
 /** Choices come only from what the server released for this country, so hidden houses never leak. */
 export const facets = (all: Scent[]) => ({

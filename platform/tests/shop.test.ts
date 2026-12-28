@@ -12,7 +12,7 @@ import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
 import { alternates, href, indexable, mend, parse } from '../web/src/shop/lib/route.ts'
 import { near, sameSet, steps } from '../web/src/shop/lib/near.ts'
-import { facets, fromQuery, noFilters, search, slips, toQuery } from '../web/src/shop/lib/search.ts'
+import { closest, facets, fromQuery, noFilters, priced, search, shown, slips, toQuery } from '../web/src/shop/lib/search.ts'
 import type { Filters } from '../web/src/shop/lib/search.ts'
 import { copy } from '../web/src/shop/copy.ts'
 import type { Catalogue, Quote, Scent } from '../web/src/shop/lib/types.ts'
@@ -23,7 +23,7 @@ before(async () => {
   cat = { ID: await get('ID'), MY: await get('MY') }; all = { ID: group(cat.ID.items), MY: group(cat.MY.items) }
 })
 after(() => t.close())
-const find = (q: string, extra: Partial<Filters> = {}, m: 'ID' | 'MY' = 'ID') => search(all[m], { ...noFilters, q, ...extra }, t.w[m].store).map(s => s.slug)
+const find = (q: string, extra: Partial<Filters> = {}, m: 'ID' | 'MY' = 'ID') => search(all[m], { ...noFilters, q, ...extra }, t.w[m].store, m).map(s => s.slug)
 const memory = (start: Record<string, string> = {}) => { const m = new Map(Object.entries(start)); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) }, removeItem: (k: string) => { m.delete(k) }, m } }
 
 test('R048 local names for one smell find the same scent', () => { for (const q of ['jasmine', 'melati', 'melur']) assert(find(q).includes('sela'), q) })
@@ -50,9 +50,25 @@ test('R048 everyday searches for a person, a gift, a size or a low price lead so
   for (const q of ['murah', 'cheap perfume']) { const got = find(q).map(price); assert.equal(got.length, all.ID.length, q); assert.deepEqual(got, [...got].sort((a, b) => a - b), q) }
   assert(find('murah', { sort: 'high' }).map(price)[0]! >= price(find('murah')[0]!)); assert.deepEqual(find('pgi'), ['pagi']); assert.deepEqual(find('zzz'), [])
 })
+test('R048 a price in the search is a limit, in the money of the country', () => {
+  for (const [q, m, max] of [['di bawah 100 ribu', 'ID', 100000], ['parfum dibawah 400rb', 'ID', 400000], ['under 100k', 'ID', 100000], ['Rp 100.000', 'ID', 100000], ['maksimal 1,5 juta', 'ID', 1500000], ['under 100', 'ID', 100000], ['bawah RM50', 'MY', 5000], ['under RM 49.90', 'MY', 4990], ['120 ringgit', 'MY', 12000], ['30 ml di bawah 400 ribu', 'ID', 400000]] as const) assert.equal(priced(q, m).max, max, q)
+  for (const q of ['30 ml', 'parfum 30ml', '212', 'melati', 'no 5']) assert.deepEqual(priced(q, 'ID'), { q, max: null }, q)
+  for (const m of ['ID', 'MY'] as const) { const q = m === 'ID' ? 'di bawah 100 ribu' : 'bawah RM50', got = find(q, {}, m), max = priced(q, m).max!; assert(got.length > 0, q); assert(got.every(k => all[m].find(x => x.slug === k)!.items.some(i => i.price <= max)), q) }
+  assert.deepEqual(find('kayu di bawah 400 ribu'), find('kayu', { max: 400000 }))
+})
+test('R048 a search that finds nothing still shows scents, and says which kind they are', () => {
+  const near = (q: string, f: Partial<Filters> = {}) => { const c = closest(all.ID, { ...noFilters, ...f, q }, t.w.ID.store); return [c.some, c.scents.map(x => x.slug)] as const }
+  assert.deepEqual(find('melati oud'), []); assert.deepEqual(near('melati oud'), [true, find('melati')]); assert.deepEqual(near('bvlgari'), [false, find('')])
+  assert.deepEqual(near('oud', { family: 'fresh' }), [false, find('', { family: 'fresh' })], 'the other filters stay'); assert.deepEqual(near('', { max: 1 }), [false, []])
+})
 test('R048 size, budget and stock must hold for the same format', () => {
   assert(!find('', { format: 'bottle', max: 100000 }).includes('pagi')); assert(find('', { format: 'vial', max: 100000 }).includes('pagi'))
   assert.deepEqual(search(all.ID, { ...noFilters, available: true }, 'no-such-store'), [])
+})
+test('R048 a tile sells the size that was asked for', () => {
+  const pagi = all.ID.find(x => x.slug === 'pagi')!, tile = (f: Partial<Filters>) => shown(pagi, { ...noFilters, ...f }, t.w.ID.store, 'ID')
+  assert.equal(tile({}), pagi.items[0]); for (const f of [{ q: 'di bawah 100 ribu' }, { max: 100000 }, { format: 'vial' }] as const) { assert.equal(tile(f).kind, 'vial'); assert(tile(f).price <= 100000) }
+  assert.equal(tile({ max: 1 }), pagi.items[0], 'a scent shown beside the search keeps its first size')
 })
 test('R048 filters survive the address bar and junk is ignored', () => {
   const f: Filters = { ...noFilters, q: 'teh hijau', family: 'fresh', max: 400000, available: true, sort: 'high' }
