@@ -39,6 +39,8 @@ export function choosePrice(rows: Row[], sku: string, location: string, channel:
   return rows.filter(p => p.sku === sku && p.state === 'approved' && p.starts <= now && (!p.ends || p.ends > now) && ['*', location].includes(p.location) && ['*', channel].includes(p.channel))
     .sort((a, b) => score(b) - score(a) || b.starts - a.starts || (a.id < b.id ? 1 : -1))[0] ?? null
 }
+/** Where each price stands: sold at now, waiting for its first day, or over because it ended or a later one for the same place and channel took its turn. Newest start first. */
+export function stages(rows: Row[], now: number) { const seen = new Set<string>(); return rows.map((r): Row => { if (r.state !== 'approved') return r; const key = r.location + '|' + r.channel, on = r.starts <= now && (r.ends === null || r.ends > now), stage = r.starts > now ? 'later' : on && !seen.has(key) ? 'now' : 'over'; if (on) seen.add(key); return { ...r, stage } }) }
 export const pricesFor = (db: Db, entity: string, skus: string[]) => db.all("SELECT * FROM price WHERE entity=?1 AND state='approved' AND sku IN (SELECT value FROM json_each(?2))", entity, JSON.stringify(skus))
 
 export interface Line { sku: string; qty: number }

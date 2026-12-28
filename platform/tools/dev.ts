@@ -3,8 +3,10 @@
 // Add &at=store, &at=second or &at=warehouse to hold that role in one place only.
 // Add --empty for two companies that have just begun: no store, product or colleague. The owners' links are printed, and anyone else is hired when they first sign in.
 // Set PORT for another port than 5173. PORT=0 takes any free one, and the output names it.
+// Set TLS to a folder with key.pem and cert.pem to serve https. Safari keeps no sign-in on plain http, not even on localhost.
 // Add --dist to serve the built files under the production security headers.
 import { createServer } from 'node:http'
+import { createServer as secure } from 'node:https'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import type { AddressInfo } from 'node:net'
 import { extname } from 'node:path'
@@ -22,8 +24,8 @@ import { staff } from './seed.ts'
 import type { World } from './seed.ts'
 
 // The port is held from the start, because the links printed below name it. Free ports that a system hands out lie far above those that Chromium refuses.
-const server = createServer(); await new Promise<void>((ok, no) => { server.once('error', no).listen(Number(process.env.PORT ?? 5173), ok) })
-const port = (server.address() as AddressInfo).port, origin = `http://localhost:${port}`, web = import.meta.dirname + '/../web', built = process.argv.includes('--dist')
+const tls = process.env.TLS, server = tls ? secure({ key: readFileSync(tls + '/key.pem'), cert: readFileSync(tls + '/cert.pem') }) : createServer(); await new Promise<void>((ok, no) => { server.once('error', no).listen(Number(process.env.PORT ?? 5173), ok) })
+const port = (server.address() as AddressInfo).port, origin = `${tls ? 'https' : 'http'}://localhost:${port}`, web = import.meta.dirname + '/../web', built = process.argv.includes('--dist')
 const today = Math.floor(Date.now() / 86400000) * 86400000, fresh = process.argv.includes('--empty'), rig = fresh ? await begun() : await open(today), db = new Db(rig.env.DB)
 async function begun() {
   const { env } = await blank(); await migrate(env); const { sql, invites } = await beginSql([{ market: 'ID', name: 'PT Contoh Baru', owner: 'Fictional Owner' }, { market: 'MY', name: 'Contoh Baru Sdn Bhd', owner: 'Fictional Owner' }], Date.now()); await env.DB.batch(sql.map(s => env.DB.prepare(s)))

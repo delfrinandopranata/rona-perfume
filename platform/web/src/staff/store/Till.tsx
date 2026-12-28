@@ -18,6 +18,8 @@ import type { Currency } from './cash.ts'
 const countKey = 'rona.draft.cash.'
 export default function Till() {
   useLang(); const d = useView('till')
+  // The page names itself also when the till cannot be read.
+  if (!d.data && d.error) return <Page title={t('nav.till')}><Ready of={d}>{() => null}</Ready></Page>
   return <Ready of={d}>{x => x.shift ? <Sell key={x.shift.id} x={x} reload={d.reload} /> : <Open x={x} reload={d.reload} />}</Ready>
 }
 function Open({ x, reload }: { x: Row; reload: () => void }) {

@@ -4,6 +4,7 @@ import { DAY, RANGE, Fail, ground, many, unsettled } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
+import { stages } from './policy.ts'
 import { marketDay } from './commands/finance.ts'
 
 type View = { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -27,14 +28,14 @@ export const storeViews: Record<string, View> = {
       return { ...x, copy: await c.db.all('SELECT lang,opening,heart,drydown,story,warning,synonyms FROM scent_copy WHERE scent=? ORDER BY lang', x.id), skus: await c.db.all('SELECT id,code,kind,volume_ul,edition,state FROM sku WHERE scent=? AND entity=? ORDER BY kind,volume_ul', x.id, c.entity) }
     }
   },
-  /** Every sellable variant with the prices in force or planned. A variant with none is hidden from sale. */
+  /** Every sellable variant with the prices in force or planned, without those that a later one replaced. A variant with none is hidden from sale. */
   prices: {
     roles: ['finance', 'owner', 'manager', 'marketing', 'buyer', 'channels'], async run(c) {
       const [skus, rows] = await Promise.all([
         c.db.all(`SELECT k.id,k.code,k.kind,k.volume_ul,s.name,h.name house FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=? AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT ${RANGE}`, c.entity),
-        c.db.all("SELECT id,sku,location,channel,amount,currency,starts,ends FROM price WHERE entity=? AND state='approved' AND (ends IS NULL OR ends>?) ORDER BY starts DESC", c.entity, c.now)])
+        c.db.all("SELECT id,sku,location,channel,amount,currency,starts,ends,state FROM price WHERE entity=? AND state='approved' AND (ends IS NULL OR ends>?) ORDER BY starts DESC,id DESC", c.entity, c.now)])
       const of = new Map<string, Row[]>(); for (const r of rows) of.set(r.sku, [...of.get(r.sku) ?? [], r])
-      return { now: c.now, items: skus.map((k): Row => { const mine = of.get(k.id) ?? []; return { ...k, prices: mine, live: mine.some(r => r.starts <= c.now) } }) }
+      return { now: c.now, items: skus.map((k): Row => { const mine = stages(of.get(k.id) ?? [], c.now).filter(r => r.stage !== 'over'); return { ...k, prices: mine, live: mine.some(r => r.stage === 'now') } }) }
     }
   },
   /** Market evidence per sellable variant, with what runs out soon. */
