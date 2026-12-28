@@ -257,7 +257,7 @@ The shop opens again at once. Everyone signs in afresh with the access key and c
 
 ## Random shop days
 
-`node platform/tests/days.ts [first seed] [how many] [steps]` plays random days of sales, returns, counts, transfers, gift value, consignment and recalls, some at the same moment. After them stock, payments, points, gift value and the books must agree. `SHOW=1` prints what was done and refused. Two short days are part of the regular tests (`platform/tests/agree.test.ts`). A failure prints the seed that repeats it.
+`node platform/tests/days.ts [first seed] [how many] [steps]` plays random days of sales, returns, counts, transfers, gift value, consignment, recalls, trade orders, purchase orders, corrected costs and merged customers, some at the same moment. After them stock, payments, points, gift value and the books must agree. `SHOW=1` prints what was done and refused. Two short days are part of the regular tests (`platform/tests/agree.test.ts`). A failure prints the seed that repeats it.
 
 ## Outside this repository
 

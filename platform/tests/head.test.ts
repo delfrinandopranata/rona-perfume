@@ -62,6 +62,12 @@ test('R015 the shop page still opens when the database does not answer', async (
   const p = await ask('/id/en/scent/pagi', { DB: { prepare() { throw new Error('down') } } }); assert.equal(p.status, 200); assert(p.html.includes('<div id="root">')); assert.match(p.headers.get('x-robots-tag')!, /noindex/)
   const h = await ask('/id/en/scent/pagi', {}, { method: 'HEAD' }); assert.equal(h.status, 200); assert.equal(h.html, '')
 })
+test('R048 an address typed without its language, in capitals or with a full stop previews the page it means', async () => {
+  for (const [path, lang] of [['/my', 'ms'], ['/id', 'id']] as const) { const p = await ask(path, live), full = await ask(`${path}/${lang}`, live); assert.equal(p.status, 200, path); assert.equal(p.html, full.html); assert.equal(p.meta('og:url'), `https://rona.test${path}/${lang}`) }
+  for (const [path, to] of [['/my/en/scent/Pagi', '/my/en/scent/pagi'], ['/id/en/scent/pagi.', '/id/en/scent/pagi'], ['/id/EN/collection?from=chat', '/id/en/collection?from=chat']] as const) { const p = await ask(path, live); assert.equal(p.status, 302, path); assert.equal(p.headers.get('location'), to); assert.equal((await ask(to, live)).status, 200) }
+  // Never away from the shop, and never round in a circle.
+  for (const path of ['/id/xx/scent/pagi', '/id//evil.example/scent/pagi', '/id/en/scent/a_b']) { const p = await ask(path, live); assert.equal(p.status, 404, path); assert.equal(p.headers.get('location'), null) }
+})
 test('R005 pages from the Worker carry the security headers of the static files', async () => {
   const block = String(readFileSync(web + 'public/_headers')).split(/\n(?=\/)/)[0]!.split('\n').slice(1).filter(Boolean).map(l => { const i = l.indexOf(':'); return [l.slice(0, i).trim(), l.slice(i + 1).trim()] }); assert.deepEqual(Object.fromEntries(block), secure)
   const p = await ask('/id/en'); for (const [k, v] of Object.entries(secure)) assert.equal(p.headers.get(k), v)
