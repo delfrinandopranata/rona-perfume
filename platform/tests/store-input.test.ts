@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { countCash, denominations } from '../web/src/staff/store/cash.ts'
+import { countCash, denominations, handed } from '../web/src/staff/store/cash.ts'
 import { WedgeReader, gtinCheckDigit, readScan } from '../web/src/staff/store/scan.ts'
 
 // The amount reader sits beside the language switch, which expects a page.
@@ -19,6 +19,10 @@ test('a scan is cleaned, and a misread barcode is refused', () => {
 test('a keyboard scanner is told apart from typing', () => {
   const type = (gap: number) => { const w = new WedgeReader(); let at = 0, out: string | null | undefined = null; for (const k of [...'RONA-KT-30', 'Enter']) { at += gap; out = w.key(k, at) } return out }
   assert.equal(type(8), 'RONA-KT-30'); assert.ok(!type(300))
+})
+test('the till offers the sums that customers hand over, and always the one in the largest notes', () => {
+  assert.deepEqual(handed('IDR', 429000), [429000, 430000, 450000, 500000]); assert.deepEqual(handed('IDR', 39000), [39000, 40000, 50000, 100000]); assert.deepEqual(handed('IDR', 1118000), [1118000, 1120000, 1150000, 1200000])
+  assert.deepEqual(handed('MYR', 14200), [14200, 14500, 15000, 20000]); assert.deepEqual(handed('IDR', 500000), [500000]); assert.deepEqual(handed('IDR', 0), [])
 })
 test('cash is counted in whole minor units of its own currency', () => {
   const id = Object.fromEntries(denominations.IDR.map(d => [d.id, 0])), my = Object.fromEntries(denominations.MYR.map(d => [d.id, 0]))

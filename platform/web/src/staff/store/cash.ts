@@ -24,9 +24,11 @@ export function countCash(currency: Currency, counts: Readonly<Record<string, nu
   return total
 }
 
-/** What a customer is likely to hand over: the exact amount, then the next round sums that notes make. */
+/** What a customer is likely to hand over: the exact amount, the next round sum, and the two after it that take the fewest notes. */
 export function handed(currency: Currency, total: number): number[] {
   if (total <= 0) return []
-  const up = denominations[currency].filter(d => d.form === 'note' && d.minor >= (currency === 'IDR' ? 10000 : 500)).map(d => Math.ceil(total / d.minor) * d.minor)
-  return [total, ...[...new Set(up)].filter(n => n > total).sort((a, b) => a - b).slice(0, 3)]
+  const notes = denominations[currency].filter(d => d.form === 'note' && d.minor >= (currency === 'IDR' ? 10000 : 500)).map(d => d.minor)
+  const pieces = (sum: number) => notes.reduce((x, note) => ({ n: x.n + Math.floor(x.left / note), left: x.left % note }), { n: 0, left: sum }).n
+  const [next, ...more] = [...new Set(notes.map(note => Math.ceil(total / note) * note))].filter(n => n > total).sort((a, b) => a - b)
+  return next === undefined ? [total] : [total, next, ...more.sort((a, b) => pieces(a) - pieces(b) || b - a).slice(0, 2).sort((a, b) => a - b)]
 }
