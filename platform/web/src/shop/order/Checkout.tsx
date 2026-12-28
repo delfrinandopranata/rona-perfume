@@ -15,7 +15,7 @@ import { takesCredit, usable } from '../lib/credit.ts'
 import { useHeld } from '../lib/held.ts'
 import type { ContactKind, Lane, Quote } from '../lib/types.ts'
 import { EmptyBag } from './Bag.tsx'
-import { Head, StorePick, kindName, sub } from '../parts.tsx'
+import { Faults, Head, StorePick, kindName, sub } from '../parts.tsx'
 import { Thumb } from '../stage.tsx'
 
 const unsure = (e: ApiError) => e.code === 'OFFLINE' || e.status >= 500
@@ -29,7 +29,7 @@ export function Checkout() {
   const [way, setWay] = useState<{ fulfil: 'pickup' | 'delivery'; lane?: string }>(() => { const was = draft.current.way; return lanesNow.some(l => l.id === was?.lane) ? was : { fulfil: 'pickup' } }), [used, setUsed] = useState<{ promo: string; credit: string }>(draft.current.used?.[market] ?? { promo: '', credit: '' }), [codes, setCodes] = useState(used)
   const [who, setWho] = useState<{ name: string; kind: ContactKind | ''; contact: string; marketing: boolean }>(draft.current.who ?? { name: '', kind: '', contact: '', marketing: false }), [address, setAddress] = useState<string>(draft.current.address ?? ''), [gift, setGift] = useState<{ on: boolean; wrap: boolean; recipient: string; message: string; ask: boolean }>(draft.current.gift ?? { on: false, wrap: true, recipient: '', message: '', ask: false })
   const theirs = way.fulfil === 'delivery' && gift.on && gift.ask
-  const [bad, setBad] = useState<Record<string, string>>({}), [tried, setTried] = useState(false), [sending, setSending] = useState(false), [open, setOpen] = useState<Row | null>(null), [keep, setKeep] = useState(false), turn = useRef(0), summary = useRef<HTMLDivElement>(null)
+  const [bad, setBad] = useState<Record<string, string>>({}), [tried, setTried] = useState(0), [sending, setSending] = useState(false), [open, setOpen] = useState<Row | null>(null), [keep, setKeep] = useState(false), turn = useRef(0)
 
   async function price(mine: boolean) {
     const n = ++turn.current; setBusy(true); setError(null)
@@ -73,7 +73,7 @@ export function Checkout() {
     if (open) { send(open); return }
     // A code that was typed but not applied would be lost, so it is applied and the new total is shown first.
     if (unused) { setUsed(typed); document.getElementById(typed.credit !== used.credit ? 'co-credit' : 'co-promo')?.focus(); return }
-    const w = wrong(); setBad(w); setTried(true); if (Object.keys(w).length) { requestAnimationFrame(() => summary.current?.focus()); return }
+    const w = wrong(); setBad(w); setTried(n => n + 1); if (Object.keys(w).length) return
     if (!quote || late || changes.length) return
     send({
       quote: quote.id, secret: device.newKey(), total: quote.total, lang: route.lang, ...(who.name.trim() ? { name: who.name.trim() } : {}),
@@ -91,7 +91,7 @@ export function Checkout() {
     <p role="status" className="sr-only">{quote && !busy && !used.promo && !used.credit ? `${s('total')} ${money(quote.total, currency)}` : ''}</p>
     <form noValidate className="grid items-start gap-x-14 gap-y-6 lg:grid-cols-[minmax(0,1fr)_24rem]" onSubmit={e => { e.preventDefault(); submit() }}>
       <div className="grid min-w-0 gap-8">
-        {tried && found.length > 0 && <div ref={summary} tabIndex={-1} role="alert" className="grid gap-1 rounded-md bg-bad-wash p-4 text-bad"><b>{s('fix')}</b><ul className="list-disc pl-5">{found.map(([k, v]) => <li key={k}><a className="underline" href={`#co-${k}`} onClick={e => { e.preventDefault(); document.getElementById('co-' + k)?.focus() }}>{v}</a></li>)}</ul></div>}
+        <Faults sent={tried} of={found.map(([k, v]) => ['co-' + k, v])} />
         <fieldset disabled={locked} className={box}><legend className={h}>{s('co_how')}</legend><StorePick />
           <label className={option}><input type="radio" name="way" className={radio} checked={way.fulfil === 'pickup'} onChange={() => setWay({ fulfil: 'pickup' })} /><span><b className="block">{s('pickup')}, {storeName}</b>{way.fulfil === 'pickup' && <span className="block text-sm">{quote ? s('pickup_b', { x: date(quote.promise) }) : '\u00a0'}</span>}</span></label>
           {lanes.length ? lanes.map(l => <label key={l.id} className={option}><input type="radio" name="way" className={radio} checked={way.lane === l.id} onChange={() => setWay({ fulfil: 'delivery', lane: l.id })} /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('delivery_b', { x: `${l.carrier} ${l.service}`, n: l.days, y: money(l.fee, currency) })}</span></span></label>)

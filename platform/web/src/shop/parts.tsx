@@ -1,4 +1,4 @@
-import { useId, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { money } from '../lib/format.ts'
 import { Link } from '../lib/router.tsx'
@@ -87,4 +87,9 @@ export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?:
 export function Copy({ text, label }: { text: string; label: string }) {
   const [done, set] = useState(false)
   return <Button look="plain" size="sm" aria-label={`${s('copy')}: ${label}`} onClick={() => { navigator.clipboard?.writeText(text).then(() => set(true)).catch(() => {}) }}><span aria-live="polite">{s(done ? 'copied' : 'copy')}</span></Button>
+}
+/** What is wrong in a form that was sent, in one list above it. Each line leads to its field, as [id, words]. `sent` counts the tries: each one brings the reader here. */
+export function Faults({ of, sent, className }: { of: [string, string][]; sent: number; className?: string }) {
+  const box = useRef<HTMLDivElement>(null); useEffect(() => { if (sent) box.current?.focus() }, [sent])
+  return sent > 0 && of.length > 0 && <div ref={box} tabIndex={-1} role="alert" className={cn('grid gap-1 rounded-md bg-bad-wash p-4 text-bad', className)}><b>{s('fix')}</b><ul className="list-disc pl-5">{of.map(([id, words]) => <li key={id}><a className="inline-block py-1 underline" href={`#${id}`} onClick={e => { e.preventDefault(); document.getElementById(id)?.focus() }}>{words}</a></li>)}</ul></div>
 }
