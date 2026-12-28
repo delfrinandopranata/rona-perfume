@@ -11,6 +11,9 @@ import { gzipSync } from 'node:zlib'
 import { secret, sha } from '../server/core.ts'
 import { parse } from './gate.ts'
 import { syntheticSql } from './synthetic.ts'
+import { cli } from '../../tools/cli.ts'
+
+cli({ about: 'Rehearses the deployment on this computer, in Cloudflare’s own runtime. Nothing leaves the computer.', examples: ['npm run platform:build && npm run platform:rehearse'], usage: ['node platform/tools/rehearse.ts'] })
 
 const platform = join(import.meta.dirname, '..'), dir = mkdtempSync(join(tmpdir(), 'rona-rehearsal-')), config = join(dir, 'wrangler.json'), bin = join(platform, '../node_modules/.bin/wrangler'), name = 'rona-synthetic'
 const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' }, wrangler = async (...a: string[]) => (await promisify(execFile)(bin, [...a, '-c', config], { cwd: dir, env, maxBuffer: 64e6 })).stdout

@@ -3,7 +3,14 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { cli } from '../../tools/cli.ts'
+import { writeRoadmap } from '../../tools/roadmap.ts'
 
+const { words: logs } = cli({
+  about: 'Turns the logs of test runs into specs/status.json, and writes ROADMAP.md from it.',
+  examples: ['node platform/tools/evidence.ts server.log browser.log'], usage: ['node platform/tools/evidence.ts <spec-reporter log>...'], words: [1, 100],
+  notes: ['It notes the checked-out revision, so check out the one that was tested.']
+})
 const root = join(import.meta.dirname, '../..'), file = join(root, 'specs/status.json')
 /** What tests on made-up data cannot settle: a person, a licence, a seller account or a real device has to. */
 const owed: Record<string, string> = {
@@ -24,7 +31,7 @@ const vendor = 'Tested with made-up vendor answers only. Next: the owner opens s
 for (const id of ['R065', 'R067', 'R068', 'R070', 'R071', 'R072', 'R074', 'R075', 'R076', 'R078', 'R079', 'R080', 'R082', 'R083', 'R084', 'R085', 'R086', 'R087']) owed[id] = vendor
 interface Test { ids: string[]; name: string; ok: boolean; todo: boolean }
 const tests: Test[] = []
-for (const f of process.argv.slice(2)) {
+for (const f of logs) {
   const text = String(readFileSync(f)); for (const m of text.split('failing tests:')[0].matchAll(/^\s*(✔|✖|⚠|﹣) (.+?) \(\d[\d.]*ms\)(.*)$/gm)) {
     const ids = [...m[2].matchAll(/\bR(\d{3})(\.\d)?\b/g)].map(x => x[0]); if (ids.length) tests.push({ ids, name: m[2].replace(/^\[[^\]]+\] /, ''), ok: m[1] === '✔' && !/# /.test(m[3]), todo: m[1] !== '✖' && /# /.test(m[3]) })
   }
@@ -40,5 +47,5 @@ for (const [id, s] of Object.entries(status)) {
   s.state = failed.length ? 'failed' : !passed.length ? 'specified' : open.length || owed[id] || s.blocker && !owed[id] ? 'building' : 'verified'
   if (owed[id]) s.blocker = owed[id]
 }
-writeFileSync(file, JSON.stringify(status, null, 2) + '\n')
+writeFileSync(file, JSON.stringify(status, null, 2) + '\n'); writeRoadmap()
 const n: Record<string, string[]> = {}; for (const [id, s] of Object.entries(status)) (n[s.state] ??= []).push(id); for (const [k, v] of Object.entries(n)) console.log(`${k} ${v.length}${k === 'verified' ? '' : ': ' + v.join(' ')}`)

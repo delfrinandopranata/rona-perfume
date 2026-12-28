@@ -4,6 +4,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 import { browserPath } from '../tests/site.ts'
+import { cli } from '../../tools/cli.ts'
+
+cli({ about: 'Draws the pictures that chat apps show beside a shared link, from the shop’s own colours, type and bottles.', examples: ['node platform/tools/share.ts'], usage: ['node platform/tools/share.ts'], notes: ['Run it again after changing the colours in style.css or a bottle, and commit the files.'] })
 
 const pub = join(import.meta.dirname, '../web/public/assets'), css = readFileSync(join(import.meta.dirname, '../web/src/style.css'), 'utf8')
 const data = (f: string, type: string) => `data:${type};base64,${readFileSync(join(pub, f)).toString('base64')}`, bottle = (f: string, h: number, more = '') => `<img src="${data(`scent/${f}.webp`, 'image/webp')}" style="height:${h}px;${more}">`

@@ -8,6 +8,21 @@ Build the actual two-country business in [delfrinandopranata/rona-perfume](https
 2. GitHub reported public visibility, no branches and master as configured initial default when checked. Reinspect. If unborn, copy reviewed files into the checkout root without nesting or overwriting .git. Exclude qa, secrets, real evidence and generated config. Review staged paths and create the first local commit before making a worktree. If the remote now has commits, preserve changes and use a new worktree from the verified base. Never force-push, disable branch protection, invent permissions or publish confidential data. Use linked GitHub write privileges within the granted scope. If unavailable, commit locally and record the exact pending operation.
 3. Use Node 24. Establish the baseline with npm run check, npm run import:demo and npm run budget. Run the pilot, exercise both markets and languages, and retain the fixture as a regression target. Aim for Cloudflare Workers Free, Static Assets and D1 Free. The CLI development harness is never the production server. Do not deploy the repository root. No paid integrations, overage-backed products, paid builds, external AI runtime or automatic upgrades.
 
+## Standards
+
+[CONTRIBUTING.md](CONTRIBUTING.md) holds the rules for every change. Read it before the first commit of a session. The owner chose the standards on 28 December 2026:
+
+- Commit messages follow Conventional Commits, with a type, an optional scope and a colon: `fix(shop): keep the bag`.
+- Version numbers follow SemVer. The number is `version` in package.json. A published round gets a new one, and CHANGELOG.md says what changed.
+- Command line tools follow clig.dev. A new tool calls `cli()` from tools/cli.ts first ([rules](docs/reference/command-line.md)).
+- Docs follow Diátaxis. A new page is a tutorial, a how-to guide, reference or explanation, and gets a line in docs/README.md.
+- ROADMAP.md follows GitHub's public roadmap. It is written by `npm run roadmap`, never by hand.
+- Accessibility follows the A11Y Project checklist. Go through [it](docs/reference/accessibility.md) when a screen changes.
+- Policies follow Basecamp's. They stay drafts until the owner fills in the facts and a lawyer has read them. Never fill in a company fact, a contact or a legal rule yourself.
+- Conduct follows the Contributor Covenant.
+
+`npm run standards` checks what a machine can check, and `npm run check` includes it.
+
 ## Continuous implementation
 
 - Select the next dependency-ready task from specs/requirements.json, starting with PLAN.md’s first sprint. Write a failing product test. Implement complete data, policy, API, accessible screens, failure recovery, migration, logging and support instructions. Build the real commerce path and adapters. Avoid a dashboard of inactive controls.
