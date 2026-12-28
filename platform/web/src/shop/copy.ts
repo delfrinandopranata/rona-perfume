@@ -5,7 +5,7 @@ export const copy = {
   skip: ['Lewati ke isi', 'Langkau ke kandungan', 'Skip to content'],
   demo: ['Pratinjau. Semua produk, mitra, dan harga adalah contoh.', 'Pratonton. Semua produk, rakan dan harga ialah contoh.', 'Preview. Every product, partner and price is an example.'],
   country: ['Negara', 'Negara', 'Country'], language: ['Bahasa', 'Bahasa', 'Language'],
-  nav_main: ['Menu utama', 'Menu utama', 'Main menu'], nav_foot: ['Bantuan', 'Bantuan', 'Help'],
+  nav_main: ['Menu utama', 'Menu utama', 'Main menu'], nav_foot: ['Bantuan', 'Bantuan', 'Help'], foot_1: ['Sebelum memilih', 'Sebelum memilih', 'Before you choose'], foot_2: ['Setelah memesan', 'Selepas memesan', 'After you order'],
   nav_collection: ['Koleksi', 'Koleksi', 'Collection'], nav_sets: ['Set sampel', 'Set sampel', 'Sample sets'], nav_finder: ['Cari aromamu', 'Cari haruman anda', 'Find your scent'], nav_journal: ['Jurnal', 'Jurnal', 'Journal'],
   nav_order: ['Pesanan', 'Pesanan', 'Orders'], nav_member: ['Keanggotaan', 'Keahlian', 'Membership'], nav_gift: ['Lihat hadiah', 'Lihat hadiah', 'View a gift'], nav_compare: ['Bandingkan', 'Bandingkan', 'Compare'],
   bag: ['Tas', 'Beg', 'Bag'], bag_n: ['Tas, {n} barang', 'Beg, {n} barang', 'Bag, {n} items'], sold_by: ['Dijual oleh {x}', 'Dijual oleh {x}', 'Sold by {x}'],
