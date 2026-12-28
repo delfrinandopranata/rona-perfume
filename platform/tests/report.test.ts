@@ -11,7 +11,7 @@ import type { Row } from '../server/core.ts'
 
 // The screen's own code, which expects a page around it. The path is put together here because the server's type check knows no page.
 Object.assign(globalThis, { document: { documentElement: {} } })
-const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, packLines, parts, priceLines, payLines, payMap, readReport, readText, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
+const { amountOf, bankLines, bankMap, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, packLines, parts, priceLines, payLines, payMap, readReport, readText, trackLines, renamed, saleFile, saleLines, saleMap, sizeOf, statusOf, timeOf } = await import(join(import.meta.dirname, '../web/src/staff/parts/report.ts'))
 const bytes = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer
 /** A small Excel file: the parts of the archive, compressed, with a list of them at the end. */
 function zip(files: Record<string, string>): ArrayBuffer {
@@ -170,4 +170,9 @@ test('a packing list becomes one lot for each code, books what single receipts b
   assert.deepEqual(lots.map(l => [l.code, l.ownership, l.state, l.good, l.bad, l.worth, l.net]), [['PL-1', 'own', 'quarantine', 20, 1, 21 * 85000, 0], ['PL-2', 'own', 'quarantine', 4, null, 4 * 85000, 0], ['PL-3', 'purchased', 'quarantine', 5, null, 45000, 0]]); assert.equal(lots[0].expiry, Date.parse('2028-12-31'))
   assert.deepEqual((await order()).lines.map((l: Row) => [l.ordered, l.received]).sort(), [[30, 25], [5, 5]]); t.now += 1000
   assert.deepEqual((await go({ rows: [{ sku: sku.S01, code: 'PL-2', good: 5 }] })).review, ['PL-2']); assert.equal((await order()).state, 'closed'); assert(await t.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='issue' AND json_extract(data,'$.topic') LIKE '%PL-2%' OR kind='issue' AND subject LIKE 'lotcode:%'", w.entity)); t.now += 1000; await refuses(go({ rows: [{ sku: sku.S01, code: 'PL-9', good: 1 }] }), 'PO')
+})
+
+test('tracking numbers find their parcel by our number or the shop\'s, and a doubtful one is left to a person', () => {
+  const parcels = [{ id: 'a', number: 'ON-1', ext: null }, { id: 'b', number: 'ON-2', ext: '2412ABC' }, { id: 'c', number: 'ON-3' }, { id: 'd', number: 'ON-3' }, { id: 'e', number: 'ON-5' }, { id: 'f', number: 'ON-6' }], got = trackLines(readText('Order,Resi\non-1,JX0001\n2412abc,JX0002\nON-3,JX0003\nON-9,JX0004\nON-5,JX0005\nON-6,JX0005\nON-1,JX0006\nON-2,')[0].rows, 1, { order: 0, tracking: 1 }, parcels)
+  assert.deepEqual(got.lines, [{ id: 'a', number: 'ON-1', tracking: 'JX0001' }, { id: 'b', number: 'ON-2', tracking: 'JX0002' }]); assert.deepEqual(got.left.map((l: Row) => l.row), [4, 5, 6, 7, 8, 9])
 })

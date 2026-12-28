@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { date, fromWall, homeZone, money, num, volume } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Check, Field, Input, Notice, Select, Table } from '../../ui/index.tsx'
-import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, packLines, priceLines, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest } from './report.ts'
+import { amountOf, bankLines, bankMap, costs, dayOf, goodsLines, goodsMap, headerOf, named, orderLines, orderOf, packLines, priceLines, payLines, payMap, readReport, recall, remember, renamed, saleFile, saleLines, saleMap, statusOf, suggest, trackLines } from './report.ts'
 import type { BankMap, Cell, Goods, GoodsMap, Left, Order, Pack, PackMap, PayMap, Priced, SaleMap, Sheet, Wish } from './report.ts'
 
 export interface Loaded { rows: Cell[][]; from: number; head: string[] }
@@ -162,4 +162,13 @@ export function PackColumns({ data, items, onRows }: { data: Loaded; items: { sk
   return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.code')} head={head} value={map.code} onChange={code => put({ code })} /><Column label={t('f.lot')} head={head} value={map.lot} onChange={lot => put({ lot })} /><Column label={t('rp.good')} head={head} value={map.good} onChange={good => put({ good })} /><Column label={t('rp.damaged')} head={head} value={map.damaged} onChange={damaged => put({ damaged })} optional /><Column label={t('f.expiry')} head={head} value={map.expiry} onChange={expiry => put({ expiry })} optional />{slash && <Days value={order} onChange={setOrder} />}</div>
     {got && <p className="font-bold">{t('rp.packed', { lots: num(got.lots.length), units: num(got.units), waits: num(Math.max(0, got.waits)) })}</p>}
     {got && got.over.length > 0 && <Notice tone="bad">{t('rp.over', { list: got.over.slice(0, 10).join(', ') })}</Notice>}{many && <Notice tone="bad">{t('rp.lotsmax', { max: num(300) })}</Notice>}{got && <LeftOut left={got.left} ok={ok} onOk={setOk} />}</>
+}
+/** Tracking numbers. A shop's report usually lists every order, so rows without a waiting parcel are told but do not stop the rest. */
+export function TrackColumns({ data, parcels, onRows }: { data: Loaded; parcels: { id: string; number: string; ext?: string | null }[]; onRows: (r: { lines: { id: string; number: string; tracking: string }[]; ready: boolean; head: string[]; map: unknown }) => void }) {
+  const { rows, from, head } = data, [map, setMap] = useState({ order: -1, tracking: -1 }), [ok, setOk] = useState(false), put = (o: Partial<typeof map>) => { setOk(false); setMap(m => ({ ...m, ...o })) }
+  useEffect(() => { setOk(false); setMap(recall<typeof map>('track', head) ?? { order: suggest(head, /order|pesanan/i), tracking: suggest(head, /resi|tracking|awb|consignment|penjejakan/i) }) }, [data])
+  const set = map.order >= 0 && map.tracking >= 0, got = useMemo(() => set ? trackLines(rows, from, map, parcels) : { lines: [], left: [] }, [data, map, set, parcels]), ready = set && got.lines.length > 0 && (ok || !got.left.length)
+  useEffect(() => onRows({ lines: got.lines, ready, head, map }), [got, ready])
+  return <><div className="grid gap-4 sm:grid-cols-2"><Column label={t('rp.orderno')} head={head} value={map.order} onChange={order => put({ order })} /><Column label={t('f.tracking')} head={head} value={map.tracking} onChange={tracking => put({ tracking })} /></div>
+    {set && <p className="font-bold">{t('rp.tracked', { n: num(got.lines.length) })}</p>}<LeftOut left={got.left} ok={ok} onOk={setOk} /></>
 }

@@ -66,3 +66,9 @@ test('R055 one return pairs with one exchange sale', async () => {
 })
 
 test('every journal balances and no stock is negative', () => t.balanced())
+
+test('parcels that wait for the store stand before those that are already on their way', async () => {
+  const w = t.w.ID, pack = async () => { const o = await deliver([{ sku: w.sku.S02, qty: 1 }]), h = (await t.db.one('SELECT id FROM hold WHERE order_id=?', o.id))!.id; return { o: o.id, h } }, first = await pack(); await send(first.o, [first.h]); t.now += 60000
+  const next = await pack(); await t.do('ID', 'warehouse', 'parcel.pack', { documents: 'Example form', order: next.o, holds: [next.h], lane }); const d = await t.view('ID', 'warehouse', 'dispatch'), at = (id: string) => d.parcels.findIndex((p: any) => p.order_id === id)
+  assert(at(next.o) >= 0 && at(first.o) > at(next.o)); assert.equal(d.more, false); assert.equal(d.parcels[at(next.o)].ext, null)
+})
