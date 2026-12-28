@@ -223,6 +223,10 @@ test('every page keeps to the checklist of the A11Y Project', { skip }, async ()
       for (const e of all('main a[href], main button, main select, main input, main textarea, main summary').filter(seen)) { const r = (e.closest('label') ?? e).getBoundingClientRect(); if (r.width > 2 && (r.width < 43.9 || r.height < 43.9) && !(e.tagName === 'A' && e.parentElement.tagName === 'P')) out.push(`small: ${e.textContent || e.type} ${Math.round(r.width)}x${Math.round(r.height)}`) }
       return out
     }), [], path)
+    // Turned on its side, the page keeps to the screen and what sticks to an edge leaves room to read.
+    await page.setViewportSize({ width: 844, height: 390 }); await page.waitForTimeout(100)
+    assert.deepEqual(await page.evaluate(() => { const g = globalThis as any, stuck = [...g.document.querySelectorAll('main *, header')].filter((e: any) => /fixed|sticky/.test(g.getComputedStyle(e).position) && e.checkVisibility()).map((e: any) => e.getBoundingClientRect()).filter((r: any) => r.width > 400 && r.height > 195 && r.top >= 0 && r.bottom <= g.innerHeight); return [g.document.documentElement.scrollWidth > g.innerWidth, stuck.length] }), [false, 0], `${path} on its side`)
+    await page.setViewportSize({ width: 390, height: 844 })
   }
   assert.deepEqual(wrong, []); await ctx.close()
 })
