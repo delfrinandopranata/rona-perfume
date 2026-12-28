@@ -18,6 +18,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - What a customer asks in the shop reads in the language of the staff, with its reason and the state of the goods.
 - A review that opens at night is due two days later in its country. Before, it was due a day early. The same goes for the removal of expired content.
 - The last active owner for all stores can no longer lose that role or be revoked, so nobody is locked out of the company.
+- A request of someone who has left or lost the access says so and can only be rejected. Before, approving it was refused without telling what to do. A request that nobody else can answer names the roles that a second person needs.
+- Whoever asked for something always hears that it was rejected or ran out, also when many others asked since.
+- A routine whose owner left is marked as nobody's and can be taken on with one press. Overdue routines come first.
 - On a phone, a title of two lines no longer runs into the line below it.
 
 ## [0.30.0] - 2026-12-28

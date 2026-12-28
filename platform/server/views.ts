@@ -68,11 +68,24 @@ const canRead = (c: Ctx, kind: string) => { const who = readers(kind); return ki
 /** Records that name a store are read by the people of that store. */
 const placed = (c: Ctx, kind: string) => kind === 'personal' ? scoped(c, readers(kind), "(SELECT location FROM orders WHERE id=json_extract(data,'$.order'))") : 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
 
+/** What an open request can still come to: `gone` when whoever asked lost the access to it, `nobody` when no other person can answer it. The same rules as approval.decide, so the screen says it before a press is refused. */
+async function outlook(c: Ctx, rows: Row[]): Promise<Row[]> {
+  const open = rows.filter(a => a.state === 'pending'); if (!open.length) return rows
+  const crew = await c.db.all("SELECT t.id,t.person,g.role,g.location FROM staff t JOIN staff_grant g ON g.staff=t.id WHERE t.entity=? AND t.state='active'", c.entity), decide = registry['approval.decide'].roles as string[]
+  // A change for every store ('*') runs only for someone who works for all of them, though a person of one store may answer it.
+  const reaches = (g: Row, wide: boolean, place?: string) => g.location === '*' || !wide && (!place || g.location === place)
+  for (const a of open) {
+    const cmd = registry[a.op]; if (!cmd) continue
+    a.gone = !crew.some(g => g.id === a.requester_staff && (cmd.roles as string[]).includes(g.role) && reaches(g, !!cmd.wide, a.place))
+    a.nobody = !crew.some(g => g.person !== a.requester && a.approvers.includes(g.role) && decide.includes(g.role) && reaches(g, cmd.wide === true, a.place === '*' ? undefined : a.place))
+  }
+  return rows
+}
 /** Requests the caller made or may decide. Owners and administrators see all. Amounts in a request can reveal cost, so nobody else gets a row. */
 async function approvalsFor(c: Ctx): Promise<Row[]> {
-  const rows = (await c.db.all("SELECT id,op,object,summary,requester,(SELECT name FROM staff t WHERE t.id=requester_staff) asker,state,created,expires,approver FROM approval WHERE id IN (SELECT id FROM approval WHERE entity=?1 AND state='pending' AND expires>?2 LIMIT 500) OR id IN (SELECT id FROM approval WHERE entity=?1 ORDER BY created DESC LIMIT 60) ORDER BY created DESC", c.entity, c.now)).flatMap(a => {
+  const rows = (await c.db.all("SELECT id,op,object,summary,requester,requester_staff,(SELECT name FROM staff t WHERE t.id=requester_staff) asker,state,created,expires,approver FROM approval WHERE id IN (SELECT id FROM approval WHERE entity=?1 AND state='pending' AND expires>?2 LIMIT 500) OR id IN (SELECT id FROM approval WHERE entity=?1 ORDER BY created DESC LIMIT 60) OR id IN (SELECT id FROM approval INDEXED BY approval_recent WHERE entity=?1 AND created>?3 AND requester=?4 ORDER BY created DESC LIMIT 100) ORDER BY created DESC", c.entity, c.now, c.now - 5 * DAY, c.actor.person)).flatMap(a => {
     const s = JSON.parse(a.summary), mine = a.requester === c.actor.person, places = c.places(...s.approvers), covers = c.has(...s.approvers) && (places === null || registry[a.op]?.wide !== true && (!s.place || s.place === '*' || places.includes(s.place)))
-    return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: s.input, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
+    return mine || covers || c.has('owner', 'admin') ? [{ ...a, summary: s.input, place: s.place, approvers: s.approvers, mine, can: a.state === 'pending' && a.expires > c.now && !mine && covers }] : []
   })
   // Whoever asked learns who answered, when and why. The trail keeps that. Without an answer in time a request has ended, also before the nightly run marks it.
   const answers = new Map((await c.db.all("SELECT a.correlation id,a.at,a.reason,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name FROM audit a WHERE a.entity=?1 AND a.correlation IN (SELECT value FROM json_each(?2)) AND a.op='approval.decide'", c.entity, JSON.stringify(rows.filter((a: Row) => a.approver).map((a: Row) => a.id)))).map(({ id, ...x }) => [id, x]))
@@ -133,7 +146,7 @@ export const views: Record<string, View> = {
     roles: all, async run(c, p) {
       need(canRead(c, p.kind), 'FORBIDDEN', 403)
       // Work with a date starts with what is due first, so that the oldest of a long list is never the part left out. `id` puts one record on top.
-      const f = placed(c, p.kind), n = many(p, 100), due = 'due' in kinds[p.kind].fields, held = p.kind === 'care' || p.kind === 'issue' ? unheld(p.kind, 'doc') : null
+      const f = placed(c, p.kind), n = many(p, 100), due = 'due' in kinds[p.kind].fields, held = p.kind === 'care' || p.kind === 'issue' || p.kind === 'routine' ? unheld(p.kind, 'doc') : null
       const [rows, sums] = await Promise.all([
         c.db.all(`SELECT *,${aboutDoc} about${held ? `,${held} unheld` : ''} FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY id=? DESC,state IN ('open','review','pending','working','waiting','draft') DESC,${due ? "CASE WHEN state<>'closed' THEN COALESCE(nullif(json_extract(data,'$.due'),''),'9') END," : ''}updated DESC LIMIT ${n + 1}`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg, p.id ?? ''),
         held ? c.db.one(`SELECT count(*) open,COALESCE(sum(json_extract(data,'$.due')<?),0) late,COALESCE(sum(${held}),0) unheld FROM doc WHERE entity=? AND kind=? AND state<>'closed' AND (${f.sql})`, dayIn(c.actor.market, c.now), c.entity, p.kind, f.arg) : null])
@@ -152,7 +165,7 @@ export const views: Record<string, View> = {
     return { ...x, history, ...(last && ['draft', 'rejected', 'suspended'].includes(d.state) && last.person !== d.editor ? { back: { name: last.name, note: last.note, at: last.at } } : {}) } } },
   /** The list of the start page alone, for the counts in the menu. */
   work: { roles: all, run: async c => ({ work: await todo(c, await approvalsFor(c)) }) },
-  approvals: { roles: all, run: async c => ({ items: await approvalsFor(c) }) },
+  approvals: { roles: all, run: async c => ({ items: await outlook(c, await approvalsFor(c)) }) },
   // A session goes a day after it ends, so an older sign-in is read from the audit trail.
   staff: { roles: ['owner', 'admin'], run: async c => ({ items: await c.db.all("SELECT t.id,t.person,t.handle,t.name,t.state,(SELECT group_concat(role||'@'||location,', ') FROM staff_grant g WHERE g.staff=t.id) grants,nullif(max(COALESCE((SELECT max(seen) FROM session s WHERE s.staff=t.id),0),COALESCE((SELECT a.at FROM audit a INDEXED BY audit_object WHERE a.entity=t.entity AND a.object=t.id AND a.op='session.start' ORDER BY a.seq DESC LIMIT 1),0)),0) used,CASE WHEN t.state IN ('invited','recovering') THEN (SELECT max(expires) FROM invite i WHERE i.staff=t.id AND i.used=0) END link FROM staff t WHERE t.entity=? ORDER BY t.name", c.entity) }) },
   organisation: { roles: all, run: async c => ({ locations: await c.db.all('SELECT l.*,(SELECT group_concat(warehouse) FROM store_source s WHERE s.store=l.id) sources FROM location l WHERE entity=?', c.entity), switches: c.has(...back) ? await c.db.all('SELECT * FROM launch_switch WHERE entity=? ORDER BY seq DESC LIMIT 40', c.entity) : [], settings: c.has('owner', 'finance', 'manager') ? await c.db.all('SELECT key,value FROM setting WHERE entity=?', c.entity) : [], merchants: c.has('owner', 'finance', 'manager') ? await c.db.all('SELECT id,kind,label,reference,state FROM merchant WHERE entity=?', c.entity) : [], tills: await c.db.all('SELECT * FROM till WHERE entity=?', c.entity) }) },

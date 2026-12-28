@@ -16,8 +16,8 @@ interface Job {
   from: string; late?: string; since?: string
 }
 const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier']
-/** Nobody holds this care request (d.id) or review (d.name): it names no one, or someone who left or no longer works there. */
-export const unheld = (kind: 'care' | 'issue', d = 'd') => `NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.entity=${d}.entity AND w.${kind === 'care' ? 'id' : 'name'}=json_extract(${d}.data,'$.owner') AND w.state='active' AND g.role IN (${kinds[kind].write.map(r => `'${r}'`)})${kind === 'care' ? ` AND g.location IN ('*',json_extract(${d}.data,'$.location'))` : ''})`
+/** Nobody holds this care request (d.id), review or routine (d.name): it names no one, or someone who left or no longer works there. */
+export const unheld = (kind: 'care' | 'issue' | 'routine', d = 'd') => `NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.entity=${d}.entity AND w.${kind === 'care' ? 'id' : 'name'}=json_extract(${d}.data,'$.owner') AND w.state='active' AND g.role IN (${kinds[kind].write.map(r => `'${r}'`)})${kind === 'care' ? ` AND g.location IN ('*',json_extract(${d}.data,'$.location'))` : ''})`
 /** An open shift (s) that its cashier will not close by now: it is from an earlier day, or they left or no longer hold a till there. */
 export const leftOpen = (today: string) => `(s.day<${today} OR NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=s.staff AND w.state='active' AND g.role IN ('cashier','manager') AND g.location IN ('*',s.location)))`
 /** Whether this person opened or counted the shift (s), also with another account. */
