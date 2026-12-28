@@ -106,7 +106,7 @@ define({
       if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, starts.at(-1), i.location, c.actor.market), 'REFILL_NOT_APPROVED')
       const taken = (await c.db.all("SELECT starts FROM slot WHERE entity=? AND operator=? AND state='open' AND starts>? AND starts<?", c.entity, i.operator, starts[0] - i.minutes * 60000, starts.at(-1)! + i.minutes * 60000)).map(x => x.starts as number), free = starts.filter(x => !taken.some(y => Math.abs(x - y) < i.minutes * 60000))
       c.object = i.location; c.detail = { rows: free.length }
-      if (free.length) c.add("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) SELECT value->>'id',?1,?2,?3,value->>'at',?4,?5,CAST(?6 AS INTEGER) FROM json_each(?7)", c.entity, i.location, i.service, i.langs, i.operator, i.capacity, JSON.stringify(free.map(at => ({ id: newId('sl'), at }))))
+      if (free.length) c.guard('STALE', "NOT EXISTS(SELECT 1 FROM json_each(?3) v JOIN slot s ON s.entity=?1 AND s.operator=?2 AND s.state='open' AND abs(s.starts-v.value)<?4)", c.entity, i.operator, JSON.stringify(free), i.minutes * 60000).add("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) SELECT value->>'id',?1,?2,?3,value->>'at',?4,?5,CAST(?6 AS INTEGER) FROM json_each(?7)", c.entity, i.location, i.service, i.langs, i.operator, i.capacity, JSON.stringify(free.map(at => ({ id: newId('sl'), at }))))
       return { set: free.length, left: starts.length - free.length }
     }
   },
