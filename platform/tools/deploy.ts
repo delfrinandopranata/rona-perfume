@@ -3,8 +3,9 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { secret, sha } from '../server/core.ts'
+import { secret } from '../server/core.ts'
 import { parse } from './gate.ts'
+import { invite } from './owner.ts'
 import { quote, syntheticSql } from './synthetic.ts'
 
 const platform = join(import.meta.dirname, '..'), root = join(platform, '..'), proof = join(root, 'proof'), config = join(platform, 'wrangler.jsonc'), name = 'rona-synthetic'
@@ -50,7 +51,7 @@ rows(`INSERT INTO release(version,worker,schema,replaced,at) SELECT ${quote(vers
 
 // 6. First owner per market. The invitation goes to a private file, never to the screen.
 const invites = join(proof, 'owner-invitations.txt')
-if (!existsSync(invites)) { const lines: string[] = []; for (const h of ['id.owner', 'my.owner']) { const token = secret(24); rows(`INSERT INTO invite(hash,staff,expires) SELECT '${await sha(token)}',id,${Date.now() + 172800000} FROM staff WHERE handle='${h}' AND state='invited'`); lines.push(`${h}: ${url}/staff#invite=${token}`) } writeFileSync(invites, lines.join('\n') + '\n', { mode: 0o600 }) }
+if (!existsSync(invites)) writeFileSync(invites, await invite(rows, url, ['id.owner', 'my.owner']), { mode: 0o600 })
 
 // 7. Look at it from outside. Cloudflare can answer with the version before for a while, so the new one gets two minutes to show, and only then is the rest judged.
 const bad: string[] = [], look = async (path: string, ok: (r: Response, t: string) => boolean, tries = 6) => { let last = ''; for (let i = 0; i < tries; i++) { const r = await fetch(url + path).catch(() => null), t = r ? await r.text() : ''; if (r && ok(r, t)) return; last = `${r?.status} ${t.slice(0, 80)}`; await new Promise(f => setTimeout(f, 3000)) } bad.push(path + ' → ' + last) }
