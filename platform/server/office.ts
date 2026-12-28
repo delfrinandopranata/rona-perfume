@@ -205,10 +205,10 @@ export const office: Record<string, View> = {
   /** One profile. The contact itself is never shown, only its kind. */
   customer: {
     roles: carers, async run(c, p) {
-      const f = served(c), x = await c.db.must('CUSTOMER', `SELECT c.id,c.name,c.contact_kind,c.verified,c.lang,c.state,c.merged_into,c.at,EXISTS(SELECT 1 FROM suppression s WHERE s.entity=c.entity AND s.contact_hash=c.contact_hash) suppressed FROM customer c WHERE c.id=? AND c.entity=? AND ${f.sql}`, p.id, c.entity, ...f.args), w = within(c, carers, 'o.location')
-      const [orders, consent, points, benefits] = await Promise.all([c.db.all(`SELECT o.id,o.number,o.day,o.total,o.currency,o.state FROM orders o WHERE o.entity=? AND o.customer=? AND ${w.sql} ORDER BY o.at DESC LIMIT 40`, c.entity, x.id, ...w.args), c.db.all('SELECT seq,purpose,channel,state,policy,lang,at FROM consent WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 60', c.entity, x.id),
+      const n = many(p, 40), f = served(c), x = await c.db.must('CUSTOMER', `SELECT c.id,c.name,c.contact_kind,c.verified,c.lang,c.state,c.merged_into,c.at,EXISTS(SELECT 1 FROM suppression s WHERE s.entity=c.entity AND s.contact_hash=c.contact_hash) suppressed FROM customer c WHERE c.id=? AND c.entity=? AND ${f.sql}`, p.id, c.entity, ...f.args), w = within(c, carers, 'o.location')
+      const [orders, consent, points, benefits] = await Promise.all([c.db.all(`SELECT o.id,o.number,o.day,o.total,o.currency,o.state FROM orders o WHERE o.entity=? AND o.customer=? AND ${w.sql} ORDER BY o.at DESC LIMIT ${n + 1}`, c.entity, x.id, ...w.args), c.db.all('SELECT seq,purpose,channel,state,policy,lang,at FROM consent WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 60', c.entity, x.id),
         c.db.all('SELECT seq,delta,kind,ref,at FROM points WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 60', c.entity, x.id), c.db.all('SELECT id,kind,value,currency,state,expires FROM benefit WHERE entity=? AND customer=? ORDER BY expires DESC LIMIT 40', c.entity, x.id)])
-      return { ...x, orders, consent, points, benefits, balance: points.length < 60 ? points.reduce((a, r) => a + r.delta, 0) : (await c.db.one('SELECT sum(delta) n FROM points WHERE entity=? AND customer=?', c.entity, x.id))!.n }
+      return { ...x, orders: orders.slice(0, n), ...(orders.length > n ? { more: true } : {}), consent, points, benefits, balance: points.length < 60 ? points.reduce((a, r) => a + r.delta, 0) : (await c.db.one('SELECT sum(delta) n FROM points WHERE entity=? AND customer=?', c.entity, x.id))!.n }
     }
   },
   membership: {
@@ -255,7 +255,7 @@ export const office: Record<string, View> = {
   },
   /** Codes that point at two things, waiting for a person to pick one. */
   aliases: {
-    roles: ['buyer', 'studio', 'manager', 'warehouse', 'channels', 'owner'], run: async c => ({ items: await c.db.all("SELECT a.id,a.kind,a.value,a.target,COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=a.target),(SELECT 'Lot '||code FROM lot WHERE id=a.target),(SELECT name FROM house WHERE id=a.target),a.target) label FROM alias a WHERE a.entity=? AND a.state='review' ORDER BY a.kind,a.value,a.id LIMIT 100", c.entity) })
+    roles: ['buyer', 'studio', 'manager', 'warehouse', 'channels', 'owner'], run: async (c, p) => cut(await c.db.all(`SELECT a.id,a.kind,a.value,a.target,COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=a.target),(SELECT 'Lot '||code FROM lot WHERE id=a.target),(SELECT name FROM house WHERE id=a.target),a.target) label FROM alias a WHERE a.entity=? AND a.state='review' ORDER BY a.kind,a.value,a.id LIMIT ${many(p, 100) + 1}`, c.entity), many(p, 100))
   },
   /** Names for pickers: active colleagues at the caller's outlets, and pictures whose rights still run. */
   choices: {

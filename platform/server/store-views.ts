@@ -1,6 +1,6 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
 import { throttle } from './auth.ts'
-import { DAY, RANGE, Fail, ground } from './core.ts'
+import { DAY, RANGE, Fail, ground, many } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
@@ -58,21 +58,22 @@ export const storeViews: Record<string, View> = {
     }
   },
   purchasing: {
-    roles: buyRoles, async run(c) {
+    roles: buyRoles, async run(c, p) {
       // Orders that still wait for goods stay on the list, however many newer ones there are.
-      const money = c.has(...costRoles), chosen = "SELECT id FROM (SELECT id FROM po WHERE entity=? ORDER BY state='open' DESC,number DESC LIMIT 100)"
-      const [orders, lines, suppliers, invoices, owed, versions, statements, bills, unpaid] = await Promise.all([
+      const n = many(p, 100), money = c.has(...costRoles), chosen = `SELECT id FROM (SELECT id FROM po WHERE entity=? ORDER BY state='open' DESC,number DESC LIMIT ${n})`
+      const [orders, lines, suppliers, invoices, owed, versions, statements, bills, unpaid, next] = await Promise.all([
         c.db.all(`SELECT id,number,supplier,state,rev,currency,terms FROM po WHERE id IN (${chosen}) ORDER BY number DESC`, c.entity),
         c.db.all(`SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,l.min_units,l.schedule,k.code,k.volume_ul,s.name,(SELECT t.ownership FROM lot t WHERE t.entity=p.entity AND t.sku=l.sku AND (t.supplier=p.supplier OR t.supplier=(SELECT d.subject FROM doc d WHERE d.id=p.supplier AND d.entity=p.entity)) ORDER BY t.received_at DESC LIMIT 1) last_ownership FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.id IN (${chosen}) ORDER BY p.number DESC`, c.entity),
         c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 500", c.entity),
         money ? c.db.all(`SELECT i.po,i.number,i.amount,i.supplier,i.paid IS NOT NULL paid FROM supplier_invoice i WHERE i.po IN (${chosen}) AND i.amount>0 ORDER BY i.at DESC`, c.entity) : [],
         money ? c.db.all('SELECT i.supplier,sum(i.amount) amount,sum(i.gross) gross,sum(i.commission) commission,sum(i.adjusts IS NOT NULL) adjustments FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) : [],
-        c.db.all(`SELECT v.po,v.rev,v.state,v.body,v.reason,v.at FROM po_rev v JOIN po p ON p.id=v.po WHERE p.id IN (${chosen}) AND p.rev>1 ORDER BY p.number DESC,v.rev DESC LIMIT 400`, c.entity),
+        c.db.all(`SELECT v.po,v.rev,v.state,v.body,v.reason,v.at FROM po_rev v JOIN po p ON p.id=v.po WHERE p.id IN (${chosen}) AND p.rev>1 ORDER BY p.number DESC,v.rev DESC LIMIT ${n * 4}`, c.entity),
         money ? c.db.all('SELECT id,supplier,amount,gross,commission,day FROM consign_statement WHERE entity=? ORDER BY at DESC LIMIT 60', c.entity) : [],
         // Next to each bill stands what arrived on its order and what all its bills ask for, so a difference is seen before the money goes.
         money ? c.db.all('WITH asked AS (SELECT po,sum(amount) sum FROM supplier_invoice WHERE entity=?1 GROUP BY po) SELECT b.id,b.number,b.amount,b.due,b.supplier,p.number po,a.sum asked,(SELECT sum(l.received*l.unit_cost) FROM po_line l WHERE l.po=b.po) arrived FROM supplier_invoice b JOIN po p ON p.id=b.po JOIN asked a ON a.po=b.po WHERE b.entity=?1 AND b.paid IS NULL AND b.amount>0 ORDER BY b.due IS NULL,b.due,b.at LIMIT 300', c.entity) : [],
-        money ? c.db.one('SELECT count(*) n,COALESCE(sum(amount),0) amount,COALESCE(sum(CASE WHEN due<?2 THEN amount END),0) late FROM supplier_invoice INDEXED BY supplier_invoice_open WHERE entity=?1 AND paid IS NULL AND amount>0', c.entity, marketDay(c)) : null])
-      return { now: c.now, today: marketDay(c), bills, unpaid, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
+        money ? c.db.one('SELECT count(*) n,COALESCE(sum(amount),0) amount,COALESCE(sum(CASE WHEN due<?2 THEN amount END),0) late FROM supplier_invoice INDEXED BY supplier_invoice_open WHERE entity=?1 AND paid IS NULL AND amount>0', c.entity, marketDay(c)) : null,
+        c.db.one(`SELECT 1 FROM po WHERE entity=? LIMIT 1 OFFSET ${n}`, c.entity)])
+      return { now: c.now, today: marketDay(c), ...(next ? { more: true } : {}), bills, unpaid, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
     }
   },
   // The last order of each product from a supplier that may still sell, however old it is.

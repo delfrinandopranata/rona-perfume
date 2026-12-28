@@ -28,7 +28,7 @@ test('old work and old stock stay on the lists, and longer lists grow on request
     assert((await t.view('ID', 'warehouse', 'lots')).transfers.length >= 60)
     const supplier = (await db.one("SELECT id FROM doc WHERE entity=? AND kind='supplier' LIMIT 1", e))!.id, po = (id: string, number: string, state: string) => [db.q("INSERT INTO po(id,entity,supplier,number,state,currency) VALUES(?,?,?,?,?,'IDR')", id, e, supplier, number, state), db.q('INSERT INTO po_line(po,sku,ordered,unit_cost) VALUES(?,?,5,1)', id, w.sku.S01)]
     await db.batch([...po('po_old', 'A-1', 'open'), ...many(120, i => po('po_new' + i, 'Z-' + (1000 + i), 'closed')).flat()])
-    const bought = (await t.view('ID', 'buyer', 'purchasing')).orders as Row[], first = bought.find(o => o.id === 'po_old'); assert.equal(first?.lines.length, 1); assert(bought.every(o => o.lines.length > 0)); assert((await t.view('ID', 'buyer', 'lots')).pos.some((p: Row) => p.id === 'po_old'))
+    const bought = (await t.view('ID', 'buyer', 'purchasing')).orders as Row[], first = bought.find(o => o.id === 'po_old'); assert.equal(first?.lines.length, 1); const allPo = await t.view('ID', 'buyer', 'purchasing', { n: '300' }); assert.equal((await t.view('ID', 'buyer', 'purchasing')).more, true); assert(!('more' in allPo)); assert(allPo.orders.length > 120); assert(allPo.orders.every((o: Row) => o.lines.length > 0)); assert(bought.every(o => o.lines.length > 0)); assert((await t.view('ID', 'buyer', 'lots')).pos.some((p: Row) => p.id === 'po_old'))
     const ask = (id: string, state: string, created: number) => db.q("INSERT INTO approval(id,entity,op,object,digest,input,summary,requester,requester_staff,state,created,expires) VALUES(?,?,'price.set','x','x','{}','{\"input\":{},\"approvers\":[\"finance\"]}','other','other',?,?,?)", id, e, state, created, t.now + 86400000)
     await db.batch([ask('ap_old', 'pending', t.now - 86400000), ...many(80, i => ask('ap_new' + i, 'used', t.now + i))]); assert(ids(await t.view('ID', 'owner', 'approvals')).has('ap_old'))
     // Orders.
@@ -116,6 +116,19 @@ test('an account and the sales behind a figure go on past their first rows, with
     for (const [view, q, first, total] of [['ledger', { account: 'test_long', ym }, 300, n], ['report.lines', { channel: 'pos' }, 200, n + 1]] as const) {
       const page = await t.view('ID', 'finance', view, q); assert.equal(page.items.length, first); assert.equal(page.more, true); const full = await t.view('ID', 'finance', view, { ...q, n: '1000' }); assert.equal(full.items.length, total); assert(!('more' in full))
       const parts: string[] = []; for (let more = true; more;) { const x = await t.view('ID', 'finance', view, { ...q, n: '500', skip: String(parts.length) }); parts.push(...x.items.map((r: Row) => r.id)); more = !!x.more } assert.deepEqual(parts, full.items.map((r: Row) => r.id)); assert.equal(new Set(parts).size, total)
+    }
+  } finally { await t.close() }
+})
+test('payments to check, the orders of one customer and codes to settle say when there are more', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, e = w.entity, db = t.db, clone = async (table: string, id: string, n: number, set: Record<string, string> = {}) => { const cols = (await db.all(`SELECT name FROM pragma_table_info('${table}')`)).map(x => x.name as string); await db.batch([db.q(`WITH RECURSIVE i(x) AS (SELECT 1 UNION ALL SELECT x+1 FROM i WHERE x<${n}) INSERT INTO ${table}(${cols.join(',')}) SELECT ${cols.map(c => c === 'id' ? "'cl_'||x" : set[c] ?? 'o.' + c).join(',')} FROM ${table} o CROSS JOIN i WHERE o.id=?1`, id)]) }
+    const sale = await t.sale('ID', w.sku.S01); await db.batch([db.q("INSERT INTO customer(id,entity,name,at) VALUES('cu_many',?,'Many',1)", e)])
+    await clone('orders', sale.id, 90, { number: "'C-'||x", customer: "'cu_many'", lookup_hash: 'NULL', at: 'o.at+x' })
+    await clone('tender', (await db.one('SELECT id FROM tender WHERE order_id=?', sale.id))!.id, 90, { state: "'review'", reference: "'CL-'||x", order_id: 'NULL', note: "'unverified'", at: 'o.at+x' })
+    const alias = (await db.one('SELECT id FROM alias WHERE entity=? LIMIT 1', e))!.id; await clone('alias', alias, 130, { state: "'review'", value: "'dup'||x" })
+    for (const [who, view, q, list, first, total] of [['finance', 'tenders', {}, 'review', 60, 90], ['care', 'customer', { id: 'cu_many' }, 'orders', 40, 90], ['owner', 'aliases', {}, 'items', 100, 130]] as const) {
+      const x = await t.view('ID', who, view, q), full = await t.view('ID', who, view, { ...q, n: '200' }); assert.equal(x[list].length, first, view); assert.equal(x.more, true, view); assert.equal(full[list].length, total, view); assert(!('more' in full), view); assert.deepEqual(full[list].slice(0, first).map((r: Row) => r.id), x[list].map((r: Row) => r.id))
     }
   } finally { await t.close() }
 })

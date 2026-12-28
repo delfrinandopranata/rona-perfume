@@ -187,6 +187,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Whole files.** The page of one account and the sales behind a figure show their first rows and go on with "Show more". Their CSV file always holds every row: it is loaded in parts of 500, and nothing is saved when a part fails.
 
+**Lists that go on.** Payments to check, purchase orders, the orders of one customer and codes to settle say when there are more rows and load them on request. `useGrown` in `office/parts.tsx` does this for a page whose list stands among other facts.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.

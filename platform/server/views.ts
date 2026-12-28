@@ -197,9 +197,9 @@ export const views: Record<string, View> = {
   tenders: {
     roles: ['finance', 'owner', 'manager'], async run(c, p) {
       // Money that names no order belongs to no store, so only people who work for the whole company see it.
-      const f = scoped(c, ['finance', 'owner', 'manager'], 'o.location')
+      const n = many(p, 60), f = scoped(c, ['finance', 'owner', 'manager'], 'o.location'), review = await c.db.all(`SELECT t.*,o.number,o.total FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='review' AND t.note<>'returned' AND (${f.sql}) ORDER BY t.at LIMIT ${n + 1}`, c.entity, f.arg)
       return {
-        review: await c.db.all(`SELECT t.*,o.number,o.total FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='review' AND t.note<>'returned' AND (${f.sql}) ORDER BY t.at LIMIT 60`, c.entity, f.arg),
+        ...(review.length > n ? { more: true } : {}), review: review.slice(0, n),
         refunds: await c.db.all(`SELECT r.*,o.number,o.location,t.kind FROM refund r JOIN orders o ON o.id=r.order_id JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending' AND (${f.sql})`, c.entity, f.arg),
         unbanked: await c.db.all(`SELECT t.id,t.kind,t.amount-t.banked amount,t.reference,t.day FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND t.banked<t.amount AND (${f.sql}) ORDER BY t.at LIMIT ${p.all === '1' ? 2000 : 300}`, c.entity, f.arg)
       }

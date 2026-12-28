@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
-import { useView } from '../../lib/api.ts'
+import { useGrown } from '../office/parts.tsx'
 import type { Row } from '../../lib/api.ts'
 import { date, dateTime, dayAt, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { useUrl } from '../../lib/router.tsx'
-import { Badge, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
+import { Badge, More, Notice, Page, Ready, Section, State, Table } from '../../ui/index.tsx'
 import { Fold } from '../../ui/form.tsx'
 import { Records } from '../core/Records.tsx'
 import { useMe } from '../me.ts'
@@ -12,13 +12,13 @@ import { Act, Company, Figures, Parts, Row2, To, channelPicks, dayOf, partOf, sk
 import { Purchase } from './Purchase.tsx'
 
 export default function Partners() {
-  useLang(); const me = useMe(), reads = (k: string) => me.kinds.some(x => x.kind === k), part = partOf(useUrl()), d = useView('purchasing'), lots = useLots(l => l.ownership !== 'own'), pick = useChoices()
+  useLang(); const me = useMe(), reads = (k: string) => me.kinds.some(x => x.kind === k), part = partOf(useUrl()), d = useGrown('purchasing', {}, 'orders'), lots = useLots(l => l.ownership !== 'own'), pick = useChoices()
   const live = (d.data?.suppliers as Row[] | undefined)?.filter(s => s.state === 'approved' && s.expires > d.data.now).map(s => ({ value: s.id as string, label: s.name as string })) ?? [], who = (id: string) => (d.data?.suppliers as Row[] | undefined)?.find(s => s.id === id || s.house === id)?.name ?? '…'
   return <Page title={t('nav.partners')} lead={t('pt.lead')} action={<Row2><Purchase label={t('pt.newpo')} look="primary" orders={(d.data?.orders ?? []) as Row[]} suppliers={live} ready={!!d.data} done={d.reload} />{me.can.includes('po.save') && <To href="/staff/transfers?part=reorder">{t('ro.title')}</To>}</Row2>}>
     <Parts base="/staff/partners" on={part} ready={!!d.data} label={t('nav.partners')} items={[{ id: '', label: t('pt.orders') }, ...(reads('supplier') ? [{ id: 'suppliers', label: t('kind.supplier') }] : []), ...(reads('authenticity') ? [{ id: 'authenticity', label: t('kind.authenticity') }] : []), ...(reads('consignment') ? [{ id: 'terms', label: t('kind.consignment') }] : []), ...(d.data?.money ? [{ id: 'bills', label: t('pt.bills'), n: d.data.bills.length }, { id: 'consignment', label: t('pt.consignment') }] : [])]} />
     {part === '' && <Ready of={d} empty={x => !x.orders.length && t('pt.none')}>{x => { const all = x.orders as Row[], open = all.filter(o => o.state === 'open'), shut = all.filter(o => o.state !== 'open'), due = (o: Row) => (o.lines as Row[]).reduce((a, l) => a + Math.max(0, l.ordered - l.received), 0), sum = (f: (o: Row) => number) => open.reduce((a, o) => a + f(o), 0), late = (l: Row) => (l.schedule as Row[]).filter(s => s.left && Date.parse(s.day) + 86400000 < x.now).reduce((a, s) => a + s.left, 0), behind = sum(o => (o.lines as Row[]).reduce((a, l) => a + late(l), 0))
       const one = (o: Row) => <Order key={o.id} o={o} who={who(o.supplier)} money={x.money} now={x.now} skuLabel={pick.skuLabel} due={due(o)} actions={<><Purchase size="sm" label={t('pt.again')} like={o} orders={all} suppliers={live} done={d.reload} />{o.state === 'open' && <Purchase size="sm" label={t('pt.change')} from={o} orders={all} suppliers={(x.suppliers as Row[]).map(s => ({ value: s.id, label: s.name }))} done={d.reload} />}<Act op="po.invoice" size="sm" label={t('pt.invoice')} shapes={{ number: text(64), amount: whole(1), due: dayOf(true) }} hints={{ due: t('pt.bill.due') }} fixed={{ po: o.id }} about={t('pt.invoice.what')} done={d.reload} />{o.state === 'open' && <Act op="po.close" size="sm" look="quiet" label={t('pt.close')} shapes={why} fixed={{ id: o.id }} warn={t('pt.close.what')} done={d.reload} />}</>} />
-      return <><Figures items={[[t('pt.open'), num(open.length)], [t('pt.due'), num(sum(due))], [t('pt.late'), num(behind), behind > 0], ...(x.money ? [[t('pt.worth'), money(sum(o => (o.lines as Row[]).reduce((a, l) => a + Math.max(0, l.ordered - l.received) * l.unit_cost, 0)), me.currency)] as [string, string]] : [])]} />{open.length ? open.map(one) : <Notice tone="good">{t('pt.noopen')}</Notice>}{shut.length > 0 && <Fold label={`${t('pt.shut')} (${num(shut.length)})`}><div className="grid min-w-0 gap-5 sm:col-span-2">{shut.map(one)}</div></Fold>}</> }}</Ready>}
+      return <><Figures items={[[t('pt.open'), num(open.length)], [t('pt.due'), num(sum(due))], [t('pt.late'), num(behind), behind > 0], ...(x.money ? [[t('pt.worth'), money(sum(o => (o.lines as Row[]).reduce((a, l) => a + Math.max(0, l.ordered - l.received) * l.unit_cost, 0)), me.currency)] as [string, string]] : [])]} />{open.length ? open.map(one) : <Notice tone="good">{t('pt.noopen')}</Notice>}{shut.length > 0 && <Fold label={`${t('pt.shut')} (${num(shut.length)})`}><div className="grid min-w-0 gap-5 sm:col-span-2">{shut.map(one)}</div></Fold>}<More of={d.long} /></> }}</Ready>}
     {part === 'suppliers' && <><Notice>{t('pt.supplier')}</Notice><Records kind="supplier" subjects={pick.houses.filter(h => h.kind === 'partner').map(h => ({ value: h.id, label: h.name }))} picks={{ house: pick.house, channels: channelPicks(me.market) }} /></>}
     {part === 'authenticity' && <><Notice>{t('pt.auth')}</Notice><Records kind="authenticity" subjects={lots.options} find={lots.find} /></>}
     {part === 'terms' && <><Notice>{t('pt.terms')}</Notice><Records kind="consignment" subjects={((d.data?.suppliers ?? []) as Row[]).map(s => ({ value: s.id, label: s.name }))} /></>}
