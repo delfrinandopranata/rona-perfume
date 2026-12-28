@@ -138,3 +138,18 @@ test('a code typed wrong comes off its product, and the product it belongs to ca
 })
 
 test('every journal balances and no stock is negative', () => t.balanced())
+
+test('a shipment of many lots travels as one transfer each, is received in one press, and takes nothing that is promised elsewhere', async () => {
+  const w = t.w.ID, a = await lot('S01', 6), b = await lot('S02', 4), go = (rows: object[], o: object = {}) => t.do('ID', 'warehouse', 'transfer.load', { from: w.store, to: w.warehouse, rows, ...o }), at = async (id: string, place: string, bucket: string) => (await t.db.one('SELECT qty FROM stock WHERE lot=? AND location=? AND bucket=?', id, place, bucket))?.qty ?? 0
+  await refuses(go([{ lot: a, qty: 7 }, { lot: b, qty: 1 }]), 'STOCK'); assert.equal(await at(b, w.store, 'available'), 4, 'nothing left when one line could not'); await refuses(go([{ lot: a, qty: 1 }, { lot: a, qty: 1 }]), 'TWICE'); await refuses(go([{ lot: t.w.MY.lot.S01, qty: 1 }]), 'LOT'); await refuses(go([{ lot: a, qty: 1 }], { to: w.store }), 'SAME_LOCATION')
+  await t.do('ID', 'safety', 'lot.hold', { id: b, reason: 'Look' }); await refuses(go([{ lot: a, qty: 1 }, { lot: b, qty: 1 }]), 'LOT_HELD'); await t.do('ID', 'safety', 'lot.release', { id: b, reason: 'Fine' })
+  assert.deepEqual(await go([{ lot: a, qty: 5 }, { lot: b, qty: 4 }]), { lines: 2, units: 9 }); assert.deepEqual([await at(a, w.store, 'available'), await at(a, w.warehouse, 'transit'), await at(b, w.warehouse, 'transit')], [1, 5, 4])
+  const ids = (await t.db.all("SELECT id FROM transfer WHERE lot IN (?,?) AND state='sent' ORDER BY sent", a, b)).map(x => x.id), take = (list: string[], location = w.warehouse) => t.do('ID', 'warehouse', 'transfer.take', { location, ids: list })
+  await refuses(take(ids, w.store), 'TRANSFER'); await refuses(take([ids[0], ids[0]]), 'TWICE'); await t.do('ID', 'safety', 'lot.hold', { id: b, reason: 'Look' }); assert.deepEqual(await take(ids), { lines: 2 }); await refuses(take(ids), 'TRANSFER')
+  assert.deepEqual([await at(a, w.warehouse, 'available'), await at(b, w.warehouse, 'available'), await at(b, w.warehouse, 'quarantine'), await at(a, w.warehouse, 'transit')], [5, 0, 4, 0])
+  const promised = await t.db.one("SELECT a.sku,a.location,l.id lot,s.qty FROM allocation a JOIN lot l ON l.sku=a.sku AND l.state='released' JOIN stock s ON s.lot=l.id AND s.location=a.location AND s.bucket='available' WHERE a.entity=? AND a.exposure>0 AND s.qty>0 LIMIT 1", t.w.MY.entity); assert(promised); await refuses(t.do('MY', 'warehouse', 'transfer.load', { from: promised.location, to: t.w.MY.warehouse, rows: [{ lot: promised.lot, qty: promised.qty }] }), 'ALLOCATED')
+})
+test('a quantity comes from the lots that end first, and one without a date goes last', async () => {
+  const { shares } = await import(['..', 'web/src/staff/stock/shares.ts'].join('/')), lots = [{ id: 'x', free: 5, expiry: null }, { id: 'late', free: 5, expiry: 20 }, { id: 'soon', free: 2, expiry: 10 }]
+  assert.deepEqual(shares(lots, 8).map((l: { id: string; qty: number }) => [l.id, l.qty]), [['soon', 2], ['late', 5], ['x', 1]]); assert.deepEqual(shares(lots, 0), [])
+})
