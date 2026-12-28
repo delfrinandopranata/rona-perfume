@@ -4,6 +4,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- "Ready to sell" leaves out lots that expire within 30 days, because no till sells them. The lot says "Too close to expiry", "Fill up a store" no longer sends it, and "What to buy" no longer counts it as supply.
+- "What to buy" counts the vials in the sets that a store sold, so a store does not run out of parts for its sets.
+
 ## [0.29.0] - 2026-12-28
 
 ### Changed
@@ -21,8 +26,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A payment that somebody asked to send back says that it waits for approval, and its order is named by its number.
 - Marketplace payouts: "Still owed by marketplaces" no longer counts what trade customers owe. Money that a marketplace paid before the parcel left is called "Paid ahead by marketplaces" instead of a negative debt.
 - Margin and Performance count a marketplace fee of an unknown kind once finance has said which fee it is.
-- "Ready to sell" leaves out lots that expire within 30 days, because no till sells them. The lot says "Too close to expiry", "Fill up a store" no longer sends it, and "What to buy" no longer counts it as supply.
-- "What to buy" counts the vials in the sets that a store sold, so a store does not run out of parts for its sets.
 
 ## [0.28.0] - 2026-12-28
 
