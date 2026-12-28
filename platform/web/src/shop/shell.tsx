@@ -73,9 +73,11 @@ export default function ShopShell() {
   useEffect(() => { if (path === '/') go(href({ market: device.loadMarket(kept), lang: current }), true) }, [path])
   useEffect(() => { if (route && path !== '/' && route.lang !== current) setLang(route.lang) }, [route?.lang, path])
   const cat = useLoad<Catalogue>(() => shop.get('catalogue', market) as Promise<Catalogue>, [market])
-  const [bags, setBags] = useState(() => device.loadBaskets(kept)), [groups, setGroups] = useState(() => device.loadSets(kept)), [list, setList] = useState(() => device.loadList(kept)), [keys, setKeys] = useState(() => device.loadKeys(visit, kept)), [stores, setStores] = useState<Partial<Record<Market, string>>>({})
+  const [bags, setBags] = useState(() => device.loadBaskets(kept)), [groups, setGroups] = useState(() => device.loadSets(kept)), [list, setList] = useState(() => device.loadList(kept)), [keys, setKeys] = useState(() => device.loadKeys(visit, kept)), [stores, setStores] = useState(() => device.loadStores(kept))
   const [field, setField] = useState(''), [said, say] = useState<{ text: string; n: number; act?: Act }>({ text: '', n: 0 }), timer = useRef(0), draft = useRef<Record<string, any>>({})
-  useEffect(() => device.saveBaskets(kept, bags), [bags]); useEffect(() => device.saveSets(kept, { ID: fit(bags.ID, groups.ID), MY: fit(bags.MY, groups.MY) }), [bags, groups]); useEffect(() => device.saveList(kept, list), [list])
+  useEffect(() => device.saveBaskets(kept, bags), [bags]); useEffect(() => device.saveSets(kept, { ID: fit(bags.ID, groups.ID), MY: fit(bags.MY, groups.MY) }), [bags, groups]); useEffect(() => device.saveList(kept, list), [list]); useEffect(() => device.saveStores(kept, stores), [stores])
+  // Many people open each scent in its own tab. Without this, the tab used last would write its own bag over the others'.
+  useEffect(() => { const other = (e: StorageEvent) => { if (e.storageArea !== kept || !device.ours(e.key)) return; setBags(device.loadBaskets(kept)); setGroups(device.loadSets(kept)); setList(device.loadList(kept)); setStores(device.loadStores(kept)); setKeys(device.loadKeys(visit, kept)) }; addEventListener('storage', other); return () => removeEventListener('storage', other) }, [])
   const data = cat.data?.market === market ? cat.data : null, scents = useMemo(() => (data ? group(data.items) : []), [data])
   const announce = useCallback((text: string, act?: Act) => { clearTimeout(timer.current); say(x => ({ text, act, n: x.n + 1 })); timer.current = window.setTimeout(hush, act ? 30000 : 8000) }, []), hush = () => say(x => ({ ...x, text: '' }))
   useEffect(() => { if (!said.text) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape') hush() }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [said.text])
@@ -94,7 +96,7 @@ export default function ShopShell() {
   useEffect(() => { document.documentElement.style.scrollPaddingTop = along ? '4rem' : ''; return () => { document.documentElement.style.scrollPaddingTop = '' } }, [along])
   if (path === '/') return null
   const at = { market, lang: route?.lang ?? current }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
-  const store = stores[market] ?? (data ? bestStore(data) : ''), Screen = route ? screens[route.page] : null
+  const store = data ? data.stores.find(x => x.id === stores[market])?.id ?? bestStore(data) : '', Screen = route ? screens[route.page] : null
   const value: Shop | null = data && route ? {
     route, market, currency: data.currency, cat: data, scents, reload: cat.reload, store, storeName: data.stores.find(x => x.id === store)?.name ?? '', setStore: id => setStores(x => ({ ...x, [market]: id })),
     bags, setQty: (sku, qty) => setBags(b => setQty(b, market, sku, qty)), clearBag: () => setBags(b => ({ ...b, [market]: [] })), say: announce, draft, sets: fit(bags[market], groups[market]), setSets: v => setGroups(g => ({ ...g, [market]: v })),
@@ -107,10 +109,10 @@ export default function ShopShell() {
   return <div className="flex min-h-dvh flex-col overflow-x-clip">
     <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-20 focus:bg-paper focus:p-3">{s('skip')}</a>
     {(!data || data.synthetic) && <aside aria-label={s('demo')} className="grid min-h-14 content-center bg-wine px-4 py-2 text-center text-sm text-paper sm:min-h-9">{s('demo')}</aside>}
-    <div data-field={field || undefined} className="bg-(--field) text-(--on) transition-colors duration-700 ease-pour"><header ref={header} className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-4 sm:gap-x-8 pb-2 sm:pb-4 sm:px-8">
+    <div data-field={field || undefined} className="bg-(--field) text-(--on) transition-colors duration-700 ease-pour"><header ref={header} className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-3 max-[22.4rem]:gap-x-1.5 gap-y-1 px-4 pt-4 sm:gap-x-8 pb-2 sm:pb-4 sm:px-8">
       <Link href={to()} className="mr-auto font-display text-3xl leading-11 tracking-[.12em] min-[360px]:text-4xl min-[360px]:tracking-[.18em] text-(--word) lg:mr-0">RONA</Link>
-      <nav aria-label={s('nav_main')} className="order-last -mx-1 flex w-full flex-wrap gap-x-0.5 whitespace-nowrap min-[22.5rem]:flex-nowrap min-[23.4rem]:gap-x-1 lg:order-none lg:mr-auto lg:w-auto lg:gap-x-3">{nav.map(([p, name]) => <Link key={p} href={to(p)} aria-current={route?.page === p ? 'page' : undefined} className="inline-flex min-h-11 items-center px-1 text-sm underline-offset-8 sm:text-[.9375rem] hover:underline aria-[current=page]:font-bold aria-[current=page]:underline sm:px-2">{name}</Link>)}</nav>
-      <div className="flex flex-wrap items-center gap-2">
+      <nav aria-label={s('nav_main')} className="order-last -mx-1 flex w-full flex-wrap gap-x-0.5 whitespace-nowrap min-[22.5rem]:flex-nowrap min-[23.4rem]:gap-x-1 lg:order-none lg:mr-auto lg:w-auto lg:gap-x-3">{nav.map(([p, name]) => <Link key={p} href={to(p)} aria-current={route?.page === p ? 'page' : undefined} className="inline-flex min-h-11 items-center px-1 text-sm max-[22.4rem]:text-[.8125rem] underline-offset-8 sm:text-[.9375rem] hover:underline aria-[current=page]:font-bold aria-[current=page]:underline sm:px-2">{name}</Link>)}</nav>
+      <div className="flex flex-wrap items-center gap-2 max-[22.4rem]:gap-1.5">
         <Choice name={s('country')} short={market === 'ID' ? 'Rp' : 'RM'} value={market} onChange={v => swap(v as Market, at.lang)}><option value="ID">Indonesia, Rp</option><option value="MY">Malaysia, RM</option></Choice>
         <Choice name={s('language')} short={langs[at.lang].code.toUpperCase()} value={at.lang} onChange={v => swap(market, Number(v) as Lang)}>{langs.map(l => <option key={l.code} value={l.lang} lang={l.code}>{l.name}</option>)}</Choice>
         <Button asChild className={along ? 'fixed top-2 right-4 z-10 shadow-lg ring-2 ring-paper sm:right-8' : onField}><Link href={to('bag')} data-along={along || undefined} aria-label={s('bag_n', { n })}>{s('bag')} {n > 0 && <span className="tabular-nums">{n}</span>}</Link></Button>
