@@ -11,7 +11,7 @@ import * as device from '../web/src/shop/lib/device.ts'
 import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
 import { alternates, href, indexable, parse } from '../web/src/shop/lib/route.ts'
-import { near, steps } from '../web/src/shop/lib/near.ts'
+import { near, sameSet, steps } from '../web/src/shop/lib/near.ts'
 import { facets, fromQuery, noFilters, search, slips, toQuery } from '../web/src/shop/lib/search.ts'
 import type { Filters } from '../web/src/shop/lib/search.ts'
 import { copy } from '../web/src/shop/copy.ts'
@@ -54,6 +54,14 @@ test('a returning customer is offered the credit that ends first, and only for a
   const credit = (expires: number, state = 'granted', code: string | null = 'C' + expires) => ({ value: 1, state, expires, code }), of = (...credits: any[]) => ({ credits }) as any
   assert.equal(usable([of(credit(900)), of(credit(500), credit(100))], 200)?.code, 'C500'); assert.equal(usable([of(credit(500, 'redeemed'), credit(500, 'granted', null))], 200), null)
   const id = (own: boolean, kind: string) => all.ID.flatMap(x => x.items).find(i => i.own === own && i.kind === kind)!.id; assert(takesCredit(all.ID, [id(true, 'vial'), id(true, 'bottle')])); assert(!takesCredit(all.ID, [id(true, 'vial'), id(true, 'kit'), id(false, 'partner')]))
+})
+test('three vials that are also a ready-made set are offered as that set, and nothing else is', () => {
+  for (const m of ['ID', 'MY'] as const) {
+    const store = t.w[m].store, vial = (name: string) => all[m].find(x => x.name === name)!.items.find(i => i.kind === 'vial')!, three = ['Bara', 'Pagi', 'Sela'].map(vial), ids = three.map(v => v.id), got = sameSet(all[m], ids, store)!
+    assert.equal(got.kit.kind, 'kit'); assert.equal(got.sum, three.reduce((a, v) => a + v.price, 0)); assert(got.kit.price <= got.sum); assert(sameSet(all[m], [...ids].reverse(), store))
+    for (const no of [[], ids.slice(1), [ids[0]!, ids[0]!, ids[1]!], [...ids.slice(1), got.kit.id], ['gone', ...ids.slice(1)]]) assert.equal(sameSet(all[m], no, store), null); assert.equal(sameSet(all[m], ids, 'another store'), null, 'only a set that is there')
+    const dear = all[m].map(x => (isSet(x) ? { ...x, items: x.items.map(i => ({ ...i, price: got.sum + 1 })) } : x)); assert.equal(sameSet(dear, ids, store), null, 'never for more money')
+  }
 })
 test('R048 the collection sorts by the price its tiles show, and a search still narrows it', () => {
   for (const m of ['ID', 'MY'] as const) { const prices = (sort: 'low' | 'high') => find('', { sort }, m).map(k => all[m].find(x => x.slug === k)!.items[0]!.price), low = prices('low'); assert.deepEqual(low, [...low].sort((a, b) => a - b)); assert.deepEqual(prices('high'), [...low].reverse()) }
