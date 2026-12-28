@@ -15,6 +15,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A refund counts in the month it is paid, in Performance, Margin and the tax file, as it does in the books. Before, a refund asked for on the last day of a month and paid on the first counted in the month before.
 - The tax file of a month names the parcels sent to trade customers that have no tax invoice of their own yet. A new tax document no longer offers parcels that were released and never sent.
 - The books say "Owed by Lazada" instead of "receivable lazada", and the list of months shows "closed" in full.
+- A payout paper below zero can be matched with the bank, together with the later payout that the marketplace took it off. The same goes for a paper that was lowered after its money came in. Before, such a paper stayed open for good.
+- A marketplace's correction of a payout paper from a closed month is booked today and names that month. Before, it was refused.
 
 ## [0.29.0] - 2026-12-28
 

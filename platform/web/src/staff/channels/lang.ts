@@ -390,6 +390,7 @@ export const words: Pack = {
   'st.due': ['Seharusnya', 'Sepatutnya', 'Due'],
   'st.settled': ['Sudah dibayar', 'Sudah dibayar', 'Paid out'],
   'st.left': ['Sisa', 'Baki', 'Left'],
+  'st.less': ['{paper} · {day}, dipotong {amount}', '{paper} · {day}, ditolak {amount}', '{paper} · {day}, {amount} taken off'],
   'st.left.of': ['Sisa {amount}', 'Baki {amount}', '{amount} left'],
   'st.bank.add': ['Tambah mutasi bank', 'Tambah transaksi bank', 'Add a bank line'],
   'st.bank.none': ['Belum ada mutasi bank.', 'Belum ada transaksi bank.', 'No bank lines yet.'],

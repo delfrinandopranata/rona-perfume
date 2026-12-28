@@ -9,6 +9,8 @@ export async function openIssue(c: Ctx, topic: string, ref: string) {
   const id = newId('dc')
   c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT ?1,?2,'issue',?3,'open',1,NULL,?4,NULL,?5,NULL,?6 WHERE NOT EXISTS(SELECT 1 FROM doc WHERE entity=?2 AND kind='issue' AND subject=?3 AND state<>'closed')", id, c.entity, ref, JSON.stringify({ topic, ref, owner: '', outcome: '', due: new Date(c.now + 2 * DAY).toISOString().slice(0, 10) }), c.actor.person, c.now)
 }
+/** What the bank has shown of payout paper `s`: money that arrived, less what a bank line took off for a paper below zero. */
+export const banked = "(COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0)-COALESCE((SELECT sum(amount) FROM bank_offset WHERE target=s.id),0))"
 /** The month a difference belongs to. A row written by an earlier version has no day and goes by the moment it was noticed. */
 export const varianceMonth = "substr(COALESCE(NULLIF(day,''),strftime('%Y-%m-%d',at/1000,'unixepoch')),1,7)"
 export function variance(c: Ctx, kind: string, ref: string, amount: number, note: string, day: string, days = 7) {
