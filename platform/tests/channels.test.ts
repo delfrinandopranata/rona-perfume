@@ -24,6 +24,21 @@ test('R067 a disconnected shop keeps its exposure and the last unit is never pro
   await t.do('ID', 'channels', 'connection.revoke', { id: t.w.ID.conn['shopee-id'], reason: 'Lost access' })
   const kept = (await t.db.one('SELECT exposure FROM allocation WHERE slice=?', pool))!.exposure; assert.equal(kept, 10); await refuses(set('web', 15), 'OVER_ALLOCATED'); await set('web', 14); await refuses(set(pool, 0), 'CONNECTION_PAUSED')
 })
+test('R067 many shares of one shop are saved together or not at all, and each product is written once', async () => {
+  await fresh(); const w = t.w.ID, id = w.conn['shopee-id'], slice = (await conn('ID', 'shopee-id')).pool, load = (rows: Row[], who = 'channels') => t.do('ID', who as any, 'allocation.load', { location: w.store, slice, reason: 'Fair', rows }), view = async () => (await t.view('ID', 'channels', 'shares', { slice, at: w.store }))
+  for (const k of ['S01', 'S02']) await t.do('ID', 'channels', 'listing.save', { connection: id, item: 'L-' + k, title: k, sku: w.sku[k], volume_ul: 30000 })
+  const was = await view(), of = (v: Row, k: string) => v.items.find((x: Row) => x.sku === w.sku[k]), free = of(was, 'S01').free; assert(free > 5); assert.equal(of(was, 'S01').most, free); assert.equal(of(was, 'S01').target, 0)
+  // One line too many refuses the whole list.
+  await refuses(load([{ sku: w.sku.S02, target: 2 }, { sku: w.sku.S01, target: free + 1 }]), 'OVER_ALLOCATED'); assert.equal((await t.db.one('SELECT count(*) n FROM allocation WHERE slice=?', slice))!.n, 0); assert.equal((await t.db.one('SELECT count(*) n FROM outbox'))!.n, 0)
+  await refuses(load([{ sku: w.sku.S01, target: 1 }, { sku: w.sku.S01, target: 2 }]), 'TWICE'); await refuses(load([{ sku: w.sku.P01, target: 1 }]), 'UNMAPPED'); await refuses(load([{ sku: t.w.MY.sku.S01, target: 1 }]), 'SKU'); await refuses(load([{ sku: w.sku.S01, target: 1 }], 'cashier'), 'FORBIDDEN')
+  assert.deepEqual(await load([{ sku: w.sku.S01, target: 4 }, { sku: w.sku.S02, target: 2 }]), { set: 2, live: false }); t.now += 1000; await load([{ sku: w.sku.S01, target: 3 }])
+  const out = await t.db.all("SELECT state,receipt,payload,connection FROM outbox WHERE op='publishAllocation' ORDER BY at,payload"), open = out.filter(x => x.state === 'manual').map(x => JSON.parse(x.payload)); assert.equal(out.length, 3); assert.equal(out.filter(x => x.receipt === 'superseded').length, 1); assert.deepEqual(open.map(x => x.qty).sort(), [2, 3]); assert(out.every(x => x.connection === id))
+  // What another channel holds and the safety stock are no longer on offer here.
+  await t.do('ID', 'channels', 'allocation.set', { sku: w.sku.S01, location: w.store, slice: 'web', target: 2, reason: 'Web' }); await t.do('ID', 'owner', 'setting.save', { key: 'safety_units', value: 1, reason: 'Test' }); const now = await view(); assert.equal(of(now, 'S01').most, free - 3); assert.equal(of(now, 'S01').target, 3)
+  await refuses(load([{ sku: w.sku.S01, target: free - 2 }]), 'OVER_ALLOCATED'); await load([{ sku: w.sku.S01, target: free - 3 }]); assert.equal((await t.view('MY', 'channels', 'shares', { slice, at: w.store })).items.length, 0); await refuses(t.view('ID', 'cashier', 'shares', { slice, at: w.store }), 'FORBIDDEN')
+  // A shop that lets RONA write gets a message for each product, and a paused one refuses the list.
+  await t.do('ID', 'channels', 'connection.revoke', { id, reason: 'Lost access' }); await refuses(load([{ sku: w.sku.S01, target: 0 }]), 'CONNECTION_PAUSED'); await t.balanced(); await fresh()
+})
 test('R068 a timeout reads back before writing again; a stale event cannot reopen a cancelled line', async () => {
   await fresh(); const v = vendor('lazada', 'alpha', 'ID'), id = await live('ID', 'lazada-id'), pool = (await conn('ID', 'lazada-id')).pool
   v.fail = 'after'; await t.do('ID', 'channels', 'allocation.set', { sku: t.w.ID.sku.S01, location: t.w.ID.store, slice: pool, target: 5, reason: 'Test' }); await dispatch(t.env, t.now)

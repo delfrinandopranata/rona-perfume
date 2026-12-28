@@ -169,6 +169,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Waiting work stays on the list.** Marketplace orders that still have to be sent come first, the soonest deadline on top and overdue ones marked; the newest 100 follow. Messages that a shop refused or left unanswered, open returns, and cash shifts that are not sealed stay on their lists however many newer ones exist. Finished returns show the newest 100, not the oldest. The total of unpaid supplier bills counts all of them, also when the list stops at 300. Tests: `platform/tests/long-lists.test.ts`.
 
+**Marketplace stock in one go.** Under Marketplaces, Stock, "Set many products" lists every matched product of one shop with what it may still offer: ready stock, less the safety stock and what other shops hold. One number fills in all of them. `allocation.load` saves up to 300 products together or none, and replaces messages to the shop that were not sent yet. For a shop on files, Needs attention offers the numbers as a CSV and records the ticked ones together; nothing is ticked beforehand. The CSV is a work list, not a vendor upload template.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
