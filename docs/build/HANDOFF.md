@@ -177,6 +177,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **One answer after another.** On the approvals page, and on every list of reviewed records, the next request that waits for the same person opens in the same window once one is answered. Its reason starts empty, so no answer is given by accident. "Decide later" goes on without an answer. The stock counts page holds the oldest 200 and says so when more wait.
 
+**Growth.** Performance shows sales by day, in weeks beyond 62 days, beside the same number of days just before, with the products that sold most and those that fell most. The figures add up as in the report: goods count once they are handed over, on the day of the order. A span over a year has no comparison.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
