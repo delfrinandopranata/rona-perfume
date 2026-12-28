@@ -344,3 +344,15 @@ test('on a phone the start page of a manager keeps the waiting work in sight, an
   const k = await as('warehouse', '/staff'), lot = (await api(k, 'lots')).items.find(l => l.stock.some(s => s.bucket === 'available')), place = lot.stock.find(s => s.bucket === 'available').location; await k.evaluate(async input => { const r = await fetch('/api/v1/staff/do/count.submit', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) }); if (!r.ok) throw Error(await r.text()) }, { location: place, lot: lot.id, counted: 0 });
   const m = await as('manager', '/staff/transfers?part=counts', 'ID', 390); await m.locator('main').getByText(/warehouse · /).first().waitFor();
 })
+test('one shop gets its stock for every product from one list, and the numbers typed into the seller centre are recorded together', async () => {
+  const p = await as('channels', '/staff/channels?tab=stock', 'MY', 390), all = await api(p, 'channels'), shop = all.connections.find(x => x.route === 'shopee-my'), cat = (await api(p, 'catalogue')).items.find(x => x.code === 'S02'), at = '/staff/channels?shop=' + shop.id + '&tab='
+  await post(p, 'staff/do/listing.save', { connection: shop.id, item: 'MANY-2', title: 'Second', sku: cat.id, volume_ul: cat.volume_ul })
+  await p.goto(base + at + 'stock'); await button(p, 'Set many products').click(); const d = dialog(p), boxes = d.getByLabel(/^Quantity asked for:/); await boxes.first().waitFor(); assert.ok(await boxes.count() > 1)
+  await boxes.first().fill('99999'); await d.getByText('More than can be offered').waitFor(); await fill(d, { 'At most for each product': '2' }); await button(d, 'Fill in all').click(); assert.equal(await d.getByText('More than can be offered').count(), 0)
+  const n = (await boxes.evaluateAll(l => l.filter(x => x.value === '2').length)); assert.ok(n > 1); await fill(d, { Reason: 'First share' }); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '-share.png' })
+  await d.getByRole('button', { name: /^Save \d+ products$/ }).click(); await see(p, /stock shares saved/)
+  const asked = async () => (await api(p, 'channels')).outbox.filter(b => b.connection === shop.id && b.op === 'publishAllocation' && b.state === 'manual').length, open = await asked(); assert.ok(open > 1)
+  await p.goto(base + at + 'exceptions'); await button(p, 'Record together').click(); const file = p.waitForEvent('download'); await button(d, 'Download the list').click(); assert.equal((await file).suggestedFilename(), 'rona-stock.csv')
+  const ticks = d.getByRole('checkbox'); assert.equal(await ticks.count(), open); assert.equal(await d.getByRole('checkbox', { checked: true }).count(), 0, 'nothing is confirmed beforehand'); for (let i = 0; i < 2; i++) await ticks.nth(i).check({ force: true })
+  await fill(d, { Evidence: 'Seller centre, 10:00' }); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '-typed.png' }); await button(d, 'Record 2 quantities').click(); await see(p, '2 quantities recorded'); await until(async () => assert.equal(await asked(), open - 2))
+})
