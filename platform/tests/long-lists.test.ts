@@ -3,6 +3,8 @@ import * as pub from '../server/public.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Row } from '../server/core.ts'
+import { registry } from '../server/bus.ts'
+import { auditAreas } from '../server/office.ts'
 import { iso, open, refuses } from './rig.ts'
 
 const ids = (x: Row) => new Set((x.items as Row[]).map(r => r.id as string))
@@ -130,5 +132,22 @@ test('payments to check, the orders of one customer and codes to settle say when
     for (const [who, view, q, list, first, total] of [['finance', 'tenders', {}, 'review', 60, 90], ['care', 'customer', { id: 'cu_many' }, 'orders', 40, 90], ['owner', 'aliases', {}, 'items', 100, 130]] as const) {
       const x = await t.view('ID', who, view, q), full = await t.view('ID', who, view, { ...q, n: '200' }); assert.equal(x[list].length, first, view); assert.equal(x.more, true, view); assert.equal(full[list].length, total, view); assert(!('more' in full), view); assert.deepEqual(full[list].slice(0, first).map((r: Row) => r.id), x[list].map((r: Row) => r.id))
     }
+  } finally { await t.close() }
+})
+test('the audit trail is narrowed by person, work and day, and says how far back it looked', async () => {
+  const t = await open()
+  try {
+    const w = t.w.ID, db = t.db, who = w.who.warehouse.person, H = 3600000
+    for (const op of [...Object.keys(registry), 'staff.grants', 'session.start', 'data.export', 'approval.request']) assert.equal(Object.values(auditAreas).filter(a => a.includes(op.split('.')[0])).length, 1, op)
+    // One entry long ago, then 12,000 of the other market, then today's.
+    const old = t.now - 20 * 24 * H, put = (n: number, from: number, entity: string, person: string, op: string, at: number, step: number) => db.batch([db.q(`WITH RECURSIVE i(x) AS (SELECT 0 UNION ALL SELECT x+1 FROM i WHERE x<${n - 1}) INSERT INTO audit(id,at,entity,person,op,object) SELECT 'az_'||(${from}+x),CAST(?1 AS INTEGER)+x*${step},?2,?3,?4,'thing' FROM i`, at, entity, person, op)])
+    const first = (await db.one('SELECT min(at) at FROM audit'))!.at as number; assert(first > old, 'the seed is newer')
+    const base = t.now + 24 * H; await put(1, 0, w.entity, 'pr_rare', 'price.set', base, 1); await put(12000, 1, t.w.MY.entity, 'pr_busy', 'order.create', base + 20 * H, 1000); await put(70, 13000, w.entity, who, 'lot.hold', base + 40 * H, 1000); t.now = base + 50 * H
+    const see = (p: Record<string, string>) => t.view('ID', 'owner', 'audit', p), top = await see({ person: who, area: 'stock' }); assert.equal(top.items.length, 60); assert(top.items.every((x: Row) => x.person === who && x.op === 'lot.hold')); assert(top.people.some((x: Row) => x.id === who && x.name))
+    const rest = await see({ person: who, area: 'stock', before: String(top.next) }); assert.equal(rest.items.filter((x: Row) => x.object === 'thing').length, 10)
+    // A rare person takes several steps, each of them bounded and honest about where it stopped.
+    let steps = 0, x = await see({ person: 'pr_rare' }); assert.equal(x.items.length, 0); assert(x.looked && x.next); while (!x.items.length && x.next) { x = await see({ person: 'pr_rare', before: String(x.next) }); assert(++steps < 5) } assert.equal(x.items[0].op, 'price.set'); assert.equal(steps, 2)
+    const day = iso(base + 7 * H), upto = await see({ until: day }); assert.equal(upto.items[0].person, 'pr_rare', 'the last entry of that day, not of a later one'); assert(upto.items.every((y: Row) => y.at < Date.parse(day) + 17 * H)); assert.equal((await see({ until: '2020-01-01' })).items.length, 0); assert((await see({ until: 'soon' })).items.length > 0)
+    assert.equal((await see({ object: 'thing', person: 'pr_rare' })).items.length, 1); assert.equal((await see({ object: 'thing', area: 'finance' })).items.length, 0); assert.equal((await see({ person: 'pr_busy' })).items.length, 0, 'the other market stays out')
   } finally { await t.close() }
 })
