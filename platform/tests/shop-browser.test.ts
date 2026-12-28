@@ -141,6 +141,19 @@ test('visit times can be narrowed to one store', { skip }, async () => {
   await page.goto(`${x.base}/my/en/visit`); await ready(page); const times = page.locator('main input[type=radio]'); await times.first().waitFor(); assert.equal(await times.count(), 3); await times.first().check()
   await page.getByLabel(s('store'), { exact: true }).selectOption('Store B'); assert.equal(await times.count(), 2); assert.equal(await page.locator('main input[type=radio]:checked').count(), 0); await sound(page, 'visit-stores@390'); assert.deepEqual(wrong, []); await ctx.close()
 })
+test('visit times stand under their day, a phone starts with three days, and the chosen time is repeated beside the button', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(390), s = say(2), first = Date.UTC(2031, 0, 6, 2); await page.route('**/slots?*', r => r.fulfill({ json: { items: Array.from({ length: 10 }, (_, i) => ({ id: 's' + i, service: i === 9 ? 'refill' : 'consultation', starts: first + Math.floor(i / 2) * 86400000 + i % 2 * 3600000, langs: '2', store: 'Store A', tz: 'Asia/Jakarta', free: 1 })) } }))
+  await page.goto(`${x.base}/id/en/visit`); await ready(page); const times = page.locator('main input[type=radio]'), days = page.locator('#visit-times [role=group]'); await times.first().waitFor(); assert.equal(await days.count(), 3); assert.equal(await times.count(), 6)
+  await page.getByRole('button', { name: s('more_go') }).click(); assert.equal(await days.count(), 5); const monday = page.getByRole('group', { name: /^Monday/ }); assert.equal(await monday.getByRole('radio').count(), 2); await monday.getByRole('radio', { name: /^10:00/ }).check(); await page.getByText(/^Monday,? 6 Jan, 10:00, Store A$/).waitFor()
+  await page.keyboard.press('ArrowDown'); await page.getByText(/^Tuesday,? 7 Jan, 09:00, Store A$/).waitFor(); await sound(page, 'visit-days@390'); assert.deepEqual(wrong, []); await ctx.close()
+})
+test('an opened gift stands on the colour of what is inside, and a partner scent keeps a small picture', { skip }, async () => {
+  const { ctx, page, wrong } = await visit(320, 640), s = say(0); let items = [{ name: 'Pagi', qty: 1 }, { name: 'Bara', qty: 2 }, { name: 'Sela', qty: 1 }]
+  await page.route('**/shop/gift', r => r.fulfill({ json: { store: 'Senopati', message: 'Salam', recipient: 'Ayu', ready: false, fulfil: 'delivery', address: 'given', open: false, state: 'preparing', items } }))
+  const open = async () => { await page.goto(`${x.base}/id/id/gift`); await ready(page); await page.getByLabel(s('gf_code')).fill('ABCD'); await page.getByRole('button', { name: s('gf_open'), exact: true }).click(); await page.getByText('Salam').waitFor() }, ground = () => page.locator('main section[data-field]').first().getAttribute('data-field')
+  await open(); assert.equal(await ground(), 'fresh'); assert.equal(await page.locator('main li img[alt]:not([alt=""])').count(), 3); await sound(page, 'gift-three@320')
+  items = [{ name: 'Ember 04', qty: 1 }]; await open(); assert.equal(await ground(), 'house'); assert.equal(await page.locator('main li img').count(), 0, 'no Rona bottle for a partner scent'); await sound(page, 'gift-partner@320'); assert.deepEqual(wrong, []); await ctx.close()
+})
 test('book, find and cancel a store visit in each language', { skip }, async () => {
   for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1440], ['MY', 'my/en', 2, 390]] as const) {
     const { ctx, page, wrong } = await visit(width), s = say(l), button = (name: string) => page.getByRole('button', { name, exact: true }); await page.goto(`${x.base}/${code}/visit`); await ready(page); await button(s('vi_book')).click(); await page.getByText(s('vi_need_slot')).waitFor(); await page.getByText(s('vi_need_name')).waitFor(); await sound(page, `${code}-visit-error@${width}`)
