@@ -362,6 +362,42 @@ define({
       c.add("INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,n,location,'quarantine',location,'available','release',lot,?,? FROM (SELECT s.entity,s.lot,s.location,s.qty-COALESCE((SELECT sum(r.qty) FROM rma r WHERE r.entity=s.entity AND r.lot=s.lot AND r.state='received' AND EXISTS(SELECT 1 FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' AND m.to_loc=s.location)),0) n FROM stock s WHERE s.entity=? AND s.lot=? AND s.bucket='quarantine') WHERE n>0", c.actor.person, c.now, c.entity, l.id)
     }
   },
+  // One supplier paper often covers a whole delivery. Each lot still gets a record of its own, so that one of them can be stopped alone later.
+  'lots.vouch': {
+    roles: ['warehouse', 'buyer'], input: { lots: list(id, 100, 1), data: v => v },
+    async run(c, i) {
+      const k = kinds.authenticity, data = obj(k.fields)(i.data, 'data'), ids = JSON.stringify(i.lots); need(new Set(i.lots).size === i.lots.length, 'TWICE')
+      const ok = "(SELECT count(*) FROM json_each(?2) x JOIN lot l ON l.id=x.value WHERE l.entity=?1 AND l.state='quarantine' AND l.ownership<>'own' AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=l.entity AND d.subject=l.id AND d.kind='authenticity' AND d.state IN ('draft','review','approved','suspended')))=?3"
+      need((await c.db.one(`SELECT ${ok} ok`, c.entity, ids, i.lots.length))!.ok, 'LOTS_CHANGED'); c.guard('LOTS_CHANGED', ok, c.entity, ids, i.lots.length)
+      const rows = JSON.stringify(i.lots.map((l: string) => [newId('dc'), l])), body = JSON.stringify(data); c.object = i.lots[0]
+      c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT json_extract(value,'$[0]'),?1,'authenticity',json_extract(value,'$[1]'),'review',1,NULL,?2,NULL,?3,NULL,CAST(?4 AS INTEGER) FROM json_each(?5)", c.entity, body, c.actor.person, c.now, rows)
+      for (const [state, note] of [['draft', 'created'], ['review', 'one paper for the delivery']]) c.add("INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT json_extract(value,'$[0]'),1,?1,?2,?3,?4,CAST(?5 AS INTEGER) FROM json_each(?6)", state, body, c.actor.person, note, c.now, rows)
+      return { lots: i.lots.length }
+    }
+  },
+  // The second person reads that paper once. It is approved only for lots whose record says exactly the same, and every check of a single release still holds.
+  'lots.clear': {
+    roles: ['safety'], input: { lots: list(obj({ id, rev: int(), doc: id, doc_rev: int() }), 100, 1), reason: s() },
+    async run(c, i) {
+      const body = JSON.stringify(i.lots), k = kinds.authenticity; need(new Set(i.lots.map((l: Row) => l.id)).size === i.lots.length, 'TWICE')
+      const from = "FROM json_each(?2) x JOIN lot l ON l.id=json_extract(x.value,'$.id') AND l.entity=?1 AND l.state='quarantine' AND l.ownership<>'own' AND l.rev=json_extract(x.value,'$.rev') JOIN doc d ON d.id=json_extract(x.value,'$.doc') AND d.entity=l.entity AND d.subject=l.id AND d.kind='authenticity' AND d.state='review' AND d.rev=json_extract(x.value,'$.doc_rev')"
+      const docs = await c.db.all(`SELECT d.id,d.data,d.editor ${from}`, c.entity, body); need(docs.length === i.lots.length, 'LOTS_CHANGED'); need(docs.every(d => d.data === docs[0].data), 'PAPERS_DIFFER'); need(docs.every(d => d.editor !== c.actor.person), 'SELF_APPROVAL', 403)
+      const p = k.check?.(JSON.parse(docs[0].data), 'approved'); need(!p, p!); c.object = i.lots[0].id
+      c.guard('LOTS_CHANGED', `(SELECT count(*) ${from})=?3`, c.entity, body, i.lots.length)
+      c.guard('RECEIVED_BY_REVIEWER', "NOT EXISTS(SELECT 1 FROM json_each(?2) x JOIN movement m ON m.entity=?1 AND m.lot=json_extract(x.value,'$.id') WHERE m.reason='receive' AND m.person=?3)", c.entity, body, c.actor.person)
+      const mine = "id IN (SELECT json_extract(value,'$.doc') FROM json_each(?1))"
+      c.add(`UPDATE doc SET state='approved',reviewer=?2,updated=CAST(?3 AS INTEGER),live_rev=rev WHERE ${mine}`, body, c.actor.person, c.now)
+      c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,'approved',data,?2,?3,CAST(?4 AS INTEGER) FROM doc WHERE ${mine}`, body, c.actor.person, i.reason, c.now)
+      // Whatever was approved for one of these lots before gives way to the record read now.
+      const old = "FROM json_each(?1) x JOIN doc o ON o.entity=?2 AND o.subject=json_extract(x.value,'$.id') AND o.kind='authenticity' AND o.state='approved' AND o.id<>json_extract(x.value,'$.doc')"
+      c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT o.id,o.rev,'retired',o.data,?3,'replaced by '||json_extract(x.value,'$.doc'),CAST(?4 AS INTEGER) ${old}`, body, c.entity, c.actor.person, c.now)
+      c.add(`UPDATE doc SET state='retired',live_rev=NULL,updated=CAST(?3 AS INTEGER) WHERE id IN (SELECT o.id ${old})`, body, c.entity, c.now)
+      const lots = "(SELECT json_extract(value,'$.id') FROM json_each(?1))"
+      c.add(`UPDATE lot SET state='released',rev=rev+1 WHERE id IN ${lots}`, body)
+      c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,n,location,'quarantine',location,'available','release',lot,?2,CAST(?3 AS INTEGER) FROM (SELECT s.entity,s.lot,s.location,s.qty-COALESCE((SELECT sum(r.qty) FROM rma r WHERE r.entity=s.entity AND r.lot=s.lot AND r.state='received' AND EXISTS(SELECT 1 FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' AND m.to_loc=s.location)),0) n FROM stock s WHERE s.entity=?4 AND s.lot IN ${lots} AND s.bucket='quarantine') WHERE n>0`, body, c.actor.person, c.now, c.entity)
+      return { lots: i.lots.length }
+    }
+  },
   'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='held',rev=rev+1 WHERE id=?", l.id).add("INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,qty,location,'available',location,'quarantine','hold',lot,?,? FROM stock WHERE entity=? AND lot=? AND bucket='available' AND qty>0", c.actor.person, c.now, c.entity, l.id) } },
   'lot.reject': { roles: ['safety', 'buyer'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='rejected',rev=rev+1 WHERE id=?", l.id) } },
   'stock.move': {

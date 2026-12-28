@@ -161,6 +161,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Receiving** takes a packing list for one purchase order (`lot.load`, 300 lots a request). Each lot gets the same movements and journal as a single receipt. Two cartons of one lot are added up, more than the order waits for is refused, and everything goes to quarantine.
 
+**Releasing a delivery.** Partner lots of one order can share one authenticity paper (`lots.vouch`, 100 at most); each still gets a record of its own. Safety reads it once and releases them together (`lots.clear`), only when the papers say exactly the same. Self-approval, received-by-reviewer and stale checks are the same as for one lot. Rona's own batches keep a file each, because retention samples and quality results belong to one batch.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
