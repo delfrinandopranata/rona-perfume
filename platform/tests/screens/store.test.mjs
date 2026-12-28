@@ -173,6 +173,16 @@ test('a whole product list is matched by our code and the size', async () => {
   await button(d, 'Bring in a product list').click(); await see(d, '1 matched, 1 to review, 0 unchanged.'); await see(d, 'The size differs from ours.')
   assert.deepEqual((await api(p, 'channels')).listings.filter(x => x.item.startsWith('PL-')).map(x => [x.item, x.state]).sort(), [['PL-1', 'mapped'], ['PL-2', 'review']])
 })
+test('the payments behind one bank line are ticked from the provider\'s report', async () => {
+  const f = await as('finance', '/staff/payments?part=bank', 'ID', 360), two = [['tn_x1', 'QR-7001', 50000], ['tn_x2', 'QR-7002', 80000]].map(([id, reference, amount]) => ({ id, reference, amount, kind: 'qris', day: '2026-12-24' })), sum = two.reduce((a, x) => a + x.amount, 0)
+  // The server side is tested with 200 payments; here the page gets two that wait.
+  await f.route('**/api/v1/staff/tenders*', async r => { const x = await r.fetch(), body = await x.json(); await r.fulfill({ response: x, json: { ...body, unbanked: [...body.unbanked, ...two] } }) }); await f.reload()
+  await button(f, 'Add bank lines').click(); let d = dialog(f); await fill(d, { Account: 'main', Lines: `2026-12-24; SETTLE-DAY; ${sum - 700}` }); await button(d, 'Add bank lines').click(); await d.waitFor({ state: 'detached' })
+  await f.locator('main tr').filter({ hasText: 'SETTLE-DAY' }).getByRole('button').last().click(); d = dialog(f); await d.getByText("Tick them from the provider's report").click()
+  await d.locator('input[type=file]').setInputFiles({ name: 'settle.csv', mimeType: 'text/csv', buffer: Buffer.from('Reference,Amount,Fee\n' + two.map(x => `${x.reference},"${x.amount}",350`).join('\n') + '\nNOT-OURS,1000,1\n') })
+  await see(d, '2 payments ticked'); await see(d, 'No waiting payment has the reference: NOT-OURS'); assert.equal(await d.locator('fieldset input:checked').count(), 2); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0); if (process.env.SHOTS) await f.screenshot({ path: process.env.SHOTS + '/paid.png' })
+  await d.locator('label').filter({ hasText: /fee/i }).last().waitFor(); await f.unroute('**/api/v1/staff/tenders*')
+})
 /** Payment seen in the bank, then every lot scanned: pack, lot label, seal, leak. */
 async function payAndPick(order) {
   const m = await as('manager', '/staff/orders/' + order.id, 'MY'); await button(m, 'Record payment').click(); await fill(dialog(m), { Kind: 'Bank transfer', Evidence: 'Seen in the bank or provider app', Reference: 'TRF-' + order.id.slice(-6) }); await button(dialog(m), 'Record payment').click(); await m.locator('header').getByText('paid', { exact: true }).waitFor()

@@ -280,16 +280,18 @@ define({
     }
   },
   'bank.match': {
-    roles: ['finance'], wide: true, input: { bank: id, targets: list(obj({ kind: oneOf('statement', 'tender'), id, amount: int(1) }), 60), fee: opt(int(), 0), note: opt(s(200), '') },
+    roles: ['finance'], wide: true, input: { bank: id, targets: list(obj({ kind: oneOf('statement', 'tender'), id, amount: int(1) }), 500), fee: opt(int(), 0), note: opt(s(200), '') },
     async run(c, i) {
       const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), acc: Record<string, number> = {}; let sum = 0
       need(!i.fee || i.note, 'NOTE', 400)
       // Money the bank took has no payment behind it. It is a stated charge, never a guess.
       need(i.targets.length || b.amount < 0, 'TARGET', 400)
-      for (const t of i.targets) {
-        const x = t.kind === 'statement' ? await c.db.must('TARGET', "SELECT net amount,'marketplace' kind FROM statement WHERE id=? AND entity=? AND state='current'", t.id, c.entity) : await c.db.must('TARGET', "SELECT amount,kind FROM tender WHERE id=? AND entity=? AND state='confirmed' AND kind NOT IN ('cash','gift_value')", t.id, c.entity)
-        c.add('INSERT INTO bank_match(bank,kind,target,amount) VALUES(?,?,?,?)', b.id, t.kind, t.id, t.amount); c.guard('OVER_MATCHED', '(SELECT sum(amount) FROM bank_match WHERE kind=? AND target=?)<=?', t.kind, t.id, x.amount); acc['clearing:' + x.kind] = (acc['clearing:' + x.kind] ?? 0) - t.amount; sum += t.amount
-      }
+      // A day of QRIS sales can stand behind one line, so all payments are read and written together.
+      need(new Set(i.targets.map((t: Row) => t.kind + t.id)).size === i.targets.length, 'TWICE', 400); const all = JSON.stringify(i.targets)
+      const known = new Map((await c.db.all(`SELECT 'statement' of,s.id,s.net amount,'marketplace' kind FROM json_each(?2) v CROSS JOIN statement s ON s.id=v.value->>'id' WHERE v.value->>'kind'='statement' AND s.entity=?1 AND s.state='current'
+        UNION ALL SELECT 'tender',t.id,t.amount,t.kind FROM json_each(?2) v CROSS JOIN tender t ON t.id=v.value->>'id' WHERE v.value->>'kind'='tender' AND t.entity=?1 AND t.state='confirmed' AND t.kind NOT IN ('cash','gift_value')`, c.entity, all)).map(x => [x.of + x.id, x]))
+      for (const t of i.targets) { const x = known.get(t.kind + t.id); need(x, 'TARGET', 404); t.whole = x.amount; acc['clearing:' + x.kind] = (acc['clearing:' + x.kind] ?? 0) - t.amount; sum += t.amount }
+      if (i.targets.length) { c.add("INSERT INTO bank_match(bank,kind,target,amount) SELECT ?1,value->>'kind',value->>'id',value->>'amount' FROM json_each(?2)", b.id, all); c.guard('OVER_MATCHED', "NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE (SELECT sum(m.amount) FROM bank_match m WHERE m.kind=v.value->>'kind' AND m.target=v.value->>'id')>v.value->>'whole')", JSON.stringify(i.targets)) }
       const gap = sum - i.fee - b.amount
       // An unexplained gap keeps the bank line open.
       need(!gap, 'BANK_DIFFERENCE', 409, { difference: gap })
