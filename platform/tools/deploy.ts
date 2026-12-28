@@ -3,12 +3,17 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { cli, version as number } from '../../tools/cli.ts'
 import { secret } from '../server/core.ts'
 import { cloud, refuse, release, wranglerEnv } from './cloud.ts'
 import { parse } from './gate.ts'
 import { invite } from './owner.ts'
 import { quote, syntheticSql } from './synthetic.ts'
 
+cli({
+  about: 'Publishes the fictional test site to Cloudflare Free, after it has proven that the account costs nothing.', examples: ['npm run platform:build && npm run platform:rehearse && npm run platform:deploy'], usage: ['node platform/tools/deploy.ts'],
+  notes: ['It changes the live site: new tables first, then the Worker rona. It never prints a key or an invitation.', 'It needs a computer where `npx wrangler login` was done, or Cloudflare’s own build machine.', 'Exit code 1: nothing was published, or the look at the live site failed. The text says which.']
+})
 const platform = join(import.meta.dirname, '..'), root = join(platform, '..'), proof = join(root, 'proof'), config = join(platform, 'wrangler.jsonc'), name = 'rona-synthetic', site = 'rona'
 const say = (s: string) => console.log(s)
 const wrangler = (args: string[], input?: string) => execFileSync('npx', ['wrangler', ...args], { cwd: platform, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], env: wranglerEnv(process.env) as NodeJS.ProcessEnv, maxBuffer: 64e6 })
@@ -35,7 +40,7 @@ const c = parse(String(readFileSync(join(platform, 'wrangler.example.jsonc'))));
 // The second database for old records is a person's decision. It is used when it exists and never created here.
 const far = list().find(d => d.name === name + '-archive'); if (far) c.d1_databases.push({ binding: 'ARCHIVE', database_name: far.name, database_id: far.uuid, migrations_dir: 'archive' })
 let revision = 'local'; try { revision = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() } catch { revision = process.env.WORKERS_CI_COMMIT_SHA?.slice(0, 7) ?? revision }
-const version = release(JSON.parse(String(readFileSync(join(root, 'package.json')))).version, revision)
+const version = release(number(), revision)
 c.vars.VERSION = version; writeFileSync(config, JSON.stringify(c, null, 2)); say('✓ Database ready')
 
 // 3. Build and gate.

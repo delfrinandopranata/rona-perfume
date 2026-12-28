@@ -36,7 +36,7 @@ With `npm run`, flags follow two dashes: `npm run platform:gate -- --json`.
 | 1 | The tool ran and failed, or the check found something |
 | 2 | The call was wrong. Nothing was done |
 
-`platform/tools/deploy.ts` does not read flags yet, so it answers neither `--help` nor `--version`. Calling it starts a deployment.
+`platform/tools/deploy.ts` takes no flags of its own. Without `--help` or `--version` it starts a deployment at once.
 
 ## Rules for a tool
 

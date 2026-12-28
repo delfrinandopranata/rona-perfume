@@ -6,12 +6,16 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
-- Every command line tool except the deployment answers `--help` and `--version`. The gate, the budget and the standards check answer as JSON with `--json`.
+- Every command line tool answers `--help` and `--version`. The gate, the budget and the standards check answer as JSON with `--json`.
 - A public roadmap, a changelog, contribution rules, a code of conduct, draft company policies and an index of all docs.
 - `npm run roadmap` and `npm run standards`.
 
+- A visit, a return and a review that are sent with something missing list what is missing above the form, and each line leads to its field.
+
 ### Changed
 
+- Every link and button in the shop is large enough for a finger, 44 by 44.
+- The health address shows the version number with the revision, such as `0.28.0+a1b2cda`.
 - The tools refuse an unknown flag or a wrong call with exit code 2 and say what is missing. Before, most ignored it, and `owner.ts` and `begin.ts` ended with 1.
 - A staff form that is sent with gaps lists every missing answer above, and each one leads to its field.
 

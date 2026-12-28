@@ -27,15 +27,15 @@ The last column says how Rona checks an item today:
 | Zoom is not switched off | 1.4.4 | axe |
 | Landmarks mark the important regions | 4.1.2 | review |
 | The content flows in a line | 2.4.3 | review. The order on the page is the order that is seen |
-| No `autofocus` | 2.4.3 | review. The only use is a field in a window that the person has just opened |
+| No `autofocus` | 2.4.3 | test on every shop page. In the staff area: review. The only use is a field in a window that the person has just opened |
 | A session can be extended | 2.2.1 | test. A sign-in that runs out covers the page and gives the form back afterwards |
-| No tooltips from `title` | 4.1.2 | review |
+| No tooltips from `title` | 4.1.2 | test on every shop page. In the staff area: review |
 
 ## Keyboard
 
 | Check | WCAG | In Rona |
 |---|---|---|
-| Focus is visible | 2.4.7 | review |
+| Focus is visible | 2.4.7 | test in the shop, at every stop of a purchase by keyboard (`platform/tests/shop-reach.test.ts`). In the staff area: review |
 | Focus order matches the layout | 1.3.2 | review |
 | Nothing invisible takes the focus | 2.4.3 | axe in part, review |
 
@@ -53,9 +53,9 @@ The last column says how Rona checks an item today:
 | Check | WCAG | In Rona |
 |---|---|---|
 | Headings introduce content | 2.4.6 | review |
-| One `h1` for each page | 2.4.6 | review |
+| One `h1` for each page | 2.4.6 | test on every shop page. In the staff area: review |
 | Headings follow a logical order | 2.4.6 | review |
-| No level is skipped | 2.4.6 | review |
+| No level is skipped | 2.4.6 | test on every shop page. In the staff area: review |
 | Lists use `ol`, `ul` or `dl` | 1.3.1 | axe checks their structure. Their use: review |
 
 ## Controls
@@ -83,8 +83,8 @@ The last column says how Rona checks an item today:
 |---|---|---|
 | Every field has a label | 3.2.2 | axe |
 | Groups use `fieldset` and `legend` | 1.3.1 | review |
-| Fields use `autocomplete` | 1.3.5 | axe checks the values. Their use: review |
-| Mistakes are listed after sending | 3.3.1 | test. A staff form goes to the first gap and lists all of them above, each leading to its field |
+| Fields use `autocomplete` | 1.3.5 | axe checks the values. Their use: test on every shop page, review in the staff area |
+| Mistakes are listed after sending | 3.3.1 | test. A form with more than one gap lists them above, each leading to its field, in the shop and in the staff area |
 | A mistake is tied to its field | 3.3.1 | review. The shared `Field` and `Fields` of the staff area do it, for tick boxes and groups too |
 | Error, warning and success never rest on colour alone | 1.4.1 | review. Every state has words |
 
@@ -124,9 +124,9 @@ The last column says how Rona checks an item today:
 
 | Check | WCAG | In Rona |
 |---|---|---|
-| Works in any orientation | 1.3.4 | test on three staff pages. **open** in the shop. Nothing locks it |
+| Works in any orientation | 1.3.4 | test on every shop page and three staff pages. Nothing locks it |
 | No horizontal scrolling | 1.4.10 | test, on every page above |
-| Buttons and icons are easy to press | 2.5.5 | axe and test for the smallest size. Full finger width is tested for five counter jobs |
+| Buttons and icons are easy to press | 2.5.5 | axe and test for the smallest size. Full finger width, 44 by 44, is tested on every shop page and for five counter jobs. A link inside a sentence may be lower |
 | Room between controls for scrolling | 2.4.1 | review |
 
 ## Not proven by any of this
