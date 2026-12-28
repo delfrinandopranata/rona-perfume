@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-28
+
 ### Fixed
 
 - "Ready to sell" leaves out lots that expire within 30 days, because no till sells them. The lot says "Too close to expiry", "Fill up a store" no longer sends it, and "What to buy" no longer counts it as supply.
