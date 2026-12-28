@@ -11,7 +11,7 @@ import { freeUnits, releaseReasons } from './policy.ts'
 import { storeViews, whereabouts } from './store-views.ts'
 import { resolveScan } from './commands/sales.ts'
 import { giftValueCode, tillGift } from './gift-value.ts'
-import { priceQuote } from './policy.ts'
+import { priceQuote, stages } from './policy.ts'
 import { office } from './office.ts'
 import { asTable, markOf, pastLines, withPast } from './archive.ts'
 import { isMonth, marketDay, outgoing } from './commands/finance.ts'
@@ -92,7 +92,7 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
     (SELECT name FROM location WHERE id=k.value AND entity=?1),(SELECT code FROM lot WHERE id=k.value AND entity=?1),
     (SELECT 'route:'||route||':'||shop FROM connection WHERE id=k.value AND entity=?1),(SELECT name FROM house WHERE id=k.value AND entity=?1),(SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=k.value AND entity=?1 AND kind='supplier'),
     (SELECT t.name||' · '||x.day FROM shift x JOIN till t ON t.id=x.till WHERE x.id=k.value AND x.entity=?1),(SELECT name FROM customer WHERE id=k.value AND entity=?1 AND ?4 AND name<>'')) name FROM json_each(?2) k`, c.entity, JSON.stringify(keys), at && JSON.stringify(at), c.has('care', 'manager') ? 1 : 0)).filter(x => x.name).map(x => [x.id, x.name]))
-  const was = async (a: Row) => a.op === 'price.set' && a.state === 'pending' ? { was: (await c.db.one("SELECT amount FROM price WHERE entity=? AND sku=? AND location IN ('*',?) AND channel IN ('*',?) AND state='approved' AND starts<=? AND (ends IS NULL OR ends>?) ORDER BY (location<>'*')+(channel<>'*') DESC,starts DESC LIMIT 1", c.entity, a.summary.sku, a.summary.location ?? '*', a.summary.channel ?? '*', c.now, c.now))?.amount ?? null } : {}
+  const was = async (a: Row) => a.op === 'price.set' && a.state === 'pending' ? { was: (await c.db.one("SELECT amount FROM price WHERE entity=? AND sku=? AND location IN ('*',?) AND channel IN ('*',?) AND state='approved' AND starts<=? AND (ends IS NULL OR ends>?) ORDER BY (location<>'*')*2+(channel<>'*') DESC,starts DESC,id DESC LIMIT 1", c.entity, a.summary.sku, a.summary.location ?? '*', a.summary.channel ?? '*', c.now, c.now))?.amount ?? null } : {}
   return Promise.all(rows.map(async a => ({ ...a, ...await was(a), names: Object.fromEntries(own(a).filter(v => v in names).map(v => [v, names[v]])) })))
 }
 /** What this person's commands reach, so a screen never offers a step that is then refused. `at` names the stores of a command that is limited to some, `company` the ones that need the role for the whole company. */
@@ -273,8 +273,6 @@ export const views: Record<string, View> = {
     }
   }
 }
-/** Where each price stands: sold at now, waiting for its first day, or over because it ended or a later one for the same place and channel took its turn. Newest start first. */
-function stages(rows: Row[], now: number) { const seen = new Set<string>(); return rows.map((r): Row => { if (r.state !== 'approved') return r; const key = r.location + '|' + r.channel, on = r.starts <= now && (r.ends === null || r.ends > now), stage = r.starts > now ? 'later' : on && !seen.has(key) ? 'now' : 'over'; if (on) seen.add(key); return { ...r, stage } }) }
 async function margin(c: Ctx, sku: string) {
   const lot = await c.db.one("SELECT unit_cost FROM lot WHERE entity=? AND sku=? AND state<>'rejected' ORDER BY received_at DESC LIMIT 1", c.entity, sku), out: Row[] = []
   const rows = stages(await c.db.all("SELECT location,channel,amount,starts,ends,state FROM price WHERE entity=?1 AND sku=?2 AND state='approved' AND starts<=?3 AND (ends IS NULL OR ends>?3) ORDER BY starts DESC,id DESC", c.entity, sku, c.now), c.now)

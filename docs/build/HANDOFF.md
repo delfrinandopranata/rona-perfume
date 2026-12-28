@@ -22,11 +22,21 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 - A pull request from a copy of the repository is checked but never merged by itself. A change to the workflow file itself merges like any other, so read it with care.
 - Merging publishes nothing. `npm run platform:deploy` stays a separate step.
 
+## Safari
+
+`.github/workflows/safari.yml` opens 39 staff pages as an iPhone in Safari's engine on each pull request and makes one sale at the till. It does not hold up the merge. The steps are in `platform/tests/flows/staff.yaml`, for the owner's own tool open-simulator. By hand, on a machine that has the engine:
+
+    openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/tls/key.pem -out /tmp/tls/cert.pem -days 2 -subj /CN=localhost
+    npm run platform:build && TLS=/tmp/tls PORT=5443 node platform/tools/dev.ts --dist
+    npx -y github:delfrinandopranata/open-simulator#v1 run platform/tests/flows/staff.yaml
+
+Add `--engine chromium` where Safari's engine can't be installed. The sale opens the till, so start the server again before a second run. The engine is not the whole of an iPhone: the camera, the Home Screen and printing still need a real one.
+
 ## Store limits
 
 A role held for one store reads and changes only that store. A command says so in one of three ways: `place` names the store, `c.at(...)` checks it inside, or `wide` asks for a role held for the whole company (`'asker'` lets the second person come from one store). A view uses `wide`, `within` or `scoped`. Two exceptions are deliberate: customers may bring goods back to any store, and a manager of one store may stop all sales in an emergency but not start them again. `tests/acceptance/server/scope.test.ts` and `acts.test.ts` try every read and every action as staff of another store, so a new one without a limit fails there.
 
-Waiting for the test site: everything from pull request 40 on, with migration 0036. The site's health address names the revision it runs. `npm run platform:deploy` applies every missing migration. The next free migration number is 0037.
+The test site gets each round after its merge. Its health address names the revision it runs. `npm run platform:deploy` applies every missing migration. The next free migration number is 0038.
 
 ## Conventions
 
@@ -205,7 +215,7 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Empty lists.** An empty list names what is missing (`none.*` in `web/src/staff/office/lang.ts`). A list that is empty because of a choice above it says how many records that choice hides. Use the plain `none` only inside a detail that already has its own heading. The state of the marketplace shops on Today shows only to roles that can open the marketplace page.
 
-**Which price counts.** The `sku` view gives each approved price a `stage`: `now`, `later` or `over`. A price is over when it ended or a later one for the same place and channel started. Only prices in use have a margin line.
+**Which price counts.** The `sku` view gives each approved price a `stage`: `now`, `later` or `over`. A price is over when it ended or a later one for the same place and channel started. Only prices in use have a margin line, and the Prices page leaves out those that are over. A price for one outlet counts before a price for one channel.
 
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
