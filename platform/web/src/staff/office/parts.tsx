@@ -1,5 +1,5 @@
 // Shared pieces for the trade, finance, administration and care screens.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ApiError, useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
@@ -112,3 +112,8 @@ export function download(name: string, body: string, type = 'text/csv') { const 
 /** Quotes every cell and defuses anything a spreadsheet would run as a formula. */
 export const csv = (rows: Row[]) => { if (!rows.length) return ''; const cols = Object.keys(rows[0]), cell = (v: unknown) => { const x = v == null ? '' : String(v); return '"' + (typeof v !== 'number' && /^[=+\-@\t\r]/.test(x) ? "'" + x : x).replaceAll('"', '""') + '"' }; return [cols.map(cell).join(','), ...rows.map(r => cols.map(c => cell(r[c])).join(','))].join('\r\n') }
 export { fieldName }
+/** Stands on top of the next request or record once the one before was answered. It takes the focus, so the new one is read from the start. */
+export function Follow({ was, left }: { was: string; left: number }) {
+  const at = useRef<HTMLDivElement>(null); useEffect(() => { if (was) { at.current?.focus(); at.current?.scrollIntoView({ block: 'end' }) } }, [was])
+  return was ? <div ref={at} tabIndex={-1} className="outline-none"><Notice tone={was === 'approved' ? 'good' : undefined} title={t('ap.was.' + was)}>{t('ap.left', { n: num(left) })}</Notice></div> : null
+}
