@@ -122,3 +122,6 @@ export const many = (p: Record<string, string>, base: number) => { const n = Mat
 export const cut = <T>(rows: T[], n: number) => ({ items: rows.slice(0, n), ...(rows.length > n ? { more: true } : {}) })
 /** Where a file goes on that is loaded in parts. */
 export const skipped = (p: Record<string, string>) => Math.max(0, Math.trunc(Number(p.skip)) || 0)
+
+/** Consignment items that no statement covers yet, found supplier by supplier. Asking for them all at once would read every item ever sold. Uses ?1 for the entity. */
+export const unsettled = "(WITH RECURSIVE one(v) AS (SELECT min(supplier) FROM consign_item WHERE entity=?1 UNION ALL SELECT (SELECT min(supplier) FROM consign_item WHERE entity=?1 AND supplier>one.v) FROM one WHERE one.v IS NOT NULL) SELECT i.* FROM one CROSS JOIN consign_item i INDEXED BY consign_due ON i.entity=?1 AND i.supplier=one.v AND i.statement IS NULL)"

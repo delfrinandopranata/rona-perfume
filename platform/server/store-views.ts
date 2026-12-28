@@ -1,6 +1,6 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
 import { throttle } from './auth.ts'
-import { DAY, RANGE, Fail, ground, many } from './core.ts'
+import { DAY, RANGE, Fail, ground, many, unsettled } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
@@ -66,7 +66,7 @@ export const storeViews: Record<string, View> = {
         c.db.all(`SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,l.min_units,l.schedule,k.code,k.volume_ul,s.name,(SELECT t.ownership FROM lot t WHERE t.entity=p.entity AND t.sku=l.sku AND (t.supplier=p.supplier OR t.supplier=(SELECT d.subject FROM doc d WHERE d.id=p.supplier AND d.entity=p.entity)) ORDER BY t.received_at DESC LIMIT 1) last_ownership FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.id IN (${chosen}) ORDER BY p.number DESC`, c.entity),
         c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 500", c.entity),
         money ? c.db.all(`SELECT i.po,i.number,i.amount,i.supplier,i.paid IS NOT NULL paid FROM supplier_invoice i WHERE i.po IN (${chosen}) AND i.amount>0 ORDER BY i.at DESC`, c.entity) : [],
-        money ? c.db.all('SELECT i.supplier,sum(i.amount) amount,sum(i.gross) gross,sum(i.commission) commission,sum(i.adjusts IS NOT NULL) adjustments FROM consign_item i WHERE i.entity=? AND i.statement IS NULL GROUP BY i.supplier', c.entity) : [],
+        money ? c.db.all(`SELECT i.supplier,sum(i.amount) amount,sum(i.gross) gross,sum(i.commission) commission,sum(i.adjusts IS NOT NULL) adjustments FROM ${unsettled} i GROUP BY i.supplier`, c.entity) : [],
         c.db.all(`SELECT v.po,v.rev,v.state,v.body,v.reason,v.at FROM po_rev v JOIN po p ON p.id=v.po WHERE p.id IN (${chosen}) AND p.rev>1 ORDER BY p.number DESC,v.rev DESC LIMIT ${n * 4}`, c.entity),
         money ? c.db.all('SELECT id,supplier,amount,gross,commission,day FROM consign_statement WHERE entity=? ORDER BY at DESC LIMIT 60', c.entity) : [],
         // Next to each bill stands what arrived on its order and what all its bills ask for, so a difference is seen before the money goes.

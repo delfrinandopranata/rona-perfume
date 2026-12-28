@@ -201,6 +201,8 @@ In **Payments, Bank**, finance books a bank line that is no buyer's payment for 
 
 **Store visits.** The schedule can be opened for any day, also a past one, and for one store. It reads its times through the index, so old visits cost nothing. A schedule with more than 400 guests ends before the first time whose guests are missing, and says so.
 
+**Finished records and the free plan.** The timed job, an order's page, the marketplace page and the consignment totals find open work through an index and skip what is finished. With 3,000 finished rows of each kind the timed job read 57,000 rows in each run and now reads 113; an order's page read 3,000 and now reads 11. Migration 0037 adds the indexes. `unsettled` in `server/core.ts` finds consignment items without a statement, supplier by supplier. `tests/history.test.ts` fails when one of these reads grows with age. Payouts, purchase orders and supplier invoices are still read by market on their own pages.
+
 **Opening data** reads any CSV or .xlsx sheet of products, suppliers, stock or open orders under its own column names. A sheet over 200 rows is checked in parts of 200, and the next part comes up by itself.
 
 **Marketplaces, Listings** takes a shop's whole product list (`listing.load`, 400 items a request). An item is matched when its SKU code is ours and the one size in its name is the same. Everything else waits for a person, and a match that a person made is never changed.
