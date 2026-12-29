@@ -4,6 +4,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- An approved gift season shows in the shop: on the front page, with the scents it is about and at checkout. Customers read the last order day, the promised day and the note, also when a late approval moved the promise.
+
 ### Fixed
 
 - A supplier bill can't be made smaller than the credit notes of its order.
