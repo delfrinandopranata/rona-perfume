@@ -128,3 +128,22 @@ for (const [market, lang, width, title, list, never, fine] of [['ID', '0', 390, 
   assert.doesNotMatch(await p.locator('main').innerText(), /\b(nc|ro|f|ct)\.[a-z]+/); await fits(p, `uncounted-${market}-${lang}-${width}`)
   empty = true; await p.locator('main select').selectOption('90'); await p.getByText(fine).waitFor(); assert.equal(asked.at(-1), '90'); assert.deepEqual(trouble, []); await c.close()
 })
+
+for (const [market, lang, width, title, bad] of [['ID', '0', 390, 'Sisa per harga', 'Harga yang tidak menyisakan apa-apa: 1'], ['MY', '1', 390, 'Baki setiap harga', 'Harga yang tidak meninggalkan apa-apa: 1'], ['ID', '2', 1280, 'What each price leaves', 'Prices that leave nothing: 1']]) test(`${market} ${lang} ${width}: what each price leaves`, async () => {
+  const c = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 800 }, bypassCSP: true, deviceScaleFactor: 2 }); await c.addInitScript(l => localStorage.setItem('rona.lang', l), lang)
+  const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(e.message)); const k = market === 'ID' ? 1000 : 10
+  // Made up, so that every kind of line shows. What the server says is tested in leaves.test.ts.
+  const one = (n, name, kind, ml, pays, tax, cost, more = {}) => { const left = tax === null || cost === null ? null : pays - tax - cost; return { id: 'l' + n, sku: 'sk_' + n, name, code: 'S0' + n, kind, volume_ul: ml * 1000, place: null, channel: '*', pays: pays * k, tax: tax === null ? null : tax * k, cost: cost === null ? null : cost * k, left: left === null ? null : left * k, share: left === null ? null : Math.round(left / (pays - tax) * 10000), fees: false, why: null, ...more } }
+  await p.route('**/api/v1/staff/leaves*', r => r.fulfill({ json: { currency: market === 'ID' ? 'IDR' : 'MYR', prices: 312, loses: 1, thin: 1, open: 1, middle: 7100, over: 7, items: [one(1, 'Example Oud Reserve', 'partner', 50, 900, 89, 840, { place: 'Seminyak Beach Walk' }), one(2, 'Pagi di Ubud', 'vial', 2, 45, 4, 34), one(3, 'Hujan Kota', 'bottle', 30, 395, 39, 60, { channel: market === 'ID' ? 'shopee-id' : 'shopee-my', fees: true }), one(4, 'Senja', 'bottle', 30, 389, 39, null, { why: 'cost' })] } }))
+  await p.goto(`${base}/__dev/login?as=finance&market=${market}&to=${encodeURIComponent('/staff/prices?part=leaves')}`); await p.getByRole('table', { name: title }).waitFor(); await p.getByText(bad).waitFor(); assert.equal(await p.locator('main a[href="/staff/variants/sk_3"]').count(), 1)
+  assert.doesNotMatch(await p.locator('main').innerText(), /\b(lv|price|f|nav)\.[a-z]+/); await fits(p, `leaves-${market}-${lang}-${width}`); assert.deepEqual(trouble, []); await c.close()
+})
+// Real example data here: a long word or a large amount only shows on the narrowest phone.
+for (const [market, lang, fresh] of [['ID', '0', 'Tampilkan aroma baru'], ['MY', '1', 'Tunjukkan wangian baharu']]) test(`${market} ${lang} 320: the newer pages keep inside the narrowest phone`, async () => {
+  const c = await browser.newContext({ viewport: { width: 320, height: 700 }, bypassCSP: true }); await c.addInitScript(l => localStorage.setItem('rona.lang', l), lang); const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(e.message))
+  for (const [to, press] of [['/staff/prices?part=leaves'], ['/staff/transfers?part=uncounted'], ['/staff/discovery?part=bottles'], ['/staff/performance', fresh], ['/staff/profit'], ['/staff/partners?part=costs'], ['/staff/payments-ahead'], ['/staff/owed'], ['/staff/trade']]) {
+    await p.goto(`${base}/__dev/login?as=owner&market=${market}&to=${encodeURIComponent(to)}`); await p.getByRole('heading', { level: 1 }).waitFor(); if (press) await p.getByRole('button', { name: press, exact: true }).click(); await p.waitForLoadState('networkidle')
+    const wide = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(wide <= 320, `${to} is ${wide} px wide`)
+  }
+  assert.deepEqual(trouble, []); await c.close()
+})
