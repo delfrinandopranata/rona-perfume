@@ -9,7 +9,8 @@ import { Badge, Dialog, Facts, Notice, Page, Ready, State, Table } from '../../u
 import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { useMe } from '../me.ts'
 import { Edit, Flow, Focus, lastDay } from '../office/parts.tsx'
-import { partOf } from '../parts/index.tsx'
+import { opens } from '../core/homes.ts'
+import { To, partOf } from '../parts/index.tsx'
 import { Parcels } from './Quote.tsx'
 import { QuoteForm } from './QuoteForm.tsx'
 
@@ -32,5 +33,6 @@ export default function Trade() {
 function Account({ a, after }: { a: Row; after: () => void }) {
   const me = useMe(), d = useView('doc', { id: a.id })
   return <>{a.expired && <Notice tone="bad">{t('tr.account.expired')}</Notice>}<Facts items={[[t('of.status'), <State of={a.state} />], [t('f.rights'), a.rights], [t('f.contact'), a.contact], [t('f.addresses'), a.addresses.length ? <span className="whitespace-pre-line">{a.addresses.join('\n')}</span> : '–'], [t('f.territories'), a.territories.map((m: string) => t('v.market.' + m)).join(', ')], [t('f.credit_limit'), money(a.credit_limit, me.currency)], [t('tr.owed'), money(a.owed, me.currency)], [t('tr.prepaid'), money(a.prepaid, me.currency)], [t('tr.reserved'), money(a.reserved, me.currency)], [t('tr.room'), buys(a) ? <b>{money(a.room, me.currency)}</b> : '–'], [t('f.expires'), lastDay(a.expires)]]} />
+    {opens(me, '/staff/trade/statement/' + a.id) && <div><To href={'/staff/trade/statement/' + a.id}>{t('sa.open')}</To></div>}
     {d.data && <div><Edit kind="trade_account" label={t('rc.edit')} record={d.data} after={() => { d.reload(); after() }} /></div>}<Flow key={d.data?.rev} id={a.id} after={after} /></>
 }
