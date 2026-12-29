@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-29
+
 ### Added
 
 - Finance sees which products have a price but can't be sold because no tax rule covers their tax class, for example after a typing mistake. The tax rules page names them and says what to do.
