@@ -27,6 +27,26 @@ const worth = (po: string, units: string) => `COALESCE((SELECT sum(l.unit_cost*(
 export const awaited = (l: Row) => { let got = l.received as number; return (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1).map(x => { const n = Math.min(got, x.units); got -= n; return { ...x, left: x.units - n } }) }
 
 export const storeViews: Record<string, View> = {
+  /** Goods a till could sell that nobody bought for 30, 60 or 90 days, though they were there all that time. A warehouse sells nothing itself, so its goods stand still when no store sold them. */
+  standing: {
+    roles: ['buyer', 'manager', 'owner', 'warehouse'], async run(c, p) {
+      const days = [30, 60, 90].includes(+(p.days ?? 60)) ? +(p.days ?? 60) : 60, since = c.now - days * DAY, mine = c.places('buyer', 'manager', 'owner', 'warehouse'), sees = (id: string) => !mine || mine.includes(id)
+      const [here, went] = await Promise.all([
+        c.db.all(`SELECT f.sku,f.location,f.qty units,l.name store,l.kind='warehouse' depot,k.code,k.kind,k.volume_ul,z.name,${ground('z')} FROM free_stock f JOIN sku k ON k.id=f.sku JOIN scent z ON z.id=k.scent JOIN location l ON l.id=f.location WHERE f.entity=? AND f.qty>0 AND k.kind IN ${sellable}`, c.entity),
+        c.db.all('SELECT x.sku,o.location,l.name store,sum(x.fulfilled) n FROM orders o INDEXED BY orders_recent CROSS JOIN order_line x ON x.order_id=o.id JOIN location l ON l.id=o.location WHERE o.entity=? AND o.at>? AND x.fulfilled>0 GROUP BY 1,2', c.entity, since)])
+      const by = new Map<string, Row[]>(); for (const r of went) by.set(r.sku, [...by.get(r.sku) ?? [], r])
+      const quiet = here.filter(r => sees(r.location) && !(by.get(r.sku) ?? []).some(s => r.depot || s.location === r.location)); if (!quiet.length) return { days, over: 0, items: [] }
+      // Only what is left is followed through its lots: when units last came to be sold there, and whether sets were made of them.
+      const facts = await c.db.all(`SELECT v.value->>0 sku,v.value->>1 location,
+        (SELECT max(m.at) FROM lot y CROSS JOIN movement m INDEXED BY movement_lot ON m.entity=y.entity AND m.lot=y.id WHERE y.entity=?1 AND y.sku=v.value->>0 AND ((m.to_loc=v.value->>1 AND m.to_bucket='available' AND m.reason<>'count' AND COALESCE(m.from_bucket,'') NOT IN ('reserved','picked','exception')) OR (m.from_loc=v.value->>1 AND m.reason='assemble'))) came,
+        (SELECT min(y.expiry) FROM lot y CROSS JOIN stock s ON s.entity=y.entity AND s.lot=y.id AND s.location=v.value->>1 AND s.bucket='available' AND s.qty>0 WHERE y.entity=?1 AND y.sku=v.value->>0 AND y.state='released' AND y.expiry>?3) expiry,
+        (SELECT max(o.at) FROM order_line x INDEXED BY line_sku CROSS JOIN orders o ON o.id=x.order_id WHERE x.entity=?1 AND x.sku=v.value->>0 AND x.fulfilled>0 AND o.location=v.value->>1) sold FROM json_each(?2) v`, c.entity, JSON.stringify(quiet.map(r => [r.sku, r.location])), c.now + 30 * DAY)
+      const at = new Map(facts.map(f => [f.sku + f.location, f]))
+      const items = quiet.map((r): Row => { const f = at.get(r.sku + r.location)!, best = (by.get(r.sku) ?? []).filter(s => sees(s.location)).sort((a, b) => b.n - a.n || (a.location < b.location ? -1 : 1))[0]; return { ...r, came: f.came, expiry: f.expiry, sold: f.sold, better: best ? { location: best.location, store: best.store, units: best.n } : null } })
+        .filter(r => r.came === null || r.came <= since).sort((a, b) => b.units - a.units || (a.sku + a.location < b.sku + b.location ? -1 : 1))
+      return { days, over: Math.max(0, items.length - 300), items: items.slice(0, 300) }
+    }
+  },
   /** The month's target of each open store beside what it sold, counted as in the report: by the day of the order, tax included, refunds left in. Trade orders belong to no store. */
   goals: { roles: goalRoles, async run(c, p) {
     const today = marketDay(c), ym = isMonth(p.ym) ? p.ym! : today.slice(0, 7), days = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), at = within(c, goalRoles, 'l.id')

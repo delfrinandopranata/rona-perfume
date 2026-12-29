@@ -120,4 +120,14 @@ for (const [market, lang, width, title, even, supplier] of [['ID', '0', 390, 'Ni
   await p.reload(); await p.locator('main').getByText(supplier, { exact: true }).filter({ visible: true }).first().waitFor(); assert.equal(await p.getByText(even).count(), 0); assert.equal(await p.locator('main a[href="/staff/books"]').count(), 1)
   await fits(p, `worth-off-${market}-${lang}-${width}`); await p.context().close()
 })
+for (const [market, lang, width, title, empty] of [['ID', '0', 390, 'Tidak bergerak', 'Semua barang terjual dalam waktu ini, atau baru datang.'], ['MY', '1', 390, 'Tidak bergerak', 'Semua barang terjual dalam tempoh ini, atau baru tiba.'], ['ID', '2', 1280, 'Standing still', 'Everything sold in this time, or arrived only recently.']]) test(`${market} ${lang} ${width}: goods that stand still`, async () => {
+  const p = await person('manager', '/staff/transfers?part=standing', width, market, lang); await p.getByText(empty).waitFor()
+  // The example shop is new, so nothing stands still yet. Real products and stores fill a made-up answer.
+  const rows = (await api(p, 'reorder')).items.filter(r => r.free), here = rows[0], depot = (await api(p, 'organisation')).locations.find(l => l.kind === 'warehouse')
+  await p.route('**/api/v1/staff/organisation*', async r => { const a = await r.fetch(), x = await a.json(); await r.fulfill({ response: a, json: { ...x, locations: [...x.locations, { ...depot, id: 'lc_far', name: 'Far store', kind: 'store', sources: depot.id }] } }) })
+  await p.route('**/api/v1/staff/standing*', r => r.fulfill({ json: { days: 90, over: 4, items: rows.slice(0, 6).map((r, i) => ({ ...r, units: r.free, came: Date.now() - 120 * 864e5, expiry: Date.now() + 200 * 864e5, sold: i ? Date.now() - 95 * 864e5 : null, better: r.location === here.location && i < 2 ? { location: 'lc_far', store: 'Far store', units: 9 } : null })) } })); await p.reload()
+  const asked = p.waitForRequest(r => /standing\?.*days=90/.test(r.url())); await p.locator('main select').selectOption('90'); await asked; await p.getByRole('table', { name: title }).waitFor(); await fits(p, `standing-${market}-${lang}-${width}`)
+  const go = p.getByRole('table', { name: title }).getByRole('button').first(); assert.ok((await go.innerText()).endsWith(depot.name)); await go.click(); await dialog(p).locator('li').first().waitFor(); assert.equal(await dialog(p).locator('li').count(), 1, 'only the product of the row'); assert.ok((await dialog(p).locator('li').innerText()).includes(here.name))
+  await fits(p, `standing-send-${market}-${lang}-${width}`); await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))
