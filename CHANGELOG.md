@@ -16,6 +16,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- The movement list of a lot says in your own language why units moved, with the note that was typed and a link to the order. Before, it showed short English codes.
 - At the till, a name typed while the last code was still being looked up stays in the field. Before, it vanished when nobody knew that code.
 - "Order again" in the shop keeps a larger number that is already in the bag, names products that are no longer sold, and can be undone. Before, it lowered the number and left those products out without a word.
 - An approved creator agreement stays in force while someone writes a new version, and its page shows both. Before, every edit asked for the creator's content to be taken down.
