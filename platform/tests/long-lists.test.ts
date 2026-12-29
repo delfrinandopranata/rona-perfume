@@ -1,4 +1,5 @@
 // A company with hundreds of records: nothing that still needs somebody may fall off a list, and a list that stops says so.
+import { staff } from '../tools/seed.ts'
 import * as pub from '../server/public.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -71,7 +72,7 @@ test('a range of 700 products is listed, priced and checked in full, and an old 
 test('a busy store does not push another store off the list of free visit times', async () => {
   const t = await open()
   try {
-    const w = t.w.ID, add = (id: string, location: string, days: number) => t.db.q("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,'consultation',?,'id','',1)", id, w.entity, location, t.now + days * 86400000)
+    const w = t.w.ID, both = (await staff(t.env, w.entity, 'id.both', [['adviser', w.store], ['adviser', w.second!]], t.now)).staff, add = (id: string, location: string, days: number) => t.db.q("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,'consultation',?,'id',?,1)", id, w.entity, location, t.now + days * 86400000, both)
     await t.db.batch([...Array.from({ length: 90 }, (_, i) => add('sl_many' + i, w.store, 1 + i / 100)), add('sl_other', w.second!, 9)])
     const items = (await pub.slots(t.env, 'ID', t.now)).items as Row[]; assert(items.some(x => x.id === 'sl_other')); assert(items.length < 90)
     assert.deepEqual(items.map(x => x.starts), items.map(x => x.starts as number).sort((a, b) => a - b))
