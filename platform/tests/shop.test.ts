@@ -7,7 +7,7 @@ import { open } from './rig.ts'
 import type { Rig } from './rig.ts'
 import * as pub from '../server/public.ts'
 import { bestStore, findItem, group, isSet } from '../web/src/shop/lib/catalogue.ts'
-import { emptyBaskets, join, packed, quoteChanges, setQty, stale, unpacked } from '../web/src/shop/lib/basket.ts'
+import { emptyBaskets, join, maxLines, packed, quoteChanges, setQty, shift, stale, unpacked } from '../web/src/shop/lib/basket.ts'
 import * as device from '../web/src/shop/lib/device.ts'
 import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
@@ -165,4 +165,9 @@ test('a credit reminder falls a week before the end, on the country\'s own day, 
   assert.equal(remindOn(Date.parse('2027-02-01T16:59:00Z'), tz, now), '20270125'); assert.equal(remindOn(Date.parse('2027-02-01T17:00:00Z'), tz, now), '20270126', 'midnight in Jakarta')
   assert.equal(remindOn(now + 3 * 86400000, tz, now), '20261230'); assert.equal(remindOn(now + 3600000, tz, now), null); assert.equal(remindOn(now - 1, tz, now), null)
   const text = reminder({ day: '20270125', id: 'credit-1', title: 'RONA; a, b', about: 'x\ny' }, now); assert(text.includes('DTSTART;VALUE=DATE:20270125\r\n')); assert(text.includes('SUMMARY:RONA\\; a\\, b\r\n')); assert(text.includes('DESCRIPTION:x y\r\n')); assert(text.endsWith('END:VCALENDAR\r\n'))
+})
+test('a line moves between the bag and later, adds up to nine and never pushes another out', () => {
+  const full = Array.from({ length: maxLines }, (_, i) => ({ sku: 'x' + i, qty: 1 })), a = [{ sku: 'a', qty: 6 }]
+  assert.deepEqual(shift(a, [], 'a'), { from: 0, to: 6 }); assert.deepEqual(shift(a, [{ sku: 'a', qty: 5 }], 'a'), { from: 0, to: 9 }); assert.equal(shift(a, full, 'a'), null); assert.deepEqual(shift([{ sku: 'x1', qty: 2 }], full, 'x1'), { from: 0, to: 3 }); assert.equal(shift(a, [], 'b'), null)
+  const s = memory({ 'rona.later.v1': JSON.stringify({ ID: [{ sku: 'a', qty: 2 }, { sku: 'a', qty: 1 }, { sku: 'b', qty: 99 }], MY: 'x' }) }); assert.deepEqual(device.loadLater(s), { ID: [{ sku: 'a', qty: 2 }], MY: [] }); device.forget(s); assert.deepEqual(device.loadLater(s), { ID: [], MY: [] })
 })
