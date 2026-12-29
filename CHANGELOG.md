@@ -4,16 +4,19 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.40.0] - 2026-12-29
-
 ### Added
 
 - An order and the packing list show the personal label and whether it is printed. The start page says when a label is ready to print, and a label nobody wants any more can be put away.
-- Customers can filter the collection by daytime or evening.
 
 ### Fixed
 
 - A purchase order can no longer ask a supplier for a brand it is not approved for. A company approved for several brands can still sell them in one order.
+
+## [0.40.0] - 2026-12-29
+
+### Added
+
+- Customers can filter the collection by daytime or evening.
 
 ## [0.39.0] - 2026-12-29
 
