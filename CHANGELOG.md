@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Finance and owners open a statement of account for a trade customer: goods sent, goods back, payments and the balance after each, for chosen days. It prints for the customer and downloads as a file.
 - Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
 - A customer can take a return request back while the store has not started on it, and ask again later. A request about a skin reaction stays with the store.
 - A customer can correct the delivery address of their order with their order key until the parcel is packed. Staff see when an address changed, so an older label is not used.

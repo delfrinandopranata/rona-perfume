@@ -6,7 +6,7 @@ import { banked } from './commands/shared.ts'
 import { AT_COST, accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { rehearse } from './commands/launch.ts'
 import { monthPath } from './month.ts'
-import { owed } from './owed.ts'
+import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
 import { asTable, markOf, pastEntries, plan, status, withPast } from './archive.ts'
@@ -286,6 +286,7 @@ export const office: Record<string, View> = {
   },
   /** Who still has to pay the company, by age, and what it still has to pay its suppliers, by day. */
   owed: { wide: true, roles: ['finance', 'owner'], run: owed },
+  'trade.statement': { wide: true, roles: ['finance', 'owner'], run: statement },
   /** What is left of one month, step by step. Without a month it answers with the one that needs work. */
   month: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPath(c, p.ym) },
   ledger: {

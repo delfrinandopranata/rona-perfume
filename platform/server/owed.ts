@@ -1,6 +1,6 @@
 // Who still owes the company money and how old it is, and what the company still owes its suppliers and when.
 // The books say how much is open. The newest handovers that add up to it are the ones not paid yet, because a payment settles the oldest first.
-import { DAY, dayIn, unsettled } from './core.ts'
+import { DAY, dayIn, need, unsettled } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 import { banked } from './commands/shared.ts'
@@ -52,4 +52,31 @@ export async function owed(c: Ctx) {
     // Money that came before the goods went is a debt the other way.
     ahead: -add(shops.filter(x => x.n < 0), 'n'), in: { total: add(customers, 'owed') + add(markets, 'total'), old: customers.reduce((a, x) => a + x.owed - x.parts[0], 0) + add(markets, 'old') }, out: { total: add(suppliers, 'total'), late: add(suppliers, 'late'), week: add(suppliers, 'week') }
   }
+}
+
+const SHOWN = 1000
+/** Everything that changed what one trade customer owes: goods sent, goods back, payments and deposits given back, with the balance after each. Below zero is money the customer paid ahead. */
+export async function statement(c: Ctx, p: Record<string, string>) {
+  const today = marketDay(c), day = (v?: string) => /^\d{4}-\d\d-\d\d$/.test(v ?? ''), to = day(p.to) ? p.to : today, from = day(p.from) ? p.from : new Date(Date.parse(to) - 89 * DAY).toISOString().slice(0, 10); need(from <= to, 'INPUT', 400, { field: 'from' })
+  const a = await c.db.must('TRADE_ACCOUNT', "SELECT id,data FROM doc WHERE id=? AND entity=? AND kind='trade_account'", p.account, c.entity), accounts = JSON.stringify([TRADE + a.id, 'deposits:trade:' + a.id])
+  const [rows, total, seller] = await Promise.all([
+    c.db.all(`WITH q AS MATERIALIZED (SELECT id FROM doc INDEXED BY doc_kind WHERE entity=?1 AND kind='trade_quote' AND json_extract(data,'$.account')=?2), x AS (
+        SELECT 'trade:'||p.id ref,'sent' what,p.sku,p.qty,NULL paper FROM q CROSS JOIN trade_parcel p ON p.quote=q.id AND p.state IN ('sent','purged')
+        UNION ALL SELECT 'tradeback:'||b.id,'back',p.sku,b.qty,NULL FROM q CROSS JOIN trade_parcel p ON p.quote=q.id CROSS JOIN trade_back b ON b.parcel=p.id
+        UNION ALL SELECT 'tender:'||t.id,'paid',NULL,0,t.reference FROM tender t INDEXED BY tender_order WHERE t.order_id IS NULL AND t.entity=?1 AND t.note IN (SELECT 'trade:'||id FROM q)
+        UNION ALL SELECT 'traderefund:'||f.id,'returned',NULL,0,NULL FROM q CROSS JOIN trade_refund f ON f.entity=?1 AND f.quote=q.id)
+      SELECT x.what,x.sku,x.qty,x.paper,j.day,j.at,j.ref,(SELECT sum(l.amount) FROM journal_line l WHERE l.journal=j.id AND l.account IN (SELECT value FROM json_each(?3))) amount FROM x CROSS JOIN journal j ON j.entity=?1 AND j.ref=x.ref
+      UNION ALL SELECT 'corrected',NULL,0,j.memo,j.day,j.at,j.ref,sum(l.amount) FROM journal j CROSS JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND j.ref>='adjust:' AND j.ref<'adjust;' AND l.account IN (SELECT value FROM json_each(?3)) GROUP BY j.id`, c.entity, a.id, accounts),
+    c.db.one("SELECT COALESCE(sum(amount),0) n FROM running WHERE entity=? AND kind='ledger' AND key IN (SELECT value FROM json_each(?))", c.entity, accounts),
+    c.db.one('SELECT name FROM entity WHERE id=?', c.entity)])
+  const all = rows.filter(r => r.amount).sort((x, y) => x.day !== y.day ? x.day < y.day ? -1 : 1 : x.at - y.at || (x.ref < y.ref ? -1 : 1))
+  // Counted back from the balance in the books, so entries that moved to the archive are inside the opening balance.
+  const closing = total!.n - add(all.filter(r => r.day > to), 'amount'), inside = all.filter(r => r.day >= from && r.day <= to), opening = closing - add(inside, 'amount')
+  // A gift list sends many parcels of one product on one day, which reads as one line.
+  const lines: Row[] = []; for (const r of inside) { const same = r.sku && lines.find(l => l.day === r.day && l.what === r.what && l.sku === r.sku); if (same) { same.qty += r.qty; same.amount += r.amount; same.parcels++ } else lines.push({ id: r.ref, day: r.day, what: r.what, sku: r.sku, qty: r.qty, parcels: 1, paper: r.what === 'paid' ? r.paper : null, amount: r.amount }) }
+  const names = new Map((await c.db.all('SELECT k.id,k.volume_ul,k.kind,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify([...new Set(lines.map(l => l.sku).filter(Boolean))]))).map(k => [k.id, k])); let balance = opening
+  const items = lines.map((l): Row => { balance += l.amount; const k = names.get(l.sku); return { ...l, ...(k ? { name: k.name, volume_ul: k.volume_ul, kind: k.kind } : {}), balance } }), sum = (what: string[]) => add(items.filter(i => what.includes(i.what)), 'amount')
+  // Old lines fold into the opening balance before the page grows too long to send.
+  const shown = items.slice(-SHOWN), before = items.length - shown.length
+  return { currency: c.actor.currency, today, from, to, seller: seller!.name, customer: JSON.parse(a.data).legal_name, account: a.id, opening: before ? items[before - 1].balance : opening, closing, sent: sum(['sent']), back: sum(['back']), paid: sum(['paid', 'returned']), items: shown, ...(before ? { more: before } : {}) }
 }
