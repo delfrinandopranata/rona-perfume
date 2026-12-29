@@ -4,7 +4,7 @@ import { problem } from '../ui/index.tsx'
 import type { Baskets } from './lib/basket.ts'
 import type { Held } from './lib/device.ts'
 import type { Route, Page } from './lib/route.ts'
-import type { Catalogue, Market, Scent } from './lib/types.ts'
+import type { Catalogue, Line, Market, Scent } from './lib/types.ts'
 import { missing } from './lib/head.ts'
 import { isKey, s } from './lang.ts'
 
@@ -16,6 +16,8 @@ export interface Shop {
   refuse: (sku: string, store: string, all: boolean) => void
   store: string; storeName: string; setStore: (id: string) => void
   bags: Baskets; setQty: (sku: string, qty: number) => void; clearBag: () => void; sets: string[][]; setSets: (sets: string[][]) => void; /** `bag` offers the way to the bag, for a message about what is in it. */
+  /** Kept for another time. `split` sets how many of a product are in the bag and how many are kept. */
+  later: Line[]; split: (sku: string, bag: number, later: number) => void
   say: (text: string, act?: Act | 'bag') => void
   /** What was typed at checkout. It lives in memory only, so going back to the bag loses nothing and a closed page keeps nothing. */
   draft: { current: Record<string, any> }

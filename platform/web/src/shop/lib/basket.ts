@@ -12,6 +12,11 @@ export function setQty(b: Baskets, market: Market, sku: string, qty: number): Ba
     : lines.length >= maxLines ? lines : [...lines, { sku, qty: n }]
   return { ...b, [market]: next }
 }
+/** Moves a line between the bag and what is kept for later. Null when there is no room on the other side. The numbers add up, to the most one line may hold. */
+export function shift(from: Line[], to: Line[], sku: string): { from: number; to: number } | null {
+  const n = from.find(l => l.sku === sku)?.qty ?? 0, there = to.find(l => l.sku === sku)?.qty
+  return !n || (there === undefined && to.length >= maxLines) ? null : { from: 0, to: Math.min(maxQty, n + (there ?? 0)) }
+}
 /** Three vials the customer chose as one set. A set lasts only while the bag still holds its vials. */
 export type Sets = Record<Market, string[][]>
 export const noSets = (): Sets => ({ ID: [], MY: [] })
