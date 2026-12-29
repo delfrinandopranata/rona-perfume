@@ -158,7 +158,7 @@ test('an order sheet passes over rows without a quantity and becomes one purchas
 })
 
 test('a packing list becomes one lot for each code, books what single receipts book, and never exceeds the order', async () => {
-  const w = t.w.ID, { sku } = w, buying = await t.view('ID', 'buyer', 'purchasing'), supplier = buying.suppliers.find((x: Row) => x.state === 'approved' && x.expires > buying.now).id
+  const w = t.w.ID, { sku } = w, supplier = w.doc['supplier.ember']
   t.now += 1000; const po = await t.do('ID', 'buyer', 'po.save', { supplier, lines: [{ sku: sku.S01, ordered: 30, unit_cost: 85000 }, { sku: sku.P01, ordered: 5, unit_cost: 9000 }] }), order = async () => (await t.view('ID', 'warehouse', 'purchasing')).orders.find((o: Row) => o.id === po.id), items = (await order()).lines.map((l: Row) => ({ sku: l.sku, code: l.code, due: l.ordered - l.received })), code = (id: string) => items.find((k: Row) => k.sku === id).code, map = { code: 0, lot: 1, good: 2, damaged: 3, expiry: 4 }
   const rows = readText(`SKU,Lot,Qty,Damaged,Expiry\n${code(sku.S01)},PL-1,10,,31/12/2028\n${code(sku.S01)},PL-1,10,1,31/12/2028\n${code(sku.S01)},PL-2,4,0,31/01/2029\n${code(sku.S01)},PL-2,1,0,01/02/2029\n${code(sku.P01)},PL-3,5,,\nNOPE,PL-4,5,,`)[0].rows, got = packLines(rows, 1, map, 'dmy', items)
   assert.deepEqual(got.lots, [{ sku: sku.S01, code: 'PL-1', good: 20, damaged: 1, expiry: '2028-12-31' }, { sku: sku.S01, code: 'PL-2', good: 4, damaged: 0, expiry: '2029-01-31' }, { sku: sku.P01, code: 'PL-3', good: 5, damaged: 0 }]); assert.deepEqual([got.left.map((l: Row) => l.row), got.over, got.units, got.waits], [[5, 7], [], 30, 5])

@@ -9,6 +9,7 @@ import { confirmAllocation, ingest, stopWrites, stopped } from './commands/chann
 import { keepReturns, offer, permitted, rightOf, ship, stale } from './commands/actions.ts'
 import type { Mode } from './usage.ts'
 import { archive } from './archive.ts'
+import { forgetOld } from './retention.ts'
 
 export const systemCtx = async (env: Env, entity: string, now: number) => { const db = new Db(env.DB), e = await db.must('ENTITY', 'SELECT * FROM entity WHERE id=?', entity); return new Ctx(env, { staff: 'system', person: 'system', name: '', entity, market: e.market, currency: e.currency, grants: [], session: '', stepUp: 0, lang: 2 }, now) }
 export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
@@ -30,6 +31,7 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
     db.q("UPDATE trade_parcel SET recipient_enc=NULL,problem=CASE WHEN state='sent' THEN problem ELSE 'EXPIRED' END,state=CASE WHEN state='sent' THEN 'purged' ELSE state END WHERE purge_at<=? AND recipient_enc IS NOT NULL", now),
     db.q("UPDATE connection SET grant_state='expired',mode='paused',last_error='grant expired' WHERE grant_state='verified' AND grant_expires<=?", now)])
   await expireContent(db, now); await expirePoints(db, now)
+  if (mode === 'NORMAL' || mode === 'REVIEW') await forgetOld(db, now)
   if (mode === 'NORMAL' || mode === 'REVIEW') Object.assign(done, await dispatch(env, now), { heard: await hear(env, now), pulled: await pull(env, now), returned: await returned(env, now) })
   // Old records leave last. A full database pauses sales, and this is what makes room again, so only the daily allowance holds it back.
   done.archived = await archive(env, now)
