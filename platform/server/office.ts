@@ -420,7 +420,7 @@ export const office: Record<string, View> = {
   ready: {
     roles: carers, async run(c, p) {
       const d = await c.db.must('DOC', "SELECT data FROM doc WHERE id=? AND entity=? AND kind='care'", p.id, c.entity), j = JSON.parse(d.data); c.at(j.location, ...carers)
-      const lang = (await c.db.one('SELECT lang FROM customer WHERE id=? AND entity=?', j.customer ?? '', c.entity))?.lang ?? (c.actor.market === 'ID' ? 0 : 1), text = ['text_id', 'text_ms', 'text_en'][lang]
+      const lang = (await c.db.one('SELECT lang FROM customer WHERE id=? AND entity=?', j.customer ?? '', c.entity))?.lang ?? (await c.db.one("SELECT json_extract(data,'$.lang') lang FROM doc_rev WHERE id=? AND rev=1 AND note='asked'", p.id))?.lang ?? (c.actor.market === 'ID' ? 0 : 1), text = ['text_id', 'text_ms', 'text_en'][lang]
       const rows = await c.db.all(`SELECT id,json_extract(data,'$.name') name,json_extract(data,'$.${text}') text FROM doc INDEXED BY doc_kind WHERE entity=? AND kind='ready' AND state='approved' ORDER BY name,id LIMIT 101`, c.entity)
       return { lang, more: rows.length > 100, items: rows.slice(0, 100) }
     }

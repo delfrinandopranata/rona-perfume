@@ -7,6 +7,9 @@ const held = "COALESCE(json_extract(gift,'$.address'),json_extract(gift,'$.name'
 /** Somebody may still need the address or the person: the goods are on their way, or on their way back. */
 const busy = (o: string) => `(${o}.state IN ('open','held') OR EXISTS(SELECT 1 FROM rma r WHERE r.order_id=${o}.id AND r.state NOT IN ('closed','refused')) OR EXISTS(SELECT 1 FROM parcel p WHERE p.order_id=${o}.id AND p.state NOT IN ('delivered','cancelled') AND json_extract(p.evidence,'$.lost') IS NULL))`
 const STEP = 40
+/** Takes the words out of a question and its answer, everywhere they are kept. The number goes up, so a form that was open meanwhile can't put them back. */
+export const blankQuestions = (db: Db, ids: string, now: number) => { const blank = "data=json_remove(json_set(data,'$.note','-'),'$.answer')"; return [
+  db.q(`UPDATE doc_rev SET ${blank} WHERE id IN (SELECT value FROM json_each(?))`, ids), db.q(`UPDATE doc SET ${blank},state='closed',rev=rev+1,updated=? WHERE id IN (SELECT value FROM json_each(?))`, now, ids)] }
 /** One small step for each seller. It runs with every sweep, so many old records leave within days and none of it is large. */
 export async function forgetOld(db: Db, now: number) {
   for (const x of await db.all("SELECT s.entity,CAST(s.value AS INTEGER) days,(SELECT value FROM setting m WHERE m.entity=s.entity AND m.key='privacy_seen') seen FROM entity e CROSS JOIN setting s ON s.entity=e.id AND s.key='privacy_days' WHERE CAST(s.value AS INTEGER)>0")) {
@@ -16,13 +19,16 @@ export async function forgetOld(db: Db, now: number) {
     // Profiles that have to stay would block the way, so each step goes on behind the one before and starts again at the end.
     const people = await db.all(`SELECT id,at,state FROM customer INDEXED BY customer_recent WHERE entity=? AND at<? AND at>=? AND (at>? OR id>?) ORDER BY at,id LIMIT ${STEP}`, x.entity, cut, at, at, last)
     const roots = people.filter(p => p.state === 'active').map(p => p.id as string), old = roots.length ? await unused(db, x.entity, roots, cut, now) : []
+    // Questions of visitors who are nobody's customer. Their keys start with dq_, so no other request is read.
+    const asked = await db.all(`SELECT id FROM doc WHERE id>='dq_' AND id<'dq~' AND entity=? AND state='closed' AND updated<? AND json_extract(data,'$.note')<>'-' LIMIT ${STEP}`, x.entity, cut)
     const ids = (rows: Row[]) => JSON.stringify(rows.map(r => r.id)), these = '(SELECT value FROM json_each(?))', next = people.length === STEP ? JSON.stringify([people.at(-1)!.at, people.at(-1)!.id]) : JSON.stringify([0, ''])
     const todo = [
       ...(orders.length ? [db.q(`UPDATE orders SET gift=json_remove(gift,'$.name','$.to','$.recipient','$.message','$.address') WHERE id IN ${these} AND state NOT IN ('open','held')`, ids(orders))] : []),
       ...(visits.length ? [db.q(`UPDATE booking SET name='' WHERE id IN ${these}`, ids(visits))] : []),
+      ...(asked.length ? blankQuestions(db, ids(asked), now) : []),
       // The person may have come back a moment ago, so whether the profile is unused is judged again in the same step.
       ...(old.length ? [db.q(`UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE entity=?1 AND id IN (${idle})`, x.entity, JSON.stringify(roots), cut, now)] : [])]
-    if (todo.length) todo.push(db.q("INSERT INTO audit(id,at,entity,person,op,object,detail) VALUES(?,?,?,'system','customer.forget','privacy_days',?)", newId('a'), now, x.entity, JSON.stringify({ orders: orders.length, visits: visits.length, profiles: old.length, days: x.days })))
+    if (todo.length) todo.push(db.q("INSERT INTO audit(id,at,entity,person,op,object,detail) VALUES(?,?,?,'system','customer.forget','privacy_days',?)", newId('a'), now, x.entity, JSON.stringify({ orders: orders.length, visits: visits.length, profiles: old.length, ...(asked.length ? { questions: asked.length } : {}), days: x.days })))
     if (next !== (x.seen ?? '[0,""]')) todo.push(db.q("INSERT INTO setting(entity,key,value) VALUES(?,'privacy_seen',?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", x.entity, next))
     if (todo.length) await db.batch(todo)
   }

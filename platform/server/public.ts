@@ -1,6 +1,7 @@
 // Customer-facing reads and commands. Nothing here trusts a client amount or reveals why an item is hidden.
 import { DAY, Db, Fail, canonical, dayIn, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, plainContact, s, seal, sha, bool, translate, unseal } from './core.ts'
 import type { Env, Row } from './core.ts'
+import { blankQuestions } from './retention.ts'
 import { Ctx } from './bus.ts'
 import { currentMode, selling } from './usage.ts'
 import { choosePrice, freeUnits, priceQuote, pricesFor, promoCounts, RELEASED } from './policy.ts'
@@ -212,9 +213,31 @@ export async function review(env: Env, raw: any, ip: string, now: number) {
 }
 const asked = "kind='care' AND json_extract(data,'$.topic')='Customer: return' AND json_extract(data,'$.order')=?"
 /** A request from the shop. Its first line of history keeps when it was asked, because the request itself only keeps when it last changed. */
-const askCare = (db: Db, entity: string, data: Row, now: number) => { const id = newId('dc'), body = JSON.stringify(data); return [
+const askCare = (db: Db, entity: string, data: Row, now: number, id = newId('dc'), more: Row = {}) => { const body = JSON.stringify(data); return [
   db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", id, entity, body, now),
-  db.q("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,1,'open',?,'customer','asked',?)", id, body, now)] }
+  db.q("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,1,'open',?,'customer','asked',?)", id, JSON.stringify({ ...data, ...more }), now)] }
+const questionId = async (secret: string) => 'dq_' + (await sha(secret)).slice(0, 32)
+/** Somebody who has not bought anything asks about a perfume. No name, contact or order comes along, and only the key on their device leads back to the answer. */
+export async function ask(env: Env, raw: any, ip: string, now: number) {
+  const i = obj({ market: oneOf('ID', 'MY'), location: id, slug: id, note: s(500, 3), lang: oneOf(0, 1, 2), secret: s(100, 40) })(raw, ''), db = new Db(env.DB), key = await questionId(i.secret); await throttle(db, 'ask:' + await mac(env, 'ip', ip), 10, 600000, now)
+  if (await db.one('SELECT 1 FROM doc WHERE id=?', key)) return { state: 'open', replay: true }
+  const e = await company(db, i.market); await selling(env, now, e.id); need(!/@|(?:\d[\s-]?){8,}|https?:|www\./i.test(i.note), 'ASK_CONTACT', 400)
+  const at = await db.must('LOCATION', "SELECT id FROM location WHERE id=? AND entity=? AND kind='store' AND state='active'", i.location, e.id), x = await db.must('SCENT', "SELECT name FROM scent WHERE slug=? AND entity=? AND state='published'", i.slug, e.id)
+  // The language stands in the first line of history, because staff neither read nor change it.
+  await db.batch(askCare(db, e.id, { topic: 'Customer: product', location: at.id, note: `${x.name}: ${i.note}`, due: dayIn(i.market, now + 2 * DAY) }, now, key, { lang: i.lang })); return { state: 'open' }
+}
+/** The questions behind the keys of one device, in the same order. One that is gone is null. */
+export async function answers(env: Env, raw: any, ip: string, now: number) {
+  const i = obj({ secrets: list(s(100, 40), 10, 1) })(raw, ''), db = new Db(env.DB), ids = await Promise.all((i.secrets as string[]).map(questionId))
+  const rows = await db.all("SELECT d.id,d.state,json_extract(d.data,'$.note') note,COALESCE(json_extract(d.data,'$.answer'),'') answer,(SELECT max(at) FROM doc_rev WHERE id=d.id AND note='answered') told FROM json_each(?) k CROSS JOIN doc d ON d.id=k.value", JSON.stringify(ids))
+  // Only keys that open nothing count, as with orders.
+  if (rows.length < ids.length) await throttle(db, 'look:' + await mac(env, 'ip', ip), 60, 600000, now)
+  return { items: ids.map(k => rows.find(r => r.id === k && r.note !== '-')).map(r => r ? { state: r.state, note: r.note, answer: r.answer, answered: r.answer ? r.told : null } : null) }
+}
+export async function unask(env: Env, raw: any, ip: string, now: number) {
+  const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB); await throttle(db, 'ask:' + await mac(env, 'ip', ip), 10, 600000, now)
+  const d = await db.one("SELECT id FROM doc WHERE id=? AND json_extract(data,'$.note')<>'-'", await questionId(i.secret)); if (d) await db.batch(blankQuestions(db, JSON.stringify([d.id]), now)); return { state: 'gone' }
+}
 /** When the store last answered this customer, so that the shop can say so once. The words stay on the page that shows them. */
 const answeredAt = async (db: Db, entity: string, customer: string | null): Promise<number | null> => customer ? (await db.one("SELECT max(r.at) at FROM doc d JOIN doc_rev r ON r.id=d.id AND r.note='answered' WHERE d.entity=? AND d.kind='care' AND json_extract(d.data,'$.customer')=? AND json_extract(d.data,'$.answer')<>''", entity, customer))?.at ?? null : null
 /** A buyer asks to send something back. It reaches the care inbox of the store that sold it. A person decides; no goods or money move here. */
