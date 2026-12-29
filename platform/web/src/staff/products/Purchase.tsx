@@ -1,5 +1,5 @@
 // A purchase order as people fill it in: who, what, how many, at what cost. The rest stays folded away. What was typed survives a reload.
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useDo } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { money, num } from '../../lib/format.ts'
@@ -45,10 +45,10 @@ function Form({ from, like, orders, suppliers, done }: { from?: Row; like?: Row;
     {from && <Field label={t('reason')}><Input maxLength={200} value={v.reason} onChange={e => set(x => ({ ...x, reason: e.target.value }))} /></Field>}
     <p className="flex justify-between gap-4 border-t border-line pt-3"><span>{t('pt.total')}</span><b className="text-lg">{money(total, me.currency)}</b></p><Outcome of={act} /><Button type="submit" className={thumb} busy={act.busy} need={ready ? [] : [!v.supplier && t('kind.supplier'), !v.lines.every(l => l.sku) && 'SKU', !v.lines.every(l => l.ordered > 0) && t('f.ordered'), !v.lines.every(l => l.unit_cost != null) && t('f.unit_cost'), from && !v.reason.trim() && t('reason')]}>{t(from ? 'save' : 'pt.place')}</Button></form>
 }
-/** The lines of an order, taken from a sheet. They land in the form, where each can still be changed before the order is placed. */
+/** The lines of an order, taken from a sheet. They land in the form, where each can still be changed before the order is placed. A gift set is packed here, so its row is left out. */
 function Lines({ items, ready, onUse }: { items: Row[]; ready: boolean; onUse: (l: Wish[]) => void }) {
-  const me = useMe(), [open, setOpen] = useState(false), [data, setData] = useState<Loaded | null>(null), [got, setGot] = useState<{ lines: Wish[]; ready: boolean; head: string[]; map: unknown } | null>(null), take = useCallback((r: NonNullable<typeof got>) => setGot(r), [])
+  const me = useMe(), [open, setOpen] = useState(false), [data, setData] = useState<Loaded | null>(null), [got, setGot] = useState<{ lines: Wish[]; ready: boolean; head: string[]; map: unknown } | null>(null), take = useCallback((r: NonNullable<typeof got>) => setGot(r), []), goods = useMemo(() => items.filter(k => k.kind !== 'kit'), [items])
   if (!open) return <Row2><Button look="plain" size="sm" onClick={() => setOpen(true)}>{t('pt.sheet')}</Button></Row2>
-  return <div className="grid gap-4 border-t border-line pt-3"><ReportFile what={t('pt.sheet.what')} onData={setData} />{data && <OrderColumns data={data} items={items as { id: string; code: string }[]} currency={me.currency} onRows={take} />}
+  return <div className="grid gap-4 border-t border-line pt-3"><ReportFile what={t('pt.sheet.what')} onData={setData} />{data && <OrderColumns data={data} items={goods as { id: string; code: string }[]} currency={me.currency} onRows={take} />}
     <Button look="plain" className="justify-self-start" need={[!ready && t('kind.supplier'), (!data || !got?.ready) && t('rp.file')]} onClick={() => { if (!got?.ready) return; remember('order', got.head, got.map); onUse(got.lines); setOpen(false); setData(null) }}>{t('pt.sheet.use')}</Button></div>
 }
