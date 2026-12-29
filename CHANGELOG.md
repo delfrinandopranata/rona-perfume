@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-29
+
 ### Added
 
 - A customer can save a reminder of a sample set credit in their calendar, a week before it ends. The code is not in it.
