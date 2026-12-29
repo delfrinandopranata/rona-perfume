@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Finance and owners see what the stock on hand cost, by place, brand and lot, beside the stock account of the books. It names what is not for sale, what arrived over six months ago and what belongs to suppliers, and downloads as a file.
 - Shelf cards can be printed ahead with the prices of a chosen day, and one press chooses only the cards whose price changed.
 - Care and managers can correct a customer's name and contact after an identity check, and the address of a delivery until its parcel is packed.
 

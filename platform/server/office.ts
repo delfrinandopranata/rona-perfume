@@ -1,9 +1,9 @@
 // Reads for trade, books, reports, customer care, membership and launch.
-import { RANGE, cut, many, need, skipped } from './core.ts'
+import { DAY, RANGE, cut, ground, many, need, skipped } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { banked } from './commands/shared.ts'
-import { accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
+import { AT_COST, accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { rehearse } from './commands/launch.ts'
 import { monthPath } from './month.ts'
 import { setup } from './setup.ts'
@@ -128,7 +128,7 @@ export const office: Record<string, View> = {
   /** Sales by day and by product in the chosen days, beside the same number of days just before. Beyond a year there is nothing to compare with. The figures add up as in the report. */
   trend: {
     roles: reports, async run(c, p) {
-      const { from, to } = span(c, p), DAY = 86400000, n = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1, day = (at: number) => new Date(at).toISOString().slice(0, 10), before = n <= 366 ? { from: day(Date.parse(from) - n * DAY), to: day(Date.parse(from) - DAY) } : null, start = before?.from ?? from, w = within(c, reports, 'o.location'), wp = within(c, reports, 'p.location')
+      const { from, to } = span(c, p), n = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1, day = (at: number) => new Date(at).toISOString().slice(0, 10), before = n <= 366 ? { from: day(Date.parse(from) - n * DAY), to: day(Date.parse(from) - DAY) } : null, start = before?.from ?? from, w = within(c, reports, 'o.location'), wp = within(c, reports, 'p.location')
       const rows = await c.db.all(`WITH x AS MATERIALIZED (SELECT o.day,l.sku,sum(l.fulfilled) units,sum(l.net*l.fulfilled/l.qty) sales FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id WHERE o.entity=? AND o.day BETWEEN ? AND ? AND l.fulfilled>0 AND ${w.sql} GROUP BY 1,2 UNION ALL SELECT day,sku,sum(qty),sum(sales) FROM (${tradeSales}${wp.sql} GROUP BY p.ref) GROUP BY 1,2)
         SELECT 'day' of,day key,sum(units) units,sum(sales) sales,0 units_before,0 sales_before FROM x WHERE day>=? GROUP BY day UNION ALL SELECT 'sku',sku,sum(CASE WHEN day>=? THEN units ELSE 0 END),sum(CASE WHEN day>=? THEN sales ELSE 0 END),sum(CASE WHEN day<? THEN units ELSE 0 END),sum(CASE WHEN day<? THEN sales ELSE 0 END) FROM x GROUP BY sku`, c.entity, start, to, ...w.args, c.entity, start, to, ...wp.args, from, from, from, from, from)
       const sold = new Map(rows.filter(r => r.of === 'day').map(r => [r.key as string, r])), items = rows.filter(r => r.of === 'sku'), sum = (k: string) => items.reduce((a, r) => a + r[k], 0), lost = (r: Row) => r.sales - r.sales_before
@@ -217,6 +217,21 @@ export const office: Record<string, View> = {
       const sealed = closed ? JSON.parse(closed.report) : null, past = await pastEntries(c, ym, null, 60, true)
       const listed = [...entries.map(e => ({ ...e, lines: JSON.parse(e.lines) }) as Row), ...past.rows.map(({ id, day, ref, memo, original_ym, at, lines }) => ({ id, day, ref, memo, original_ym, at, lines: lines.map((l: Row) => [l.account, l.amount]) }) as Row)].sort((a, b) => a.day !== b.day ? a.day < b.day ? 1 : -1 : b.at - a.at || (a.id < b.id ? -1 : 1)).slice(0, 60).map(({ at, ...e }) => e)
       return { ...(sealed ?? live), closed: closed && { ym, digest: closed.digest, at: closed.at }, blockers: closed ? [] : blockers, ledger_stock: live.accounts.find(a => a.account === 'inventory')?.balance ?? 0, entries: await withSubjects(c, listed), ...(past.away ? { away: true } : {}), periods, chart: accounts, adjustments, today: marketDay(c) }
+    }
+  },
+  /** What the goods on hand cost, by place and brand, beside the stock account of the books. Goods of suppliers are listed but never counted as ours. */
+  worth: {
+    wide: true, roles: ['finance', 'owner'], async run(c) {
+      const held = "s.bucket IN ('quarantine','damaged','recall','exception')", old = c.now - 180 * DAY
+      const from = "FROM location v CROSS JOIN stock s INDEXED BY stock_place ON s.entity=v.entity AND s.location=v.id JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent z ON z.id=k.scent JOIN house h ON h.id=z.house WHERE v.entity=?1 AND s.qty>0 AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','recall','exception')"
+      const [groups, lots, sum] = await Promise.all([
+        c.db.all(`SELECT v.id place,v.name place_name,h.id house,h.name house_name,l.ownership='consignment' theirs,sum(s.qty) units,sum(s.qty*l.unit_cost) value,sum(CASE WHEN ${held} THEN s.qty*l.unit_cost ELSE 0 END) held,sum(CASE WHEN l.received_at<?2 THEN s.qty*l.unit_cost ELSE 0 END) old ${from} GROUP BY 1,3,5`, c.entity, old),
+        c.db.all(`SELECT l.id,l.code,z.name,k.kind,k.volume_ul,${ground('z')},h.name house,v.name place,l.ownership,l.received_at,l.unit_cost,sum(s.qty) units,sum(s.qty*l.unit_cost) value,sum(CASE WHEN ${held} THEN s.qty ELSE 0 END) held ${from} GROUP BY l.id,v.id ORDER BY value DESC,l.id,v.id LIMIT 2001`, c.entity),
+        c.db.one(`SELECT ${AT_COST} total,(SELECT COALESCE(sum(amount),0) FROM running WHERE entity=?1 AND kind='ledger' AND key='inventory') books`, c.entity)])
+      const own = groups.filter(g => !g.theirs), theirs = groups.filter(g => g.theirs), add = (rows: Row[], k: string) => rows.reduce((a, r) => a + r[k], 0)
+      const by = (id: string, name: string) => [...new Set(own.map(g => g[id] as string))].map((x): Row => { const rows = own.filter(g => g[id] === x); return { id: x, name: rows[0][name], units: add(rows, 'units'), value: add(rows, 'value'), held: add(rows, 'held') } }).sort((a, b) => b.value - a.value || (a.name < b.name ? -1 : 1))
+      // Returned goods keep their cost among the goods sold until somebody inspects them, so the books leave them out.
+      return { currency: c.actor.currency, at: c.now, total: sum!.total, books: sum!.books, uninspected: add(own, 'value') - sum!.total, held: add(own, 'held'), old: add(own, 'old'), theirs: { units: add(theirs, 'units'), value: add(theirs, 'value') }, places: by('place', 'place_name'), houses: by('house', 'house_name'), lots: lots.slice(0, 2000), ...(lots.length > 2000 ? { more: true } : {}) }
     }
   },
   /** What is left of one month, step by step. Without a month it answers with the one that needs work. */

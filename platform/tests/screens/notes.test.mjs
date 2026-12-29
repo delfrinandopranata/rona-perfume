@@ -1,5 +1,6 @@
 // A store writes down what customers asked for in vain, and sees how far its month is. On a phone and a laptop.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
 import { serve } from '../server.ts'
@@ -107,5 +108,16 @@ for (const [market, lang, width, only, print] of [['ID', '0', 390, 'Pilih yang h
   await p.route('**/api/v1/staff/shelf?*', async q => { const day = new URL(q.request().url()).searchParams.get('day'), r = await q.fetch(), x = await r.json(); if (day) { asked.push(day); x.items[0].sizes[0].changed = true } await q.fulfill({ response: r, json: x }) })
   assert.equal(await button(p, only).count(), 0); const day = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10); await p.locator('input[type=date]').fill(day); await button(p, only).click(); assert.equal(asked.at(-1), day); await button(p, print).waitFor(); assert.equal(await p.locator('.shelf-card').count(), 1)
   await fits(p, `shelfday-${market}-${lang}-${width}`); await p.context().close(); const c = await person('cashier', '/staff/shelf-cards', width, market, lang); await c.locator('.shelf-card').first().waitFor(); assert.equal(await c.locator('input[type=date]').count(), 0); await c.context().close()
+})
+for (const [market, lang, width, title, even, supplier] of [['ID', '0', 390, 'Nilai stok', 'Sama dengan akun stok di buku.', 'Milik pemasok'], ['MY', '1', 390, 'Nilai stok', 'Sama dengan akaun stok dalam buku.', 'Milik pembekal'], ['ID', '2', 1280, 'Stock value', 'The same as the stock account in the books.', 'Owned by the supplier']]) test(`${market} ${lang} ${width}: what the stock is worth`, async () => {
+  const p = await person('finance', '/staff/stock-value', width, market, lang); await p.getByRole('heading', { level: 1, name: title }).waitFor(); await p.getByText(even).waitFor(); assert.ok(await p.getByRole('table').count() >= 3)
+  const [file] = await Promise.all([p.waitForEvent('download'), p.locator('main button').filter({ hasText: /CSV|Unduh|Muat|Download/i }).first().click()]); assert.match(file.suggestedFilename(), /^rona-stock-(ID|MY)-20\d\d-\d\d-\d\d\.csv$/)
+  // The file holds whole ringgit and rupiah, never sen, and adds up to the total on the page.
+  const { total, currency } = await api(p, 'worth'), rows = readFileSync(await file.path(), 'utf8').replace(/^\uFEFF/, '').trim().split('\r\n').map(l => l.slice(1, -1).split('","')); assert.equal(rows[0].length, 11); assert.equal(Math.round(rows.slice(1).reduce((a, r) => a + Number(r[9]), 0) * (currency === 'MYR' ? 100 : 1)), total); assert.ok(rows.flat().every(x => !/^[a-z]+\.[a-z_]+$/.test(x)))
+  await fits(p, `worth-${market}-${lang}-${width}`)
+  // The example shop holds no goods of a supplier and its books agree, so this answer adds both.
+  await p.route('**/api/v1/staff/worth*', async r => { const a = await r.fetch(), x = await a.json(); await r.fulfill({ response: a, json: { ...x, books: x.total + 12300, held: 45600, old: 78900, uninspected: 32100, theirs: { units: 4, value: 65400 }, lots: [{ ...x.lots[0], id: 'lt_theirs', code: 'THEIRS-1', ownership: 'consignment' }, ...x.lots] } }) })
+  await p.reload(); await p.locator('main').getByText(supplier, { exact: true }).filter({ visible: true }).first().waitFor(); assert.equal(await p.getByText(even).count(), 0); assert.equal(await p.locator('main a[href="/staff/books"]').count(), 1)
+  await fits(p, `worth-off-${market}-${lang}-${width}`); await p.context().close()
 })
 test('no script error', () => assert.deepEqual(trouble, []))
