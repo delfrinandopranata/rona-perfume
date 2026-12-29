@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Finance and owners see what has to be paid in the next eight weeks, week by week: supplier bills and ordered goods, against the money in the bank, with a warning when it runs short. Future sales are not guessed.
 - Finance and owners open a statement of account for a trade customer: goods sent, goods back, payments and the balance after each, for chosen days. It prints for the customer and downloads as a file.
 - Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
 - A customer can take a return request back while the store has not started on it, and ask again later. A request about a skin reaction stays with the store.
