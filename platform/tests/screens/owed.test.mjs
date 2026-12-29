@@ -92,3 +92,18 @@ for (const [market, lang, width, title, rent] of [['ID', '0', 390, 'Laba per bul
   const [file] = await Promise.all([p.waitForEvent('download'), p.locator('main button').filter({ hasText: /CSV/ }).first().click()]); assert.equal(readFileSync(await file.path(), 'utf8').trim().split('\r\n').length, 4)
   assert.doesNotMatch(await p.locator('main').innerText(), /\b(pl|of|pt|ac|nav)\.[a-z]+/); await fits(p, `profit-${market}-${lang}-${width}`); assert.deepEqual(trouble, []); await c.close()
 })
+
+for (const [market, lang, width, title, none] of [['ID', '0', 390, 'Dari set ke botol', 'Belum ada set coba'], ['MY', '1', 390, 'Daripada set ke botol', 'Belum ada set cuba'], ['ID', '2', 1280, 'From set to bottle', 'No discovery set']]) test(`${market} ${lang} ${width}: what became of the discovery sets`, async () => {
+  const c = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 800 }, bypassCSP: true, deviceScaleFactor: 2 }); await c.addInitScript(l => localStorage.setItem('rona.lang', l), lang)
+  const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(e.message)); const k = market === 'ID' ? 1000 : 10
+  // Made up. What the server says is tested in sets.test.ts.
+  const one = (bottle, coming, open, lapsed, back) => ({ sold: bottle + coming + open + lapsed + back, bottle, coming, open, lapsed, back, sales: bottle * 310 * k }); let made = { currency: market === 'ID' ? 'IDR' : 'MYR', ...one(0, 0, 0, 0, 0), days: null, months: [], kits: [], scents: [] }
+  await p.route('**/api/v1/staff/sets*', r => r.fulfill({ json: made })); await p.goto(`${base}/__dev/login?as=finance&market=${market}&to=${encodeURIComponent('/staff/discovery?part=bottles')}`); await p.getByText(none).waitFor(); assert.equal(await p.getByRole('table').count(), 0)
+  made = { ...made, ...one(41, 2, 27, 58, 3), days: 16, months: [{ ym: '2026-12', ...one(4, 2, 18, 0, 0) }, { ym: '2026-11', ...one(13, 0, 9, 17, 1) }, { ym: '2026-10', ...one(24, 0, 0, 41, 2) }], kits: [{ id: 'a', name: 'Trio Pagi', code: 'D01', ...one(30, 2, 20, 30, 2) }, { id: 'b', name: 'Trio Malam', code: 'D02', ...one(11, 0, 7, 28, 1) }], scents: [{ id: 'x', name: 'Pagi di Ubud', n: 22, sales: 22 * 310 * k }, { id: 'y', name: 'Hujan Kota', n: 19, sales: 19 * 310 * k }] }
+  await p.reload(); await p.getByRole('table').first().waitFor(); assert.equal(await p.getByRole('table').count(), 3); assert.ok(await p.getByText('31%').count() >= 1, 'the share is of all sets, so a young month does not show 100%'); assert.equal(await p.getByRole('link', { name: title }).count() + await p.getByRole('tab', { name: title }).count(), 1)
+  assert.doesNotMatch(await p.locator('main').innerText(), /\b(sb|ds|f|nav)\.[a-z]+/); await fits(p, `sets-${market}-${lang}-${width}`); assert.deepEqual(trouble, []); await c.close()
+})
+test('a cashier is not offered the sales of the sets', async () => {
+  const c = await browser.newContext(), p = await c.newPage(); p.setDefaultTimeout(12000); const asked = []; p.on('request', r => { if (r.url().includes('/staff/sets')) asked.push(r.url()) })
+  await p.goto(`${base}/__dev/login?as=cashier&market=ID&to=${encodeURIComponent('/staff/discovery?part=bottles')}`); await p.getByRole('heading', { level: 1 }).waitFor(); await p.waitForLoadState('networkidle'); assert.equal(await p.locator('a[href*="part=bottles"]').count(), 0); assert.deepEqual(asked, []); await c.close()
+})
