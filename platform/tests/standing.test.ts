@@ -29,7 +29,7 @@ for (const m of ['ID', 'MY'] as M[]) test(`${m}: goods stand still after the cho
   for (const who of ['finance', 'cashier', 'marketing']) await refuses(t.view(m, who, 'standing'), 'FORBIDDEN'); assert.equal((await t.view(m, 'owner', 'standing', { days: '7' })).days, 60, 'an unknown number of days is 60'); t.now = start
 })
 test('the store where it does sell is named, and only to who may see that store', async () => {
-  const w = t.w.ID, start = t.now; t.now = start + 200 * DAY; await sold('ID', 'S03', w.second!, 5, 10); await sold('ID', 'S03', w.second!, 2, 100)
+  const w = t.w.ID, start = t.now; t.now = start + 370 * DAY; assert.equal((await row('ID', 'S03', w.store))!.came, null, 'over a year ago, when its movement may have moved away'); t.now = start + 200 * DAY; assert((await row('ID', 'S03', w.store))!.came > 0); await sold('ID', 'S03', w.second!, 5, 10); await sold('ID', 'S03', w.second!, 2, 100)
   assert.deepEqual((await row('ID', 'S03', w.store))!.better, { location: w.second, store: 'Seminyak', units: 5 })
   w.who.near = await staff(t.env, w.entity, 'id.near', [['manager', w.store]], t.now); assert.equal((await row('ID', 'S03', w.store, 60, 'near'))!.better, null); assert((await list('ID', 60, 'near')).every(r => r.location === w.store)); t.now = start
 })

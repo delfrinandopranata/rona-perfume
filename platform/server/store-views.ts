@@ -41,8 +41,9 @@ export const storeViews: Record<string, View> = {
         (SELECT max(m.at) FROM lot y CROSS JOIN movement m INDEXED BY movement_lot ON m.entity=y.entity AND m.lot=y.id WHERE y.entity=?1 AND y.sku=v.value->>0 AND ((m.to_loc=v.value->>1 AND m.to_bucket='available' AND m.reason<>'count' AND COALESCE(m.from_bucket,'') NOT IN ('reserved','picked','exception')) OR (m.from_loc=v.value->>1 AND m.reason='assemble'))) came,
         (SELECT min(y.expiry) FROM lot y CROSS JOIN stock s ON s.entity=y.entity AND s.lot=y.id AND s.location=v.value->>1 AND s.bucket='available' AND s.qty>0 WHERE y.entity=?1 AND y.sku=v.value->>0 AND y.state='released' AND y.expiry>?3) expiry,
         (SELECT max(o.at) FROM order_line x INDEXED BY line_sku CROSS JOIN orders o ON o.id=x.order_id WHERE x.entity=?1 AND x.sku=v.value->>0 AND x.fulfilled>0 AND o.location=v.value->>1) sold FROM json_each(?2) v`, c.entity, JSON.stringify(quiet.map(r => [r.sku, r.location])), c.now + 30 * DAY)
+      // Old movements can lie in the archive, so an arrival over a year ago is only said to be long ago, moved or not.
       const at = new Map(facts.map(f => [f.sku + f.location, f]))
-      const items = quiet.map((r): Row => { const f = at.get(r.sku + r.location)!, best = (by.get(r.sku) ?? []).filter(s => sees(s.location)).sort((a, b) => b.n - a.n || (a.location < b.location ? -1 : 1))[0]; return { ...r, came: f.came, expiry: f.expiry, sold: f.sold, better: best ? { location: best.location, store: best.store, units: best.n } : null } })
+      const items = quiet.map((r): Row => { const f = at.get(r.sku + r.location)!, best = (by.get(r.sku) ?? []).filter(s => sees(s.location)).sort((a, b) => b.n - a.n || (a.location < b.location ? -1 : 1))[0]; return { ...r, came: f.came > c.now - 365 * DAY ? f.came : null, expiry: f.expiry, sold: f.sold, better: best ? { location: best.location, store: best.store, units: best.n } : null } })
         .filter(r => r.came === null || r.came <= since).sort((a, b) => b.units - a.units || (a.sku + a.location < b.sku + b.location ? -1 : 1))
       return { days, over: Math.max(0, items.length - 300), items: items.slice(0, 300) }
     }
