@@ -16,6 +16,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- The movement list of a lot says in your own language why units moved, with the note that was typed and a link to the order. Before, it showed short English codes.
 - At the till, a name typed while the last code was still being looked up stays in the field. Before, it vanished when nobody knew that code.
 
 ## [0.46.0] - 2026-12-29
