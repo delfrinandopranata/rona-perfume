@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Buyers, finance and owners see what each price in force leaves after tax and cost, the smallest first, and which prices leave nothing.
 - Managers, finance and owners see which goods nobody has counted for 30, 60 or 90 days, and how exact the counts of each store were.
 - Performance shows how new scents start: the bottles sold in the first 4, 8 and 12 weeks of each scent that came in during the last 12 months, side by side.
 - Performance shows how fast orders are ready after payment, by store and by pickup, delivery or marketplace: the usual time, how many took under 24 or over 48 hours, and how many still wait.
@@ -27,6 +28,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- A product's page takes the tax off before it says what is left per unit. Before, the page said so but showed the tax as profit.
 - The words of closed questions and requests, with the store's answers, now also go after the number of days the owner set for personal data. A report of a skin reaction keeps its words for safety.
 - What to buy lists the box of a gift set that sells, next to its vials. Before, the boxes ran out without a word and no set could be put together. Vials and boxes are now named as such in the list and in the suggested order.
 - The example site opens new times for a store visit by itself when none are left. Its only one had passed, so nobody could try the booking. A site with real data never does this.

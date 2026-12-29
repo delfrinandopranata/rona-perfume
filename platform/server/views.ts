@@ -6,7 +6,7 @@ import type { Row } from './core.ts'
 import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
 import { corrections, kinds } from './kinds.ts'
-import { owed } from './books.ts'
+import { feesOpen, remains, rulesToday } from './leaves.ts'
 import { homeOf, unerased } from './commands/supply.ts'
 import { freeUnits, promoCounts, releaseReasons } from './policy.ts'
 import { storeViews, whereabouts } from './store-views.ts'
@@ -196,7 +196,7 @@ export const views: Record<string, View> = {
   closing: { roles: ['owner', 'admin'], async run(c, p) { const l = await c.location(p.id); return { items: Object.entries((await c.db.one(leftAt, c.entity, l.id, c.now))!).filter(([, n]) => (n as number) > 0).map(([what, n]) => ({ what, n })) } } },
   organisation: { roles: all, run: async c => ({ locations: await c.db.all('SELECT l.*,(SELECT group_concat(warehouse) FROM store_source s WHERE s.store=l.id) sources FROM location l WHERE entity=?', c.entity), switches: c.has(...back) ? await c.db.all('SELECT * FROM launch_switch WHERE entity=? ORDER BY seq DESC LIMIT 40', c.entity) : [], settings: c.has('owner', 'finance', 'manager') ? await c.db.all('SELECT key,value FROM setting WHERE entity=?', c.entity) : [], merchants: c.has('owner', 'finance', 'manager') ? await c.db.all('SELECT id,kind,label,reference,state FROM merchant WHERE entity=?', c.entity) : [], tills: await c.db.all('SELECT * FROM till WHERE entity=?', c.entity) }) },
   catalogue: { roles: all, async run(c, p) { const items = await c.db.all(`SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.state,k.tax_class,${ground('c')},c.name,c.id scent,c.state scent_state,h.name house,h.id house_id,h.kind house_kind FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.entity=? AND (c.name LIKE ? OR k.code LIKE ?) ORDER BY h.kind,c.name,k.volume_ul LIMIT ${RANGE}`, c.entity, like(p.q), like(p.q)); return { items, scents: await c.db.all(`SELECT * FROM scent WHERE entity=? ORDER BY name LIMIT ${RANGE}`, c.entity), houses: await c.db.all('SELECT * FROM house WHERE entity=?', c.entity) } } },
-  sku: { roles: all, async run(c, p) { const k = await c.db.must('SKU', 'SELECT k.*,c.name,h.name house,h.kind house_kind FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', p.id, c.entity), channel = p.channel ?? 'web'; return { ...k, channel, fresh: !!(await c.db.one(`SELECT ${unusedSku} ok`, c.entity, k.id))!.ok, blockers: await releaseReasons(c.db, k.id, c.entity, channel, c.actor.market, c.now), aliases: await c.db.all('SELECT * FROM alias WHERE entity=? AND target=?', c.entity, k.id), prices: stages(await c.db.all('SELECT * FROM price WHERE entity=? AND sku=? ORDER BY starts DESC,id DESC LIMIT 30', c.entity, k.id), c.now), recipe: await c.db.all('SELECT r.edition,r.units,x.code,s.name FROM recipe r JOIN sku x ON x.id=r.component JOIN scent s ON s.id=x.scent WHERE r.entity=? AND r.kit=? ORDER BY r.edition DESC', c.entity, k.id), margin: c.has(...costRoles) ? await margin(c, k.id) : undefined } } },
+  sku: { roles: all, async run(c, p) { const k = await c.db.must('SKU', 'SELECT k.*,c.name,h.name house,h.kind house_kind FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', p.id, c.entity), channel = p.channel ?? 'web'; return { ...k, channel, fresh: !!(await c.db.one(`SELECT ${unusedSku} ok`, c.entity, k.id))!.ok, blockers: await releaseReasons(c.db, k.id, c.entity, channel, c.actor.market, c.now), aliases: await c.db.all('SELECT * FROM alias WHERE entity=? AND target=?', c.entity, k.id), prices: stages(await c.db.all('SELECT * FROM price WHERE entity=? AND sku=? ORDER BY starts DESC,id DESC LIMIT 30', c.entity, k.id), c.now), recipe: await c.db.all('SELECT r.edition,r.units,x.code,s.name FROM recipe r JOIN sku x ON x.id=r.component JOIN scent s ON s.id=x.scent WHERE r.entity=? AND r.kit=? ORDER BY r.edition DESC', c.entity, k.id), margin: c.has(...costRoles) ? await margin(c, k) : undefined } } },
   /** `released` means that units on the shelf can be sold: the lot is released and does not end too soon. What is in the stores in all, so the figures above the list count every lot and not only the ones on screen. */
   lotsums: { roles: all, async run(c, p) {
     if (p.at) need(c.near(p.at, ...all), 'LOCATION', 403)
@@ -366,12 +366,12 @@ export const views: Record<string, View> = {
     }
   }
 }
-async function margin(c: Ctx, sku: string) {
-  const lot = await c.db.one("SELECT unit_cost,commission_bp FROM lot WHERE entity=? AND sku=? AND state<>'rejected' ORDER BY received_at DESC LIMIT 1", c.entity, sku), out: Row[] = []
+async function margin(c: Ctx, k: Row) {
+  const sku = k.id as string, rule = (await rulesToday(c)).get(k.tax_class), lot = await c.db.one("SELECT unit_cost,commission_bp FROM lot WHERE entity=? AND sku=? AND state<>'rejected' ORDER BY received_at DESC LIMIT 1", c.entity, sku), out: Row[] = []
   const rows = stages(await c.db.all("SELECT location,channel,amount,starts,ends,state FROM price WHERE entity=?1 AND sku=?2 AND state='approved' AND starts<=?3 AND (ends IS NULL OR ends>?3) ORDER BY starts DESC,id DESC", c.entity, sku, c.now), c.now)
   for (const p of rows.filter(r => r.stage === 'now').slice(0, 12)) {
-    const fees = p.channel === '*' || ['web', 'pos'].includes(p.channel) ? { v: 0, s: 'none' } : { v: null, s: 'missing' }, landed = lot ? owed(lot, 1, p.amount).amount : null
-    out.push({ location: p.location, channel: p.channel, price: p.amount, landed, fee: fees.v, fee_status: fees.s, contribution: landed !== null && fees.v !== null ? p.amount - landed - fees.v : null, status: 'estimate before tax, returns and packaging' })
+    const open = feesOpen(p.channel), x = remains(p.amount, lot, rule)
+    out.push({ location: p.location, channel: p.channel, price: p.amount, tax: x.tax, landed: x.cost, fee: open ? null : 0, fee_status: open ? 'missing' : 'none', contribution: open ? null : x.left, status: 'estimate before returns and packaging' })
   }
   return out
 }
