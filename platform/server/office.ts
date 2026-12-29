@@ -13,6 +13,7 @@ import { profit } from './profit.ts'
 import { sets } from './sets.ts'
 import { fresh } from './fresh.ts'
 import { stores } from './stores.ts'
+import { cover } from './cover.ts'
 import { uncounted } from './uncounted.ts'
 import { leaves } from './leaves.ts'
 import { promoLeaves } from './promo-leaves.ts'
@@ -326,6 +327,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, at: c.now, total: sum!.total, books: sum!.books, uninspected: add(own, 'value') - sum!.total, held: add(own, 'held'), old: add(own, 'old'), theirs: { units: add(theirs, 'units'), value: add(theirs, 'value') }, places: by('place', 'place_name'), houses: by('house', 'house_name'), lots: lots.slice(0, 2000), ...(lots.length > 2000 ? { more: true } : {}) }
     }
   },
+  /** How long the stock lasts at the present pace, and the money beyond three months of sales. */
+  cover: { wide: true, roles: ['finance', 'owner'], run: cover },
   /** Who still has to pay the company, by age, and what it still has to pay its suppliers, by day. */
   owed: { wide: true, roles: ['finance', 'owner'], run: owed },
   /** Which products got dearer or cheaper to buy. */
