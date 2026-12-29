@@ -6,12 +6,15 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Care and managers can correct a customer's name and contact after an identity check, and the address of a delivery until its parcel is packed.
 - Stores print shelf cards: name, notes, sizes with the till price, and a QR code that opens the scent's page in the shop.
 - "Coming up" shows the next 4, 8 or 12 weeks day by day: prices, promotions, campaigns, gift seasons and approvals that start or end, goods due from suppliers, bills to pay, and the last day that a lot can be sold or sent back. Each person sees what their role opens anyway.
 - An order and the packing list show the personal label and whether it is printed. The start page says when a label is ready to print, and a label nobody wants any more can be put away.
 
 ### Fixed
 
+- The till keeps what the cashier types while an earlier search is still being answered. Before, a late answer emptied the field.
+- Erasing a customer's data waits for a delivery that is on hold. Before, that delivery lost its address.
 - A purchase order can no longer ask a supplier for a brand it is not approved for. A company approved for several brands can still sell them in one order.
 
 ## [0.40.0] - 2026-12-29
