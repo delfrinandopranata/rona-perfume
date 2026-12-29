@@ -149,9 +149,9 @@ for (const [market, lang, width, show, title, up] of [['ID', '0', 390, 'Bandingk
   assert.deepEqual(trouble, []); await c.close()
 })
 // Real example data here: a long word or a large amount only shows on the narrowest phone.
-for (const [market, lang, fresh] of [['ID', '0', 'Tampilkan aroma baru'], ['MY', '1', 'Tunjukkan wangian baharu']]) test(`${market} ${lang} 320: the newer pages keep inside the narrowest phone`, async () => {
+for (const [market, lang, fresh, stores] of [['ID', '0', 'Tampilkan aroma baru', 'Bandingkan toko'], ['MY', '1', 'Tunjukkan wangian baharu', 'Bandingkan kedai']]) test(`${market} ${lang} 320: the newer pages keep inside the narrowest phone`, async () => {
   const c = await browser.newContext({ viewport: { width: 320, height: 700 }, bypassCSP: true }); await c.addInitScript(l => localStorage.setItem('rona.lang', l), lang); const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(e.message))
-  for (const [to, press] of [['/staff/prices?part=leaves'], ['/staff/transfers?part=uncounted'], ['/staff/discovery?part=bottles'], ['/staff/performance', fresh], ['/staff/profit'], ['/staff/partners?part=costs'], ['/staff/payments-ahead'], ['/staff/owed'], ['/staff/trade']]) {
+  for (const [to, press] of [['/staff/prices?part=leaves'], ['/staff/transfers?part=uncounted'], ['/staff/discovery?part=bottles'], ['/staff/performance', fresh], ['/staff/performance', stores], ['/staff/profit'], ['/staff/partners?part=costs'], ['/staff/payments-ahead'], ['/staff/owed'], ['/staff/trade']]) {
     await p.goto(`${base}/__dev/login?as=owner&market=${market}&to=${encodeURIComponent(to)}`); await p.getByRole('heading', { level: 1 }).waitFor(); if (press) await p.getByRole('button', { name: press, exact: true }).click(); await p.waitForLoadState('networkidle')
     const wide = await p.evaluate(() => document.documentElement.scrollWidth); assert.ok(wide <= 320, `${to} is ${wide} px wide`)
   }
