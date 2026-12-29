@@ -15,6 +15,7 @@ import { Visited } from './Visited.tsx'
 import { Goals } from './Goals.tsx'
 import { Pairs } from './Pairs.tsx'
 import { PaidBy } from './PaidBy.tsx'
+import { Range } from './Range.tsx'
 import { Trend } from './Trend.tsx'
 import { Focus, Scent, csv, download, word } from '../office/parts.tsx'
 
@@ -28,6 +29,7 @@ export default function Performance() {
       <Goals key={'g' + r.to} ym={r.to.slice(0, 7)} />
       <Busy key={'b' + r.to} to={r.to} />
       <Pairs key={'p' + r.from + r.to} from={r.from} to={r.to} />
+      <Range key={'r' + r.from + r.to} from={r.from} to={r.to} />
       <Back key={'c' + r.from + r.to} from={r.from} to={r.to} />
       <PaidBy key={'m' + r.from + r.to} from={r.from} to={r.to} />
       <Discounts key={'d' + r.from + r.to} from={r.from} to={r.to} />
