@@ -170,7 +170,7 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
   if (!o) { await throttle(db, 'look:' + await mac(env, 'ip', ip), 60, 600000, now); throw new Fail('ORDER', 404) }
   const g = JSON.parse(o.gift ?? '{}')
   const [lines, credits, parcels, pays] = await Promise.all([db.all(`SELECT l.sku,l.qty,l.cancelled,l.fulfilled,l.returned,l.net,l.unit,l.snapshot,k.volume_ul,c.slug,c.id scent,${received} received FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? ORDER BY l.id`, o.id), db.all("SELECT * FROM benefit WHERE source_order=?", o.id), db.all('SELECT state,tracking FROM parcel WHERE order_id=?', o.id), db.all('SELECT kind,label,reference FROM merchant WHERE entity=? AND state=\'active\' AND kind<>\'cash\'', o.entity)])
-  const asks = await db.all(`SELECT state,updated at FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)
+  const asks = (await db.all(`SELECT state,updated at,json_extract(data,'$.note') note FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map(x => ({ state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note) }))
   const mine = await db.all("SELECT subject,state,data FROM doc WHERE entity=? AND kind='review' AND id IN (SELECT value FROM json_each(?))", o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))
   const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
   return { sets: ((g.sets ?? []) as string[][]).map(x => x.map(called)), gift: g.message || g.recipient || g.wrap ? { recipient: g.recipient ?? '', wrap: !!g.wrap } : null,
@@ -212,6 +212,16 @@ export async function review(env: Env, raw: any, ip: string, now: number) {
 }
 const asked = "kind='care' AND json_extract(data,'$.topic')='Customer: return' AND json_extract(data,'$.order')=?"
 /** A buyer asks to send something back. It reaches the care inbox of the store that sold it. A person decides; no goods or money move here. */
+/** A skin reaction stays with the store, also when the customer keeps the bottle. */
+const reacted = (note: string) => /ml\. (sealed|opened)\. reaction(\.|$)/.test(note)
+/** The customer keeps the goods after all. Only while nobody at the store has started on the request. */
+export async function unaskReturn(env: Env, raw: any, ip: string, now: number) {
+  const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB); await throttle(db, 'return:' + await mac(env, 'ip', ip), 20, 600000, now)
+  const o = await db.must('ORDER', 'SELECT id,entity FROM orders WHERE lookup_hash=?', await sha(i.secret)), d = await db.one(`SELECT id,rev,data FROM doc WHERE entity=? AND state='open' AND ${asked}`, o.entity, o.id); need(d, 'RETURN_STARTED')
+  const j = JSON.parse(d.data); need(!reacted(j.note), 'RETURN_STARTED'); const data = JSON.stringify({ ...j, note: 'withdrawn. ' + j.note })
+  await db.batch([db.guard('RETURN_STARTED', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='open')", d.id, d.rev), db.q("UPDATE doc SET state='closed',data=?,updated=? WHERE id=?", data, now, d.id), db.q("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,'closed',?,'customer','taken back',?)", d.id, d.rev, data, now)])
+  return { state: 'closed' }
+}
 export async function askReturn(env: Env, raw: any, ip: string, now: number) {
   const i = obj({ secret: s(100, 40), line: int(0, 499), qty: int(1, 500), reason: oneOf('damaged', 'wrong', 'reaction', 'mind', 'other'), seal: oneOf('sealed', 'opened'), note: opt(s(500), '') })(raw, ''), db = new Db(env.DB); await throttle(db, 'return:' + await mac(env, 'ip', ip), 20, 600000, now)
   const o = await db.must('ORDER', 'SELECT o.id,o.entity,o.customer,o.location,e.market FROM orders o JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret)), l = (await db.all(`SELECT l.fulfilled-l.returned kept,l.snapshot,k.volume_ul,${received} received FROM order_line l JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY l.id`, o.id))[i.line]
