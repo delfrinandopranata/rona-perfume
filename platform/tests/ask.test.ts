@@ -40,5 +40,6 @@ for (const m of ['ID', 'MY'] as const) test(`[R090] ${m}: a common question show
   await refuses(save('', 'Does it help?', { answer_ms: 'Ia menyembuhkan sakit' }), 'CLAIM_REFUSED'); await refuses(save('nothing', 'Whose?'), 'SUBJECT'); await refuses(t.do(m, 'cashier', 'doc.save', { kind: 'common', subject: '', data: words('Mine?') }), 'FORBIDDEN')
   const all = await save('', 'For every perfume?'), one = await save(scent, 'For Pagi?'); for (const d of [all, one]) await move('care', d.id, 'review'); assert.deepEqual(await see(), []); await refuses(move('care', one.id, 'approved'), 'SELF_APPROVAL')
   for (const d of [all, one]) await move('manager', d.id, 'approved'); assert.deepEqual(await see(), ['For Pagi?', 'For every perfume?']); assert.deepEqual(await see('sela'), ['For every perfume?']); assert.deepEqual(await see('pagi', other), []); assert.deepEqual(((await pub.reviews(t.env, m, 'pagi')) as Row).common[0], { question: ['Tanya?', 'Soal?', 'For Pagi?'], answer: ['Ya.', 'Ya, betul.', 'Yes.'] })
+  const help = async (at: string) => (await pub.help(t.env, at)).items.map(x => x.question[2]); assert.deepEqual([await help(m), await help(other)], [['For every perfume?'], []])
   await move('manager', one.id, 'suspended'); assert.deepEqual(await see(), ['For every perfume?']); await move('manager', all.id, 'retired'); assert.deepEqual(await see(), [])
 })
