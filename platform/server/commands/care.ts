@@ -4,7 +4,7 @@ import { nextSeal } from '../archive.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import type { Row } from '../core.ts'
-import { receives } from '../today.ts'
+import { fillable, receives } from '../today.ts'
 import { creditCode, memberOf, move, post } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
@@ -16,6 +16,8 @@ const zone = { ID: 'Asia/Jakarta', MY: 'Asia/Kuala_Lumpur' }
 const awake = (tz: string, now: number) => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(now)); return h >= 9 && h < 20 }
 /** Whoever is put on a visit has to receive visitors in that store. */
 const host = (c: Ctx, i: Row) => c.db.must('OPERATOR', `SELECT 1 FROM staff WHERE id=?1 AND entity=?2 AND ${receives('?1', '?3')}`, i.operator, c.entity, i.location)
+/** A refill approval can end or be suspended after its times were opened. */
+const fits = (c: Ctx, slot: string) => c.guard('REFILL_NOT_APPROVED', `EXISTS(SELECT 1 FROM slot s WHERE s.id=? AND ${fillable})`, slot)
 define({
   'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); const at = c.places('care', 'adviser', 'manager'); need(!at || await c.db.one('SELECT 1 FROM orders WHERE customer=? AND location IN (SELECT value FROM json_each(?)) LIMIT 1', i.id, JSON.stringify(at)), 'LOCATION', 403); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
   'customer.merge': {
@@ -149,7 +151,7 @@ define({
   'booking.make': {
     roles: ['adviser', 'manager', 'care'], input: { slot: id, name: s(80) },
     async run(c, i) {
-      const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND state='open' AND starts>?", i.slot, c.entity, c.now - 3600000), b = newId('bo'); c.at(x.location, 'adviser', 'manager', 'care')
+      const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND state='open' AND starts>?", i.slot, c.entity, c.now - 3600000), b = newId('bo'); fits(c, i.slot); c.at(x.location, 'adviser', 'manager', 'care')
       c.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", i.slot)
       // Nobody holds a link to this booking, so its secret is drawn and forgotten. The store changes it.
       c.add("INSERT INTO booking(id,entity,slot,token_hash,name,state,at) VALUES(?,?,?,?,?,'confirmed',?)", b, c.entity, i.slot, await sha(newId('bk') + newId('bk')), await seal(c.env, 'contact', i.name.trim()), c.now); c.object = b; return { id: b }
@@ -178,7 +180,7 @@ define({
     roles: ['adviser', 'manager', 'care'], input: { id, slot: id },
     async run(c, i) {
       const b = await c.db.must('BOOKING', "SELECT b.slot,s.location,s.service FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager', 'care'); need(b.slot !== i.slot, 'BOOKING_SAME')
-      const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND service=? AND state='open' AND starts>?", i.slot, c.entity, b.service, c.now - 3600000); c.at(x.location, 'adviser', 'manager', 'care'); c.detail = { was: { slot: b.slot } }
+      const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND service=? AND state='open' AND starts>?", i.slot, c.entity, b.service, c.now - 3600000); c.at(x.location, 'adviser', 'manager', 'care'); fits(c, i.slot); c.detail = { was: { slot: b.slot } }
       c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND slot=? AND state='confirmed')", i.id, b.slot).guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", i.slot)
       c.add('UPDATE booking SET slot=? WHERE id=?', i.slot, i.id).add('UPDATE slot SET booked=booked-1 WHERE id=?', b.slot).add('UPDATE slot SET booked=booked+1 WHERE id=?', i.slot); return { id: i.id }
     }
@@ -200,7 +202,7 @@ define({
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='refill_job' AND state IN ('open','working')", i.job, c.entity); need(d.rev === i.rev, 'STALE'); const j = JSON.parse(d.data), k = await c.db.must('SKU', "SELECT * FROM sku WHERE id=? AND entity=? AND kind='bottle'", j.sku, c.entity)
       need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND subject=? AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, k.id, c.now, i.location, c.actor.market), 'REFILL_NOT_APPROVED')
       need(j.bottle_brand === 'own' && j.condition === 'good' && j.owner_confirmed && j.bottle_ml * 1000 === k.volume_ul, 'BOTTLE_NOT_ELIGIBLE', 409, { offer: k.id })
-      const l = await lotOf(c, j.source_lot), sk = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=?', l.sku); need(sk.kind === 'refill' && sk.scent === k.scent, 'SOURCE_MISMATCH'); need(l.state === 'released', 'LOT_HELD'); need(i.pass && j.inspection === 'pass', 'INSPECTION')
+      const l = await lotOf(c, j.source_lot), sk = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=?', l.sku); need(sk.kind === 'refill' && sk.scent === k.scent, 'SOURCE_MISMATCH'); need(l.state === 'released', 'LOT_HELD'); need(!l.expiry || l.expiry > c.now, 'LIFE_DATE'); need(i.pass && j.inspection === 'pass', 'INSPECTION')
       const used = Math.ceil((j.measured_ul + j.loss_ul) / 1000), off = Math.abs(j.measured_ul - k.volume_ul)
       if (off * 50 > k.volume_ul || j.loss_ul * 50 > k.volume_ul) { need(j.variance_note, 'VARIANCE_NOTE'); await openIssue(c, 'Refill quantity variance', 'refill:' + d.id) }
       c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id)

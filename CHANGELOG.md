@@ -4,9 +4,17 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- The start page and the visit schedule show refill times whose approval has ended or was stopped.
+
 ### Fixed
 
 - The shop says that remaining points end too before a customer asks for erasure. A credit that was turned back into points no longer reads as cancelled after a return.
+- A refill time without a valid approval can no longer be booked, and the shop no longer offers a time whose adviser has left.
+- A tester can only be opened from a released lot within its date. Testers of stopped lots stand first in the list.
+- A refill no longer takes liquid that is past its date, and says when its lot can't be used. The list of liquids now has every usable lot, not only those among the newest 100 lots.
+- A guest who has already arrived is no longer told that the visit was cancelled when they cancel it.
 
 ## [0.32.0] - 2026-12-29
 
