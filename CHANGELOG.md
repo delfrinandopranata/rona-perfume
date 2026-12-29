@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-29
+
 ### Added
 
 - A creator agreement shows the orders that came in with the creator's code, month by month and after returns, with a file to download. A code counts through a promotion with the same code, or when a marketplace names it.
