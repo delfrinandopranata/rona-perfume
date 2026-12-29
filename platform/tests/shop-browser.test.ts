@@ -97,7 +97,7 @@ for (const [where, l, width] of [['id/id', 0, 390], ['my/ms', 1, 390], ['id/en',
 describe('storefront', { concurrency: 3 }, () => {
 for (const [where, l] of [['id/id', 0], ['id/en', 2], ['my/ms', 1]] as const) test(`every page is readable and accessible: ${where}`, { skip }, async () => {
   const { ctx, page, wrong } = await visit(320, 700); const seen: string[] = []
-  for (const w of [320, 768, 1440]) for (const p of ['', 'collection', 'scent/pagi', 'scent/trio', 'finder', 'compare', 'sets', 'bag', 'checkout', 'order', 'member', 'journal', 'journal/wear-first', 'gift', 'visit', 'scent/none']) {
+  for (const w of [320, 768, 1440]) for (const p of ['', 'collection', 'scent/pagi', 'scent/trio', 'finder', 'compare', 'sets', 'bag', 'checkout', 'order', 'member', 'journal', 'journal/wear-first', 'gift', 'visit', 'help', 'scent/none']) {
     await page.setViewportSize({ width: w, height: 800 }); await page.goto(`${x.base}/${where}/${p}`); await ready(page); await sound(page, `${where}/${p || 'home'}@${w}`)
     if (w === 320) seen.push(`${await page.title()}`)
     assert.equal(await page.evaluate('document.documentElement.lang'), ['id', 'ms', 'en'][l]); assert.match((await page.locator('meta[name=robots]').getAttribute('content'))!, /noindex/)
@@ -398,7 +398,7 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 3
   await page.addInitScript("navigator.serviceWorker.register = () => new Promise(() => {})"); await x.rig.db.batch([x.rig.db.q('DELETE FROM shop_page')])
   // A slow price has to land in the room that was kept for it.
   await page.route('**/shop/quote', async r => { await new Promise(f => setTimeout(f, 300)); await r.continue() })
-  for (const p of ['order', 'member', 'journal', 'gift', 'visit', 'checkout', 'compare']) { await go(p); await page.waitForTimeout(p === 'checkout' ? 900 : 400); const by = await page.evaluate<number>('moved'); assert(by < .05, `${p} moved by ${by}`) }
+  for (const p of ['order', 'member', 'journal', 'gift', 'visit', 'help', 'checkout', 'compare']) { await go(p); await page.waitForTimeout(p === 'checkout' ? 900 : 400); const by = await page.evaluate<number>('moved'); assert(by < .05, `${p} moved by ${by}`) }
   assert.deepEqual(wrong, []); await ctx.close()
 })
 test('bags stay with their country and the language never changes the price', { skip }, async () => {
@@ -568,4 +568,12 @@ for (const [m, l, width] of [['ID', 0, 320], ['MY', 1, 390], ['MY', 2, 1440]] as
   const code = `${m.toLowerCase()}/${['id', 'ms', 'en'][l]}`; await page.goto(`${x.base}/${code}/scent/sela`); await page.getByRole('heading', { name: s('common_t'), exact: true }).waitFor(); const row = page.locator('summary').getByText(q[l]!, { exact: true }), answer = page.getByText(a[l]!, { exact: true }).first(); assert(!await answer.isVisible())
   await page.locator('summary', { hasText: q[l]! }).first().focus(); await page.keyboard.press('Enter'); await answer.waitFor(); assert.equal(await row.count(), 1); await sound(page, `${m.toLowerCase()}-${['id', 'ms', 'en'][l]}-common-${width}`)
   await page.goto(`${x.base}/${code}/scent/pagi`); await page.locator('summary', { hasText: q[l]! + ' (2)' }).waitFor(); assert.equal(await row.count(), 0); assert.deepEqual(wrong, []); await ctx.close()
+})
+for (const [m, l, width] of [['ID', 0, 320], ['MY', 1, 390], ['MY', 2, 1440]] as const) test(`${m} ${l} ${width}: the help page says how goods arrive and answers common questions`, { skip }, async () => {
+  const { ctx, page, wrong } = await visit(width), s = say(l), code = `${m.toLowerCase()}/${['id', 'ms', 'en'][l]}`, q = ['Contoh soal bantuan?', 'Contoh soalan bantuan?', 'An example help question?']; x.rig.now = Date.now()
+  const d = await x.rig.do(m, 'care', 'doc.save', { kind: 'common', subject: '', data: { question_id: `${q[0]} ${m}${l}`, question_ms: `${q[1]} ${m}${l}`, question_en: `${q[2]} ${m}${l}`, answer_id: 'Contoh jawaban bantuan.', answer_ms: 'Contoh jawapan bantuan.', answer_en: 'An example help answer.' } }); await x.rig.do(m, 'care', 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Please read' }); await x.rig.do(m, 'manager', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Read' })
+  await page.goto(`${x.base}/${code}`); await ready(page); await page.locator('footer').getByRole('link', { name: s('help_t'), exact: true }).click(); await page.waitForURL(`**/${code}/help`); await page.getByRole('heading', { level: 1, name: s('help_t'), exact: true }).waitFor()
+  // Delivery reads as in checkout: only what is approved, with its price.
+  const list = JSON.parse(await (await ctx.request.get(`${x.base}/api/v1/shop/catalogue?market=${m}`)).text()); assert.equal(await page.locator('main li b', { hasText: s('delivery') }).count(), list.lanes.length); assert.equal(await page.getByText(s('help_none'), { exact: true }).count(), list.lanes.length ? 0 : 1); for (const at of list.stores) assert(await page.locator('main li', { hasText: at.name }).count())
+  await page.locator('summary', { hasText: `${q[l]} ${m}${l}` }).click(); await page.getByText(['Contoh jawaban bantuan.', 'Contoh jawapan bantuan.', 'An example help answer.'][l]!, { exact: true }).first().waitFor({ state: 'attached' }); await sound(page, `${m.toLowerCase()}-${['id', 'ms', 'en'][l]}-help-${width}`); assert.deepEqual(wrong, []); await ctx.close()
 })
