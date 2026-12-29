@@ -21,6 +21,8 @@ interface View { /** Company figures: a role that is limited to named stores doe
 const money: Role[] = ['finance', 'owner', 'buyer', 'studio'], reports: Role[] = ['finance', 'owner', 'manager', 'marketing'], carers: Role[] = ['care', 'adviser', 'manager']
 /** Limits a read to the outlets a role covers. The parameter is always bound, so positions never shift. */
 const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...roles); return { sql: `(? IS NULL OR ${col} IN (SELECT value FROM json_each(?)))`, args: p === null ? [null, '[]'] : ['x', JSON.stringify(p)] } }
+/** How many hours a store's clock is ahead of UTC. The zones of both countries are whole hours and never change their clocks. */
+const aheadBy = (now: number, tz: string) => Math.round((Date.parse(new Date(now).toLocaleString('sv-SE', { timeZone: tz }).replace(' ', 'T') + 'Z') - now) / 3600000)
 const isDay = (v?: string) => /^\d{4}-\d\d-\d\d$/.test(v ?? '')
 function span(c: Ctx, p: Record<string, string>) {
   const to = isDay(p.to) ? p.to : marketDay(c), from = isDay(p.from) ? p.from : new Date(Date.parse(to) - 29 * 86400000).toISOString().slice(0, 10)
@@ -145,9 +147,8 @@ export const office: Record<string, View> = {
         c.db.all(`SELECT l.id,l.name,l.tz FROM location l WHERE l.entity=? AND l.kind='store' AND l.state='active' AND ${w.sql} ORDER BY l.name,l.id`, c.entity, ...w.args),
         // Counted by hour since 1970 modulo a week, so the database hands back 168 rows for each store at most.
         c.db.all("SELECT o.location,o.at/3600000%168 h,count(*) n FROM orders o INDEXED BY orders_day WHERE o.entity=? AND o.day BETWEEN ? AND ? AND o.origin='pos' AND EXISTS(SELECT 1 FROM order_line l WHERE l.order_id=o.id AND l.fulfilled>0) GROUP BY 1,2", c.entity, from, to)])
-      // The zones of both countries are whole hours and never change their clocks. The first of January 1970 was a Thursday.
-      const ahead = (tz: string) => Math.round((Date.parse(new Date(c.now).toLocaleString('sv-SE', { timeZone: tz }).replace(' ', 'T') + 'Z') - c.now) / 3600000)
-      return { from, to, items: places.map(l => { const off = ahead(l.tz); return { id: l.id, name: l.name, hours: rows.filter(r => r.location === l.id).map(r => { const h = (r.h + off) % 168; return { day: (Math.floor(h / 24) + 3) % 7, hour: h % 24, n: r.n } }) } }) }
+      // The first of January 1970 was a Thursday.
+      return { from, to, items: places.map(l => { const off = aheadBy(c.now, l.tz); return { id: l.id, name: l.name, hours: rows.filter(r => r.location === l.id).map(r => { const h = (r.h + off) % 168; return { day: (Math.floor(h / 24) + 3) % 7, hour: h % 24, n: r.n } }) } }) }
     }
   },
   /** Scents that customers bought and kept in the same order in the chosen days. One order alone says nothing, so a pair needs two. Samples, kits and testers are left out. */
@@ -184,6 +185,20 @@ export const office: Record<string, View> = {
       const by = (k: string) => { const m = new Map<string, Row>(); for (const r of rows) { const x = m.get(r[k]) ?? { id: r[k], orders: 0, amount: 0, back: 0, of: {} as Row }; x.orders += r.orders; x.amount += r.amount; x.back += r.back; x.of[r.kind] = (x.of[r.kind] ?? 0) + r.amount; m.set(r[k], x) } return [...m.values()].sort((a, b) => b.amount - a.amount || (a.id < b.id ? -1 : 1)) }
       const names = new Map((await c.db.all('SELECT id,name FROM location WHERE entity=?', c.entity)).map(l => [l.id, l.name]))
       return { currency: c.actor.currency, from, to, amount: rows.reduce((a, r) => a + r.amount, 0), kinds: by('kind').map(({ of: _of, ...x }) => x), places: by('location').map(({ orders: _n, back: _b, ...x }) => ({ ...x, name: names.get(x.id) })) }
+    }
+  },
+  /** How the store visits of the chosen days went. Only times that have begun count, and a withdrawn time was never offered. Days and hours are those of each store. No guest is named. */
+  visited: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz FROM location l WHERE l.entity=? AND l.kind='store' AND ${w.sql} ORDER BY l.name,l.id`, c.entity, ...w.args)
+      const at = places.map(l => { const off = aheadBy(c.now, l.tz) * 3600000; return { id: l.id, off, a: Date.parse(from) - off, b: Math.min(Date.parse(to) + 86400000 - off, c.now) } })
+      const rows = places.length ? await c.db.all(`SELECT location,service,hour,count(*) times,sum(capacity) places,sum(came) came,sum(missed) missed,sum(unsaid) unsaid,sum(cancelled) cancelled FROM (
+        SELECT s.location,s.service,(s.starts+(z.value->>'off'))/3600000%24 hour,s.capacity,sum(COALESCE(b.state='attended',0)) came,sum(COALESCE(b.missed=1,0)) missed,sum(COALESCE(b.state='confirmed',0)) unsaid,sum(COALESCE(b.state='cancelled' AND b.missed=0,0)) cancelled
+        FROM slot s INDEXED BY slot_time JOIN json_each(?4) z ON z.value->>'id'=s.location LEFT JOIN booking b INDEXED BY booking_slot ON b.slot=s.id
+        WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>=?2 AND s.starts<?3 AND s.starts>=z.value->>'a' AND s.starts<z.value->>'b' AND s.state='open' GROUP BY s.id) GROUP BY 1,2,3`, c.entity, Math.min(...at.map(x => x.a)), Math.max(...at.map(x => x.b)), JSON.stringify(at)) : []
+      const keys = ['times', 'places', 'came', 'missed', 'unsaid', 'cancelled'], join = (by: (r: Row) => string, head: (r: Row) => Row) => { const m = new Map<string, Row>(); for (const r of rows) { const k = by(r), x = m.get(k) ?? { ...head(r), ...Object.fromEntries(keys.map(n => [n, 0])) }; for (const n of keys) x[n] += r[n]; m.set(k, x) } return [...m.values()].map((x): Row => ({ ...x, empty: Math.max(0, x.places - x.came - x.missed - x.unsaid) })) }
+      const items = join(r => r.location + r.service, r => ({ id: r.location + ':' + r.service, name: places.find(l => l.id === r.location)!.name, service: r.service })).sort((a, b) => (a.name + a.service < b.name + b.service ? -1 : 1))
+      return { from, to, total: join(() => '', () => ({}))[0] ?? null, items, hours: join(r => String(r.hour), r => ({ hour: r.hour })).sort((a, b) => a.hour - b.hour) }
     }
   },
   /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
