@@ -10,6 +10,7 @@ import { cash } from './cash.ts'
 import { buyers } from './buyers.ts'
 import { costs } from './costs.ts'
 import { profit } from './profit.ts'
+import { sets } from './sets.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
@@ -309,6 +310,8 @@ export const office: Record<string, View> = {
   costs: { wide: true, roles: ['buyer', 'finance', 'owner'], run: costs },
   /** What each month left over, from the books. */
   profit: { wide: true, roles: ['finance', 'owner'], run: profit },
+  /** What became of the discovery sets: a bottle, an open credit or nothing. */
+  sets: { wide: true, roles: ['manager', 'buyer', 'studio', 'finance', 'owner'], run: sets },
   /** What has to be paid in the next eight weeks, against the money in the bank. */
   cash: { wide: true, roles: ['finance', 'owner'], run: cash },
   /** What each trade customer bought, and who buys less than before. */
