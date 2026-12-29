@@ -16,6 +16,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.
 - Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
 - Performance shows what kind of scent sells: by family, size, intensity and own or partner brand, beside the stock that is ready to sell and how many weeks it lasts.
+- Samples and testers lists the scents a store sells that nobody can smell there, and opens a tester from the list. It says so when that takes the last bottle.
 
 ### Fixed
 
@@ -28,7 +29,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A customer can take a return request back while the store has not started on it, and ask again later. A request about a skin reaction stays with the store.
 - A customer can correct the delivery address of their order with their order key until the parcel is packed. Staff see when an address changed, so an older label is not used.
 - Performance shows how store visits went: the places offered, the guests who came, stayed away or cancelled, and the places left empty, by store and by hour.
-- Samples and testers lists the scents a store sells that nobody can smell there, and opens a tester from the list. It says so when that takes the last bottle.
 
 ### Fixed
 
