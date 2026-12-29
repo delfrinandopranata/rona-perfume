@@ -17,7 +17,7 @@ import { usable } from '../lib/credit.ts'
 import { statusOf } from '../lib/status.ts'
 import type { Credit, Order, Scent } from '../lib/types.ts'
 import { ReturnForm } from './ReturnForm.tsx'
-import { AddButton, Copy, Head, Section, Wait, kindName, sub } from '../parts.tsx'
+import { AddButton, Copy, Head, Section, Wait, kindName, send, sub } from '../parts.tsx'
 import { Band, Thumb, card, onField, onFieldPlain } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
 
@@ -58,11 +58,7 @@ function Detail({ secret }: { secret: string }) {
   const same = o.lines.flatMap(l => { const i = scents.find(x => x.slug === l.slug)?.items.find(x => x.ml === l.ml); return i ? [{ sku: i.id, qty: Math.min(9, l.qty) }] : [] }), back = o.lines.map((l, n) => ({ ...l, n, kept: l.fulfilled - l.returned })).filter(l => l.reviewable && l.kept > 0)
   const credit = usable([o]), tried = o.lines.flatMap(l => { const x = scents.find(y => y.slug === l.slug); return !x ? [] : isSet(x) ? near(scents, x, 3) : [x] }).filter((x, i, all) => x.own && x.items.some(y => y.kind === 'bottle') && all.indexOf(x) === i)
   // The code stands in the text and never in the address, so no server or history keeps it.
-  const pass = async () => {
-    const text = s('gf_text', { u: location.origin + to('gift'), c: (o.gift_code ?? o.pickup)! })
-    if (navigator.share) try { return await navigator.share({ text }) } catch (e) { if ((e as Error).name === 'AbortError') return }
-    navigator.clipboard?.writeText(text).then(() => say(s('gf_copied')), () => say(s('gf_uncopied'))) ?? say(s('gf_uncopied'))
-  }
+  const pass = () => { const text = s('gf_text', { u: location.origin + to('gift'), c: (o.gift_code ?? o.pickup)! }); return send({ text }, text, () => say(s('gf_copied')), () => say(s('gf_uncopied'))) }
   const loose = open && !remembered
   const pick = !!credit && o.market === market && tried.length > 0
   // The answer to "where is my order" stands first, on colour. An order that came to nothing stays plain.

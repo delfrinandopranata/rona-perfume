@@ -23,6 +23,18 @@ for (const m of markets) test(`${m}: a product asked for in vain is counted besi
   await refuses(t.do(m, 'cashier', 'wanted.add', { shift, sku: t.w[m === 'ID' ? 'MY' : 'ID'].sku.S01, qty: 99 }), 'SKU')
   assert.deepEqual(Object.keys((await t.db.one('SELECT * FROM wanted WHERE id=?', a.id))!).sort(), ['at', 'entity', 'id', 'location', 'qty', 'shift', 'sku'], 'nothing says who asked')
 })
+test('a short line names the other stores that hold the rest, and not how much', async () => {
+  // Goods move between stores here, so this test has a company of its own.
+  const all = t; t = await open(); try {
+  const w = t.w.ID, move = async (from: string, to: string, held = false) => { const x = await t.do('ID', 'warehouse', 'transfer.send', { lot: w.lot.S02, from, to, qty: 5 }); if (!held) await t.do('ID', 'warehouse', 'transfer.receive', { id: x.id, received: 5 }); return x.id }; await shiftOf('ID'); const ask = async (qty: number, m: M = 'ID') => ((await t.view(m, 'cashier', 'price', { lines: JSON.stringify([{ sku: t.w[m].sku.S02, qty }]) })).lines as Row[])[0]!
+  assert.deepEqual((await ask(99)).near, [], 'the other store is empty')
+  await t.do('ID', 'owner', 'location.source', { store: w.second, warehouse: w.warehouse }); await move(w.store, w.warehouse); assert.deepEqual((await ask((await ask(1)).free + 1)).near, [], 'a warehouse is no place to send a customer')
+  const id = await move(w.warehouse, w.second!, true); assert.deepEqual((await ask((await ask(1)).free + 1)).near, [], 'goods on the way are not there yet'); await t.do('ID', 'warehouse', 'transfer.receive', { id, received: 5 })
+  const free = (await ask(1)).free as number; assert.deepEqual((await ask(free)).near, [], 'nothing is said while there is enough here'); assert.deepEqual((await ask(free + 5)).near, ['Seminyak']); assert.deepEqual((await ask(free + 6)).near, [], 'one more than it holds')
+  await t.db.batch([t.db.q("UPDATE location SET state='closed' WHERE id=?", w.second!)]); assert.deepEqual((await ask(free + 5)).near, [], 'a closed store sends nobody away in vain')
+  await shiftOf('MY'); assert.deepEqual((await ask(99, 'MY')).near, [], 'no store of the other country')
+  } finally { await t.close(); t = all }
+})
 test('a set asked for in vain counts for its parts', async () => {
   const w = t.w.ID, shift = await shiftOf('ID'), parts = await t.db.all('SELECT component,units FROM recipe WHERE entity=? AND kit=?', w.entity, w.sku.D01), was = await Promise.all(parts.map(async p => (await line('ID', p.component))?.asked ?? 0)), a = await t.do('ID', 'cashier', 'wanted.add', { shift, sku: w.sku.D01, qty: 99 })
   for (const [i, p] of parts.entries()) assert.equal((await line('ID', p.component))!.asked, was[i] + a.units * p.units)

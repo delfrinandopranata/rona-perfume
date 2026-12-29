@@ -9,7 +9,7 @@ import { isSet, level } from '../lib/catalogue.ts'
 import { near, steps } from '../lib/near.ts'
 import { strength } from '../lib/search.ts'
 import type { Scent } from '../lib/types.ts'
-import { AddButton, Elsewhere, Head, PerMl, Seasons, Section, Stock, StorePick, Vial, kindName, sub, useWide } from '../parts.tsx'
+import { AddButton, Elsewhere, Head, PerMl, Seasons, Section, Stock, StorePick, Vial, kindName, send, sub, useWide } from '../parts.tsx'
 import { Bottle, Spot, Word, fieldOf, useOpened } from '../stage.tsx'
 import { Poster } from '../tile.tsx'
 
@@ -30,12 +30,8 @@ function Page({ scent }: { scent: Scent }) {
   const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? (route.query === 'size=vial' ? scent.items.find(i => i.kind === 'vial' && level(i, store) !== 'none') : undefined) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial', wide = useWide(), close = near(scents, scent, wide || !scent.own ? 3 : 2), whole = isSet(scent) && close.length > 2, opened = useOpened()
   useField(field)
   const how = (x: Scent) => [s(`fam_${x.family}`), ...(isSet(scent) ? [] : steps(scent, x).slice(0, 2).map(k => s(`near_${k}`)))].join(', ')
-  // The phone's own sheet where there is one, otherwise the clipboard. The address names the product and nothing about the visitor.
-  const share = async () => {
-    const url = location.origin + to('scent', scent.slug)
-    if (navigator.share) try { return await navigator.share({ title: `${scent.name}, ${scent.house}`, url }) } catch (e) { if ((e as Error).name === 'AbortError') return }
-    navigator.clipboard?.writeText(url).then(() => say(s('share_done')), () => say(s('share_fail'))) ?? say(s('share_fail'))
-  }
+  // The address names the product and nothing about the visitor.
+  const share = () => { const url = location.origin + to('scent', scent.slug); return send({ title: `${scent.name}, ${scent.house}`, url }, url, () => say(s('share_done')), () => say(s('share_fail'))) }
   // On a phone the price and the button follow along, but only once the real button has gone off the top. Before that the bar would cover the choice it belongs to.
   // The margin counts everything below the screen as on it, so a jump from the end of the page back to the top is noticed too.
   useEffect(() => { const o = new IntersectionObserver(([e]) => setPast(!e!.isIntersecting), { rootMargin: '0px 0px 99999px 0px' }); o.observe(buy.current!); return () => o.disconnect() }, [])
