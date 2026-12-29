@@ -6,16 +6,22 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- While a new version of a development brief or a components list is written, the approved version can be read beside it.
 - Care staff can hand a customer's reaction to the safety team from the request itself. Safety reads what happened and the lot, not who the customer is.
 - An approved gift season shows in the shop: on the front page, with the scents it is about and at checkout. Customers read the last order day, the promised day and the note, also when a late approval moved the promise.
 
 ### Changed
 
+- A batch file with a failed result, or an authenticity record whose packaging does not match, stops its lot at once. The lot can't be released while that paper stands.
+- A specification needs safety evidence before it is approved.
+- Approving a components list replaces the earlier one of the same product.
 - The promise note of a gift season is written in all three languages, and the shop shows the reader's own. A season with one note keeps showing it.
 - An adverse report closes only once its qualified reviewer is named.
 
 ### Fixed
 
+- Turning down a new version of a brief or a components list no longer ends the approved version before it.
+- A brief, specification, components list, batch file or authenticity record can't be saved without saying what it is about.
 - A gift season whose name or note makes a refused claim is stopped at review. Before, it was approved and then left out of the shop.
 - A request from a customer who has not ordered yet can be taken on. Before, saving it was refused because it had no store.
 - A care request can't name a customer, order or colleague that doesn't exist.
