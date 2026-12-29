@@ -18,6 +18,18 @@ interface Job {
 const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier', 'lane']
 /** Nobody holds this care request (d.id), review or routine (d.name): it names no one, or someone who left or no longer works there. */
 export const unheld = (kind: 'care' | 'issue' | 'routine', d = 'd') => `NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.entity=${d}.entity AND w.${kind === 'care' ? 'id' : 'name'}=json_extract(${d}.data,'$.owner') AND w.state='active' AND g.role IN (${kinds[kind].write.map(r => `'${r}'`)})${kind === 'care' ? ` AND g.location IN ('*',json_extract(${d}.data,'$.location'))` : ''})`
+/** What still has to be finished at one place before it can close. ?1 company, ?2 place, ?3 now. */
+const LEFT: [string, string][] = [
+  ['stock', "SELECT sum(qty) FROM stock INDEXED BY stock_place WHERE entity=?1 AND location=?2 AND bucket NOT IN ('sold','consumed','disposed','supplier_return') AND qty>0"],
+  ['transfer', "SELECT count(*) FROM transfer WHERE entity=?1 AND from_loc=?2 AND state='sent'"],
+  ['order', "SELECT count(*) FROM orders INDEXED BY orders_open WHERE entity=?1 AND state IN ('open','held') AND location=?2"],
+  ['till', "SELECT count(*) FROM shift WHERE entity=?1 AND location=?2 AND state<>'sealed'"],
+  ['refund', "SELECT count(*) FROM refund f JOIN orders o ON o.id=f.order_id WHERE f.entity=?1 AND f.state='pending' AND o.location=?2"],
+  ['visit', "SELECT count(*) FROM slot s JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>?3 AND s.location=?2"],
+  ['channel', "SELECT count(*) FROM connection WHERE entity=?1 AND location=?2 AND mode<>'disabled'"]
+]
+export const leftAt = `SELECT ${LEFT.map(([what, sql]) => `COALESCE((${sql}),0) "${what}"`).join(',')}`
+export const emptied = LEFT.map(([, sql]) => `COALESCE((${sql}),0)=0`).join(' AND ')
 /** Whether somebody who receives visitors in this store (location) has this account (staff). */
 export const receives = (staff: string, location: string) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state='active' AND g.role IN ('adviser','manager') AND g.location IN ('*',${location}))`
 /** Whether a visit time (s) may take place: a refill needs an approval of its store that lasts until then. */

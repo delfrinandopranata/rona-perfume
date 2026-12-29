@@ -96,7 +96,9 @@ export function useChoices() {
     ready: !!c.data && !!o.data, items, places, tills: (o.data?.tills ?? []) as Row[], houses: (c.data?.houses ?? []) as Row[], scents: (c.data?.scents ?? []) as Row[], sku,
     /** Where stock at one place may go: a store only takes from the places it lists as its source. */
     targets: (from: string) => places.filter(l => l.id !== from && l.state === 'active' && (l.kind !== 'store' || String(l.sources ?? '').split(',').includes(from))).map(l => ({ value: l.id as string, label: l.name as string })),
-    location: places.map(l => ({ value: l.id as string, label: l.name as string })), house: ((c.data?.houses ?? []) as Row[]).map(h => ({ value: h.id as string, label: h.name as string })), scent: ((c.data?.scents ?? []) as Row[]).map(s => ({ value: s.id as string, label: s.name as string })),
+    /** Every place, also one that closed, for lists that look back. */
+    sites: places.map(l => ({ value: l.id as string, label: l.name as string })),
+    location: places.filter(l => l.state === 'active').map(l => ({ value: l.id as string, label: l.name as string })), house: ((c.data?.houses ?? []) as Row[]).map(h => ({ value: h.id as string, label: h.name as string })), scent: ((c.data?.scents ?? []) as Row[]).map(s => ({ value: s.id as string, label: s.name as string })),
     field: (id: string) => items.find(x => x.id === id)?.field as string | undefined,
     // Until the names are here a dot stands in. An internal number tells nobody anything and is wide enough to push a table off the screen.
     skuLabel: (id: string) => { const k = items.find(x => x.id === id); return k ? skuName(k) : c.data ? id : '…' }, place: (id: string) => id === '*' ? t('everywhere') : places.find(l => l.id === id)?.name ?? (o.data ? id : '…'), zone: (id: string) => places.find(l => l.id === id)?.tz as string | undefined,

@@ -9,6 +9,7 @@ import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../bo
 import { pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
 import { filingOk, openIssue, unusedSku } from './shared.ts'
+import { emptied } from '../today.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
 const skuOf = (c: Ctx, sku: string) => c.db.must('SKU', 'SELECT k.*,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, c.entity)
@@ -71,7 +72,32 @@ define({
       const l = newId('lc'); c.add('INSERT INTO location(id,entity,name,kind,tz,pickup_capacity) VALUES(?,?,?,?,?,?)', l, c.entity, i.name, i.kind, i.tz, i.pickup_capacity); return { id: l }
     }
   },
-  'location.source': { roles: ['owner', 'admin'], wide: true, input: { store: id, warehouse: id }, async run(c, i) { await c.location(i.store); await c.location(i.warehouse); c.add('INSERT INTO store_source(entity,store,warehouse) VALUES(?,?,?)', c.entity, i.store, i.warehouse) } },
+  'location.source': {
+    // What is already on its way still arrives after a link has ended.
+    roles: ['owner', 'admin'], wide: true, input: { store: id, warehouse: id, on: opt(bool, true) },
+    async run(c, i) {
+      const store = await c.location(i.store), from = await c.location(i.warehouse); need(store.kind === 'store' && from.kind === 'warehouse', 'PLACE_KIND', 400); c.object = i.store
+      if (i.on) c.add('INSERT INTO store_source(entity,store,warehouse) VALUES(?,?,?) ON CONFLICT DO NOTHING', c.entity, i.store, i.warehouse)
+      else c.add('DELETE FROM store_source WHERE entity=? AND store=? AND warehouse=?', c.entity, i.store, i.warehouse)
+    }
+  },
+  // A place closes empty: no stock, order, till, refund, visit or online shop is left behind. Its orders and books stay, and the people who work there keep their access to them.
+  'location.close': {
+    roles: ['owner', 'admin'], wide: true, input: { id, reason: s() },
+    async run(c, i) {
+      const l = await c.location(i.id), other = "EXISTS(SELECT 1 FROM location WHERE entity=? AND kind='store' AND state='active' AND id<>?)"
+      need(l.kind !== 'store' || (await c.db.one(`SELECT ${other} ok`, c.entity, l.id))!.ok, 'LAST_STORE'); need((await c.db.one(`SELECT ${emptied} ok`, c.entity, l.id, c.now))!.ok, 'PLACE_BUSY')
+      c.guard('LOCATION', "EXISTS(SELECT 1 FROM location WHERE id=? AND state='active')", l.id).guard('PLACE_BUSY', emptied, c.entity, l.id, c.now)
+      if (l.kind === 'store') c.guard('LAST_STORE', other, c.entity, l.id)
+      c.add("UPDATE location SET state='closed' WHERE id=?", l.id).add('DELETE FROM store_source WHERE entity=?1 AND (store=?2 OR warehouse=?2)', c.entity, l.id)
+      c.add("UPDATE slot SET state='withdrawn' WHERE entity=? AND service IN ('consultation','refill') AND starts>? AND location=? AND state='open'", c.entity, c.now, l.id)
+      c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND location=? AND state='open'", c.entity, l.id).add('UPDATE allocation SET target=0,confirmed=0,updated=? WHERE entity=? AND location=?', c.now, c.entity, l.id)
+    }
+  },
+  'location.open': {
+    roles: ['owner', 'admin'], wide: true, input: { id, reason: s() },
+    async run(c, i) { await c.db.must('LOCATION', "SELECT 1 FROM location WHERE id=? AND entity=? AND state='closed'", i.id, c.entity); c.add("UPDATE location SET state='active' WHERE id=?", i.id) }
+  },
   'setting.save': { roles: ['owner', 'finance'], wide: true, step: true, input: { key: oneOf('safety_units', 'discovery_value', 'points_unit', 'points_days', 'sample_daily_cap', 'reward_points', 'reward_value'), value: int(), reason: s() }, async run(c, i) { c.object = i.key; c.add('INSERT INTO setting(entity,key,value) VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', c.entity, i.key, String(i.value)) } },
   'switch.set': {
     roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(id, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
