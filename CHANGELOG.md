@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Staff can take in part of a return: one bottle of two, or bottles of two lots one lot at a time. What did not come keeps waiting. Before, such a return could not be received at all.
 - "What to buy" names stores that have more of a product than they will sell while another store runs short and the warehouse has none, and prepares the shipment back to the warehouse.
 - Buyers, finance, managers, owners and the warehouse see which lots will not sell out before they get too close to their expiry date, with the units and the cost at stake.
 - A customer can send their bag as a link. Whoever opens it sees the products at today's prices and stock, and adds them to their own bag with one press.
@@ -13,6 +14,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- At the till, a name typed while the last code was still being looked up stays in the field. Before, it vanished when nobody knew that code.
 - "Order again" in the shop keeps a larger number that is already in the bag, names products that are no longer sold, and can be undone. Before, it lowered the number and left those products out without a word.
 - An approved creator agreement stays in force while someone writes a new version, and its page shows both. Before, every edit asked for the creator's content to be taken down.
 - Rights to a picture or a creator's content that run out while a new version is being written now open a takedown request. So does a picture that is turned down or given up after an edit. Before, nobody was told.

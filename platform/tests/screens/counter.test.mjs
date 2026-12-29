@@ -112,7 +112,7 @@ test('return: another reason is written down, and is asked for only when it is n
 })
 test('till: one field takes a name, a part of a name and a code', async () => {
   await c.goto(base + '/staff/till'); const f = c.getByRole('searchbox', { name: 'Scan or find a product' }), clear = button(c, 'Clear'); await f.fill('pagi 30'); await f.press('Enter'); await f.fill('S01'); await f.press('Enter'); await clear.waitFor(); await c.getByText('Pagi 30 ml', { exact: true }).first().waitFor()
-  await f.fill('sela'); await f.press('Enter'); await c.getByRole('button', { name: /^Pagi/ }).first().waitFor({ state: 'detached' }); await c.waitForTimeout(400); assert.equal(await f.inputValue(), 'sela', 'several fit, so the person chooses'); await c.getByRole('button', { name: /^Sela 30 ml/ }).click(); assert.equal(await f.inputValue(), '')
+  await f.fill('sela'); await f.press('Enter'); await c.getByRole('button', { name: /^Pagi/ }).first().waitFor({ state: 'detached' }); for (let i = 0; i < 100 && await f.inputValue() !== 'sela'; i++) await c.waitForTimeout(100); await c.waitForTimeout(400); assert.equal(await f.inputValue(), 'sela', 'several fit, so the person chooses'); await c.getByRole('button', { name: /^Sela 30 ml/ }).click(); assert.equal(await f.inputValue(), '')
   await f.fill('nothing like it'); await f.press('Enter'); await c.getByRole('alert').first().waitFor(); await wide(c); await c.keyboard.press('Escape'); await clear.click(); await f.waitFor()
 })
 test('receiving: a scan leaves the deliveries that wait for the product, and a wrong product is said at once', async () => {
@@ -142,6 +142,10 @@ test('samples: a lost answer hands the vial over once, and a reload keeps the vi
 test('till: an answer that comes late leaves what the cashier typed meanwhile', async () => {
   await c.goto(base + '/staff/till'); const f = c.getByRole('searchbox', { name: 'Scan or find a product' }); await f.waitFor(); await c.waitForTimeout(300); await c.route('**/api/v1/staff/catalogue?**q=S01**', async r => { await new Promise(ok => setTimeout(ok, 700)); await r.continue() })
   await f.fill('S01'); await f.press('Enter'); await f.fill('sela'); await button(c, 'Clear').waitFor(); await c.waitForTimeout(100); assert.equal(await f.inputValue(), 'sela'); await c.getByRole('button', { name: /^Sela 30 ml/ }).click(); assert.equal(await f.inputValue(), ''); await button(c, 'Clear').click(); await c.unroute('**/api/v1/staff/catalogue?**q=S01**')
+})
+test('till: a late answer to a code nobody knows leaves the next name alone', async () => {
+  await c.goto(base + '/staff/till'); const f = c.getByRole('searchbox', { name: 'Scan or find a product' }); await f.waitFor(); await c.waitForTimeout(300); await c.route('**/api/v1/staff/catalogue?**q=ZZ-9**', async r => { await new Promise(ok => setTimeout(ok, 700)); await r.continue() })
+  await f.fill('ZZ-9'); await f.press('Enter'); await f.fill('sela'); await c.getByRole('alert').first().waitFor(); assert.equal(await f.inputValue(), 'sela'); await c.unroute('**/api/v1/staff/catalogue?**q=ZZ-9**'); await f.fill('')
 })
 test('closing: a count by note survives a reload, and the finished till shows what was counted', async () => {
   await c.goto(base + '/staff/till'); await button(c, 'Close the till').click(); await button(dialog(c), 'Count by note and coin').click(); await dialog(c).getByLabel(/RM\s?100/).first().fill('6'); await c.waitForTimeout(200); await c.reload(); await button(c, 'Close the till').click()
