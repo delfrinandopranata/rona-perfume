@@ -40,6 +40,8 @@ function supersede(c: Ctx, d: Row) {
 }
 /** A hold on something that does not exist would stop nothing while looking like a stop. */
 const sold = new Set(['*', 'pos', 'web', 'trade', ...Object.values(routes).map(r => r.origin)])
+/** Prices name a marketplace by its route, one for each country, as the price screens offer it. */
+const priced = (channel: string, market: string) => ['*', 'pos', 'web', 'trade'].includes(channel) || routes[channel]?.market === market
 async function holdable(c: Ctx, scope: string, target: string, channel: string) {
   if (scope === 'sku' || scope === 'house') await c.db.must('TARGET', `SELECT 1 FROM ${scope} WHERE id=? AND entity=?`, target, c.entity)
   need(sold.has(channel) && (scope !== 'channel' || sold.has(target)), 'CHANNEL', 404)
@@ -111,9 +113,9 @@ define({
     roles: ['marketing', 'safety', 'owner'], input: { id, state: oneOf('published', 'withdrawn'), reason: s() },
     async run(c, i) {
       const { claimProblem } = await import('../kinds.ts')
-      await c.db.must('SCENT', 'SELECT 1 FROM scent WHERE id=? AND entity=?', i.id, c.entity)
+      const x = await c.db.must('SCENT', 'SELECT rev,name,perfumer,occasion FROM scent WHERE id=? AND entity=?', i.id, c.entity)
       const copy = await c.db.all('SELECT * FROM scent_copy WHERE scent=?', i.id)
-      if (i.state === 'published') { need(copy.length === 3, 'TRANSLATION_MISSING', 409, { have: copy.map(x => x.lang) }); need(!copy.some(x => claimProblem([x.opening, x.heart, x.drydown, x.story].join(' | '))), 'CLAIM_REFUSED') }
+      if (i.state === 'published') { need(copy.length === 3, 'TRANSLATION_MISSING', 409, { have: copy.map(x => x.lang) }); need(![[x.name, x.perfumer, x.occasion], ...copy.map(y => [y.opening, y.heart, y.drydown, y.story, y.synonyms])].some(y => claimProblem(y.join(' | '))), 'CLAIM_REFUSED'); c.guard('STALE', 'EXISTS(SELECT 1 FROM scent WHERE id=? AND rev=?)', i.id, x.rev) }
       c.add('UPDATE scent SET state=? WHERE id=?', i.state, i.id)
     }
   },
@@ -135,13 +137,13 @@ define({
   'price.set': {
     roles: ['finance', 'owner', 'manager'], input: { sku: id, location: opt(id, '*'), channel: opt(id, '*'), amount: int(1), starts: opt(time), ends: opt(time), reason: s() }, place: i => i.location,
     async dual(c, i) { const m = await c.db.one("SELECT max(unit_cost) m FROM lot WHERE entity=? AND sku=? AND state<>'rejected'", c.entity, i.sku); return m?.m && i.amount * 10 < m.m * 11 ? ['owner', 'finance'] : null },
-    async run(c, i) { await skuOf(c, i.sku); need(!i.ends || i.ends > (i.starts ?? c.now), 'PERIOD', 400); if (i.location !== '*') await c.location(i.location); const p = newId('pr'); c.object = i.sku; c.add("INSERT INTO price(id,entity,sku,location,channel,amount,currency,starts,ends,state) VALUES(?,?,?,?,?,?,?,?,?,'approved')", p, c.entity, i.sku, i.location, i.channel, i.amount, c.actor.currency, i.starts ?? c.now, i.ends ?? null); return { id: p } }
+    async run(c, i) { await skuOf(c, i.sku); need(!i.ends || i.ends > Math.max(i.starts ?? 0, c.now), 'PERIOD', 400); need(priced(i.channel, c.actor.market), 'CHANNEL', 404); if (i.location !== '*') await c.location(i.location); const p = newId('pr'); c.object = i.sku; c.add("INSERT INTO price(id,entity,sku,location,channel,amount,currency,starts,ends,state) VALUES(?,?,?,?,?,?,?,?,?,'approved')", p, c.entity, i.sku, i.location, i.channel, i.amount, c.actor.currency, i.starts ?? c.now, i.ends ?? null); return { id: p } }
   },
   // A whole price list at once. A price near or under cost is left out and named, because it needs a second person and goes through price.set.
   'price.load': {
     roles: ['finance', 'owner', 'manager'], input: { location: opt(id, '*'), channel: opt(id, '*'), starts: opt(time), reason: s(), rows: list(obj({ sku: id, amount: int(1) }), 500, 1) }, place: i => i.location,
     async run(c, i) {
-      if (i.location !== '*') await c.location(i.location); need(new Set(i.rows.map((r: Row) => r.sku)).size === i.rows.length, 'TWICE', 400)
+      if (i.location !== '*') await c.location(i.location); need(priced(i.channel, c.actor.market), 'CHANNEL', 404); need(new Set(i.rows.map((r: Row) => r.sku)).size === i.rows.length, 'TWICE', 400)
       const known = new Map((await c.db.all("SELECT k.id,(SELECT max(unit_cost) FROM lot l WHERE l.entity=?1 AND l.sku=k.id AND l.state<>'rejected') cost FROM json_each(?2) v CROSS JOIN sku k ON k.id=v.value->>'sku' WHERE k.entity=?1 AND k.state='active'", c.entity, JSON.stringify(i.rows))).map(k => [k.id, k]))
       need(i.rows.every((r: Row) => known.has(r.sku)), 'SKU', 404); const low: string[] = [], good: Row[] = []
       for (const r of i.rows as Row[]) { const m = known.get(r.sku)!.cost; if (m && r.amount * 10 < m * 11) low.push(r.sku); else good.push({ id: newId('pr'), sku: r.sku, amount: r.amount }) }
@@ -150,7 +152,7 @@ define({
       return { set: good.length, low }
     }
   },
-  'price.retire': { roles: ['finance', 'owner', 'manager'], input: { id, reason: s() }, async run(c, i) { const p = await c.db.must('PRICE', 'SELECT location FROM price WHERE id=? AND entity=?', i.id, c.entity); c.at(p.location, 'finance', 'owner', 'manager'); c.add("UPDATE price SET state='retired',ends=? WHERE id=?", c.now, i.id) } },
+  'price.retire': { roles: ['finance', 'owner', 'manager'], input: { id, reason: s() }, async run(c, i) { const p = await c.db.must('PRICE', "SELECT location,sku,amount FROM price WHERE id=? AND entity=? AND state='approved'", i.id, c.entity); c.at(p.location, 'finance', 'owner', 'manager'); c.guard('PRICE', "EXISTS(SELECT 1 FROM price WHERE id=? AND state='approved')", i.id); c.add("UPDATE price SET state='retired',ends=min(COALESCE(ends,?1),?1) WHERE id=?2", c.now, i.id) } },
 
   'doc.save': {
     roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
@@ -162,6 +164,8 @@ define({
       const p = k.check?.(data, k.first); need(!p, p!, 409)
       if (i.kind === 'filing') await filingOk(c, data, i.id)
       if (i.kind === 'campaign' && data.promotion) await c.db.must('PROMOTION', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='promotion'", data.promotion, c.entity)
+      // A product typed wrong would leave the promotion without effect, or discount what it should leave out.
+      if (i.kind === 'promotion') { const of = JSON.stringify([...data.skus, ...data.exclude]); need((await c.db.one('SELECT NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE NOT EXISTS(SELECT 1 FROM sku k WHERE k.id=v.value AND k.entity=?2)) ok', of, c.entity))!.ok, 'SKU', 404) }
       if (!i.id) {
         const d = newId('dc'); c.object = d; c.revision = 1
         c.add('INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,?,?,?,1,NULL,?,?,?,NULL,?)', d, c.entity, i.kind, i.subject, k.first, body, expires, c.actor.person, c.now)
@@ -191,6 +195,9 @@ define({
         need(data.promise > data.cutoff && /moved|digeser|dipindah/i.test(data.promise_note), 'PROMISE_NOT_UPDATED')
       }
       if (d.kind === 'season' && reviewed) await c.db.must('IMAGERY', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='media' AND state='approved' AND expires>?", data.imagery, c.entity, c.now)
+      // Two articles with one address would hide each other.
+      const alone = "NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND kind='article' AND state='approved' AND expires>? AND id<>? AND json_extract(data,'$.slug')=?)", one = [c.entity, c.now, d.id, data.slug]
+      if (d.kind === 'article' && reviewed) { need((await c.db.one(`SELECT ${alone} ok`, ...one))!.ok, 'SLUG_TAKEN'); c.guard('SLUG_TAKEN', alone, ...one) }
       const rules = d.kind === 'filing' && reviewed ? once(c, data, d.id) : []; for (const r of rules) need((await c.db.one(`SELECT ${r.sql} ok`, ...r.args))!.ok, r.code)
       await impact(c, d, d.state, i.to)
       c.revision = d.rev

@@ -3,7 +3,7 @@ import { DAY, Db, Fail, canonical, dayIn, id, int, list, localDay, mac, need, ne
 import type { Env, Row } from './core.ts'
 import { Ctx } from './bus.ts'
 import { currentMode, selling } from './usage.ts'
-import { choosePrice, freeUnits, priceQuote, pricesFor, RELEASED } from './policy.ts'
+import { choosePrice, freeUnits, priceQuote, pricesFor, promoCounts, RELEASED } from './policy.ts'
 import { closeOrder, creditCode, placeOrder } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
 import { fillable, receives } from './today.ts'
@@ -69,7 +69,7 @@ export async function build(env: Env, m: string, now: number) {
     shelves(db, e.id),
     db.all("SELECT id,name,tz FROM location WHERE entity=? AND kind='store' AND state='active' ORDER BY name", e.id),
     db.all('SELECT t.* FROM scent_copy t WHERE t.scent IN (SELECT scent FROM sku WHERE id IN (SELECT value FROM json_each(?)))', js),
-    db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web'))", e.id, now, e.market),
+    db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web')) ORDER BY updated DESC", e.id, now, e.market),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='claim' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3)", e.id, now, e.market),
     outward(db, e.id, now),
     db.one("SELECT (SELECT min(expires) FROM doc WHERE entity=?1 AND kind IN ('dossier.'||?2,'supplier','media','claim','lane') AND state='approved' AND expires>?3) doc,(SELECT min(starts) FROM launch_switch WHERE entity=?1 AND starts>?3) stop", e.id, e.market, now)])
@@ -114,8 +114,7 @@ export async function quote(env: Env, raw: any, ip: string, now: number) {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: loc.tz, hour: '2-digit', hour12: false }).format(now)), promise = localDay(loc.tz, now + (hour >= 17 ? 2 : 1) * DAY)
   const lane = i.fulfil === 'delivery' ? lanes.find(l => l.id === i.lane) : null; need(i.fulfil === 'pickup' || lane, 'NO_DELIVERY', 409, { offer: 'pickup' })
   const q = await priceQuote(db, { entity: e.id, market: e.market, currency: e.currency, location: loc.id, channel: 'web', lines: i.lines, benefit, promo: i.promo, fee: lane?.fee ?? 0, now, day: today })
-  // A typed code that changes nothing must be said, not swallowed.
-  if (i.promo) { const mine = (await db.all("SELECT id FROM doc WHERE entity=? AND kind='promotion' AND state='approved' AND upper(json_extract(data,'$.code'))=?", e.id, i.promo.toUpperCase())).map(x => x.id); need(q.lines.some(l => l.parts.some(p => mine.includes(p.id))), 'PROMO') }
+  if (i.promo) await promoCounts(db, e.id, i.promo, q.lines)
   const qid = newId('qt'), expires = now + 10 * 60000, body = { ...q, benefit: benefit?.id ?? null, lane: lane?.id ?? null, sets, promise: lane ? localDay(loc.tz, now + lane.promise_days * DAY) : promise }
   await db.batch([db.q("INSERT INTO quote(id,entity,location,channel,fulfil,body,total,expires,state,at) VALUES(?,?,?,'web',?,?,?,?,'open',?)", qid, e.id, loc.id, i.fulfil, JSON.stringify(body), q.total, expires, now)])
   return { id: qid, expires, total: q.total, tax: q.tax, fee: q.fee, currency: q.currency, promise: body.promise, options: { pickup: true, lanes: lanes.map(laneCard) }, lines: q.lines.map(l => ({ sku: l.sku, name: l.name, qty: l.qty, unit: l.unit, discount: l.discount, credit: l.credit, net: l.net })) }

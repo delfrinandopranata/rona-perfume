@@ -7,6 +7,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - The start page and the visit schedule show refill times whose approval has ended or was stopped.
+- The till takes a promo code, and says so when the code does not apply to the basket.
+- Publishing marks a campaign whose promotion is not running, and it can't be prepared for sending.
+- The start page reminds managers of delivery services whose approval is about to end.
 
 ### Fixed
 
@@ -16,6 +19,12 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A refill no longer takes liquid that is past its date, and says when its lot can't be used. The list of liquids now has every usable lot, not only those among the newest 100 lots.
 - A guest who has already arrived is no longer told that the visit was cancelled when they cancel it.
 - A guest who picks a time that was withdrawn meanwhile reads that it is no longer available. Before, the shop said that it had passed.
+- A set can no longer be sold while one of the products in it is held, and its page gives that reason.
+- A price can't end before today or name an unknown sales channel, and ending a price early no longer lengthens one that was already over.
+- A promotion, campaign, creator agreement or article can't start after its last day. A discount above 100% and products that don't exist are refused.
+- Two articles can't share one web address, and a picture for the shop must be one the shop can load. The picture approved last is the one shown.
+- A product with two supplier papers, each for its own sales channel, no longer reads as blocked.
+- Publishing a fragrance also checks its name, perfumer, occasions and search words for claims that need proof.
 
 ## [0.32.0] - 2026-12-29
 

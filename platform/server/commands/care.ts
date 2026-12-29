@@ -75,6 +75,8 @@ define({
       const d = await c.db.must('CAMPAIGN', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='campaign' AND state='approved' AND expires>?", i.id, c.entity, c.now), j = JSON.parse(d.data)
       need(j.starts <= localDay(zone[c.actor.market], c.now), 'CAMPAIGN_NOT_STARTED')
       need(!(await c.db.one("SELECT 1 FROM held_scope WHERE entity=? AND scope='capability' AND target='messaging'", c.entity)), 'MESSAGING_HELD')
+      // Nobody is told about an offer that the shop would not give them.
+      need(!j.promotion || await c.db.one("SELECT 1 FROM doc WHERE id=? AND entity=? AND state='approved' AND expires>? AND json_extract(data,'$.starts')<=?", j.promotion, c.entity, c.now, localDay(zone[c.actor.market], c.now)), 'PROMOTION_OFF')
       const rows = await c.db.all(`SELECT c.id FROM customer c WHERE c.entity=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} ORDER BY c.id LIMIT 2000`, c.entity, j.channel, j.purpose, j.channel, j.purpose, j.channel); let hold = 0
       const send: string[] = []; for (const r of rows) { const h = parseInt((await sha(d.id + r.id)).slice(0, 6), 16) % 10000; if (h < j.holdout_bp) hold++; else send.push(r.id) }
       return { audience: send.length, holdout: hold, sent: 0 }

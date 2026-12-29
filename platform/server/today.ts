@@ -15,7 +15,7 @@ interface Job {
   /** SQL after FROM. ?1 company, ?2 now, ?3 person, ?4 staff, ?5 name, ?6 today, ?7 outlets. */
   from: string; late?: string; since?: string
 }
-const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier']
+const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier', 'lane']
 /** Nobody holds this care request (d.id), review or routine (d.name): it names no one, or someone who left or no longer works there. */
 export const unheld = (kind: 'care' | 'issue' | 'routine', d = 'd') => `NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.entity=${d}.entity AND w.${kind === 'care' ? 'id' : 'name'}=json_extract(${d}.data,'$.owner') AND w.state='active' AND g.role IN (${kinds[kind].write.map(r => `'${r}'`)})${kind === 'care' ? ` AND g.location IN ('*',json_extract(${d}.data,'$.location'))` : ''})`
 /** Whether somebody who receives visitors in this store (location) has this account (staff). */
@@ -72,7 +72,7 @@ export const jobs: Job[] = [
     UNION ALL SELECT NULL FROM listing WHERE entity=?1 AND state='review') q WHERE 1`, since: 'q.at' },
   { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
   { id: 'takedown', href: '/staff/records/takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },
-  { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY}`, late: 'd.expires<?2' },
+  { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing', 'manager'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY}`, late: 'd.expires<?2' },
   { id: 'setup', href: '/staff/setup', who: ['owner', 'admin'], from: 'entity e WHERE e.id=?1 AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.entity=e.id)' },
   { id: 'issue', href: '/staff/operations', who: ['manager', 'finance', 'warehouse', 'channels', 'buyer', 'safety', 'owner', 'admin'], from: `doc d WHERE d.entity=?1 AND d.kind='issue' AND d.state<>'closed' AND (${mine}=?5 OR ${unheld('issue')})`, late: past },
   { id: 'routine', href: '/staff/operations?tab=routines', who: ['manager', 'channels', 'finance', 'admin', 'owner'], from: "doc d WHERE d.entity=?1 AND d.kind='routine' AND d.state<>'closed' AND COALESCE(julianday(?6)-julianday(json_extract(d.data,'$.last_done'))>CASE json_extract(d.data,'$.cadence') WHEN 'daily' THEN 1 WHEN 'weekly' THEN 7 ELSE 31 END,1)", late: '1' }
