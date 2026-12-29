@@ -12,6 +12,8 @@ import { costs } from './costs.ts'
 import { profit } from './profit.ts'
 import { sets } from './sets.ts'
 import { fresh } from './fresh.ts'
+import { stores } from './stores.ts'
+import { cover } from './cover.ts'
 import { uncounted } from './uncounted.ts'
 import { unpaid } from './unpaid.ts'
 import { leaves } from './leaves.ts'
@@ -242,6 +244,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, days, units: sum('units'), stock: sum('stock'), by: { family: by('family'), size: by('size'), strength: by('strength'), house: by('house') } }
     }
   },
+  /** The stores side by side in the chosen days, against the same number of days before. */
+  stores: { roles: reports, run: (c, p) => stores(c, span(c, p), within(c, reports, 'o.location'), c.covers(money, reports)) },
   /** How the scents that came in during the last twelve months started, in the stores this person reads. */
   fresh: { roles: reports, run: c => fresh(c, col => within(c, reports, col)) },
   /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
@@ -326,6 +330,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, at: c.now, total: sum!.total, books: sum!.books, uninspected: add(own, 'value') - sum!.total, held: add(own, 'held'), old: add(own, 'old'), theirs: { units: add(theirs, 'units'), value: add(theirs, 'value') }, places: by('place', 'place_name'), houses: by('house', 'house_name'), lots: lots.slice(0, 2000), ...(lots.length > 2000 ? { more: true } : {}) }
     }
   },
+  /** How long the stock lasts at the present pace, and the money beyond three months of sales. */
+  cover: { wide: true, roles: ['finance', 'owner'], run: cover },
   /** Who still has to pay the company, by age, and what it still has to pay its suppliers, by day. */
   owed: { wide: true, roles: ['finance', 'owner'], run: owed },
   /** Which products got dearer or cheaper to buy. */

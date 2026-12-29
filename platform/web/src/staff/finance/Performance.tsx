@@ -18,6 +18,7 @@ import { Pairs } from './Pairs.tsx'
 import { PaidBy } from './PaidBy.tsx'
 import { Range } from './Range.tsx'
 import { Speed } from './Speed.tsx'
+import { Stores } from './Stores.tsx'
 import { Trend } from './Trend.tsx'
 import { Unpaid } from './Unpaid.tsx'
 import { Focus, Scent, csv, download, word } from '../office/parts.tsx'
@@ -29,6 +30,7 @@ export default function Performance() {
     return <><Span key={r.from + r.to} from={r.from} to={r.to} />{r.scope === 'outlets' && <Notice>{t('pf.outlets')}</Notice>}{files.length > 0 && <Notice tone="warn">{t('pf.files', { names: files.map(c => word('origin', c.channel)).join(', ') })}</Notice>}
       <Focus label={t('pf.sales')} value={cash(sum('sales'))} note={t('pf.tax.in', { n: cash(sum('tax')) })} facts={[{ label: t('pf.refunds'), value: cash(r.refunds) }, ...(cost ? [{ label: t('pf.contribution'), value: cash(sum('contribution')), hot: sum('contribution') < 0, sub: t('pf.contribution.sub') }] : []), { label: t('pf.conversion'), value: r.conversion.rate == null ? t('of.unavailable') : new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(r.conversion.rate), sub: t('pf.conversion.sub', { n: num(r.conversion.converted), of: num(r.conversion.delivered) }) }, ...(r.samplingCost != null ? [{ label: t('pf.testers'), value: cash(r.samplingCost) }] : []), { label: t('pf.stockouts'), value: num(r.stockouts), sub: t('pf.stockouts.sub', { n: num(r.stockouts_open) }), hot: r.stockouts_open > 0 }]} />
       <Trend key={'t' + r.from + r.to} from={r.from} to={r.to} />
+      <Stores key={'x' + r.from + r.to} from={r.from} to={r.to} />
       <Goals key={'g' + r.to} ym={r.to.slice(0, 7)} />
       <Busy key={'b' + r.to} to={r.to} />
       <Pairs key={'p' + r.from + r.to} from={r.from} to={r.to} />
