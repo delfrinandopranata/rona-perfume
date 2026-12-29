@@ -1,5 +1,5 @@
 // One bounded sweep. Every step is safe to repeat, and a missed run only delays it.
-import { DAY, Db, dayIn, Fail, newId, secret } from './core.ts'
+import { DAY, Db, dayIn, Fail, localDay, newId, secret } from './core.ts'
 import type { Env } from './core.ts'
 import { Ctx } from './bus.ts'
 import { closeOrder } from './books.ts'
@@ -31,11 +31,22 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
     db.q("UPDATE trade_parcel SET recipient_enc=NULL,problem=CASE WHEN state='sent' THEN problem ELSE 'EXPIRED' END,state=CASE WHEN state='sent' THEN 'purged' ELSE state END WHERE purge_at<=? AND recipient_enc IS NOT NULL", now),
     db.q("UPDATE connection SET grant_state='expired',mode='paused',last_error='grant expired' WHERE grant_state='verified' AND grant_expires<=?", now)])
   await expireContent(db, now); await expirePoints(db, now)
+  if (env.PROFILE === 'synthetic' && Math.floor(now / 900000) % 4 === 3) await exampleVisits(db, now)
   if (mode === 'NORMAL' || mode === 'REVIEW') await forgetOld(db, now)
   if (mode === 'NORMAL' || mode === 'REVIEW') Object.assign(done, await dispatch(env, now), { heard: await hear(env, now), pulled: await pull(env, now), returned: await returned(env, now) })
   // Old records leave last. A full database pauses sales, and this is what makes room again, so only the daily allowance holds it back.
   done.archived = await archive(env, now)
   return done
+}
+/** Only on a site with example data, where nobody plans the week: when no time for advice is left to book, the adviser of the last one gets two a day for two weeks, at 11:00 and 15:00 on the store's clock. */
+async function exampleVisits(db: Db, now: number) {
+  for (const e of await db.all("SELECT id FROM entity e WHERE NOT EXISTS(SELECT 1 FROM slot INDEXED BY slot_time WHERE entity=e.id AND service='consultation' AND starts>? AND state='open' AND booked<capacity)", now)) {
+    const was = await db.one("SELECT s.location,s.operator,s.langs,l.tz FROM slot s INDEXED BY slot_time JOIN location l ON l.id=s.location WHERE s.entity=? AND s.service='consultation' ORDER BY s.starts DESC,s.id LIMIT 1", e.id); if (!was) continue
+    const noon = (d: number) => { const at = Date.parse(localDay(was.tz, now + d * DAY) + 'T12:00:00Z'); return at - (Date.parse(new Date(at).toLocaleString('sv-SE', { timeZone: was.tz }).replace(' ', 'T') + 'Z') - at) }
+    const at = Array.from({ length: 14 }, (_, d) => [noon(d + 1) - 3600000, noon(d + 1) + 3 * 3600000]).flat().map(starts => ({ id: newId('sl'), starts }))
+    await db.batch([db.q("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) SELECT value->>'id',?1,?2,'consultation',value->>'starts',?3,?4,1 FROM json_each(?5) v WHERE NOT EXISTS(SELECT 1 FROM slot s WHERE s.entity=?1 AND s.service='consultation' AND s.operator=?4 AND s.starts=v.value->>'starts')", e.id, was.location, was.langs, was.operator, JSON.stringify(at)),
+      db.q("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'system','slot.load',?)", newId('a'), now, e.id, was.location)])
+  }
 }
 /** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown, and a new one when the content was approved again after the last one closed. */
 async function expireContent(db: Db, now: number) {

@@ -6,6 +6,7 @@ import { banked } from './commands/shared.ts'
 import { AT_COST, accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { rehearse } from './commands/launch.ts'
 import { monthPath } from './month.ts'
+import { owed } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
 import { asTable, markOf, pastEntries, plan, status, withPast } from './archive.ts'
@@ -201,6 +202,21 @@ export const office: Record<string, View> = {
       return { from, to, total: join(() => '', () => ({}))[0] ?? null, items, hours: join(r => String(r.hour), r => ({ hour: r.hour })).sort((a, b) => a.hour - b.hour) }
     }
   },
+  /** Which kinds of scent sell in the chosen days, beside the units that are ready to sell now: by family, size, strength and own or partner brand. Bottles only. The sales add up as in the report; trade belongs to a quote and stands apart. */
+  range: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'o.location'), wf = within(c, reports, 'f.location'), full = "k.kind IN ('bottle','partner')"
+      const [sold, free] = await Promise.all([
+        c.db.all(`SELECT l.sku id,sum(l.fulfilled) units,sum(l.net*l.fulfilled/l.qty) sales FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id JOIN sku k ON k.id=l.sku WHERE o.entity=? AND o.day BETWEEN ? AND ? AND l.fulfilled>0 AND ${full} AND ${w.sql} GROUP BY 1`, c.entity, from, to, ...w.args),
+        c.db.all(`SELECT f.sku id,sum(f.qty) stock FROM free_stock f JOIN sku k ON k.id=f.sku WHERE f.entity=? AND f.qty>0 AND ${full} AND ${wf.sql} GROUP BY 1`, c.entity, ...wf.args)])
+      const goods = new Map<string, Row>(); for (const r of [...sold, ...free]) goods.set(r.id, { units: 0, sales: 0, stock: 0, ...goods.get(r.id), ...r })
+      const facts = await c.db.all('SELECT k.id,k.volume_ul size,s.family,s.intensity strength,h.kind house FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.id IN (SELECT value FROM json_each(?))', JSON.stringify([...goods.keys()])), all = facts.map((f): Row => ({ ...f, ...goods.get(f.id) }))
+      const by = (k: string) => { const m = new Map<string, Row>(); for (const r of all) { const id = String(r[k]), x = m.get(id) ?? { id, products: 0, units: 0, sales: 0, stock: 0 }; x.products++; for (const n of ['units', 'sales', 'stock']) x[n] += r[n]; m.set(id, x) } return [...m.values()].sort((a, b) => b.units - a.units || b.stock - a.stock || (a.id < b.id ? -1 : 1)) }
+      // Days that have not come yet sold nothing, so they do not slow the pace down.
+      const last = to < marketDay(c) ? to : marketDay(c), days = Math.max(1, Math.round((Date.parse(last) - Date.parse(from)) / DAY) + 1), sum = (k: string) => all.reduce((a, r) => a + r[k], 0)
+      return { currency: c.actor.currency, from, to, days, units: sum('units'), stock: sum('stock'), by: { family: by('family'), size: by('size'), strength: by('strength'), house: by('house') } }
+    }
+  },
   /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
   discounts: {
     roles: reports, async run(c, p) {
@@ -283,6 +299,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, at: c.now, total: sum!.total, books: sum!.books, uninspected: add(own, 'value') - sum!.total, held: add(own, 'held'), old: add(own, 'old'), theirs: { units: add(theirs, 'units'), value: add(theirs, 'value') }, places: by('place', 'place_name'), houses: by('house', 'house_name'), lots: lots.slice(0, 2000), ...(lots.length > 2000 ? { more: true } : {}) }
     }
   },
+  /** Who still has to pay the company, by age, and what it still has to pay its suppliers, by day. */
+  owed: { wide: true, roles: ['finance', 'owner'], run: owed },
   /** What is left of one month, step by step. Without a month it answers with the one that needs work. */
   month: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPath(c, p.ym) },
   ledger: {
