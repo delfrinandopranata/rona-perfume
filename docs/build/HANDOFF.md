@@ -157,6 +157,17 @@ Measured on 2026-12-25 with `node platform/tools/archive.ts proof 50000 200000` 
 - Processor time on Cloudflare is not measured. Locally one pack took about 3 ms of the 10 ms that the free plan allows.
 - None of this has run on the live site.
 
+## Old personal data
+
+An owner or finance sets the number of days under Organisation, Rules, "Days until personal data is removed". Nothing is removed until then. Take the number from the privacy policy, which has to say the same.
+
+1. Set the days: at least 30. 0 turns the rule off again.
+2. Every sweep then removes up to 40 orders' worth of names, addresses and gift messages, 40 guest names and 40 unused customer profiles for each company. The order, its amounts and its receipt stay.
+3. These stay: orders that are open, on hold, on their way or coming back, and profiles with points, a credit, a permission, an open question or a newer order.
+4. The audit shows "Old personal data removed" with the counts. What was removed can't be brought back, and a recall can no longer reach that customer.
+
+Not covered: the words of closed care requests, personal labels and reviews. Erasing one customer's data covers those. A recovery copy made earlier still holds what was removed since.
+
 ## Starting a real company
 
 The demo data is only for the synthetic site. A real company starts empty:

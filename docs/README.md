@@ -13,6 +13,7 @@ Every page, sorted by what you need it for. The four kinds come from [Diátaxis]
 - [Start a real company](build/HANDOFF.md#starting-a-real-company)
 - [Reopen a stopped company](build/HANDOFF.md#reopening-a-stopped-company)
 - [Move old records out of the main database](build/HANDOFF.md#old-records)
+- [Remove old personal data](build/HANDOFF.md#old-personal-data)
 - [Publish from Cloudflare's build machine](build/HANDOFF.md#publishing-from-cloudflare)
 - [Test in Safari's engine](build/HANDOFF.md#safari)
 - [Show the returning shopper on a phone](operations/RETURNING_SHOPPER.md): a demo with made-up goods
