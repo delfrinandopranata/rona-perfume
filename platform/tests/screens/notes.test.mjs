@@ -1,0 +1,37 @@
+// A store writes down what customers asked for in vain, and sees how far its month is. On a phone and a laptop.
+import assert from 'node:assert/strict'
+import { createRequire } from 'node:module'
+import { after, before, test } from 'node:test'
+import { serve } from '../server.ts'
+
+const require = createRequire(import.meta.url), axe = require.resolve('axe-core/axe.min.js'), trouble = [], shots = process.env.SHOTS
+let base = process.env.BASE_URL, browser, server
+before(async () => {
+  if (!process.env.BASE_URL) { server = await serve(); base = server.base }
+  let chromium; try { ({ chromium } = require('playwright')) } catch { ({ chromium } = require('playwright-core')) }
+  browser = await chromium.launch()
+})
+after(async () => { await browser?.close(); server?.stop() })
+async function person(role, path, width, market = 'ID', lang = '2') {
+  const c = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 800 }, bypassCSP: true }); await c.addInitScript(l => localStorage.setItem('rona.lang', l), lang)
+  const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(`${role}: ${e.message}`))
+  await p.goto(`${base}/__dev/login?as=${role}&market=${market}&to=${encodeURIComponent(path)}`); await p.locator('main h1').waitFor(); return p
+}
+const api = (p, path) => p.evaluate(async x => (await fetch('/api/v1/staff/' + x)).json(), path), button = (p, name) => p.getByRole('button', { name, exact: true }).first(), dialog = p => p.locator('dialog[open]')
+const fits = async (p, name) => { assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' runs off the side'); await p.addScriptTag({ path: axe }); const bad = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map(v => v.id + ' ' + v.nodes[0].html)); assert.deepEqual(bad, [], name); if (shots) await p.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) }
+
+test('a cashier notes what was asked for, takes it back, and the buyer reads it', async () => {
+  const p = await person('cashier', '/staff/till', 390); await button(p, 'Count by note and coin').waitFor(); await p.getByLabel('Cash in the drawer').first().fill('0'); await button(p, 'Open the till').click(); await p.locator('#till-find').waitFor()
+  const sku = (await api(p, 'catalogue?q=S01')).items.find(k => k.code === 'S01'), free = (await api(p, 'price?lines=' + encodeURIComponent(JSON.stringify([{ sku: sku.id, qty: 1 }])))).lines[0].free
+  assert.ok(free < 90); const shift = (await api(p, 'till')).shift.id; await p.evaluate(([k, v]) => sessionStorage.setItem(k, v), ['rona.basket.' + shift, JSON.stringify([{ sku: sku.id, qty: free + 2, name: 'Pagi 30 ml' }])]); await p.reload()
+  const note = button(p, 'Note that it was asked for'); await note.waitFor(); await fits(p, 'till-short'); await note.click(); await p.getByText('Noted: 2 × Pagi 30 ml asked for and not here.').waitFor(); assert.equal(await note.count(), 0, 'the basket keeps what is there'); await fits(p, 'till-noted')
+  const b = await person('buyer', '/staff/transfers?part=reorder', 1280), asked = async () => (await api(b, 'reorder')).items.filter(x => x.sku === sku.id).reduce((a, x) => a + x.asked, 0); assert.equal(await asked(), 2); await b.getByRole('columnheader', { name: 'Asked for, not here' }).waitFor(); await fits(b, 'buying-list')
+  await button(p, 'Take the note back').click(); await p.getByText('Noted: 2 ×').waitFor({ state: 'detached' }); assert.equal(await asked(), 0); await p.context().close(); await b.context().close()
+})
+for (const [market, lang, width] of [['ID', '0', 390], ['MY', '1', 390], ['MY', '2', 1280]]) test(`${market} ${lang} ${width}: a target is set, followed and taken away`, async () => {
+  const p = await person('owner', '/staff/performance', width, market, lang), names = [['Tetapkan target', 'Perlu'], ['Tetapkan sasaran', 'Perlu'], ['Set target', 'Needs']][lang], none = [/^Belum ada target\./, /^Belum ada sasaran\./, /^No target yet\./][lang]
+  await p.getByText(none).first().waitFor(); const before = await p.getByText(none).count()
+  await button(p, names[0]).click(); await dialog(p).locator('input[inputmode]').fill(market === 'ID' ? '900000000' : '900000'); await dialog(p).locator('button[type=submit]').click(); await dialog(p).waitFor({ state: 'detached' }); await p.getByText(new RegExp('^' + names[1])).first().waitFor(); assert.equal(await p.getByText(none).count(), before - 1); await fits(p, `target-${market}-${lang}-${width}`)
+  await button(p, names[0]).click(); await dialog(p).locator('input[inputmode]').fill('0'); await dialog(p).locator('button[type=submit]').click(); await dialog(p).waitFor({ state: 'detached' }); await p.getByText(new RegExp('^' + names[1])).first().waitFor({ state: 'detached' }); assert.equal(await p.getByText(none).count(), before); await p.context().close()
+})
+test('no script error', () => assert.deepEqual(trouble, []))

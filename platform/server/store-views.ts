@@ -6,7 +6,7 @@ import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
 import { stages } from './policy.ts'
 import { handled, leftOpen } from './today.ts'
-import { marketDay } from './commands/finance.ts'
+import { isMonth, marketDay } from './commands/finance.ts'
 
 type View = { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -17,7 +17,7 @@ const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...r
 const chain: Role[] = ['owner', 'safety', 'studio']
 /** Where a batch may be followed: everywhere for those roles, else the person's own stores. For movements (m) and orders (o). */
 export const whereabouts = (c: Ctx) => ['m.from_loc', 'm.to_loc', 'o.location'].map(col => c.has(...chain) ? { sql: '(1=1 OR ?=0)', arg: '' } : within(c, ['manager', 'warehouse'], col))
-const countRoles: Role[] = ['warehouse', 'manager', 'cashier'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
+const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
 /** What came for an order, and what went back to the supplier, at what each lot cost. Consigned goods are paid by settlement instead. */
 const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
@@ -26,6 +26,15 @@ const worth = (po: string, units: string) => `COALESCE((SELECT sum(l.unit_cost*(
 const awaited = (l: Row) => { let got = l.received as number; return (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1).map(x => { const n = Math.min(got, x.units); got -= n; return { ...x, left: x.units - n } }) }
 
 export const storeViews: Record<string, View> = {
+  /** The month's target of each open store beside what it sold, counted as in the report: by the day of the order, tax included, refunds left in. Trade orders belong to no store. */
+  goals: { roles: goalRoles, async run(c, p) {
+    const today = marketDay(c), ym = isMonth(p.ym) ? p.ym! : today.slice(0, 7), days = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), at = within(c, goalRoles, 'l.id')
+    const items = await c.db.all(`WITH won AS MATERIALIZED (SELECT o.location,sum(x.net*x.fulfilled/x.qty) n FROM orders o INDEXED BY orders_day CROSS JOIN order_line x ON x.order_id=o.id WHERE o.entity=?1 AND o.day BETWEEN ?2||'-01' AND ?2||'-31' AND x.fulfilled>0 GROUP BY 1)
+      SELECT l.id,l.name,g.amount goal,COALESCE(w.n,0) sales FROM location l LEFT JOIN goal g ON g.entity=l.entity AND g.location=l.id AND g.ym=?2 LEFT JOIN won w ON w.location=l.id WHERE l.entity=?1 AND l.kind='store' AND (l.state='active' OR g.amount IS NOT NULL) AND (${at.sql.replace('?', '?3')}) ORDER BY l.name,l.id`, c.entity, ym, at.arg)
+    // Today still counts as a day to sell on.
+    const left = ym > today.slice(0, 7) ? days : ym < today.slice(0, 7) ? 0 : days - +today.slice(8) + 1
+    return { currency: c.actor.currency, ym, days, left, open: ym >= today.slice(0, 7), items }
+  } },
   scent: {
     roles: all, async run(c, p) {
       const x = await c.db.must('SCENT', 'SELECT s.*,h.name house_name,h.kind house_kind FROM scent s JOIN house h ON h.id=s.house WHERE s.id=? AND s.entity=?', p.id, c.entity)
