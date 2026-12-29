@@ -14,11 +14,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Finance sees which products have a price but can't be sold because no tax rule covers their tax class, for example after a typing mistake. The tax rules page names them and says what to do.
 - Finance and owners see how many weeks the stock of each product lasts at the present pace, the money in goods beyond three months of sales, and which of those products are still on order.
 - Performance shows the stores side by side for the chosen days: sales and their change, the average order, units per order, returns, and for finance and owners what is left after tax and goods. The list downloads as a file.
-- Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page.
 - Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
 
 ### Fixed
 
+- What to buy shows the units sold at a discount and names what a promotion sold out. Before, it could say that there was enough stock while the shelf was empty. The suggestion still counts sales at full price only.
 - The example site shows its times for store visits before its advisers have signed in. A real shop still shows a time only when somebody can receive the visitor.
 
 ## [0.50.0] - 2026-12-29
