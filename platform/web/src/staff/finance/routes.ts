@@ -9,6 +9,7 @@ export const routes: Route[] = [
   { path: '/staff/books/:ym/:account', wide: true, roles: money, load: () => import('./Ledger.tsx') },
   { path: '/staff/stock-value', nav: { group: 'finance', label: 'nav.worth', order: 45 }, wide: true, roles: money, load: () => import('./Worth.tsx') },
   { path: '/staff/owed', nav: { group: 'finance', label: 'nav.owed', order: 25 }, wide: true, roles: money, load: () => import('./Owed.tsx') },
+  { path: '/staff/payments-ahead', nav: { group: 'finance', label: 'nav.cash', order: 26 }, wide: true, roles: money, load: () => import('./Cash.tsx') },
   { path: '/staff/filings', nav: { group: 'finance', label: 'nav.filings', order: 50 }, wide: true, roles: money, load: () => import('./Filings.tsx') },
   { path: '/staff/filings/:id', wide: true, roles: money, load: () => import('./Filing.tsx') }
 ]
