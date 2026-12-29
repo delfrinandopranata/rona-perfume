@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-29
+
 ### Added
 
 - An order and the packing list show the personal label and whether it is printed. The start page says when a label is ready to print, and a label nobody wants any more can be put away.
