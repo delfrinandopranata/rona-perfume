@@ -4,6 +4,9 @@ import type { Pack } from '../lib/lang.ts'
 export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
   PLACE_BUSY: ['Masih ada yang terbuka di lokasi ini. Selesaikan dulu.', 'Masih ada yang terbuka di lokasi ini. Selesaikan dahulu.', 'Something is still open at this location. Finish it first.'],
+  IN_STOCK: ['Produk ini masih ada di toko, jadi bisa dijual.', 'Produk ini masih ada di kedai, jadi boleh dijual.', 'The store still has this product, so it can be sold.'],
+  GOAL_PAST: ['Target bulan yang sudah lewat tidak dapat diubah.', 'Sasaran bulan yang sudah lepas tidak boleh diubah.', 'The target of a month that is over cannot be changed.'],
+  GOAL_STORE: ['Hanya toko yang punya target, bukan gudang.', 'Hanya kedai yang mempunyai sasaran, bukan gudang.', 'Only stores have a target, not warehouses.'],
   PLACE_KIND: ['Hubungkan sebuah gudang ke sebuah toko.', 'Pautkan sebuah gudang kepada sebuah kedai.', 'Link a warehouse to a store.'],
   LAST_STORE: ['Ini toko terakhir. Tambahkan toko lain dulu.', 'Ini kedai terakhir. Tambahkan kedai lain dahulu.', 'This is the last store. Add another one first.'],
   PLACE_FIXED: ['Jenis dan zona waktu lokasi tidak dapat diubah.', 'Jenis dan zon masa lokasi tidak boleh diubah.', 'The kind and time zone of a location cannot be changed.'],

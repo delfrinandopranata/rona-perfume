@@ -6,6 +6,13 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- An owner or manager can set a sales target for each store and month. Performance shows how far the store is and what each remaining day has to bring.
+- When a customer wants more than the store has, the cashier can note it with one press at the till. "What to buy" shows how many units were asked for in vain in the last 28 days. Nothing about the customer is kept.
+
+## [0.34.0] - 2026-12-29
+
+### Added
+
 - While a new version of a development brief or a components list is written, the approved version can be read beside it.
 - Care staff can hand a customer's reaction to the safety team from the request itself. Safety reads what happened and the lot, not who the customer is.
 - An approved gift season shows in the shop: on the front page, with the scents it is about and at checkout. Customers read the last order day, the promised day and the note, also when a late approval moved the promise.
