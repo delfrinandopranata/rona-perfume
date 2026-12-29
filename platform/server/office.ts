@@ -186,6 +186,28 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, amount: rows.reduce((a, r) => a + r.amount, 0), kinds: by('kind').map(({ of: _of, ...x }) => x), places: by('location').map(({ orders: _n, back: _b, ...x }) => ({ ...x, name: names.get(x.id) })) }
     }
   },
+  /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
+  discounts: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'o.location'), part = `FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id`, when = `o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.fulfilled>0 AND ${w.sql.replace('?', '?4').replace('(?)', '(?5)')}`
+      const [rows, all, names] = await Promise.all([
+        // A discovery kit's credit is kept beside the promotions in the line's snapshot.
+        c.db.all(`SELECT location,id,funded_by,count(DISTINCT order_id) orders,sum(amount*fulfilled/qty) amount,sum(net*fulfilled/qty) sales FROM (SELECT o.location,l.order_id,l.fulfilled,l.qty,l.net,x.value->>'id' id,x.value->>'funded_by' funded_by,x.value->>'amount' amount ${part} CROSS JOIN json_each(l.snapshot,'$.parts') x WHERE ${when} UNION ALL SELECT o.location,l.order_id,l.fulfilled,l.qty,l.net,'credit','seller',l.snapshot->>'credit' ${part} WHERE ${when} AND l.snapshot->>'credit'>0) GROUP BY 1,2,3`, c.entity, from, to, ...w.args),
+        c.db.all(`SELECT o.location,count(DISTINCT o.id) orders,count(DISTINCT CASE WHEN l.discount>0 THEN o.id END) cut,sum(l.unit*l.fulfilled) listed ${part} WHERE ${when} AND o.pay<>'external' GROUP BY 1`, c.entity, from, to, ...w.args),
+        c.db.all('SELECT id,name FROM location WHERE entity=?', c.entity)])
+      const kinds = new Map<string, Row>(), places = new Map<string, Row>()
+      for (const r of rows) {
+        const key = r.id + ':' + r.funded_by, x = kinds.get(key) ?? { id: r.id, funded_by: r.funded_by, orders: 0, amount: 0, sales: 0 }; x.orders += r.orders; x.amount += r.amount; x.sales += r.sales; kinds.set(key, x); places.set(r.location, { amount: (places.get(r.location)?.amount ?? 0) + r.amount })
+      }
+      const docs = new Map((await c.db.all("SELECT id,data FROM doc WHERE entity=? AND kind='promotion' AND id IN (SELECT value FROM json_each(?))", c.entity, JSON.stringify([...kinds.values()].map(x => x.id)))).map(d => [d.id, JSON.parse(d.data) as Row]))
+      const add = (k: string) => all.reduce((a, r) => a + r[k], 0), by = (a: Row, b: Row) => b.amount - a.amount || (a.id < b.id ? -1 : 1)
+      return {
+        currency: c.actor.currency, from, to, amount: rows.reduce((a, r) => a + r.amount, 0), full: add('listed'), orders: add('orders'), cut: add('cut'),
+        items: [...kinds.values()].map((x): Row => { const d = docs.get(x.id); return { ...x, ...(d ? { code: d.code ?? '', type: d.type, value: d.value, starts: d.starts, expires: d.expires } : {}) } }).sort(by),
+        places: all.map((r): Row => ({ id: r.location, name: names.find(l => l.id === r.location)?.name, amount: places.get(r.location)?.amount ?? 0, full: r.listed, orders: r.orders, cut: r.cut })).sort(by)
+      }
+    }
+  },
   /** What each campaign earned after returns, from the orders' own records. An order counts only when it carries the campaign's promotion or marketplace code. */
   campaigns: {
     wide: true, roles: ['marketing', 'finance', 'owner'], async run(c) {
