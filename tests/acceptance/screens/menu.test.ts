@@ -19,8 +19,8 @@ test('[R009.1] products and orders are asked for once, after a pause', async () 
   await p.keyboard.press('Control+k'); await box(p).pressSequentially('pagi', { delay: 40 }); await p.getByRole('option', { name: /Pagi/ }).first().waitFor(); assert.deepEqual(asked, ['catalogue?q=pagi'], 'a word without digits never searches the orders')
   await p.getByRole('option', { name: /Pagi/ }).first().click(); await p.waitForURL('**/staff/variants/*')
   asked.length = 0; await p.keyboard.press('Control+k'); await box(p).waitFor()
-  // Every text the finder shows is kept, so one that stands for a single frame counts too.
-  await p.evaluate(() => { const w = window as any; w.said = []; new MutationObserver(() => w.said.push(document.querySelector('dialog[open] [role=status]')?.textContent)).observe(document.body, { subtree: true, childList: true, characterData: true }) })
+  // Every text the finder shows is kept, so one that stands for a single frame counts too. The page behind it may still be filling, which is no new text.
+  await p.evaluate(() => { const w = window as any; w.said = []; new MutationObserver(() => { const t = document.querySelector('dialog[open] [role=status]')?.textContent; if (t !== w.said.at(-1)) w.said.push(t) }).observe(document.body, { subtree: true, childList: true, characterData: true }) })
   await box(p).fill('zz9'); await p.getByText('Nothing matches').waitFor(); assert.deepEqual(asked.sort(), ['catalogue?q=zz9', 'orders?q=zz9'])
   assert.equal((await p.evaluate(() => (window as any).said as string[])).filter(x => x?.startsWith('Nothing matches')).length, 1, 'it says so once, after the answer')
 })
