@@ -35,7 +35,7 @@ function baskets(items: Row[], bought: Row[], live: { value: string; label: stri
   for (const r of items) if (r.suggest > 0) need.set(r.sku, { ...r, ordered: (need.get(r.sku)?.ordered ?? 0) + r.suggest, elsewhere: (need.get(r.sku)?.elsewhere ?? 0) + (r.elsewhere ?? 0) })
   for (const r of need.values()) {
     const last = bought.find(l => l.sku === r.sku && live.some(s => s.value === l.supplier)), id = last?.supplier ?? '', b = out.get(id) ?? { id: 'buy.' + id, supplier: id, terms: last?.terms ?? '', lines: [] }
-    b.lines.push({ elsewhere: r.elsewhere, sku: r.sku, name: r.name, code: r.code, volume_ul: r.volume_ul, ordered: Math.max(r.ordered, last?.min_units ?? 1), min_units: last?.min_units ?? 1, unit_cost: last?.unit_cost }); out.set(id, b)
+    b.lines.push({ elsewhere: r.elsewhere, sku: r.sku, name: r.name, kind: r.kind, code: r.code, volume_ul: r.volume_ul, ordered: Math.max(r.ordered, last?.min_units ?? 1), min_units: last?.min_units ?? 1, unit_cost: last?.unit_cost }); out.set(id, b)
   }
   return [...out.values()].sort((a, b) => Number(!a.supplier) - Number(!b.supplier))
 }
