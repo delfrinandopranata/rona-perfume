@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-29
+
 ### Added
 
 - A refill record can name the order of the bottle's owner. When the liquid is recalled, the recall shows the bottle, the store and the day, with a link to that order.
