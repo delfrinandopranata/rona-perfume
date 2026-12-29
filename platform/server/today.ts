@@ -31,8 +31,8 @@ const LEFT: [string, string][] = [
 ]
 export const leftAt = `SELECT ${LEFT.map(([what, sql]) => `COALESCE((${sql}),0) "${what}"`).join(',')}`
 export const emptied = LEFT.map(([, sql]) => `COALESCE((${sql}),0)=0`).join(' AND ')
-/** Whether somebody who receives visitors in this store (location) has this account (staff). */
-export const receives = (staff: string, location: string) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state='active' AND g.role IN ('adviser','manager') AND g.location IN ('*',${location}))`
+/** Whether somebody who receives visitors in this store (location) has this account (staff). `invited` also counts people who have not signed in yet. */
+export const receives = (staff: string, location: string, invited = false) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state${invited ? " IN ('active','invited')" : "='active'"} AND g.role IN ('adviser','manager') AND g.location IN ('*',${location}))`
 /** Whether a visit time (s) may take place: a refill needs an approval of its store that lasts until then. */
 export const fillable = "(s.service<>'refill' OR EXISTS(SELECT 1 FROM doc r INDEXED BY doc_kind WHERE r.entity=s.entity AND r.kind='refill' AND r.state='approved' AND r.expires>s.starts AND json_extract(r.data,'$.location')=s.location))"
 /** An open visit (s) stays on the screen this long while nobody said whether the guest came. */
