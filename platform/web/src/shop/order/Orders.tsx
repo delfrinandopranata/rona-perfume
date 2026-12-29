@@ -8,7 +8,7 @@ import { Button, Check, cn, Dialog, Field, Input, Notice } from '../../ui/index.
 import { Bars } from '../../ui/Bars.tsx'
 import { asError, explain, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
-import { loadKeys, readKey, showKey } from '../lib/device.ts'
+import { addTold, fromNth, loadKeys, readKey, showKey } from '../lib/device.ts'
 import type { Held } from '../lib/device.ts'
 import { isSet } from '../lib/catalogue.ts'
 import { near } from '../lib/near.ts'
@@ -46,7 +46,7 @@ export function Credits({ items, currency, tz }: { items: Credit[]; currency: st
   return <ul className="grid gap-3">{items.map((c, i) => { const day = c.state === 'granted' && c.code ? remindOn(c.expires, tz, now) : null; return <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1"><b className="text-lg tabular-nums">{money(c.value, currency)}</b><span className="text-sm">{s(`c_${c.state}`, { x: date(c.expires, tz) })}</span>{c.code && <span className="flex items-center gap-2"><code className="font-sans font-bold tracking-wider break-all">{c.code}</code><Copy text={c.code} label={s('credit_code')} /></span>}{day && <Button look="plain" size="sm" className="min-h-11" onClick={() => note(c, day)}>{s('cr_cal')}</Button>}</li> })}</ul>
 }
 export function Orders() {
-  const { keys, market } = useShop(), [pick, setPick] = useState(''), key = keys.find(k => k.key === pick)?.key ?? keys.find(k => k.market === market)?.key ?? keys[0]?.key ?? ''
+  const { keys, market, route } = useShop(), [pick, setPick] = useState(() => fromNth(route.query, keys.filter(k => k.market === market))), key = keys.find(k => k.key === pick)?.key ?? keys.find(k => k.market === market)?.key ?? keys[0]?.key ?? ''
   if (!key) return <><Band full field="house" name={s('or_t')} lead={s('or_b')} art={<div className="grid gap-6"><div data-field="paper" className={card}><KeyForm onOpen={setPick} /></div><Forget /></div>} /></>
   return <><Detail key={key} secret={key} /><div className="grid gap-6 pt-10"><KeyPick keys={keys} value={key} onPick={setPick} label={s('or_t')} />
     <details className="border-t border-line pt-5"><summary className="min-h-11 cursor-pointer font-bold text-wine">{s('key_open')}</summary><div className="pt-3"><KeyForm onOpen={setPick} /></div></details><Forget /></div></>
@@ -55,6 +55,8 @@ function Detail({ secret }: { secret: string }) {
   const { to, cat, hold, scents, market, say } = useShop(), take = useTake(), got = useLoad<Order>(() => shop.post('lookup', { secret }) as Promise<Order>, [secret], 60), [ask, setAsk] = useState(false), [error, setError] = useState<ApiError | null>(null), [busy, setBusy] = useState(false), o = got.data
   // The answer to a cancelled order stands at the top, so the page goes there instead of leaving the customer at the old button.
   const ended = useRef(false); useEffect(() => { if (!ended.current || o?.state !== 'cancelled') return; ended.current = false; scrollTo(0, 0); document.getElementById('main')?.focus({ preventScroll: true }) }, [o?.state])
+  // An answer to a return request is read here. Any other answer stands on the membership page.
+  const read = o?.asks.some(a => a.answer && a.at === o.answered) ? o.answered : null; useEffect(() => addTold(localStorage, read), [read])
   const remembered = loadKeys({ getItem: () => null, setItem() {}, removeItem() {} }, localStorage).some(k => k.key === secret)
   if (!o) return <><Head title={s('or_t')} />{got.error ? <Notice tone="bad" action={<Button look="plain" size="sm" className="min-h-11" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice> : <Wait />}</>
   const tz = zone[o.market], cancel = async () => { setBusy(true); setError(null); try { await shop.post('cancel', { secret }); ended.current = true; got.reload() } catch (e) { setError(asError(e)) } finally { setBusy(false); setAsk(false) } }

@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The shop's home page says once when the store has answered, and its link opens the order that is meant, also with several orders on the device.
 - Staff can answer a question or a return request, and the customer reads the answer in the shop with their order key. No message is sent.
 - Finance sees two weeks ahead that a tax rule without approval will stop sales, and a red notice while they stand still. Editing the rule in force says first that saving stops sales.
 - A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.

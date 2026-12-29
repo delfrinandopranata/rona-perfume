@@ -4,7 +4,7 @@ import type { Baskets, Sets } from './basket.ts'
 
 // What stays on the device: product codes, saved product names and, only if the customer agrees, order keys.
 export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1', store: 'rona.store.v1', seen: 'rona.seen.v1', wait: 'rona.wait.v1' }
+const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1', store: 'rona.store.v1', seen: 'rona.seen.v1', wait: 'rona.wait.v1', told: 'rona.told.v1' }
 const read = (s: Store, k: string): unknown => { try { return JSON.parse(s.getItem(k) ?? 'null') } catch { return null } }
 const write = (s: Store, k: string, v: unknown) => { try { v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)) } catch { /* private mode: this visit only */ } }
 
@@ -31,6 +31,10 @@ export const saveWait = (s: Store, l: string[]) => write(s, names.wait, l.length
 export const loadSeen = (s: Store): string[] => { const v = read(s, names.seen); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)).slice(0, 6) : [] }
 export const addSeen = (s: Store, slug: string) => write(s, names.seen, [slug, ...loadSeen(s).filter(x => x !== slug)].slice(0, 6))
 
+/** The answers of the store that were already on the screen, by their time. */
+export const loadTold = (s: Store): number[] => { const v = read(s, names.told); return Array.isArray(v) ? v.filter((x): x is number => Number.isSafeInteger(x)).slice(0, 30) : [] }
+export const addTold = (s: Store, at: number | null) => { const all = loadTold(s); if (at && !all.includes(at)) write(s, names.told, [at, ...all].slice(0, 30)) }
+
 // Order keys. The server stores only a digest, so the key is the one way back to an order without an account.
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
 export const newKey = (): string => Array.from(crypto.getRandomValues(new Uint8Array(40)), b => alphabet[b & 31]).join('')
@@ -49,6 +53,9 @@ export function addKey(visit: Store, kept: Store, h: Held, keep: boolean, ring: 
   const to = keep ? kept : visit
   write(to, names[ring], [h, ...held(read(to, names[ring])).filter(x => x.key !== h.key)])
 }
+/** Names the order that a link means by its place on this device. Its key never stands in an address. */
+export const nthOf = (nth: number) => nth ? `n=${nth + 1}` : ''
+export const fromNth = (query: string, mine: Held[]): string => mine[Number(/^n=([1-9]\d?)$/.exec(query)?.[1] ?? 1) - 1]?.key ?? ''
 /** An order that was sent but not yet answered. Only its key is kept, never the form. */
 export interface Pending { key: string; market: Market; /** The customer asked to keep the key on this device. */ keep?: boolean; /** When it was sent. */ at?: number }
 /** How long an order may still arrive after the page that sent it has gone. Until then "no such order" is not yet an answer. */
