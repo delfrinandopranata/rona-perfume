@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- "What to buy" names stores that have more of a product than they will sell while another store runs short and the warehouse has none, and prepares the shipment back to the warehouse.
 - Buyers, finance, managers, owners and the warehouse see which lots will not sell out before they get too close to their expiry date, with the units and the cost at stake.
 - A customer can send their bag as a link. Whoever opens it sees the products at today's prices and stock, and adds them to their own bag with one press.
 - Performance shows the discounts given: by promotion, at the till and as discovery kit credit, with the sales they came with, who paid for them, and the share of the full price in each store.
