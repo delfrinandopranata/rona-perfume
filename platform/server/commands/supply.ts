@@ -4,7 +4,7 @@ import { DAY, Fail, bool, day, dayIn, id, int, list, need, newId, oneOf, opt, ob
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
-import { kinds } from '../kinds.ts'
+import { moved, kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
@@ -201,6 +201,7 @@ define({
       if (i.kind === 'filing') await filingOk(c, data, i.id)
       if (i.kind === 'trade_quote') await quoteOk(c, data, false)
       if (i.kind === 'campaign' && data.promotion) await c.db.must('PROMOTION', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='promotion'", data.promotion, c.entity)
+      if (i.kind === 'season' && data.sku) await skuOf(c, data.sku)
       // A product typed wrong would leave the promotion without effect, or discount what it should leave out.
       if (i.kind === 'promotion') { const of = JSON.stringify([...data.skus, ...data.exclude]); need((await c.db.one('SELECT NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE NOT EXISTS(SELECT 1 FROM sku k WHERE k.id=v.value AND k.entity=?2)) ok', of, c.entity))!.ok, 'SKU', 404) }
       if (!i.id) {
@@ -230,9 +231,10 @@ define({
       need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')
       if (d.kind === 'trade_quote') { need(i.to !== 'accepted', 'ARTWORK_APPROVAL', 409, { edition: data.artwork }); if (reviewed) await quoteOk(c, data, true) }
       if (d.kind === 'season' && reviewed && data.cutoff < dayIn(c.actor.market, c.now)) {
-        need(data.promise > data.cutoff && /moved|digeser|dipindah/i.test(data.promise_note), 'PROMISE_NOT_UPDATED')
+        need(data.promise > data.cutoff && data.promise >= dayIn(c.actor.market, c.now) && moved(data.promise_note), 'PROMISE_NOT_UPDATED')
       }
-      if (d.kind === 'season' && reviewed) await c.db.must('IMAGERY', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='media' AND state='approved' AND expires>?", data.imagery, c.entity, c.now)
+      // The picture is printed for the season, so its rights run until the event, in this country.
+      if (d.kind === 'season' && reviewed) await c.db.must('IMAGERY', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='media' AND state='approved' AND expires>max(?,?) AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?)", data.imagery, c.entity, c.now, isoToMs(data.event_day), c.actor.market)
       // Two articles with one address would hide each other.
       const alone = "NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND kind='article' AND state='approved' AND expires>? AND id<>? AND json_extract(data,'$.slug')=?)", one = [c.entity, c.now, d.id, data.slug]
       if (d.kind === 'article' && reviewed) { need((await c.db.one(`SELECT ${alone} ok`, ...one))!.ok, 'SLUG_TAKEN'); c.guard('SLUG_TAKEN', alone, ...one) }
