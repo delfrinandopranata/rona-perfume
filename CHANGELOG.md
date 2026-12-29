@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-29
+
 ### Added
 
 - Trade units that came back or got lost on the way can be recorded. Their price leaves the invoice, the report and the tax, and sealed units wait in quarantine. Before, the customer kept owing them.

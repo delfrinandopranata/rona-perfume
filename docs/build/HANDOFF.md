@@ -5,7 +5,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 ## State
 
 - The server covers all 30 modules, with 56 staff addresses and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
-- Round 31 (pull requests up to 141, 2026-12-28): in the cloud container, because GitHub no longer checks by itself, all 1014 server tests, 323 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. A contrast check in `platform/tests/shop-browser.test.ts` that had failed twice has a likely cause, removed in pull request 70; it prints the colours it read if it fails again. `specs/status.json` names the evidence for each requirement.
+- Round 32 (pull requests up to 143, 2026-12-29): in the cloud container, because GitHub no longer checks by itself, all 1027 server tests, 327 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. A contrast check in `platform/tests/shop-browser.test.ts` that had failed twice has a likely cause, removed in pull request 70; it prints the colours it read if it fails again. `specs/status.json` names the evidence for each requirement.
 - `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`. The logs of the five check jobs of a merged pull request serve too (`gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`), once the time stamps in front of each line are taken off. The tool notes the checked-out revision, so check out the one that was tested; never edit it by hand to a better state.
 - Each blocked or waiting requirement names its reason and next action in that file.
 - Nothing in the software is known to be missing for the 34 open requirements. Each waits for a person, a contract, a device or a seller account.
@@ -261,14 +261,14 @@ The shop opens again at once. Everyone signs in afresh with the access key and c
 
 ## Publishing from Cloudflare
 
-Not connected yet; it waits for the owner's decision. `npm run platform:deploy` can run on Cloudflare's own build machine (Workers Builds), so no personal computer is needed. The Free plan includes [3,000 build minutes a month](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
+Chosen by the owner on 2026-12-29. It works once the owner has done steps 1 and 2 in the dashboard. `npm run platform:deploy` can run on Cloudflare's own build machine (Workers Builds), so no personal computer is needed. The Free plan includes [3,000 build minutes a month](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).
 
-1. In the dashboard: Workers & Pages, `rona`, Settings, Builds, Connect, and choose this repository. Production branch `release/live`, builds for other branches off, build command empty, deploy command `npm run platform:deploy`, root directory empty.
+1. In the dashboard: Workers & Pages, `rona`, Settings, Builds, Connect, and choose this repository. Production branch `release/live`, preview builds for other branches off, build command empty, deploy command `npm run platform:deploy`, root directory empty. Under API token choose "Create new token", so that no other project's key is used or changed.
 2. The build key that Cloudflare makes has no access to D1. Add Account, D1, Edit to it. This key reaches every Worker and database of the account, not only Rona's.
 3. Run all checks on a round, then push that commit to `release/live`. `platform/tools/cloud.ts` refuses every other branch.
 4. The build log shows the restore point, the plan proof and the look at the live site. It shows no key and no invitation.
 
-The build machine sets `WRANGLER_CI_OVERRIDE_NAME`, which wins over every configuration file. The deployment takes it out, because its test of the plan would otherwise go to the live Worker.
+The build machine sets `WRANGLER_CI_OVERRIDE_NAME`, which wins over every configuration file. The deployment takes it out, because its test of the plan would otherwise go to the live Worker. It also sets `WRANGLER_CI_MATCH_TAG`, with which Wrangler deploys to the connected Worker only. The test of the plan alone leaves that out, because it uses a Worker that does not exist; the real deployment keeps the check.
 
 ## Random shop days
 
