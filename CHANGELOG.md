@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Staff can take in part of a return: one bottle of two, or bottles of two lots one lot at a time. What did not come keeps waiting. Before, such a return could not be received at all.
 - Performance shows the discounts given: by promotion, at the till and as discovery kit credit, with the sales they came with, who paid for them, and the share of the full price in each store.
 - Buyers, managers, owners, finance and the warehouse see which units were lost in the last 30, 60 or 90 days and why: never found, damaged, expired, recalled, returned or lost on the way. Units that are missing now stand above them.
 - Care can record that a customer took back their request to erase their data, after an identity check. The customer's page says when such a request is open.
