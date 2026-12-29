@@ -64,7 +64,7 @@ define({
     // The buyer signs one artwork edition of one revision. Anything else needs a new approval.
     async run(c, i) {
       const { q, j } = await quoteOf(c, i.quote, 'approved'); need(q.rev === i.rev, 'STALE'); need(q.expires > c.now, 'QUOTE_EXPIRED')
-      need(i.artwork === j.artwork, 'ARTWORK_APPROVAL', 409, { edition: j.artwork }); await accountOf(c, j.account); c.at(j.location, 'buyer', 'manager')
+      need(i.artwork === j.artwork, 'ARTWORK_APPROVAL', 409, { edition: j.artwork }); await accountOf(c, j.account); c.at(j.location, 'buyer', 'manager'); await c.location(j.location)
       const data = JSON.stringify({ ...j, artwork_ok: i.artwork }); c.object = q.id; c.revision = q.rev
       c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='approved')", q.id, q.rev)
       c.add("UPDATE doc SET state='accepted',data=?,updated=? WHERE id=?", data, c.now, q.id)
@@ -145,17 +145,17 @@ define({
     }
   },
   'trade.return': {
-    roles: floor, input: { parcel: id, qty: int(1, 10000), goods: oneOf('sealed', 'opened', 'lost'), note: s(200) },
-    // Units that came back or never arrived leave the invoice at the price they were sent at. Sealed ones wait in quarantine until a second person puts them back. The cost of the others stays.
+    roles: floor, input: { parcel: id, qty: int(1, 10000), goods: oneOf('sealed', 'opened', 'lost'), note: s(200), location: opt(id, '') },
+    // Units that came back or never arrived leave the invoice at the price they were sent at. Sealed ones wait in quarantine until a second person puts them back, at another place when the one they left from has closed. The cost of the others stays.
     async run(c, i) {
-      const p = await parcelOf(c, i.parcel, 'sent', 'purged'); need(p.problem !== 'RELEASED', 'PARCEL'); need(p.back + i.qty <= p.qty, 'RETURN_CEILING')
+      const p = await parcelOf(c, i.parcel, 'sent', 'purged'); need(p.problem !== 'RELEASED', 'PARCEL'); need(p.back + i.qty <= p.qty, 'RETURN_CEILING'); const at = i.goods === 'sealed' && i.location || p.location; if (i.goods === 'sealed') { c.at(at, ...floor); await c.location(at) }
       const q = JSON.parse((await c.db.must('QUOTE', 'SELECT data FROM doc WHERE id=? AND entity=?', p.quote, c.entity)).data), l = await lotOf(c, p.lot), d = await c.day(p.location), b = newId('tb'), sealed = i.goods === 'sealed', receivable = 'receivable:trade:' + q.account
       const sent = await c.db.one("SELECT COALESCE(-sum(CASE WHEN l.account='tax_payable' THEN l.amount ELSE 0 END),0) tax,COALESCE(sum(CASE WHEN l.account='cogs' THEN l.amount ELSE 0 END),0) cost FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=? AND j.ref=?", c.entity, 'trade:' + p.id) as Row
       // Shares that add up however many returns it takes.
       const share = (n: number) => Math.floor(n * (p.back + i.qty) / p.qty) - Math.floor(n * p.back / p.qty), value = priceOf(p, q) * i.qty, tax = share(sent.tax), due = await balance(c, receivable), clears = Math.max(0, Math.min(due, value))
       c.guard('PARCEL', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND back=?)', p.id, p.back); c.guard('BALANCE_CHANGED', balanceSql + '=?', c.entity, receivable, due); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev)
       c.add('UPDATE trade_parcel SET back=back+? WHERE id=?', i.qty, p.id); c.add('INSERT INTO trade_back(id,entity,parcel,lot,qty,state,note,day,person,at) VALUES(?,?,?,?,?,?,?,?,?,?)', b, c.entity, p.id, l.id, i.qty, i.goods, i.note, d, c.actor.person, c.now)
-      move(c, l.id, i.qty, [p.location, 'sold'], [p.location, !sealed ? 'disposed' : l.state === 'recalled' ? 'recall' : 'quarantine'], 'trade return', b)
+      move(c, l.id, i.qty, [p.location, 'sold'], [at, !sealed ? 'disposed' : l.state === 'recalled' ? 'recall' : 'quarantine'], 'trade return', b)
       let cost = sealed ? l.unit_cost * i.qty : 0
       if (sealed && l.ownership === 'consignment') {
         // Paid supplier history stays as it was. The correction points at the statement it adjusts.

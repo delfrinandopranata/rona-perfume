@@ -102,6 +102,8 @@ export function Quick({ op, label, fixed, after }: { op: string; label: ReactNod
   useLang(); const me = useMe(), act = useDo(r => { say(t('saved')); after?.(r) }); if (!me.can.includes(op)) return null
   return <div className="grid gap-2"><Outcome of={{ error: nice(act.error, me.currency), result: null }} /><Button look="plain" size="sm" busy={act.busy} className="justify-self-start" onClick={() => act.run(op, fixed)}>{label}</Button></div>
 }
+/** The last day a paper is valid. It ends when that day is over, so the moment itself already falls on the next one. */
+export const lastDay = (ends: number) => date(ends - 86400000)
 /** Days between today and a date. Negative once it has passed. */
 export const daysTo = (day: string) => Math.round((Date.parse(day) - Date.parse(dayAt())) / 86400000)
 /** A few headline figures. */

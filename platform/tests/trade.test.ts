@@ -5,6 +5,7 @@ import { open } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { dayIn, DAY } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
+import { staff } from '../tools/seed.ts'
 import { disagree } from './days.ts'
 
 let t: Rig, n = 0
@@ -71,6 +72,49 @@ test('R108.1 a parcel whose lot was stopped says so and goes on with another lot
 })
 test('R108.1 a lot past its date does not leave with a trade parcel', async () => {
   const r = await open(), was = t; t = r; try { const d = await deal('ID'), p = await d.reserve(1); await r.db.batch([r.db.q('UPDATE lot SET expiry=? WHERE id=(SELECT lot FROM trade_parcel WHERE id=?)', r.now - DAY, p)]); assert.equal(await code(r.do('ID', 'warehouse', 'trade.dispatch', { parcel: p, evidence: 'x' })), 'LIFE_DATE') } finally { t = was; await r.close() }
+})
+test('R106.1 a quote names an account that may buy, products of this company and a place that is open, and asks for no deposit above its total', async () => {
+  for (const m of markets) {
+    const other = m === 'ID' ? 'MY' : 'ID', w = t.w[m], d = await deal(m), data = { account: d.account, location: w.store, lines: [`${w.sku.S01}|6|${unit(m)}`], min_units: 1, deposit: 0, lead_days: 7, sample_allowance: 0, artwork: 'A', partial: true, expires: '2027-01-09' }
+    const save = (o: Row) => code(t.do(m, 'buyer', 'doc.save', { kind: 'trade_quote', data: { ...data, ...o } }))
+    assert.equal(await save({ account: 'nobody' }), 'TRADE_ACCOUNT'); assert.equal(await save({ account: (await deal(other)).account }), 'TRADE_ACCOUNT'); assert.equal(await save({ lines: [`${t.w[other].sku.S01}|6|100`] }), 'SKU'); assert.equal(await save({ location: t.w[other].store }), 'LOCATION')
+    assert.equal(await save({ deposit: 6 * unit(m) + 1 }), 'DEPOSIT_HIGH'); assert.equal(await save({ deposit: 6 * unit(m) }), 'done')
+    // The total follows the tier that all units together reach.
+    assert.equal(await save({ tiers: [`${w.sku.S01}|3|${unit(m) - 100}`], deposit: 6 * unit(m) - 599 }), 'DEPOSIT_HIGH')
+    const away = await t.approve(m, 'buyer', 'finance', 'trade_account', '', { legal_name: 'Abroad', territories: [other], rights: 'x', credit_limit: 0, contact: 'x', expires: '2027-06-01' }); assert.equal(await save({ account: away }), 'TERRITORY')
+    // An account may still be in review while its quote is written, but the quote is approved only after it.
+    const fresh = (await t.do(m, 'buyer', 'doc.save', { kind: 'trade_account', data: { legal_name: 'New Hotel', territories: [m], rights: 'x', credit_limit: 0, contact: 'x', expires: '2027-06-01' } })).id
+    assert.equal(await code(t.approve(m, 'buyer', 'finance', 'trade_quote', '', { ...data, account: fresh })), 'TRADE_ACCOUNT')
+  }
+})
+test('R106.1 a buyer accepts only with proof, whatever the quote says about its artwork', async () => {
+  const m = 'ID', w = t.w[m], d = await deal(m), q = await t.approve(m, 'buyer', 'finance', 'trade_quote', '', { account: d.account, location: w.store, lines: [`${w.sku.S01}|6|${unit(m)}`], min_units: 1, deposit: 0, lead_days: 7, sample_allowance: 0, artwork: 'A', artwork_ok: 'A', partial: true, expires: '2027-01-09' })
+  assert.notEqual((await t.view(m, 'finance', 'trade', { quote: q })).quotes.find((x: Row) => x.id === q).artwork_ok, 'A'); assert.equal(await code(t.do(m, 'buyer', 'doc.move', { id: q, rev: 1, to: 'accepted', reason: 'No proof' })), 'ARTWORK_APPROVAL')
+})
+test('R106.1 an account that ended keeps its name and its debt on the screen, and a retired product keeps its name', async () => {
+  for (const m of markets) {
+    const d = await deal(m), u = unit(m), sku = t.w[m].sku.S01; await d.send(2); await d.pay(3 * u); await t.do(m, 'finance', 'doc.move', { id: d.account, rev: 1, to: 'retired', reason: 'Closed' }); await t.db.batch([t.db.q("UPDATE sku SET state='retired' WHERE id=?", sku)])
+    try { const x = await d.see(); assert.match(x.quote.account_name, /^Example Hotel/); assert.equal(x.account.state, 'retired'); assert.equal(x.account.prepaid, u); assert.notEqual(x.quote.lines[0].label, sku); assert.match(x.quote.lines[0].label, /S01/)
+      const seen = (await t.view(m, 'warehouse', 'trade', { quote: d.quote })).quotes.find((q: Row) => q.id === d.quote); assert.match(seen.account_name, /^Example Hotel/)
+    } finally { await t.db.batch([t.db.q("UPDATE sku SET state='active' WHERE id=?", sku)]) }
+    // One that nobody ever dealt with is gone.
+    const none = await t.approve(m, 'buyer', 'finance', 'trade_account', '', { legal_name: 'Never', territories: [m], rights: 'x', credit_limit: 0, contact: 'x', expires: '2027-06-01' }); await t.do(m, 'finance', 'doc.move', { id: none, rev: 1, to: 'retired', reason: 'x' }); assert.equal((await d.see() && await t.view(m, 'finance', 'trade')).accounts.some((a: Row) => a.id === none), false)
+  }
+})
+test('R106.1 an old quote still opens when many newer ones exist', async () => {
+  const m = 'ID', d = await deal(m), row = (await t.db.one('SELECT * FROM doc WHERE id=?', d.quote))!; await t.do(m, 'buyer', 'doc.move', { id: d.quote, rev: 1, to: 'closed', reason: 'Done' })
+  await t.db.batch([t.db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT 'dc_many'||value,?1,'trade_quote','','closed',1,1,?2,?3,?4,NULL,?5+value FROM (WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value+1 FROM n WHERE value<210) SELECT value FROM n)", row.entity, row.data, row.expires, row.editor, t.now + DAY)])
+  try { assert.equal((await d.see()).quote.id, d.quote); assert.ok((await t.view(m, 'finance', 'trade')).quotes.length <= 200) } finally { await t.db.batch([t.db.q("UPDATE doc SET state='retired' WHERE id LIKE 'dc_many%'")]) }
+})
+test('R108.1 a store with a running quote does not close, and goods that come back after it closed go to an open place', async () => {
+  for (const m of markets) {
+    const at = (await t.do(m, 'owner', 'location.save', { name: 'Trade desk ' + ++n, kind: 'store', tz: m === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur' })).id, w = t.w[m], whole = await staff(t.env, w.entity, m.toLowerCase() + '.goods' + n, [['manager']], t.now); w.who['goods'] = whole
+    const lot = (await t.do(m, 'goods', 'lot.receive', { location: at, sku: w.sku.S01, code: 'TD-' + ++n, ownership: 'own', unit_cost: 1000, expiry: '2028-12-31', good: 6, damaged: 0 })).id; await t.approve(m, 'studio', 'safety', 'lotfile', lot, { batch: 'X', quality: 'pass', retention_sample: 'Shelf A', packaging_copy: 'Edition 1', documents: ['Synthetic certificate'] }); await t.do(m, 'safety', 'lot.release', { id: lot, reason: 'Checked' })
+    const d = await deal(m, { location: at }); await t.do(m, 'goods', 'trade.reserve', { quote: d.quote, keep_days: 30, recipients: [{ address: street, sku: w.sku.S01, qty: 6 }] }); const parcel = (await d.see()).parcels[0].id; await t.do(m, 'goods', 'trade.dispatch', { parcel, evidence: 'Courier' })
+    const shut = () => t.do(m, 'owner', 'location.close', { id: at, reason: 'Lease ends' }); assert.deepEqual((await t.view(m, 'owner', 'closing', { id: at })).items, [{ what: 'quote', n: 1 }]); assert.equal(await code(shut()), 'PLACE_BUSY'); await t.do(m, 'buyer', 'doc.move', { id: d.quote, rev: 1, to: 'closed', reason: 'All sent' }); await shut()
+    const come = (o: Row) => t.do(m, 'goods', 'trade.return', { parcel, qty: 1, goods: 'sealed', note: 'Refused', ...o }), there = async (l: string) => (await t.db.one("SELECT sum(qty) n FROM stock WHERE lot=? AND location=? AND bucket='quarantine'", lot, l))!.n ?? 0
+    assert.equal(await code(come({})), 'LOCATION'); await come({ location: w.store }); assert.deepEqual([await there(at), await there(w.store)], [0, 1]); assert.equal(await code(come({ goods: 'lost' })), 'done'); assert.equal((await d.see()).account.owed, 4 * unit(m)); assert.deepEqual(await disagree(t, m), [])
+  }
 })
 /** Another lot of the same scent, checked and for sale. */
 async function fresh(m: M) {

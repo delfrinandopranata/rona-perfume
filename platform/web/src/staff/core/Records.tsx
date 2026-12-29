@@ -3,12 +3,12 @@ import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, dateTime, num } from '../../lib/format.ts'
+import { dateTime, num } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
 import { homeOf } from './homes.ts'
-import { Follow, Past, Returned } from '../office/parts.tsx'
+import { Follow, Past, Returned, lastDay } from '../office/parts.tsx'
 import { Known, ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
 import { Badge, Button, Dialog, Facts, Field, Input, More, Notice, Outcome, Page, Ready, Section, Select, State, Table, Textarea, fieldName } from '../../ui/index.tsx'
@@ -21,7 +21,7 @@ const gist = (d: Row, picks: Picks, currency: string) => Object.entries(d.data a
 /** What waits for somebody stands above what is finished. */
 const order = ['open', 'review', 'pending', 'working', 'waiting', 'draft', 'suspended', 'approved'], rank = (s: string) => { const i = order.indexOf(s); return i < 0 ? order.length : i }
 /** A day of expiry that is near or past shows it. */
-const Until = ({ at, on }: { at: number; on: boolean }) => on && at < Date.now() + 60 * 86400000 ? <Badge tone={at < Date.now() ? 'bad' : 'warn'}>{date(at)}</Badge> : <span className="whitespace-nowrap">{date(at)}</span>
+const Until = ({ at, on }: { at: number; on: boolean }) => on && at < Date.now() + 60 * 86400000 ? <Badge tone={at < Date.now() ? 'bad' : 'warn'}>{lastDay(at)}</Badge> : <span className="whitespace-nowrap">{lastDay(at)}</span>
 /** `after` runs once a record was saved or moved, for a page that shows the same records elsewhere. `home` is the page with the full form of this kind: there it is written, here it is read and reviewed. */
 export function Records({ kind, subject = '', picks = {}, subjects, find, after, home }: { after?: () => void; home?: { href: string; label: string }; kind: string; subject?: string; picks?: Picks; subjects?: { value: string; label: string }[]; /** A search over the subjects, when there are more than the list holds. */ find?: ReactNode }) {
   useLang(); const me = useMe(), k = me.kinds.find(x => x.kind === kind), writes = (r: Row) => !home && !!k?.canWrite && (!k.at || k.at.includes(r.data.location)), own = k?.at && picks.location ? { ...picks, location: picks.location.filter(l => k.at!.includes(l.value)) } : picks, d = useLong('docs', { kind, subject }), [edit, set] = useState<Row | null>(null), [open, setOpen] = useState<string | null>(null), save = useDo(() => { d.reload(); set(null); after?.() }), [last, setLast] = useState(''), seen = useRef(new Set<string>()), rest = ((d.data?.items ?? []) as Row[]).filter(r => r.state === 'review' && r.next.includes('approved') && r.id !== open && !seen.current.has(r.id)), reviewing = ((d.data?.items ?? []) as Row[]).some(r => r.id === open && r.state === 'review' && r.next.includes('approved')),

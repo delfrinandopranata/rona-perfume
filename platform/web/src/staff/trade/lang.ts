@@ -24,6 +24,8 @@ export const words: Pack = {
   'tr.tax': ['Pajak di dalam total', 'Cukai dalam jumlah', 'Tax in the total'],
   'tr.tax.open': ['Belum ada aturan pajak yang disetujui', 'Belum ada peraturan cukai yang diluluskan', 'No approved tax rule yet'],
   'tr.price': ['Harga satuan', 'Harga seunit', 'Unit price'],
+  'err.DEPOSIT_HIGH': ['Uang muka tidak boleh melebihi total penawaran.', 'Deposit tidak boleh melebihi jumlah sebut harga.', 'The deposit can’t be higher than the total of the quote.'],
+  'tr.return.where': ['Lokasi asalnya sudah tutup. Pilih tempat barang yang masih tersegel disimpan.', 'Lokasi asalnya sudah tutup. Pilih tempat barang yang masih berkedap disimpan.', 'The place it left from has closed. Choose where sealed goods are kept.'],
   'err.TIERS': ['Harga bertingkat harus lebih murah di setiap tingkat dan tidak melebihi jumlah yang ditawarkan.', 'Harga berperingkat mesti lebih murah pada setiap peringkat dan tidak melebihi jumlah yang ditawarkan.', 'Each tier price must be lower than the one before and start within the quoted units.'],
   'tr.deliver': ['Catat penerimaan', 'Rekod penerimaan', 'Record delivery'],
   'tr.deliver.hint': ['Nama penanda tangan atau nomor bukti kurir. Jangan tulis alamat.', 'Nama penandatangan atau nombor bukti kurier. Jangan tulis alamat.', 'Who signed, or the courier proof number. Leave the address out.'],

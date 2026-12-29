@@ -26,6 +26,7 @@ const LEFT: [string, string][] = [
   ['till', "SELECT count(*) FROM shift WHERE entity=?1 AND location=?2 AND state<>'sealed'"],
   ['refund', "SELECT count(*) FROM refund f JOIN orders o ON o.id=f.order_id WHERE f.entity=?1 AND f.state='pending' AND o.location=?2"],
   ['visit', "SELECT count(*) FROM slot s JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>?3 AND s.location=?2"],
+  ['quote', "SELECT count(*) FROM doc WHERE entity=?1 AND kind='trade_quote' AND state='accepted' AND json_extract(data,'$.location')=?2"],
   ['channel', "SELECT count(*) FROM connection WHERE entity=?1 AND location=?2 AND mode<>'disabled'"]
 ]
 export const leftAt = `SELECT ${LEFT.map(([what, sql]) => `COALESCE((${sql}),0) "${what}"`).join(',')}`
