@@ -15,7 +15,7 @@ import { takesCredit, usable } from '../lib/credit.ts'
 import { useHeld } from '../lib/held.ts'
 import type { ContactKind, Lane, Quote } from '../lib/types.ts'
 import { EmptyBag } from './Bag.tsx'
-import { Faults, Head, Instead, StorePick, kindName, sub } from '../parts.tsx'
+import { Faults, Head, Instead, Seasons, StorePick, kindName, sub } from '../parts.tsx'
 import { Thumb } from '../stage.tsx'
 
 /** Something in the bag can no longer be had here. */
@@ -114,6 +114,7 @@ export function Checkout() {
           <label className={option}><input type="radio" name="way" className={radio} checked={way.fulfil === 'pickup'} onChange={() => setWay({ fulfil: 'pickup' })} /><span><b className="block">{s('pickup')}, {storeName}</b>{way.fulfil === 'pickup' && <span className="block text-sm">{quote ? s('pickup_b', { x: date(quote.promise) }) : '\u00a0'}</span>}</span></label>
           {lanes.length ? lanes.map(l => <label key={l.id} className={option}><input type="radio" name="way" className={radio} checked={way.lane === l.id} onChange={() => setWay({ fulfil: 'delivery', lane: l.id })} /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('delivery_b', { x: `${l.carrier} ${l.service}`, n: l.days, y: money(l.fee, currency) })}</span></span></label>)
             : way.fulfil === 'pickup' && <label className={option}><input type="radio" name="way" className={radio} disabled /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('no_delivery')}</span></span></label>}
+          {quote && <Seasons skus={lines.map(l => l.sku)} by={quote.promise} />}
           {theirs && <p className="text-sm">{s('ask_on')}</p>}{way.fulfil === 'delivery' && !theirs && <Field label={s('address')} error={bad.address || undefined}><Textarea id="co-address" onBlur={left('address', address)} autoComplete="street-address" maxLength={400} value={address} onChange={e => { setAddress(e.target.value); mend('address', wrong(who, e.target.value)) }} /></Field>}
         </fieldset>
         <fieldset disabled={locked} className={box}><legend className={h}>{s('co_who')}</legend><p className="text-soft">{s('co_who_b')}</p>

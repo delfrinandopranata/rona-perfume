@@ -12,7 +12,7 @@ import { zone } from '../lib/money.ts'
 import { facets } from '../lib/search.ts'
 import { statusOf } from '../lib/status.ts'
 import type { Scent } from '../lib/types.ts'
-import { AddButton, Stock, kindName, title as big, useWide } from '../parts.tsx'
+import { AddButton, Seasons, Stock, kindName, title as big, useWide } from '../parts.tsx'
 import { Bottle, Spot, Word, fieldOf, onField, onFieldPlain, useOpened } from '../stage.tsx'
 
 /** A few scents for the front page, every house in turn. The rest is one link away. */
@@ -56,10 +56,11 @@ function Waiting() {
     <Button asChild className="shrink-0"><Link href={o ? to('order') : to('collection', '', 'format=bottle')}>{s(o ? 'or_see' : 'cr_pick')}</Link></Button></div></div>
 }
 export function Home() {
-  const { scents, to, route, currency } = useShop(), own = scents.filter(x => x.own && !isSet(x)).sort((a, b) => b.brightness - a.brightness), other = scents.filter(x => !x.own), few = taste(other), set = scents.find(x => x.own && isSet(x)), kit = set?.items[0], families = facets(own.concat(other)).families.filter(f => f !== 'mixed')
+  const { scents, to, route, currency, cat } = useShop(), own = scents.filter(x => x.own && !isSet(x)).sort((a, b) => b.brightness - a.brightness), other = scents.filter(x => !x.own), few = taste(other), set = scents.find(x => x.own && isSet(x)), kit = set?.items[0], families = facets(own.concat(other)).families.filter(f => f !== 'mixed')
   const all = <Button asChild look="plain" className="min-h-13 justify-self-start px-8 text-base"><Link href={to('collection')}>{s('home_all')}</Link></Button>
   return <>
     {own.length ? <Stage own={own} /> : <h1 className={cn(big, 'pt-10 text-wine')}>{s('home_t')}</h1>}
+    {(cat.seasons ?? []).length > 0 && <section className="grid gap-5 py-12 empty:hidden lg:py-20"><Seasons title={<h2 className={cn(big, 'text-wine')}>{s('se_t')}</h2>} /></section>}
     {set && kit && <section data-field="mixed" className="bleed bg-(--field) text-(--on)"><div className="mx-auto grid max-w-7xl items-center gap-x-16 gap-y-8 px-4 py-12 sm:px-8 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:py-28">
       <Bottle scent={set} sizes="40vw" className="mx-auto w-[min(44vw,21rem)] md:w-[min(32vw,21rem)] lg:w-[min(30vw,24rem)]" />
       <div className="grid justify-items-start gap-6"><h2 className={big}>{s('home_set')}</h2><p className="max-w-[46ch] text-lg">{s('home_b')}</p>
