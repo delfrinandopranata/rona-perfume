@@ -7,7 +7,7 @@ import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
 import { corrections, kinds } from './kinds.ts'
 import { owed } from './books.ts'
-import { homeOf } from './commands/supply.ts'
+import { homeOf, unerased } from './commands/supply.ts'
 import { freeUnits, promoCounts, releaseReasons } from './policy.ts'
 import { storeViews, whereabouts } from './store-views.ts'
 import { resolveScan } from './commands/sales.ts'
@@ -172,6 +172,8 @@ export const views: Record<string, View> = {
     return { items: rows }
   } },
   doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', `SELECT *,${aboutDoc} about FROM doc WHERE id=? AND entity=?`, p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); if (d.kind === 'training') { const f = practised(c); need(await c.db.one(`SELECT 1 FROM doc WHERE id=? AND (${f.sql})`, d.id, f.arg), 'FORBIDDEN', 403) } const history = await c.db.all('SELECT h.rev,h.state,h.person,(SELECT name FROM staff t WHERE t.person=h.person AND t.entity=?2 LIMIT 1) name,h.note,h.at FROM doc_rev h WHERE h.id=?1 ORDER BY h.at DESC LIMIT 50', d.id, c.entity), last = history.find(h => h.rev === d.rev && h.state === d.state)
+    // Closing is left out while it would be refused.
+    if (d.kind === 'care' && await unerased(c, x.data)) x.next = x.next.filter(s => s !== 'closed')
     // While a new version is written, the approved one stays in force, so both can be read.
     const kept = kinds[d.kind].keepLive && d.live_rev && d.live_rev !== d.rev ? await c.db.one("SELECT data FROM doc_rev WHERE id=? AND rev=? AND state='approved' ORDER BY at DESC LIMIT 1", d.id, d.live_rev) : null, live = kept ? { live: { rev: d.live_rev, data: shapeDoc(c, { ...d, data: kept.data }).data } } : {}
     // Someone else sent it back, turned it down or stopped it. Whoever wrote it reads that first.

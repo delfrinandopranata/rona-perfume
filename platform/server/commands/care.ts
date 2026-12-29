@@ -8,7 +8,7 @@ import { fillable, receives } from '../today.ts'
 import { creditCode, memberOf, move, post } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
-import { homeOf, lotOf } from './supply.ts'
+import { homeOf, lotOf, unerased } from './supply.ts'
 
 const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.purpose=? AND q.channel=? ORDER BY seq DESC LIMIT 1)='granted' AND NOT EXISTS(SELECT 1 FROM suppression x WHERE x.entity=c.entity AND x.contact_hash=c.contact_hash) AND NOT EXISTS(SELECT 1 FROM customer d JOIN consent w ON w.customer=d.id WHERE d.entity=c.entity AND d.contact_hash=c.contact_hash AND d.id<>c.id AND w.purpose=? AND w.channel=? AND w.state='withdrawn' AND w.seq>(SELECT max(seq) FROM consent y WHERE y.customer=c.id AND y.purpose=w.purpose AND y.channel=w.channel))"
 const zone = { ID: 'Asia/Jakarta', MY: 'Asia/Kuala_Lumpur' }
@@ -99,6 +99,17 @@ define({
       const to = d.state === 'open' ? 'working' : d.state
       c.add('UPDATE doc SET state=?,updated=? WHERE id=?', to, c.now, d.id).add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev, to, d.data, c.actor.person, 'reported to safety', c.now)
       return { id: d.id, state: to }
+    }
+  },
+  // The customer changed their mind. Taking a right back for someone needs to be that someone, so the identity check comes first.
+  'care.withdraw': {
+    roles: ['care', 'manager'], input: { id, evidence: s(200) },
+    async run(c, i) {
+      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='care'", i.id, c.entity), j = JSON.parse(d.data); c.at(j.location, 'care', 'manager'); need(d.state !== 'closed', 'CLOSED'); need(await unerased(c, j), 'NOT_ERASURE')
+      need((await c.db.one('SELECT verified FROM customer WHERE id=? AND entity=?', j.customer, c.entity))!.verified, 'NOT_CHECKED')
+      c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
+      c.add("UPDATE doc SET state='closed',updated=? WHERE id=?", c.now, d.id).add("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,'closed',?,?,?,?)", d.id, d.rev, d.data, c.actor.person, i.evidence, c.now)
+      return { id: d.id, state: 'closed' }
     }
   },
   'campaign.prepare': {

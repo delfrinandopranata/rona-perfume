@@ -79,6 +79,8 @@ async function openTakedown(c: Ctx, where: string, item: string) {
   c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT ?1,?2,'takedown',?3,'open',1,NULL,?4,NULL,?5,NULL,?6 WHERE NOT EXISTS(SELECT 1 FROM doc WHERE entity=?2 AND kind='takedown' AND subject=?3 AND state<>'closed')", tid, c.entity, item, JSON.stringify({ where, item, verified: '', due: dayIn(c.actor.market, c.now + 7 * DAY) }), c.actor.person, c.now)
 }
 /** A name typed wrong would point nowhere, and the person who waits would never be found. */
+/** A request to erase someone's data is done once the data is gone. Until then it can't be closed, and it keeps saying what was asked and for whom. */
+export const unerased = async (c: Ctx, d: Row) => d.topic === 'Erasure request' && !!d.customer && !!await c.db.one("SELECT 1 FROM customer WHERE id=? AND entity=? AND state<>'erased'", d.customer, c.entity)
 async function careOk(c: Ctx, d: Row) {
   if (d.customer) await c.db.must('CUSTOMER', 'SELECT 1 FROM customer WHERE id=? AND entity=?', d.customer, c.entity)
   if (d.order) await c.db.must('ORDER', 'SELECT 1 FROM orders WHERE id=? AND entity=?', d.order, c.entity)
@@ -241,6 +243,7 @@ define({
         return { id: d, rev: 1, state: k.first }
       }
       const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=? AND kind=?', i.id, c.entity, i.kind), old = JSON.parse(d.data); await here(old); need(i.kind !== 'training' || old.staff === c.actor.staff, 'OWN_PRACTICE', 403)
+      if (i.kind === 'care' && d.state !== 'closed' && (data.topic !== old.topic || data.customer !== old.customer)) need(!await unerased(c, old), 'ERASURE_OPEN')
       need(d.rev === i.rev, 'STALE'); need(!['retired', 'acknowledged', 'printed'].includes(d.state) && !k.locked?.includes(d.state), 'CLOSED')
       const caseLike = !k.reviewed.length, state = caseLike ? d.state : k.first, left = caseLike ? k.check?.(data, state) : null
       need(!left, left!, 409) // A closed case keeps what it needed to close.
@@ -259,6 +262,7 @@ define({
       need(c.has(...who), 'FORBIDDEN', 403); need(!k.wide || c.wide(...who), 'COMPANY_ONLY', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
       const data = JSON.parse(d.data)
+      if (d.kind === 'care' && i.to === 'closed') need(!await unerased(c, data), 'ERASURE_OPEN')
       // Content whose rights were approved again may stay up, so nobody has to claim that it is gone.
       const stays = d.kind === 'takedown' && i.to === 'closed' && !!d.subject && !!await c.db.one("SELECT 1 FROM doc WHERE id=? AND entity=? AND kind IN ('creator','media') AND state='approved' AND expires>?", d.subject, c.entity, c.now)
       if (stays) c.guard('VERIFY_TAKEDOWN', "EXISTS(SELECT 1 FROM doc WHERE id=? AND state='approved')", d.subject)
