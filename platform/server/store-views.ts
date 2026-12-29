@@ -151,6 +151,32 @@ export const storeViews: Record<string, View> = {
       return { now: c.now, today: marketDay(c), ...(next ? { more: true } : {}), bills, unpaid, claims, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
     }
   },
+  /** How each supplier kept the days that its orders promise, over the last twelve months. A promise counts once its day has passed or its goods are here. Orders without a day promise nothing, and are counted apart. An order given up before anything came is left out. */
+  delivery: {
+    roles: buyRoles, async run(c) {
+      const today = marketDay(c), from = dayIn(c.actor.market, c.now - 365 * DAY), LINES = 5000
+      const [lines, came, names] = await Promise.all([
+        c.db.all(`SELECT p.id po,p.supplier,l.sku,l.schedule FROM po p CROSS JOIN po_line l ON l.po=p.id WHERE p.entity=? AND p.state<>'cancelled' ORDER BY p.number DESC LIMIT ${LINES + 1}`, c.entity),
+        c.db.all(`SELECT l.po,l.sku,l.received_at at,${CAME} units,COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.to_bucket='damaged'),0) damaged FROM lot l INDEXED BY lot_order WHERE l.entity=?1 AND l.po IN (SELECT y.po FROM lot y INDEXED BY lot_recent WHERE y.entity=?1 AND y.received_at>?2 AND y.po IS NOT NULL UNION SELECT q.id FROM po q CROSS JOIN po_line z ON z.po=q.id CROSS JOIN json_each(z.schedule) d WHERE q.entity=?1 AND d.value->>'day'>=?3) ORDER BY l.received_at`, c.entity, c.now - 366 * DAY, from),
+        c.db.all("SELECT id,json_extract(data,'$.legal_name') name FROM doc WHERE entity=? AND kind='supplier'", c.entity)])
+      const by = new Map<string, Row>(), lots = new Map<string, Row[]>(); for (const l of came) lots.set(l.po + l.sku, [...lots.get(l.po + l.sku) ?? [], { ...l, day: dayIn(c.actor.market, l.at) }])
+      for (const l of lines.slice(0, LINES)) {
+        const x = by.get(l.supplier) ?? { id: l.supplier, name: names.find(n => n.id === l.supplier)?.name ?? '', orders: new Set<string>(), promised: 0, ontime: 0, late: 0, missing: 0, wait: 0, came: 0, damaged: 0, undated: 0 }, here = (lots.get(l.po + l.sku) ?? []).map(a => ({ day: a.day as string, left: Math.max(0, a.units), units: Math.max(0, a.units), damaged: a.damaged })), steps = (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1)
+        const fresh = here.filter(a => a.day >= from); let counts = fresh.length > 0
+        for (const a of fresh) { x.came += a.units; x.damaged += a.damaged; if (!steps.length) x.undated += a.units }
+        // Every arrival of the order is read, however old, because arrivals fill the earliest promise first, the same rule as in the list of orders.
+        for (const s of steps) {
+          let need = s.units, ontime = 0, late = 0, wait = 0
+          for (const a of here) { const n = Math.min(need, a.left); if (!n) continue; a.left -= n; need -= n; if (a.day <= s.day) ontime += n; else { late += n; wait += n * Math.round((Date.parse(a.day) - Date.parse(s.day)) / DAY) } }
+          if (s.day < from) continue
+          const missing = s.day < today ? need : 0; if (!ontime && !late && !missing) continue
+          counts = true; x.promised += ontime + late + missing; x.ontime += ontime; x.late += late; x.missing += missing; x.wait += wait
+        }
+        if (counts) { x.orders.add(l.po); by.set(l.supplier, x) }
+      }
+      return { from, to: today, ...(lines.length > LINES ? { more: true } : {}), items: [...by.values()].map(({ orders, wait, ...x }): Row => ({ ...x, orders: orders.size, days: x.late ? Math.round(wait / x.late) : 0 })).sort((a, b) => (a.promised ? a.ontime / a.promised : 2) - (b.promised ? b.ontime / b.promised : 2) || b.came - a.came || (a.id < b.id ? -1 : 1)) }
+    }
+  },
   /** Goods of a supplier that are still here and nobody has bought, at the stores this person works for. The first that can no longer go back comes first. */
   consigned: {
     roles: buyRoles, async run(c) {
