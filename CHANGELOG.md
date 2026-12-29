@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Performance shows which products customers bring back, their share of the units sold, and how many were opened.
 - Performance shows which scents customers buy together in the chosen dates, and how often.
 - A sheet of suppliers becomes supplier drafts, up to 200 at once, with their house, contact, channels and end date. A buyer completes them and a second person approves each one as before. Until now the sheet was only checked, and every supplier had to be typed in again.
 - Performance shows when each store is busiest: till receipts by day of the week and hour, over the last eight weeks.

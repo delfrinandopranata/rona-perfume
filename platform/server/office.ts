@@ -163,6 +163,17 @@ export const office: Record<string, View> = {
       return { from, to, orders: all.n, several: all.several, items: two.map(r => { const [a, b] = [one(r.a), one(r.b)].sort((x, y) => x.orders - y.orders); return { a, b, n: r.n } }) }
     }
   },
+  /** Units sold in the chosen days that customers brought back, by product. A parcel that got lost was never with the customer, so it is not counted. */
+  broughtback: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'o.location')
+      const rows = await c.db.all(`WITH r AS MATERIALIZED (SELECT r.line,sum(r.qty) back,sum(CASE WHEN r.seal='opened' THEN r.qty ELSE 0 END) opened FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id CROSS JOIN rma r ON r.line=l.id WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.returned>0 AND r.state IN ('received','closed') AND COALESCE(r.disposition,'')<>'lost' GROUP BY r.line)
+        SELECT l.sku id,sum(l.fulfilled) units,COALESCE(sum(r.back),0) back,COALESCE(sum(r.opened),0) opened FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id LEFT JOIN r ON r.line=l.id WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.fulfilled>0 AND ${w.sql.replace('?', '?4')} GROUP BY 1`, c.entity, from, to, ...w.args)
+      const most = rows.filter(r => r.back).sort((a, b) => b.back - a.back || a.units - b.units).slice(0, 10), sum = (k: string) => rows.reduce((a, r) => a + r[k], 0)
+      const names = new Map((await c.db.all(`SELECT k.id,k.kind,k.volume_ul,s.name,${field} field FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.id IN (SELECT value FROM json_each(?))`, JSON.stringify(most.map(r => r.id)))).map(k => [k.id, k]))
+      return { from, to, units: sum('units'), back: sum('back'), items: most.map(r => ({ ...names.get(r.id), ...r })) }
+    }
+  },
   /** What each campaign earned after returns, from the orders' own records. An order counts only when it carries the campaign's promotion or marketplace code. */
   campaigns: {
     wide: true, roles: ['marketing', 'finance', 'owner'], async run(c) {
