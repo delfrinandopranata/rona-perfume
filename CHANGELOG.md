@@ -15,6 +15,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page.
 - Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
 
+### Fixed
+
+- What to buy shows the units sold at a discount and names what a promotion sold out. Before, it could say that there was enough stock while the shelf was empty. The suggestion still counts sales at full price only.
+
 ## [0.50.0] - 2026-12-29
 
 ### Added
