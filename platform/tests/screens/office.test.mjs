@@ -103,7 +103,9 @@ test('each desk role starts its day from its own pages, and a page with one part
     for (const to of links) { await p.goto(base + to); await p.locator('main h1').waitFor(); assert.equal(await p.getByText('Page not found').count(), 0, who + ' ' + to) }
     await p.context().close()
   }
-  const b = await person('buyer', '/staff/prices', 390); await b.getByRole('link', { name: /Pagi 30 ml/ }).waitFor(); assert.equal(await b.locator('main').getByRole('navigation', { name: 'Prices' }).count(), 0); await b.goto(base + '/staff/organisation'); await b.locator('main h1').waitFor(); await b.context().close()
+  // A buyer also reads what each price leaves. A manager has the prices alone.
+  const g = await person('manager', '/staff/prices', 390); await g.getByRole('link', { name: /Pagi 30 ml/ }).waitFor(); assert.equal(await g.locator('main').getByRole('navigation', { name: 'Prices' }).count(), 0); await g.context().close()
+  const b = await person('buyer', '/staff/prices', 390); await b.getByRole('link', { name: /Pagi 30 ml/ }).waitFor(); assert.deepEqual(await b.locator('main').getByRole('navigation', { name: 'Prices' }).getByRole('link').allInnerTexts(), ['Prices', 'What each price leaves']); await b.goto(base + '/staff/organisation'); await b.locator('main h1').waitFor(); await b.context().close()
   const o = await person('care', '/staff/orders', 390); await o.getByLabel('Order number').fill('NOPE-1'); await o.getByText('No orders match.').waitFor(); await o.context().close()
 })
 test('on a phone the office lists take short rows, and a market lists its own product file only', async () => {
