@@ -8,6 +8,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - An owner or manager can set a sales target for each store and month. Performance shows how far the store is and what each remaining day has to bring.
 - When a customer wants more than the store has, the cashier can note it with one press at the till. "What to buy" shows how many units were asked for in vain in the last 28 days. Nothing about the customer is kept.
+- When a product runs short at the till, the line names the other stores that hold the rest, so the cashier can send the customer there.
 - A customer can share their saved scents as a link. Whoever opens it sees those scents side by side, and their own saved list changes only when they choose to save them. The link names the scents and nothing about the sender.
 - Managers see who has not finished practice for the role they hold, with those people first.
 

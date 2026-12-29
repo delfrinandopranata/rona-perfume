@@ -1,7 +1,7 @@
 import type { Pack } from '../../lib/lang.ts'
 
 export const words: Pack = {
-  'till.want': ['Catat sebagai dicari', 'Catat sebagai dicari', 'Note that it was asked for'], 'till.wanted': ['Tercatat: {n} × {name} dicari tetapi tidak ada.', 'Dicatat: {n} × {name} dicari tetapi tiada.', 'Noted: {n} × {name} asked for and not here.'], 'till.unwant': ['Batalkan catatan', 'Batalkan catatan', 'Take the note back'],
+  'till.near': ['Sisanya ada di: {x}', 'Selebihnya ada di: {x}', 'The rest is in stock at: {x}'], 'till.want': ['Catat sebagai dicari', 'Catat sebagai dicari', 'Note that it was asked for'], 'till.wanted': ['Tercatat: {n} × {name} dicari tetapi tidak ada.', 'Dicatat: {n} × {name} dicari tetapi tiada.', 'Noted: {n} × {name} asked for and not here.'], 'till.unwant': ['Batalkan catatan', 'Batalkan catatan', 'Take the note back'],
   'nav.till': ['Kasir', 'Kaunter', 'Till'], 'nav.orders': ['Pesanan', 'Pesanan', 'Orders'], 'nav.dispatch': ['Siapkan pesanan', 'Sediakan pesanan', 'Prepare orders'], 'nav.payments': ['Pembayaran', 'Bayaran', 'Payments'], 'nav.shifts': ['Tutup kasir', 'Tutup kaunter', 'Till closings'],
   'scan.find': ['Cari', 'Cari', 'Find'], 'scan.check': ['Cek', 'Semak', 'Check'], 'till.scan': ['Pindai atau cari produk', 'Imbas atau cari produk', 'Scan or find a product'], 'or.scan': ['Pindai kode pelanggan', 'Imbas kod pelanggan', 'Scan the customer\'s code'],
   'or.give': ['Berikan barang ini kepada pelanggan', 'Berikan barang ini kepada pelanggan', 'Give these goods to the customer'], 'or.another': ['Serahkan pesanan lain', 'Serahkan pesanan lain', 'Hand over another'], 'pk.last': ['Segel utuh, barang siap', 'Meterai sempurna, barang sedia', 'Sealed, no leak. Goods are ready'],
