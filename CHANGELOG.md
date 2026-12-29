@@ -4,12 +4,19 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.47.0] - 2026-12-29
-
 ### Added
 
 - A customer can correct the delivery address of their order with their order key until the parcel is packed. Staff see when an address changed, so an older label is not used.
 - Performance shows how store visits went: the places offered, the guests who came, stayed away or cancelled, and the places left empty, by store and by hour.
+
+### Fixed
+
+- The movement list of a lot says in your own language why units moved, with the note that was typed and a link to the order. Before, it showed short English codes.
+
+## [0.47.0] - 2026-12-29
+
+### Added
+
 - A customer can save a reminder of a sample set credit in their calendar, a week before it ends. The code is not in it.
 - A suggested order says how many of its units already lie in another store that has too many.
 - Staff can take in part of a return: one bottle of two, or bottles of two lots one lot at a time. What did not come keeps waiting. Before, such a return could not be received at all.
@@ -18,7 +25,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
-- The movement list of a lot says in your own language why units moved, with the note that was typed and a link to the order. Before, it showed short English codes.
 - At the till, a name typed while the last code was still being looked up stays in the field. Before, it vanished when nobody knew that code.
 
 ## [0.46.0] - 2026-12-29
