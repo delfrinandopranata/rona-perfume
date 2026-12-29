@@ -73,7 +73,10 @@ async function pointed(c: Ctx, rows: Row[]) {
 const readers = (kind: string) => { const k = Object.hasOwn(kinds, kind) ? kinds[kind] : null; need(k, 'KIND', 404); return k.read ?? [...new Set([...k.write, ...k.review, 'owner' as Role])] }
 const canRead = (c: Ctx, kind: string) => { const who = readers(kind); return kinds[kind].wide ? c.wide(...who) : c.has(...who) }
 /** Records that name a store are read by the people of that store. */
-const placed = (c: Ctx, kind: string) => kind === 'personal' ? scoped(c, readers(kind), "(SELECT location FROM orders WHERE id=json_extract(data,'$.order'))") : 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
+const bosses: Role[] = ['manager', 'admin', 'owner'], worksAt = (staff: string, at: string) => `EXISTS(SELECT 1 FROM staff_grant w WHERE w.staff=${staff} AND (w.location='*' OR w.location IN (SELECT value FROM json_each(${at}))))`
+/** Practice is a person's own. Managers read that of the people in their stores. */
+const practised = (c: Ctx) => { const who = "json_extract(data,'$.staff')", at = c.places(...bosses); return !c.has(...bosses) ? { sql: who + '=?', arg: c.actor.staff } : at === null ? { sql: "?=''", arg: '' } : { sql: worksAt(who, '?'), arg: JSON.stringify(at) } }
+const placed = (c: Ctx, kind: string) => kind === 'training' ? practised(c) : kind === 'personal' ? scoped(c, readers(kind), "(SELECT location FROM orders WHERE id=json_extract(data,'$.order'))") : 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
 
 /** What an open request can still come to: `gone` when whoever asked lost the access to it, `nobody` when no other person can answer it. The same rules as approval.decide, so the screen says it before a press is refused. */
 async function outlook(c: Ctx, rows: Row[]): Promise<Row[]> {
@@ -167,11 +170,18 @@ export const views: Record<string, View> = {
     const rows = [...await c.db.all(`SELECT ${counted} FROM doc WHERE entity=?2 AND kind IN (SELECT value FROM json_each(?3)) GROUP BY kind`, c.now, c.entity, JSON.stringify(wide)), ...(await Promise.all(near.map(k => { const f = placed(c, k); return c.db.all(`SELECT ${counted.replace('?1', '?')} FROM doc WHERE entity=? AND kind=? AND (${f.sql}) GROUP BY kind`, c.now, c.entity, k, f.arg) }))).flat()]
     return { items: rows }
   } },
-  doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', `SELECT *,${aboutDoc} about FROM doc WHERE id=? AND entity=?`, p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); const history = await c.db.all('SELECT h.rev,h.state,h.person,(SELECT name FROM staff t WHERE t.person=h.person AND t.entity=?2 LIMIT 1) name,h.note,h.at FROM doc_rev h WHERE h.id=?1 ORDER BY h.at DESC LIMIT 50', d.id, c.entity), last = history.find(h => h.rev === d.rev && h.state === d.state)
+  doc: { roles: all, async run(c, p) { const d = await c.db.must('DOC', `SELECT *,${aboutDoc} about FROM doc WHERE id=? AND entity=?`, p.id, c.entity); need(canRead(c, d.kind), 'FORBIDDEN', 403); const x = shapeDoc(c, d), at = await homeOf(c, d.kind, x.data); need(at === undefined || c.near(at, ...readers(d.kind)), 'FORBIDDEN', 403); if (d.kind === 'training') { const f = practised(c); need(await c.db.one(`SELECT 1 FROM doc WHERE id=? AND (${f.sql})`, d.id, f.arg), 'FORBIDDEN', 403) } const history = await c.db.all('SELECT h.rev,h.state,h.person,(SELECT name FROM staff t WHERE t.person=h.person AND t.entity=?2 LIMIT 1) name,h.note,h.at FROM doc_rev h WHERE h.id=?1 ORDER BY h.at DESC LIMIT 50', d.id, c.entity), last = history.find(h => h.rev === d.rev && h.state === d.state)
     // While a new version is written, the approved one stays in force, so both can be read.
     const kept = kinds[d.kind].keepLive && d.live_rev && d.live_rev !== d.rev ? await c.db.one("SELECT data FROM doc_rev WHERE id=? AND rev=? AND state='approved' ORDER BY at DESC LIMIT 1", d.id, d.live_rev) : null, live = kept ? { live: { rev: d.live_rev, data: shapeDoc(c, { ...d, data: kept.data }).data } } : {}
     // Someone else sent it back, turned it down or stopped it. Whoever wrote it reads that first.
     return { ...x, ...live, history, ...(last && ['draft', 'rejected', 'suspended'].includes(d.state) && last.person !== d.editor ? { back: { name: last.name, note: last.note, at: last.at } } : {}) } } },
+  /** Everyone who holds a role with practice scenes, and when they last finished it. Who still has to practise comes first. */
+  practice: { roles: bosses, async run(c) {
+    const at = c.places(...bosses), rows = await c.db.all(`WITH did AS MATERIALIZED (SELECT json_extract(data,'$.staff') staff,json_extract(data,'$.role') role,max(CASE WHEN state='closed' THEN updated END) done,max(updated) tried FROM doc WHERE entity=?1 AND kind='training' GROUP BY 1,2)
+      SELECT t.id staff,t.name,g.role,d.done,d.tried FROM staff t JOIN (SELECT DISTINCT staff,role FROM staff_grant WHERE role IN ('cashier','adviser','warehouse','manager') AND (?2 IS NULL OR location='*' OR location IN (SELECT value FROM json_each(?2)))) g ON g.staff=t.id LEFT JOIN did d ON d.staff=t.id AND d.role=g.role
+      WHERE t.entity=?1 AND t.state='active' ORDER BY d.done IS NOT NULL,t.name,g.role LIMIT ${RANGE}`, c.entity, at && JSON.stringify(at))
+    return { items: rows, waiting: rows.filter(r => !r.done).length }
+  } },
   /** The list of the start page alone, for the counts in the menu. */
   work: { roles: all, run: async c => ({ work: await todo(c, await approvalsFor(c)) }) },
   approvals: { roles: all, run: async c => ({ items: await outlook(c, await approvalsFor(c)) }) },
