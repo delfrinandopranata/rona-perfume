@@ -210,15 +210,17 @@ export const views: Record<string, View> = {
   reorder: {
     roles: ['buyer', 'manager', 'owner', 'warehouse'], async run(c, p) {
       const lead = Math.min(120, +(p.lead ?? 21)), since = c.now - 28 * 86400000
+      // A refill sells no line, so the liquid it used up is read from the stock ledger, one unit for each ml.
       // Each source is read once and then joined. Asking per product and store reads the same sales hundreds of times.
       const range = await c.db.all(`WITH free AS MATERIALIZED (SELECT sku,location,qty n FROM free_stock WHERE entity=?2),
         moving AS MATERIALIZED (SELECT y.sku,s.location,sum(s.qty) n FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id AND s.bucket='transit' JOIN lot y ON y.id=s.lot WHERE p.entity=?2 AND y.state='released' AND ${lasts('y')} GROUP BY 1,2),
         checking AS MATERIALIZED (SELECT y.sku,sum(s.qty) n FROM lot y INDEXED BY lot_quarantine CROSS JOIN stock s ON s.entity=y.entity AND s.lot=y.id AND s.bucket IN ('quarantine','transit') WHERE y.entity=?2 AND y.state='quarantine' AND ${lasts('y')} GROUP BY 1),
         sold AS MATERIALIZED (SELECT x.sku,o.location,sum(x.fulfilled-x.returned) n FROM orders o CROSS JOIN order_line x ON x.order_id=o.id WHERE o.entity=?2 AND o.at>?1 AND x.discount=0 GROUP BY 1,2),
+        poured AS MATERIALIZED (SELECT y.sku,m.from_loc location,sum(m.qty) n FROM movement m INDEXED BY movement_poured JOIN lot y ON y.id=m.lot WHERE m.entity=?2 AND m.at>?1 AND m.reason='refill' GROUP BY 1,2),
         due AS MATERIALIZED (SELECT i.sku,sum(i.ordered-i.received) n FROM po q CROSS JOIN po_line i ON i.po=q.id WHERE q.entity=?2 AND q.state='open' GROUP BY 1),
         missed AS MATERIALIZED (SELECT sku,location,sum(qty) n FROM wanted WHERE entity=?2 AND at>?1 GROUP BY 1,2)
-        SELECT k.id sku,COALESCE(w.n,0) asked,k.kind,k.code,k.volume_ul,c.name,${ground('c')},l.id location,l.name store,l.kind='warehouse' depot,COALESCE(f.n,0) free,COALESCE(m.n,0) transit,COALESCE(d.n,0) demand,COALESCE(u.n,0)+COALESCE(q.n,0) incoming FROM sku k JOIN scent c ON c.id=k.scent JOIN location l ON l.entity=k.entity AND l.state='active'
-        LEFT JOIN free f ON f.sku=k.id AND f.location=l.id LEFT JOIN moving m ON m.sku=k.id AND m.location=l.id LEFT JOIN sold d ON d.sku=k.id AND d.location=l.id LEFT JOIN due u ON u.sku=k.id LEFT JOIN checking q ON q.sku=k.id LEFT JOIN missed w ON w.sku=k.id AND w.location=l.id WHERE k.entity=?2 AND k.state='active' AND k.kind IN ('bottle','partner','vial','kit','packaging') ORDER BY k.id,l.id LIMIT ${RANGE * 10}`, since, c.entity)
+        SELECT k.id sku,COALESCE(w.n,0) asked,k.kind,k.code,k.volume_ul,c.name,${ground('c')},l.id location,l.name store,l.kind='warehouse' depot,COALESCE(f.n,0) free,COALESCE(m.n,0) transit,COALESCE(d.n,0)+COALESCE(z.n,0) demand,COALESCE(u.n,0)+COALESCE(q.n,0) incoming FROM sku k JOIN scent c ON c.id=k.scent JOIN location l ON l.entity=k.entity AND l.state='active'
+        LEFT JOIN free f ON f.sku=k.id AND f.location=l.id LEFT JOIN moving m ON m.sku=k.id AND m.location=l.id LEFT JOIN sold d ON d.sku=k.id AND d.location=l.id LEFT JOIN poured z ON z.sku=k.id AND z.location=l.id LEFT JOIN due u ON u.sku=k.id LEFT JOIN checking q ON q.sku=k.id LEFT JOIN missed w ON w.sku=k.id AND w.location=l.id WHERE k.entity=?2 AND k.state='active' AND k.kind IN ('bottle','partner','vial','kit','packaging','refill') ORDER BY k.id,l.id LIMIT ${RANGE * 10}`, since, c.entity)
       // A purchase order names no store, so its units are shared out once, largest shortage first. They stay in that share while they wait for their check and while a warehouse keeps them, or the same units would be bought again.
       const reach = (n: number) => Math.ceil(n / 28 * (lead + 7)), sets = new Map<Row, number>(), out = new Map<Row, number>()
       const short = (r: Row) => Math.max(0, reach(r.demand) + (sets.get(r) ?? 0) - r.free - r.transit)
