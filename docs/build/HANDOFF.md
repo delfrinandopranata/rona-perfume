@@ -5,7 +5,7 @@ Branch `build/platform` is the integration branch. The kit pilot at the reposito
 ## State
 
 - The server covers all 30 modules, with 56 staff addresses and the storefront in Indonesian, Malay and English. Fictional data for both markets is in `platform/tools/seed.ts`.
-- Round 45 (pull requests up to 181, 2026-12-29): in the cloud container, because GitHub no longer checks by itself, all 1199 server tests, 409 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. A contrast check in `platform/tests/shop-browser.test.ts` that had failed twice has a likely cause, removed in pull request 70; it prints the colours it read if it fails again. `specs/status.json` names the evidence for each requirement.
+- Round 46 (pull requests up to 184, 2026-12-29): in the cloud container, because GitHub no longer checks by itself, all 1217 server tests, 415 browser, phone and screen tests and 48 pilot tests pass, and so does the recovery rehearsal. A contrast check in `platform/tests/shop-browser.test.ts` that had failed twice has a likely cause, removed in pull request 70; it prints the colours it read if it fails again. `specs/status.json` names the evidence for each requirement. In round 46 the new test of a page that tries again failed at first, because it read the page while it was opening again; the test was repaired and its file passed again.
 - `specs/status.json` holds the evidence: 86 requirements verified on made-up data, 30 waiting for something real (a licence, an adviser, a device, a seller account), 4 blocked on seller access. Regenerate it with `node platform/tools/evidence.ts <spec-reporter logs>`. The logs of the five check jobs of a merged pull request serve too (`gh api repos/<owner>/<repo>/actions/jobs/<id>/logs`), once the time stamps in front of each line are taken off. The tool notes the checked-out revision, so check out the one that was tested; never edit it by hand to a better state.
 - Each blocked or waiting requirement names its reason and next action in that file.
 - Nothing in the software is known to be missing for the 34 open requirements. Each waits for a person, a contract, a device or a seller account.
@@ -269,6 +269,10 @@ The shop opens again at once. Everyone signs in afresh with the access key and c
 - After a change of name or account subdomain, run `platform:deploy` once: it reads the address from Cloudflare's answer and stores it as `ORIGIN`. Links, marketplace callbacks and the push contact use that value.
 - Accounts are not tied to the address. `owner.ts` uses the address of the last deployment. What a browser holds is tied to it: people sign in again, turn on order notices again and add Rona to the Home Screen again.
 - Marketplace apps name the callback and push address exactly. None is registered yet, so register them with the new address (docs/commerce/SELLER_ACCESS.md).
+
+### Files that are not there yet
+
+For up to a minute after a release, a server can send the new page before it has the new files. `not_found_handling` is `none`, so a missing file reaches the Worker, which answers 404 with `no-store` (`page` in `platform/server/head.ts`). With the single-page setting the missing script arrived as a page, and browsers kept it for a year. The price is one Worker request for each direct opening of a bag, checkout, order or staff address. `platform/web/public/assets/early.js` fetches the files again and opens the page anew, five times at most.
 
 ## Publishing from Cloudflare
 

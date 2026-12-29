@@ -72,8 +72,13 @@ test('R005 pages from the Worker carry the security headers of the static files'
   const block = String(readFileSync(web + 'public/_headers')).split(/\n(?=\/)/)[0]!.split('\n').slice(1).filter(Boolean).map(l => { const i = l.indexOf(':'); return [l.slice(0, i).trim(), l.slice(i + 1).trim()] }); assert.deepEqual(Object.fromEntries(block), secure)
   const p = await ask('/id/en'); for (const [k, v] of Object.entries(secure)) assert.equal(p.headers.get(k), v)
 })
+test('R013 a file that is not there answers 404 and is never kept, while every page address still opens', async () => {
+  for (const path of ['/app/index-gone.js', '/app/shell-gone.css', '/assets/none.webp', '/favicon.ico']) for (const method of ['GET', 'HEAD']) { const p = await ask(path, {}, { method }); assert.equal(p.status, 404, path); assert.equal(p.headers.get('cache-control'), 'no-store'); assert.equal(p.html, ''); assert(!/html/.test(p.headers.get('content-type')!)) }
+  for (const path of ['/staff', '/staff/orders/or_1', '/id/en/checkout', '/my/ms/bag?b=sk_1.2']) { const p = await ask(path); assert.equal(p.status, 200, path); assert(p.html.includes('<div id="root">')); assert.equal(p.headers.get('cache-control'), 'public, max-age=0, must-revalidate'); for (const [k, v] of Object.entries(secure)) assert.equal(p.headers.get(k), v) }
+  assert.equal((await ask('/staff/orders', {}, { method: 'POST' })).status, 403)
+})
 test('R013 only pages that need a head cost a request, and the configuration names exactly those', () => {
-  const c = parse(String(readFileSync(import.meta.dirname + '/../wrangler.example.jsonc'))); assert.deepEqual(c.assets.run_worker_first, first); assert(first.length <= 100); assert.equal(checkConfig({ ...c, assets: { ...c.assets, run_worker_first: true } }).length, 1)
+  const c = parse(String(readFileSync(import.meta.dirname + '/../wrangler.example.jsonc'))); assert.deepEqual(c.assets.run_worker_first, first); assert(first.length <= 100); assert.equal(checkConfig({ ...c, assets: { ...c.assets, run_worker_first: true } }).length, 1); assert.equal(checkConfig({ ...c, assets: { ...c.assets, not_found_handling: 'single-page-application' } }).length, 1, 'a missing script would arrive as a page and stay for a year')
   for (const p of ['/id/en/bag', '/my/ms/checkout', '/id/id/order', '/staff', '/staff/orders', '/app/index.js', '/assets/share/home.jpg', '/sw.js', '/my/en/member']) assert(!workerFirst(p), p); for (const p of ['/', '/my/en', '/id/id/scent/pagi', '/api/v1/health']) assert(workerFirst(p), p)
   assert.deepEqual(checkSource('server/head.ts', "'https://schema.org'"), []); assert.equal(checkSource('server/public.ts', "'https://schema.org'").length, 1); assert.equal(checkSource('server/head.ts', "'https://schema.org.example'").length, 1)
 })

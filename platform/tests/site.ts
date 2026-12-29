@@ -21,19 +21,22 @@ export async function site() {
   const swap = new Map<string, string>()
   /** A file that is asked for and does not arrive until `end` is called. */
   const hang = { path: '', held: [] as ServerResponse[], end() { hang.path = ''; for (const r of hang.held.splice(0)) r.writeHead(404).end() } }
+  /** Files that this server does not have yet, as in the first moments after a release, and how often each was asked for. */
+  const late = new Map<string, number>()
   /** A status here answers everything that needs the Worker, as Cloudflare does once a daily limit is used up. */
   const refuse = { status: 0 }
   rig.env.ASSETS = { fetch: async () => new Response(swap.get('/') ?? readFileSync(dist + '/index.html')) } as any
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host}`)
-    if (workerFirst(url.pathname)) {
+    if (hang.path === url.pathname) { hang.held.push(res); return }
+    if (late.has(url.pathname)) { late.set(url.pathname, late.get(url.pathname)! + 1); res.writeHead(404, { 'cache-control': 'no-store' }).end(); return }
+    const file = dist + url.pathname, here = !url.pathname.includes('..') && existsSync(file) && !statSync(file).isDirectory()
+    if (workerFirst(url.pathname) || (!here && !swap.has(url.pathname))) {
       if (refuse.status) { res.writeHead(refuse.status, { 'content-type': 'text/html' }).end('<h1>Error 1027</h1>'); return }
       const parts: Buffer[] = []; for await (const c of req) parts.push(c as Buffer)
       const r = await worker.fetch(new Request(url, { method: req.method, headers: req.headers as Record<string, string>, body: parts.length ? Buffer.concat(parts) : undefined }) as any, rig.env, { waitUntil() {}, passThroughOnException() {} } as any), plain = Buffer.from(await r.arrayBuffer()), zip = !url.pathname.startsWith('/api/') && /gzip/.test(String(req.headers['accept-encoding'])), out = zip ? gzipSync(plain) : plain
       res.writeHead(r.status, { ...Object.fromEntries(r.headers), ...(zip ? { 'content-encoding': 'gzip' } : {}) }).end(out); return
     }
-    if (hang.path === url.pathname) { hang.held.push(res); return }
-    let file = dist + url.pathname; if (url.pathname.includes('..') || !existsSync(file) || statSync(file).isDirectory()) file = dist + '/index.html'
     for (const r of rules) if (r.path.test(url.pathname)) for (const [k, v] of r.set) res.setHeader(k, v)
     // Compressed like the real host, so loading times mean something.
     const type = types[extname(file)] ?? 'application/octet-stream', body = swap.get(url.pathname) ?? readFileSync(file), zip = /^text|svg/.test(type) && /gzip/.test(String(req.headers['accept-encoding']))
@@ -41,6 +44,6 @@ export async function site() {
   })
   await new Promise<void>(ok => server.listen(0, '127.0.0.1', ok))
   const browser = await chromium.launch({ executablePath: browserPath, args: ['--no-sandbox'] })
-  return { rig, browser, swap, hang, refuse, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
+  return { rig, browser, swap, hang, late, refuse, base: `http://localhost:${(server.address() as AddressInfo).port}`, close: async () => { await browser.close(); server.closeAllConnections(); server.close(); await rig.close() } }
 }
 export type Site = Awaited<ReturnType<typeof site>>

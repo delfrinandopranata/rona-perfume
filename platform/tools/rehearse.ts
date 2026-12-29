@@ -2,6 +2,7 @@
 // Usage: npm run platform:build && npm run platform:rehearse. Nothing leaves the computer.
 import { execFile, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { get as ask } from 'node:http'
 import { createServer } from 'node:net'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -32,7 +33,11 @@ try {
   check('the Worker starts and reaches its database', up, log.slice(-600)); if (!up) throw new Error('not started')
   const home = await get('/'), page = await home.text(); check('the shop page arrives with its security policy', home.ok && page.includes('id="root"') && !!home.headers.get('content-security-policy'), home.status)
   check('the example site has no site map under either name', (await get('/sitemap.xml')).status === 404 && (await get('/sitemap.txt')).status === 404)
-  check('staff pages load by address', (await get('/staff/orders')).ok); check('staff data needs a sign-in', (await get('/api/v1/staff/me')).status === 401)
+  // A browser marks the opening of a page, which Cloudflare can route in its own way.
+  const opened = await new Promise<string>((ok, no) => ask(url + '/id/en/checkout', { headers: { 'sec-fetch-mode': 'navigate' } }, r => { let s = r.statusCode + ' '; r.on('data', b => { s += b }).on('end', () => ok(s)) }).on('error', no)); check('a page without a preview opens in a browser', opened.startsWith('200 ') && opened.includes('id="root"'), opened)
+  const deep = await get('/staff/orders'), lost = await get('/app/not-a-real-file.js'), real = await get(/src="(\/app\/[^"]+)"/.exec(page)?.[1] ?? '/none')
+  check('staff pages load by address', deep.ok && (await deep.text()).includes('id="root"') && !!deep.headers.get('content-security-policy'), deep.status)
+  check('a missing file answers 404 and is not kept, and a real one is kept', lost.status === 404 && lost.headers.get('cache-control') === 'no-store' && real.ok && /javascript/.test(real.headers.get('content-type') ?? '') && /immutable/.test(real.headers.get('cache-control') ?? ''), `${lost.status} ${lost.headers.get('cache-control')} ${real.status} ${real.headers.get('content-type')} ${real.headers.get('cache-control')}`); check('staff data needs a sign-in', (await get('/api/v1/staff/me')).status === 401)
   for (const [m, lang] of [['ID', 0], ['MY', 1]] as const) {
     const r = await get('/api/v1/shop/catalogue?market=' + m), text = await r.text(), cat = r.ok ? JSON.parse(text) : {}; check(`${m} catalogue lists products`, r.ok && cat.items?.length > 0 && cat.synthetic === true, text)
     const one = cat.items?.[0], at = `/${m.toLowerCase()}/en/scent/`, link = await get(at + one?.slug), html = await link.text(), gone = await get(at + 'not-there'); await gone.text()

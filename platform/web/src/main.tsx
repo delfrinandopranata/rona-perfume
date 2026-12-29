@@ -20,4 +20,6 @@ const App = () => <><Fresh /><Suspense fallback={<Frame />}><Side /></Suspense><
 start()
 // index.html already shows the frame, so React starts once the first side is here. Were it to show the frame itself, it would then hold the page back for 0.3 s, as it does after every placeholder.
 const open = () => createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>), first = location.pathname.startsWith('/staff') ? 'staff' : 'shop'
-parts[first]().then(m => { here[first] = m.default }).catch(() => {}).then(open)
+const again = window as unknown as { ronaUp?: 'start' | 'open'; ronaAgain?: () => boolean }; again.ronaUp = 'start'
+// Without its code the page would stay empty, so public/assets/early.js opens it again. After a few times it shows what it can.
+parts[first]().then(m => { here[first] = m.default; again.ronaUp = 'open'; dispatchEvent(new Event('rona-open')); open() }, () => { if (!again.ronaAgain?.()) open() })
