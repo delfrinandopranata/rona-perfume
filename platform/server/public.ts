@@ -1,7 +1,7 @@
 // Customer-facing reads and commands. Nothing here trusts a client amount or reveals why an item is hidden.
 import { DAY, Db, Fail, canonical, dayIn, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, plainContact, s, seal, sha, bool, translate, unseal } from './core.ts'
 import type { Env, Row } from './core.ts'
-import { blankQuestions } from './retention.ts'
+import { takeWords } from './retention.ts'
 import { Ctx } from './bus.ts'
 import { currentMode, selling } from './usage.ts'
 import { choosePrice, freeUnits, priceQuote, pricesFor, promoCounts, RELEASED } from './policy.ts'
@@ -236,7 +236,7 @@ export async function answers(env: Env, raw: any, ip: string, now: number) {
 }
 export async function unask(env: Env, raw: any, ip: string, now: number) {
   const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB); await throttle(db, 'ask:' + await mac(env, 'ip', ip), 10, 600000, now)
-  const d = await db.one("SELECT id FROM doc WHERE id=? AND json_extract(data,'$.note')<>'-'", await questionId(i.secret)); if (d) await db.batch(blankQuestions(db, JSON.stringify([d.id]), now)); return { state: 'gone' }
+  const d = await db.one("SELECT id FROM doc WHERE id=? AND json_extract(data,'$.note')<>'-'", await questionId(i.secret)); if (d) await db.batch(takeWords(db, JSON.stringify([d.id]), now)); return { state: 'gone' }
 }
 /** When the store last answered this customer, so that the shop can say so once. The words stay on the page that shows them. */
 const answeredAt = async (db: Db, entity: string, customer: string | null): Promise<number | null> => customer ? (await db.one("SELECT max(r.at) at FROM doc d JOIN doc_rev r ON r.id=d.id AND r.note='answered' WHERE d.entity=? AND d.kind='care' AND json_extract(d.data,'$.customer')=? AND json_extract(d.data,'$.answer')<>''", entity, customer))?.at ?? null : null

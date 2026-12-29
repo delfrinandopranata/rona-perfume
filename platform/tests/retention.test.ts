@@ -58,3 +58,13 @@ test('[R094] only the owner and finance set the days, and a number too small to 
   await refuses(t.do('ID', 'care', 'setting.save', { key: 'privacy_days', value: 365, reason: 'Policy' }), 'FORBIDDEN'); await refuses(t.do('ID', 'owner', 'setting.save', { key: 'privacy_days', value: 3, reason: 'Policy' }), 'TOO_SHORT')
   for (const value of [365, 0]) await t.do('ID', 'owner', 'setting.save', { key: 'privacy_days', value, reason: 'Policy' })
 })
+test('[R094 R096] the words of a closed request go, the request stays, and a skin reaction keeps its words', async () => {
+  const a = await buy('ID'), ask = async (topic: string, note: string) => { await pub.profile(t.env, { secret: a.secret, action: 'ask', topic, note }, t.now); return (await t.db.one("SELECT id FROM doc WHERE kind='care' AND json_extract(data,'$.note') LIKE ?", '%' + note + '%'))!.id as string }
+  const done = await ask('order', 'I live beside the mosque'), skin = await ask('reaction', 'My arm is red'), open = await ask('product', 'Still waiting here'); t.now += 1000
+  for (const id of [done, skin]) await t.do('ID', 'care', 'care.answer', { id, answer: 'Dear Sari, thank you', close: true })
+  const words = async (id: string) => JSON.stringify([await t.db.all('SELECT data FROM doc WHERE id=?', id), await t.db.all('SELECT data FROM doc_rev WHERE id=?', id)]), rev = async () => (await t.db.one('SELECT rev,state,updated FROM doc WHERE id=?', done))!, was = await rev()
+  await rule(30); t.now += 29 * DAY; await run(); assert.match(await words(done), /mosque/); t.now += 2 * DAY; await run()
+  assert.doesNotMatch(await words(done), /mosque|Sari/); assert.match(await words(done), /Customer: order/); assert.match(await words(skin), /My arm is red/); assert.match(await words(open), /Still waiting here/)
+  assert.deepEqual(await rev(), { ...was, rev: was.rev + 1 }, 'the day it was closed stays'); assert.equal((await t.db.one("SELECT count(*) n FROM doc_rev WHERE id=? AND note='erased' AND person='system'", done))!.n, 1)
+  const log = async () => (await t.db.one("SELECT count(*) n FROM audit WHERE op='customer.forget'"))!.n, n = await log(); assert.ok(n); await run(); assert.equal(await log(), n, 'and it is done once')
+})
