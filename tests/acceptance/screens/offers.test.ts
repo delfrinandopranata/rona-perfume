@@ -8,7 +8,7 @@ let x: Site
 before(async () => { x = await site() }); after(() => x?.close())
 type Row = Record<string, any>
 const view = (p: any, path: string): Promise<Row> => p.evaluate(async (u: string) => (await fetch('/api/v1/staff/' + u)).json(), path)
-const act = async (p: any, op: string, input: Row): Promise<Row> => { const a = await p.evaluate(async ([op, input]: any) => (await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) })).json(), [op, input]); assert.ok(!a.error, op + ' ' + JSON.stringify(a.error)); return a }
+const act = async (p: any, op: string, input: Row): Promise<Row> => { const a = await p.evaluate(async ([op, input]: any) => { const r = await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) }), got = await r.json(); return r.ok ? got : { error: got } }, [op, input]); assert.ok(!a.error, op + ' ' + JSON.stringify(a.error)); return a }
 const day = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)
 
 for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`[R042.1 R116.1 R037.1] ${market}: a code at the counter, a campaign without its promotion and a set that is stopped`, async () => {

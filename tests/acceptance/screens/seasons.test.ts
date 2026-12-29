@@ -8,7 +8,7 @@ let x: Site
 before(async () => { x = await site() }); after(() => x?.close())
 type Row = Record<string, any>
 const view = (p: any, path: string): Promise<Row> => p.evaluate(async (u: string) => (await fetch('/api/v1/staff/' + u)).json(), path), iso = (n: number) => new Date(Date.now() + n * 86400000 + 8 * 3600000).toISOString().slice(0, 10)
-const act = async (p: any, op: string, input: Row): Promise<Row> => { const a = await p.evaluate(async ([op, input]: any) => (await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) })).json(), [op, input]); assert.ok(!a.error, op + ' ' + JSON.stringify(a.error)); return a }
+const act = async (p: any, op: string, input: Row): Promise<Row> => { const a = await p.evaluate(async ([op, input]: any) => { const r = await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) }), got = await r.json(); return r.ok ? got : { error: got } }, [op, input]); assert.ok(!a.error, op + ' ' + JSON.stringify(a.error)); return a }
 
 for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`[R107] ${market}: a season with impossible days is refused in words, and its picture is marked when the rights end too soon`, async () => {
   const p = await x.staff('marketing', market, '/staff', size); await setLang(p, 2); const shot = async (name: string) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}${market}-${name}.png`, fullPage: true }) }
