@@ -4,7 +4,7 @@ import { DAY, Fail, bool, day, dayIn, id, int, list, need, newId, oneOf, opt, ob
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
-import { moved, promises, kinds } from '../kinds.ts'
+import { failed, moved, promises, kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
@@ -20,11 +20,14 @@ const isoToMs = (d: string) => Date.parse(d + 'T00:00:00Z')
 
 async function subjectOk(c: Ctx, kind: string, subject: string) {
   const type = kinds[kind].subject
+  need(subject || !kinds[kind].about, 'SUBJECT', 400)
   if (!type || type === 'free' || !subject) return
   const table = type === 'doc' ? 'doc' : type
   if (kind === 'consignment') { await c.db.must('SUBJECT', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='supplier'", subject, c.entity); return }
   await c.db.must('SUBJECT', `SELECT 1 FROM ${table} WHERE id=? AND entity=?`, subject, c.entity)
 }
+/** A paper `d` that is still being worked on and says that the goods are not right. */
+const fails = "d.kind IN ('lotfile','authenticity') AND d.state IN ('draft','review') AND (json_extract(d.data,'$.quality')='fail' OR json_extract(d.data,'$.packaging')='mismatch')"
 /** The sets made with a lot. ?1 is the lot. */
 const SETS = 'SELECT parent FROM lot_component WHERE child=?1'
 /** Stops a lot and the sets made with it. What was for sale waits in quarantine. */
@@ -44,11 +47,12 @@ async function impact(c: Ctx, d: Row, was: string, to: string) {
   if (d.kind === 'media' && to !== 'draft' && JSON.parse(d.data).channels.some((x: string) => x !== 'web' && x !== 'pos')) await openTakedown(c, 'Marketplace and partner copies', d.id)
 }
 /** These answer one question about one subject, so a newly approved record replaces the one before it. */
-const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity' || kind === 'consignment'
+const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity' || kind === 'consignment' || kind === 'bom'
 function supersede(c: Ctx, d: Row) {
   const old = "entity=? AND kind=? AND subject=? AND state='approved' AND id<>?", args = [c.entity, d.kind, d.subject, d.id]
   c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,'retired',data,?,?,? FROM doc WHERE ${old}`, c.actor.person, 'replaced by ' + d.id, c.now, ...args)
   c.add(`UPDATE doc SET state='retired',live_rev=NULL,updated=? WHERE ${old}`, c.now, ...args)
+  if (kinds[d.kind].keepLive) c.add("UPDATE doc SET live_rev=NULL WHERE entity=? AND kind=? AND subject=? AND state<>'approved' AND id<>? AND live_rev IS NOT NULL", ...args)
 }
 /** A hold on something that does not exist would stop nothing while looking like a stop. */
 const sold = new Set(['*', 'pos', 'web', 'trade', ...Object.values(routes).map(r => r.origin)])
@@ -212,6 +216,7 @@ define({
       if (i.kind === 'campaign' && data.promotion) await c.db.must('PROMOTION', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='promotion'", data.promotion, c.entity)
       if (i.kind === 'season' && data.sku) await skuOf(c, data.sku)
       if (i.kind === 'care') await careOk(c, data)
+      if (i.subject && failed(data) && ['lotfile', 'authenticity'].includes(i.kind)) stopLot(c, i.subject)
       // A product typed wrong would leave the promotion without effect, or discount what it should leave out.
       if (i.kind === 'promotion') { const of = JSON.stringify([...data.skus, ...data.exclude]); need((await c.db.one('SELECT NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE NOT EXISTS(SELECT 1 FROM sku k WHERE k.id=v.value AND k.entity=?2)) ok', of, c.entity))!.ok, 'SKU', 404) }
       if (!i.id) {
@@ -254,7 +259,7 @@ define({
       c.revision = d.rev
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
       for (const r of rules) c.guard(r.code, r.sql, ...r.args)
-      c.add(`UPDATE doc SET state=?,reviewer=?,updated=?${reviewed ? ',live_rev=rev' : ['suspended', 'retired', 'rejected'].includes(i.to) ? ',live_rev=NULL' : ''} WHERE id=?`, i.to, reviewed ? c.actor.person : d.reviewer, c.now, d.id)
+      c.add(`UPDATE doc SET state=?,reviewer=?,updated=?${reviewed ? ',live_rev=rev' : ['suspended', 'retired', 'rejected'].includes(i.to) && !(i.to === 'rejected' && k.keepLive) ? ',live_rev=NULL' : ''} WHERE id=?`, i.to, reviewed ? c.actor.person : d.reviewer, c.now, d.id)
       if (d.kind === 'filing' && i.to === 'pending') c.add('INSERT INTO filing_packet(doc,entity,body,at) VALUES(?,?,?,?)', d.id, c.entity, JSON.stringify(await packet(c, data, { id: d.id, state: i.to })), c.now)
       c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev, i.to, d.data, c.actor.person, i.reason, c.now)
       if (reviewed && d.subject && single(d.kind)) supersede(c, d)
@@ -445,6 +450,7 @@ define({
       const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.revision = l.rev + 1
       const file = "EXISTS(SELECT 1 FROM doc WHERE entity=? AND subject=? AND kind=? AND state='approved')"
       c.guard('DOSSIER_INCOMPLETE', file, c.entity, l.id, l.ownership === 'own' ? 'lotfile' : 'authenticity')
+      c.guard('QUALITY_FAILED', `NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=? AND d.subject=? AND ${fails})`, c.entity, l.id)
       c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev)
       c.guard('PART_HELD', "NOT EXISTS(SELECT 1 FROM lot_component x JOIN lot p ON p.id=x.child WHERE x.parent=? AND p.state<>'released')", l.id)
       c.guard('RECEIVED_BY_REVIEWER', "NOT EXISTS(SELECT 1 FROM movement WHERE entity=? AND lot=? AND reason='receive' AND person=?)", c.entity, l.id, c.actor.person)
@@ -476,6 +482,7 @@ define({
       const p = k.check?.(JSON.parse(docs[0].data), 'approved'); need(!p, p!); c.object = i.lots[0].id
       c.guard('LOTS_CHANGED', `(SELECT count(*) ${from})=?3`, c.entity, body, i.lots.length)
       c.guard('RECEIVED_BY_REVIEWER', "NOT EXISTS(SELECT 1 FROM json_each(?2) x JOIN movement m ON m.entity=?1 AND m.lot=json_extract(x.value,'$.id') WHERE m.reason='receive' AND m.person=?3)", c.entity, body, c.actor.person)
+      c.guard('QUALITY_FAILED', `NOT EXISTS(SELECT 1 FROM json_each(?2) x JOIN doc d ON d.entity=?1 AND d.subject=json_extract(x.value,'$.id') WHERE ${fails})`, c.entity, body)
       const mine = "id IN (SELECT json_extract(value,'$.doc') FROM json_each(?1))"
       c.add(`UPDATE doc SET state='approved',reviewer=?2,updated=CAST(?3 AS INTEGER),live_rev=rev WHERE ${mine}`, body, c.actor.person, c.now)
       c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,'approved',data,?2,?3,CAST(?4 AS INTEGER) FROM doc WHERE ${mine}`, body, c.actor.person, i.reason, c.now)
