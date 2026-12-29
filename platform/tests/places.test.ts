@@ -54,6 +54,7 @@ test('R056 money of an old order can still go back after its store closed, and a
   const m = 'ID', w = t.w[m], at = await place(m), who = await staff(t.env, w.entity, 'id.closing', [['cashier', at]], t.now)
   const day = async () => new Ctx(t.env, w.who.owner!, t.now).day(at), was = await day(); await close(m, at); assert.equal(await day(), was, 'its business day is still known')
   await t.do(m, 'owner', 'staff.grants', { id: who.staff, grants: ['cashier@' + at, 'cashier@' + w.store], reason: 'Moves' })
+  await refuses(t.do(m, 'owner', 'staff.grants', { id: who.staff, grants: ['manager@' + at], reason: 'x' }), 'LOCATION')
   const other = await staff(t.env, w.entity, 'id.closing2', [['cashier', w.store]], t.now); await refuses(t.do(m, 'owner', 'staff.grants', { id: other.staff, grants: ['cashier@' + at], reason: 'x' }), 'LOCATION')
 })
 

@@ -35,6 +35,12 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - When the date of a vial lot is put right to an earlier day, the sets made with it end on that day too.
 - Goods of Rona's own brand that came on a purchase order can go back to the maker, which lowers what is owed.
 - A closed store or warehouse no longer appears in the choices of staff, and orders of a closed store can still be refunded.
+- A trade quote is refused when its customer, products or location don't exist or can't be used, or when its deposit is higher than its total.
+- A trade quote can only be accepted with the buyer's proof.
+- A trade customer whose account ended keeps its name and its open debt on the screen, and old quotes still open when there are many newer ones.
+- A store with a running trade quote can't close. Trade goods that come back after their store closed can go to another place.
+- Nobody can get a new role at a closed store.
+- The last valid day of quotes, trade accounts, market files and other records was shown one day late.
 
 ## [0.32.0] - 2026-12-29
 

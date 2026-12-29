@@ -8,7 +8,7 @@ import { kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
-import { filingOk, openIssue, unusedSku } from './shared.ts'
+import { filingOk, quoteOk, openIssue, unusedSku } from './shared.ts'
 import { emptied } from '../today.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -191,11 +191,13 @@ define({
     roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
     async run(c, i) {
       const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403); need(!k.wide || c.wide(...k.write), 'COMPANY_ONLY', 403)
-      const data = obj(k.fields)(i.data, 'data'), here = async (d: Row) => { const at = await homeOf(c, i.kind, d); if (at !== undefined) c.at(at, ...k.write) }; await here(data)
+      const data = obj(k.fields)(i.data, 'data') as Row, here = async (d: Row) => { const at = await homeOf(c, i.kind, d); if (at !== undefined) c.at(at, ...k.write) }; await here(data)
+      if (i.kind === 'trade_quote') data.artwork_ok = '' // Only trade.accept records what the buyer signed.
       const expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
       const p = k.check?.(data, k.first); need(!p, p!, 409)
       if (i.kind === 'filing') await filingOk(c, data, i.id)
+      if (i.kind === 'trade_quote') await quoteOk(c, data, false)
       if (i.kind === 'campaign' && data.promotion) await c.db.must('PROMOTION', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='promotion'", data.promotion, c.entity)
       // A product typed wrong would leave the promotion without effect, or discount what it should leave out.
       if (i.kind === 'promotion') { const of = JSON.stringify([...data.skus, ...data.exclude]); need((await c.db.one('SELECT NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE NOT EXISTS(SELECT 1 FROM sku k WHERE k.id=v.value AND k.entity=?2)) ok', of, c.entity))!.ok, 'SKU', 404) }
@@ -224,6 +226,7 @@ define({
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
       const data = JSON.parse(d.data), p = k.check?.(data, i.to); const at = await homeOf(c, d.kind, data); if (at !== undefined) c.at(at, ...who); need(!p, p!, 409)
       need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')
+      if (d.kind === 'trade_quote') { need(i.to !== 'accepted', 'ARTWORK_APPROVAL', 409, { edition: data.artwork }); if (reviewed) await quoteOk(c, data, true) }
       if (d.kind === 'season' && reviewed && data.cutoff < dayIn(c.actor.market, c.now)) {
         need(data.promise > data.cutoff && /moved|digeser|dipindah/i.test(data.promise_note), 'PROMISE_NOT_UPDATED')
       }

@@ -114,7 +114,7 @@ test('on a phone the office lists take short rows, and a market lists its own pr
   await o.route(/api\/v1\/staff\/(organisation|catalogue)(\?|$)/, async r => { await new Promise(ok => setTimeout(ok, 1500)); await r.continue().catch(() => {}) })
   for (const to of ['/staff/audit', '/staff/people', '/staff/partners?part=suppliers']) { await o.goto(base + to); await o.locator('main tbody tr').first().waitFor(); assert.doesNotMatch(await o.locator('main').innerText(), /\b[a-z]{1,2}_[0-9a-f]{18}\b/, to) }
   await o.unroute(/api\/v1\/staff\/(organisation|catalogue)(\?|$)/)
-  await o.goto(base + '/staff/organisation'); await o.locator('main tbody tr').first().waitFor(); assert.ok((await o.locator('main tbody tr').first().boundingBox()).height < 110); await wide(o); await o.context().close()
+  await o.goto(base + '/staff/organisation'); await o.locator('main tbody tr').first().waitFor(); for (const row of await o.locator('main tbody tr').all()) assert.ok((await row.boundingBox()).height < 110, await row.innerText()); await wide(o); await o.context().close()
   for (const [market, own, other] of [['MY', 'NPRA', 'BPOM'], ['ID', 'BPOM', 'NPRA']]) { const p = await person('safety', '/staff/records', 390, market); await p.locator('main').getByRole('link', { name: new RegExp(own) }).first().waitFor(); assert.equal(await p.locator('main').getByRole('link', { name: new RegExp(other) }).count(), 0, market); await p.context().close() }
 })
 test('a percentage is typed the way people say it, for a tax rule and for a promotion', async () => {

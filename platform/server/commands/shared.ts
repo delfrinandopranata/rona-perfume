@@ -26,6 +26,12 @@ export async function filingOk(c: Ctx, d: Row, self?: string) {
   need(['order', 'parcel', 'month'].every(k => (old[k] ?? '') === (d[k] ?? '')), 'CORRECTS_OTHER')
   need(!(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='filing' AND json_extract(data,'$.corrects')=? AND id<>?", c.entity, d.corrects, self ?? '')), 'ALREADY_CORRECTED')
 }
+/** A trade quote names an account of this company that may buy here, its own products and an open place. The account may still be in review until the quote is approved. */
+export async function quoteOk(c: Ctx, d: Row, reviewed: boolean) {
+  const a = await c.db.must('TRADE_ACCOUNT', `SELECT data FROM doc WHERE id=?1 AND entity=?2 AND kind='trade_account' AND ${reviewed ? "state='approved' AND expires>?3" : "state<>'retired' AND ?3"}`, d.account, c.entity, c.now)
+  need(JSON.parse(a.data).territories.includes(c.actor.market), 'TERRITORY'); await c.location(d.location)
+  need((await c.db.one("SELECT NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE NOT EXISTS(SELECT 1 FROM sku k WHERE k.id=v.value AND k.entity=?2 AND k.kind IN ('bottle','partner','vial','kit'))) ok", JSON.stringify((d.lines as string[]).map(l => l.split('|')[0])), c.entity))!.ok, 'SKU', 404)
+}
 /** Each month's tax file that counts now: a corrected one gives way to its correction. */
 export async function filesOf(db: Db, entity: string) {
   const rows = await db.all(`SELECT f.id,f.state,json_extract(f.data,'$.month') ym FROM doc f WHERE f.entity=?1 AND f.kind='filing' AND json_extract(f.data,'$.template') IN ('coretax_retail','myinvois_month')

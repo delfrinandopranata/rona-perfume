@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, dateTime, money } from '../../lib/format.ts'
+import { dateTime, money } from '../../lib/format.ts'
+import { lastDay } from '../office/parts.tsx'
 import { t, useLang } from '../../lib/lang.ts'
 import { useUrl } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
@@ -35,4 +36,4 @@ export function priceForm(me: Me, places: { value: string; label: string }[]) {
   const mine = me.at['price.set'], wide = !mine, location = wide ? [{ value: '*', label: t('everywhere') }, ...places] : places.filter(p => mine.includes(p.value))
   return { more: [...(wide ? ['location'] : []), 'channel', 'starts', 'ends'], shapes: { amount: whole(1), reason: text(), location: ref(wide), channel: ref(true), starts: timeOf(true), ends: timeOf(true) }, picks: { location, channel: channelPicks(me.market) }, initial: wide ? undefined : { location: location[0]?.value } }
 }
-export const expiryTone = (at: number | null, now: number, soon: number) => !at ? <Badge tone="bad">{t('mf.none')}</Badge> : <Badge tone={at <= now ? 'bad' : at <= soon ? 'warn' : 'plain'}>{date(at - 1)}</Badge>
+export const expiryTone = (at: number | null, now: number, soon: number) => !at ? <Badge tone="bad">{t('mf.none')}</Badge> : <Badge tone={at <= now ? 'bad' : at <= soon ? 'warn' : 'plain'}>{lastDay(at)}</Badge>
