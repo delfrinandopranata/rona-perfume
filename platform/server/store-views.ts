@@ -92,6 +92,25 @@ export const storeViews: Record<string, View> = {
       return { now: c.now, today: marketDay(c), ...(next ? { more: true } : {}), bills, unpaid, claims, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
     }
   },
+  /** Goods of a supplier that are still here and nobody has bought, at the stores this person works for. The first that can no longer go back comes first. */
+  consigned: {
+    roles: buyRoles, async run(c) {
+      const f = within(c, buyRoles, 'n.id'), rows = await c.db.all(`SELECT l.id,l.code,l.supplier,l.return_by,l.received_at,l.terms IS NOT NULL agreed,z.name,k.volume_ul,json_group_array(json_object('id',x.location,'name',x.place,'units',x.units)) places,sum(x.units) units
+        FROM (SELECT s.lot,s.location,n.name place,sum(s.qty) units FROM location n CROSS JOIN stock s INDEXED BY stock_place ON s.entity=n.entity AND s.location=n.id AND s.bucket IN ('available','quarantine','damaged') AND s.qty>0 JOIN lot o ON o.id=s.lot AND o.ownership='consignment' WHERE n.entity=?1 AND ${f.sql.replace('?', '?2')} GROUP BY s.lot,s.location) x
+        JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku JOIN scent z ON z.id=k.scent GROUP BY l.id ORDER BY COALESCE(l.return_by<=?3,1),l.return_by,l.received_at,l.code LIMIT 501`, c.entity, f.arg, c.now)
+      return { now: c.now, items: rows.slice(0, 500).map((r): Row => ({ ...r, agreed: !!r.agreed, places: JSON.parse(r.places) })), ...(rows.length > 500 ? { more: true } : {}) }
+    }
+  },
+  /** What one settlement with a supplier paid for, or what the next one will. Without a word about who bought it, so it can be sent to them. */
+  'consign.items': {
+    roles: ['finance', 'owner', 'buyer'], async run(c, p) {
+      const st = p.statement ? await c.db.must('STATEMENT', 'SELECT id,day,amount,gross,commission FROM consign_statement WHERE id=? AND entity=? AND supplier=?', p.statement, c.entity, p.supplier ?? '') : null
+      const items = await c.db.all(`SELECT i.lot,l.code,k.code sku_code,k.volume_ul,z.name,a.day corrects,sum(COALESCE(h.qty,t.qty,0)) sold,sum(COALESCE(r.qty,b.qty,0)) back,sum(i.gross) gross,sum(i.commission) commission,sum(i.amount) amount
+        FROM consign_item i INDEXED BY consign_due JOIN lot l ON l.id=i.lot JOIN sku k ON k.id=l.sku JOIN scent z ON z.id=k.scent LEFT JOIN hold h ON h.id=i.ref LEFT JOIN trade_parcel t ON t.id=i.ref LEFT JOIN rma r ON r.id=i.ref LEFT JOIN trade_back b ON b.id=i.ref LEFT JOIN consign_statement a ON a.id=i.adjusts
+        WHERE i.entity=?1 AND i.supplier=?2 AND i.statement IS ?3 GROUP BY i.lot,i.adjusts ORDER BY a.day IS NOT NULL,z.name,k.volume_ul,l.code,a.day LIMIT 2000`, c.entity, p.supplier ?? '', st?.id ?? null), sum = (k: string) => items.reduce((n, r) => n + (r[k] as number), 0)
+      return { items, day: st?.day ?? null, amount: st?.amount ?? sum('amount'), gross: st?.gross ?? sum('gross'), commission: st?.commission ?? sum('commission') }
+    }
+  },
   // The last order of each product from a supplier that may still sell, however old it is.
   bought: {
     roles: buyRoles, async run(c, p) {
