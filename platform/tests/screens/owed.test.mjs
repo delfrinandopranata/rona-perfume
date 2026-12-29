@@ -107,3 +107,13 @@ test('a cashier is not offered the sales of the sets', async () => {
   const c = await browser.newContext(), p = await c.newPage(); p.setDefaultTimeout(12000); const asked = []; p.on('request', r => { if (r.url().includes('/staff/sets')) asked.push(r.url()) })
   await p.goto(`${base}/__dev/login?as=cashier&market=ID&to=${encodeURIComponent('/staff/discovery?part=bottles')}`); await p.getByRole('heading', { level: 1 }).waitFor(); await p.waitForLoadState('networkidle'); assert.equal(await p.locator('a[href*="part=bottles"]').count(), 0); assert.deepEqual(asked, []); await c.close()
 })
+
+for (const [market, lang, width, show, title, runs] of [['ID', '0', 390, 'Tampilkan aroma baru', 'Awal aroma baru', 'sejauh ini'], ['MY', '1', 390, 'Tunjukkan wangian baharu', 'Permulaan wangian baharu', 'setakat ini'], ['ID', '2', 1280, 'Show new scents', 'How new scents start', 'so far']]) test(`${market} ${lang} ${width}: how new scents start`, async () => {
+  const c = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 800 }, bypassCSP: true, deviceScaleFactor: 2 }); await c.addInitScript(l => localStorage.setItem('rona.lang', l), lang)
+  const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(e.message)); const k = market === 'ID' ? 1000 : 10, w = (units, on = false) => ({ units, runs: on })
+  // Made up. What the server says is tested in fresh.test.ts.
+  const one = (id, name, house, start, days, first, units, stores, stock) => ({ id, name, house, came: day(-(days ?? 6) - 5), start, days, first, units, sales: units * 340 * k, stores, stock })
+  await p.route('**/api/v1/staff/fresh*', r => r.fulfill({ json: { currency: market === 'ID' ? 'IDR' : 'MYR', weeks: [4, 8, 12], items: [one('a', 'Hujan Kota', 'Rona', day(-9), 10, [w(14, true), null, null], 14, 2, 46), one('b', 'Pagi di Ubud', 'Rona', day(-49), 50, [w(38), w(61, true), null], 61, 3, 20), one('c', 'Example Oud Reserve', 'Example House', day(-200), 201, [w(9), w(15), w(17)], 29, 3, 31), one('d', 'Senja', 'Rona', null, null, [null, null, null], 0, 0, 24)] } }))
+  await p.goto(`${base}/__dev/login?as=owner&market=${market}&to=${encodeURIComponent('/staff/performance')}`); await p.getByRole('button', { name: show, exact: true }).click(); const table = p.getByRole('table', { name: title, exact: true }); await table.waitFor(); assert.equal(await table.getByText(runs).filter({ visible: true }).count(), 2)
+  assert.doesNotMatch(await p.locator('main').innerText(), /\b(fw|pf|f)\.[a-z]+/); await table.scrollIntoViewIfNeeded(); await fits(p, `fresh-${market}-${lang}-${width}`); if (shots) await table.screenshot({ path: `${shots}/fresh-table-${lang}.png` }); assert.deepEqual(trouble, []); await c.close()
+})

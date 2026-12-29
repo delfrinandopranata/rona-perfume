@@ -11,6 +11,7 @@ import { buyers } from './buyers.ts'
 import { costs } from './costs.ts'
 import { profit } from './profit.ts'
 import { sets } from './sets.ts'
+import { fresh } from './fresh.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
@@ -207,6 +208,18 @@ export const office: Record<string, View> = {
       return { from, to, total: join(() => '', () => ({}))[0] ?? null, items, hours: join(r => String(r.hour), r => ({ hour: r.hour })).sort((a, b) => a.hour - b.hour) }
     }
   },
+  /** How long orders of the chosen days waited until every unit was picked. The clock starts with the last payment before that, or with the order itself when it was picked unpaid or came from a marketplace. Whole hours, so half of the orders can be found without reading each one. An order that nobody has paid is not waiting for the store. */
+  speed: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'o.location')
+      const rows = await c.db.all(`SELECT location,fulfil,hour,count(*) n FROM (SELECT o.location,o.fulfil,CASE WHEN o.ready_at IS NULL THEN NULL ELSE min(720,max(0,o.ready_at-max(o.at,COALESCE((SELECT max(x.at) FROM tender x INDEXED BY tender_order WHERE x.order_id=o.id AND x.state='confirmed' AND x.at<=o.ready_at),0)))/3600000) END hour
+        FROM orders o INDEXED BY orders_day WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND o.fulfil<>'counter' AND (o.state IN ('open','held') AND (o.ready_at IS NOT NULL OR o.pay IN ('paid','external')) OR o.state='done' AND o.ready_at IS NOT NULL) AND ${w.sql.replace('?', '?4').replace('?)', '?5)')}) GROUP BY 1,2,3 ORDER BY 3`, c.entity, from, to, ...w.args)
+      const names = new Map((await c.db.all('SELECT id,name FROM location WHERE entity=?', c.entity)).map(l => [l.id, l.name]))
+      const figures = (of: Row[]) => { const done = of.filter(r => r.hour !== null), sum = (l: Row[]) => l.reduce((a, r) => a + r.n, 0), orders = sum(done); let seen = 0; const half = [...done].sort((a, b) => a.hour - b.hour).find(r => (seen += r.n) * 2 >= orders)?.hour ?? null; return { orders, half, day: sum(done.filter(r => r.hour < 24)), late: sum(done.filter(r => r.hour >= 48)), waiting: sum(of) - orders } }
+      const items = [...new Set(rows.map(r => r.location + ':' + r.fulfil))].map((id): Row => { const of = rows.filter(r => r.location + ':' + r.fulfil === id); return { id, name: names.get(of[0].location), fulfil: of[0].fulfil, ...figures(of) } }).sort((a, b) => (a.name + a.fulfil < b.name + b.fulfil ? -1 : 1))
+      return { from, to, total: rows.length ? figures(rows) : null, items }
+    }
+  },
   /** Which kinds of scent sell in the chosen days, beside the units that are ready to sell now: by family, size, strength and own or partner brand. Bottles only. The sales add up as in the report; trade belongs to a quote and stands apart. */
   range: {
     roles: reports, async run(c, p) {
@@ -222,6 +235,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, days, units: sum('units'), stock: sum('stock'), by: { family: by('family'), size: by('size'), strength: by('strength'), house: by('house') } }
     }
   },
+  /** How the scents that came in during the last twelve months started, in the stores this person reads. */
+  fresh: { roles: reports, run: c => fresh(c, col => within(c, reports, col)) },
   /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
   discounts: {
     roles: reports, async run(c, p) {

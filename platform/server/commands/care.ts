@@ -9,6 +9,7 @@ import { creditCode, memberOf, move, post } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
 import { claimProblem } from '../kinds.ts'
+import { wordless } from '../retention.ts'
 import { homeOf, lotOf, unerased } from './supply.ts'
 
 const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.purpose=? AND q.channel=? ORDER BY seq DESC LIMIT 1)='granted' AND NOT EXISTS(SELECT 1 FROM suppression x WHERE x.entity=c.entity AND x.contact_hash=c.contact_hash) AND NOT EXISTS(SELECT 1 FROM customer d JOIN consent w ON w.customer=d.id WHERE d.entity=c.entity AND d.contact_hash=c.contact_hash AND d.id<>c.id AND w.purpose=? AND w.channel=? AND w.state='withdrawn' AND w.seq>(SELECT max(seq) FROM consent y WHERE y.customer=c.id AND y.purpose=w.purpose AND y.channel=w.channel))"
@@ -79,10 +80,9 @@ define({
       // What was written in a care request or on a personal label can name the person, so the words go and the record stays.
       // The number goes up, so a form that was open meanwhile can't put the words back.
       const about = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind IN ('care','personal') AND (json_extract(d.data,'$.customer') IN ${group} OR json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group}))`
-      const blank = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' OR json_extract(data,'$.topic')='Erasure request' THEN json_remove(json_set(data,'$.note','-'),'$.answer') ELSE json_remove(json_set(data,'$.note','-','$.topic','-'),'$.answer') END"
       // The erasure request is done, and a question that names no order has neither its words nor a contact left. A reaction stays for safety, and goods may still come back.
       const over = "kind='care' AND state<>'closed' AND (json_extract(data,'$.topic')='Erasure request' OR (COALESCE(json_extract(data,'$.order'),'')='' AND json_extract(data,'$.topic')<>'Customer: reaction'))"
-      c.add(`UPDATE doc_rev SET ${blank} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${blank},live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1,updated=?,state=CASE WHEN ${over} THEN 'closed' ELSE state END WHERE id IN (${about})`, c.now, c.entity, ids, ids)
+      c.add(`UPDATE doc_rev SET ${wordless} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${wordless},live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1,updated=?,state=CASE WHEN ${over} THEN 'closed' ELSE state END WHERE id IN (${about})`, c.now, c.entity, ids, ids)
         .add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,?,'erased',CAST(? AS INTEGER) FROM doc WHERE id IN (${about})`, c.actor.person, c.now, c.entity, ids, ids)
       return { kept: 'Receipts and tax records stay under financial retention' }
     }
