@@ -139,6 +139,10 @@ test('samples: a lost answer hands the vial over once, and a reload keeps the vi
   await lose(p, 'sample.give'); await p.locator('main form button[type=submit]').click(); await see(p, 'may or may not be saved'); await see(p, 'Sample recorded.'); await p.getByText('Given', { exact: false }).first().waitFor(); assert.ok(await vial.isDisabled(), 'the vial can not be given again to this visitor'); assert.equal(asks.length, 1)
   await p.reload(); await vial.waitFor(); assert.ok(await vial.isDisabled(), 'the visitor is still the same after a reload'); await button(p, 'Next visitor').click(); assert.ok(!await vial.isDisabled()); await wide(p); await p.context().close()
 })
+test('till: an answer that comes late leaves what the cashier typed meanwhile', async () => {
+  await c.goto(base + '/staff/till'); const f = c.getByRole('searchbox', { name: 'Scan or find a product' }); await f.waitFor(); await c.waitForTimeout(300); await c.route('**/api/v1/staff/catalogue?**q=S01**', async r => { await new Promise(ok => setTimeout(ok, 700)); await r.continue() })
+  await f.fill('S01'); await f.press('Enter'); await f.fill('sela'); await button(c, 'Clear').waitFor(); await c.waitForTimeout(100); assert.equal(await f.inputValue(), 'sela'); await c.getByRole('button', { name: /^Sela 30 ml/ }).click(); assert.equal(await f.inputValue(), ''); await button(c, 'Clear').click(); await c.unroute('**/api/v1/staff/catalogue?**q=S01**')
+})
 test('closing: a count by note survives a reload, and the finished till shows what was counted', async () => {
   await c.goto(base + '/staff/till'); await button(c, 'Close the till').click(); await button(dialog(c), 'Count by note and coin').click(); await dialog(c).getByLabel(/RM\s?100/).first().fill('6'); await c.waitForTimeout(200); await c.reload(); await button(c, 'Close the till').click()
   assert.equal(await dialog(c).getByLabel(/RM\s?100/).first().inputValue(), '6'); await dialog(c).locator('button[type=submit]').click(); await dialog(c).getByText(/You counted RM\s?600\.00/).waitFor(); await wide(c); await c.keyboard.press('Escape'); await button(c, 'Open the till').waitFor()
