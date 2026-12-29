@@ -85,6 +85,12 @@ export const storeViews: Record<string, View> = {
     }
   },
   /** The month's target of each open store beside what it sold, counted as in the report: by the day of the order, tax included, refunds left in. Trade orders belong to no store. */
+  /** What an owner or manager wrote for the people of a store, or for everyone. A person sees the notes of the places where they work. */
+  notes: { roles: all, async run(c) {
+    const at = within(c, all, 'n.location'), mine = c.places('owner', 'manager'), own = within(c, ['owner', 'manager'], 'id')
+    const items = await c.db.all(`SELECT n.id,n.location,l.name store,n.text,n.until,n.at,s.name author FROM team_note n INDEXED BY team_note_until JOIN staff s ON s.id=n.staff LEFT JOIN location l ON l.id=n.location WHERE n.entity=?1 AND n.until>=?2 AND (n.location IS NULL OR ${at.sql.replace('?', '?3')}) ORDER BY n.at DESC,n.id`, c.entity, marketDay(c), at.arg)
+    return { items: items.map(n => ({ ...n, mine: mine === null || !!n.location && mine.includes(n.location) })), everyone: mine === null, places: mine?.length === 0 ? [] : await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${own.sql} ORDER BY name,id`, c.entity, own.arg) }
+  } },
   goals: { roles: goalRoles, async run(c, p) {
     const today = marketDay(c), ym = isMonth(p.ym) ? p.ym! : today.slice(0, 7), days = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), at = within(c, goalRoles, 'l.id')
     const items = await c.db.all(`WITH won AS MATERIALIZED (SELECT o.location,sum(x.net*x.fulfilled/x.qty) n FROM orders o INDEXED BY orders_day CROSS JOIN order_line x ON x.order_id=o.id WHERE o.entity=?1 AND o.day BETWEEN ?2||'-01' AND ?2||'-31' AND x.fulfilled>0 GROUP BY 1)

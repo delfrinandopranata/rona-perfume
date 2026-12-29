@@ -13,6 +13,7 @@ import { To, useChoices } from '../parts/index.tsx'
 import { channel } from '../products/Variant.tsx'
 import { setWork } from '../work.ts'
 import { homeOf } from './homes.ts'
+import { Notes } from './Notes.tsx'
 
 /** One kind of work: how many, what it is, how old, and the way there. The whole row is the link. */
 function Work({ items, title }: { items: Row[]; title: string }) {
@@ -48,7 +49,7 @@ export default function Today() {
   const [all, show] = useState(false), nav = useRef<HTMLElement>(null)
   // The jobs are there before the figures are, and stay when those can't be read.
   const own = [...new Map((Object.keys(desks) as Role[]).filter(r => me.grants.some(g => g.role === r)).flatMap(r => desks[r]!).map(([href, label]) => [href, ['', href, label]])).values()], quick = [...own, ...starts.filter(([op]) => me.can.includes(op))], sells = me.can.includes('pos.sale'), till = useView(sells ? 'till' : 'me'), shut = sells && till.data && !till.data.shift
-  return <Page title={t('nav.today')} lead={t('td.lead')}>{quick.length > 0 && <nav ref={nav} aria-label={t('td.start')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{quick.map(([op, href, label], i) => <Button key={href} asChild look={i ? 'plain' : 'primary'} className={i ? all || i < 5 || quick.length < 7 ? '' : 'max-sm:hidden' : 'col-span-2'}><Link href={href}>{t(op === 'pos.sale' && shut ? 'till.open' : label)}</Link></Button>)}{quick.length > 6 && !all && <Button look="quiet" size="sm" className="col-span-2 justify-self-start px-0 sm:hidden" onClick={() => { show(true); requestAnimationFrame(() => nav.current?.querySelectorAll('a')[5]?.focus()) }}>{t('td.more', { n: num(quick.length - 5) })}</Button>}</nav>}<Ready of={d}>{c => {
+  return <Page title={t('nav.today')} lead={t('td.lead')}>{quick.length > 0 && <nav ref={nav} aria-label={t('td.start')} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">{quick.map(([op, href, label], i) => <Button key={href} asChild look={i ? 'plain' : 'primary'} className={i ? all || i < 5 || quick.length < 7 ? '' : 'max-sm:hidden' : 'col-span-2'}><Link href={href}>{t(op === 'pos.sale' && shut ? 'till.open' : label)}</Link></Button>)}{quick.length > 6 && !all && <Button look="quiet" size="sm" className="col-span-2 justify-self-start px-0 sm:hidden" onClick={() => { show(true); requestAnimationFrame(() => nav.current?.querySelectorAll('a')[5]?.focus()) }}>{t('td.more', { n: num(quick.length - 5) })}</Button>}</nav>}<Notes /><Ready of={d}>{c => {
     const work = c.work as Row[], late = work.filter(x => x.late > 0), next = work.filter(x => !x.late), facts: [string, string][] = [['td.available', num(c.stock.available ?? 0)], ['td.blocked', num(c.stock.blocked ?? 0)]]
     if (c.deposits !== null) facts.push(['td.deposits', money(c.deposits, me.currency)])
     return <>{late.length > 0 && <Work title={t('td.first')} items={late} />}{next.length > 0 && <Work title={t('td.next')} items={next} />}{!work.length && <Notice tone="good" title={t('td.clear')}>{t('td.clear.at', { at: dateTime(d.at) })}</Notice>}
