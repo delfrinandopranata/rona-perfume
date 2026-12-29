@@ -1,14 +1,14 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { money } from '../lib/format.ts'
+import { date, money, wall } from '../lib/format.ts'
 import { Link } from '../lib/router.tsx'
 import { Badge, Button, cn, Notice } from '../ui/index.tsx'
 import { useShop } from './context.tsx'
 import { s } from './lang.ts'
 import type { Key } from './lang.ts'
 import { maxQty } from './lib/basket.ts'
-import { isSet, level, findItem } from './lib/catalogue.ts'
-import { perMl } from './lib/money.ts'
+import { isSet, level, findItem, seasonsFor } from './lib/catalogue.ts'
+import { perMl, zone } from './lib/money.ts'
 import { strength } from './lib/search.ts'
 import type { Family, Item, Lang, Line, Scent } from './lib/types.ts'
 
@@ -69,6 +69,11 @@ export function StorePick({ className, quiet }: { className?: string; quiet?: bo
 export function Elsewhere({ skus }: { skus: string[] }) {
   const { cat, scents, store, setStore } = useShop(), has = (at: string) => skus.every(k => { const i = findItem(scents, k); return i && level(i, at) !== 'none' }), other = !skus.length || has(store) ? undefined : cat.stores.find(x => has(x.id))
   return other ? <Button look="plain" className="justify-self-start" onClick={() => setStore(other.id)}>{s('else_at', { x: other.name })}</Button> : null
+}
+/** The last order day and the promised day of each approved gift season. At checkout (`by`), only those that can still be kept. */
+export function Seasons({ skus, by, title }: { skus?: string[]; by?: string; title?: ReactNode }) {
+  const { cat, market, scents } = useShop(), all = seasonsFor(cat.seasons, wall(Date.now(), zone[market]).slice(0, 10), skus).filter(x => by === undefined || (x.open && by <= x.promise)); if (!all.length) return null
+  return <>{title}<ul className="grid gap-3" data-seasons>{all.map((x, i) => { const k = !skus && x.sku ? findItem(scents, x.sku) : null; return <li key={i} className="grid gap-0.5 border-l-3 border-current/40 pl-3 text-sm"><b className="text-base">{x.event}{k && `. ${k.name}, ${kindName(k)}`}</b><span><span className="font-bold">{s(x.open ? 'se_order' : 'se_shut', { x: date(x.cutoff) })}.</span> {s('se_get', { x: date(x.promise) })}.</span>{x.note && <span>{x.note}</span>}</li> })}</ul></>
 }
 /** What to do about a line of the bag that this store cannot give: another size of the same scent with its own price, fewer, another store, or without it. Nothing changes until one is pressed, and every choice is priced again. */
 export function Instead({ line, withdrawn, quiet }: { line: Line; withdrawn?: boolean; quiet?: boolean }) {
