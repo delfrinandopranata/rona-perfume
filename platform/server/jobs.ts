@@ -39,7 +39,11 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
 }
 /** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown, and a new one when the content was approved again after the last one closed. */
 async function expireContent(db: Db, now: number) {
-  for (const d of await db.all("SELECT d.*,(SELECT market FROM entity WHERE id=d.entity) market FROM doc d INDEXED BY doc_kind WHERE entity IN (SELECT id FROM entity) AND kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id AND (t.state<>'closed' OR t.updated>=d.updated)) LIMIT 2", now))
+  const asked = (since: string) => `EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id AND (t.state<>'closed' OR t.updated>=${since}))`, market = '(SELECT market FROM entity WHERE id=d.entity) market', mine = "d.entity IN (SELECT id FROM entity) AND d.kind IN ('creator','media')"
+  // While someone writes a new version, the approved one still ends on its own last day.
+  const rows = [...await db.all(`SELECT d.id,d.entity,d.kind,${market} FROM doc d INDEXED BY doc_kind WHERE ${mine} AND d.state='approved' AND d.expires<=? AND NOT ${asked('d.updated')} LIMIT 2`, now),
+    ...await db.all(`SELECT d.id,d.entity,d.kind,${market} FROM doc d INDEXED BY doc_kind CROSS JOIN doc_rev r ON r.id=d.id AND r.rev=d.live_rev AND r.state='approved' WHERE ${mine} AND d.state IN ('draft','review','rejected') AND unixepoch(json_extract(r.data,'$.expires'))*1000+${DAY}<=? AND NOT ${asked('r.at')} GROUP BY d.id LIMIT 2`, now)]
+  for (const d of rows)
     await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,'system',NULL,?)", newId('dc'), d.entity, d.id, JSON.stringify({ where: d.kind === 'creator' ? 'Creator channels' : 'Marketplace and partner copies', item: d.id, verified: '', due: dayIn(d.market, now + 7 * DAY) }), now)])
 }
 /** `only` sends one row now, for someone who waits at the packing table. */

@@ -14,6 +14,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- An approved creator agreement stays in force while someone writes a new version, and its page shows both. Before, every edit asked for the creator's content to be taken down.
+- Rights to a picture or a creator's content that run out while a new version is being written now open a takedown request. So does a picture that is turned down or given up after an edit. Before, nobody was told.
 - A customer's request to erase their data stays open until the data is gone or the customer takes it back. Before, staff could close it with the data still there.
 
 ## [0.43.0] - 2026-12-29

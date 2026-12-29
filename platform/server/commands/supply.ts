@@ -45,14 +45,22 @@ function stopLot(c: Ctx, lot: string) {
 }
 /** Everything a change to a reviewed record must stop or reopen. */
 async function impact(c: Ctx, d: Row, was: string, to: string) {
+  if (d.live_rev && (d.kind === 'creator' || d.kind === 'media')) await ended(c, d, to)
   if (was !== 'approved' || to === 'approved') return
   if (d.kind === 'spec') { const j = JSON.parse(d.data); for (const m of j.markets) await openIssue(c, `Check ${m} release after supplier dossier change`, `${d.id}:${d.rev + 1}:${m}`) }
   if (d.kind.startsWith('dossier.')) for (const l of await c.db.all("SELECT connection,item,variation FROM listing WHERE entity=? AND sku=? AND state='mapped'", c.entity, d.subject))
     c.add("INSERT INTO outbox(id,entity,connection,op,ref,payload,state,next_at,at) VALUES(?,?,?,'delist',?,?,'manual',?,?) ON CONFLICT DO NOTHING", newId('ob'), c.entity, l.connection, `${d.id}:${d.rev}:${l.item}:${l.variation}`, JSON.stringify({ item: l.item, variation: l.variation, reason: 'dossier ' + to }), c.now, c.now)
   if (d.kind === 'lotfile' || d.kind === 'authenticity') stopLot(c, d.subject)
+}
+/** Asks for content back once its rights end. Writing a new version ends nothing, so it is the version in force that counts, not the one just written. */
+async function ended(c: Ctx, d: Row, to: string) {
+  if (!['suspended', 'retired', 'rejected'].includes(to) || (to === 'rejected' && kinds[d.kind].keepLive)) return
+  const live = await c.db.one("SELECT data,at FROM doc_rev WHERE id=? AND rev=? AND state='approved' ORDER BY at DESC LIMIT 1", d.id, d.live_rev)
+  // Rights that ran out earlier were asked back then.
+  if (!live || await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='takedown' AND subject=? AND state='closed' AND updated>=? AND ?<=?", c.entity, d.id, live.at, isoToMs(JSON.parse(live.data).expires) + DAY, c.now)) return
   if (d.kind === 'creator') await openTakedown(c, 'Creator content', d.id)
   // Our own pages stop showing a picture by themselves. Marketplaces and partners keep their copy until somebody asks.
-  if (d.kind === 'media' && to !== 'draft' && JSON.parse(d.data).channels.some((x: string) => x !== 'web' && x !== 'pos')) await openTakedown(c, 'Marketplace and partner copies', d.id)
+  else if (JSON.parse(live.data).channels.some((x: string) => x !== 'web' && x !== 'pos')) await openTakedown(c, 'Marketplace and partner copies', d.id)
 }
 /** The approved consignment terms of a supplier, named by its record or by its house. */
 const agreed = (c: Ctx, supplier: string) => c.db.one("SELECT t.id,t.rev,t.data FROM doc t WHERE t.entity=?1 AND t.kind='consignment' AND t.state='approved' AND t.expires>?3 AND (t.subject=?2 OR t.subject IN (SELECT id FROM doc WHERE entity=?1 AND kind='supplier' AND subject=?2)) ORDER BY t.subject=?2 DESC,t.updated DESC LIMIT 1", c.entity, supplier, c.now)
