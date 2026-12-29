@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-29
+
 ### Added
 
 - Performance shows which products customers bring back, their share of the units sold, and how many were opened.
