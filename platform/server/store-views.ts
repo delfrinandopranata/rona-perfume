@@ -7,6 +7,7 @@ import { asTable, withPast } from './archive.ts'
 import { RELEASED, choosePrice, freeUnits, pricesFor, stages } from './policy.ts'
 import { earned, sold } from './channel-views.ts'
 import { handled, leftOpen } from './today.ts'
+import { whyMoved } from './ledger.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 
 type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -243,14 +244,16 @@ export const storeViews: Record<string, View> = {
       const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles), [from, to, at] = whereabouts(c), n = many(p, 100)
       const [stock, movements, contains, inside, orders] = await Promise.all([
         c.db.all(`SELECT s.location,n.name place,s.bucket,s.qty FROM stock s JOIN location n ON n.id=s.location WHERE s.entity=? AND s.lot=? AND s.qty>0 AND ${f.sql} ORDER BY n.name,s.bucket`, c.entity, p.id, f.arg),
-        deep ? c.db.all('SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? AND ((' + from.sql + ') OR (' + to.sql + ')) ORDER BY m.seq DESC LIMIT ' + (n + 1), c.entity, p.id, from.arg, to.arg) : [],
+        deep ? c.db.all('SELECT m.seq,m.lot,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? AND ((' + from.sql + ') OR (' + to.sql + ')) ORDER BY m.seq DESC LIMIT ' + (n + 1), c.entity, p.id, from.arg, to.arg) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.child WHERE x.parent=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.parent WHERE x.child=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT o.id,o.number,o.channel,sum(h.qty) qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? AND (' + at.sql + ') GROUP BY o.id,h.state ORDER BY o.at DESC,o.id,h.state LIMIT ' + (n + 1), c.entity, p.id, at.arg) : []])
-      const past = deep ? await withPast(c, 'movement', p.id, movements, n + 1, m => m.lot === p.id, json => c.db.all(`SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM ${asTable('movement')} m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE (${from.sql}) OR (${to.sql})`, json, from.arg, to.arg)) : { rows: movements }
+      const past = deep ? await withPast(c, 'movement', p.id, movements, n + 1, m => m.lot === p.id, json => c.db.all(`SELECT m.seq,m.lot,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM ${asTable('movement')} m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE (${from.sql}) OR (${to.sql})`, json, from.arg, to.arg)) : { rows: movements }
       // Units that never came left the books by the same door as thrown-away ones, but nobody threw them away.
       if (stock.some(s => s.bucket === 'disposed')) for (const x of await c.db.all('SELECT to_loc location,sum(qty) qty FROM movement INDEXED BY movement_ref WHERE entity=? AND ref=? GROUP BY to_loc', c.entity, 'miscount:' + p.id)) { const at = stock.findIndex(s => s.location === x.location && s.bucket === 'disposed'); if (at < 0) continue; const s = stock[at]; stock.splice(at, 1, ...(s.qty > x.qty ? [{ ...s, qty: s.qty - x.qty }] : []), { ...s, bucket: 'never', qty: x.qty }) }
-      return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements: past.rows.slice(0, n), moved: past.rows.length > n, ...(past.away ? { away: true } : {}), contains, inside, orders: orders.slice(0, n), more: orders.length > n, deep }
+      // A movement belongs to an order, or to a return of one. The number is only given to those who may open that order.
+      const shown = past.rows.slice(0, n), refs = JSON.stringify([...new Set(shown.map(m => m.ref).filter(x => x && x !== p.id))]), found = new Map((refs === '[]' ? [] : await c.db.all(`SELECT x.value ref,o.id,o.number FROM json_each(?) x LEFT JOIN rma r ON r.id=x.value JOIN orders o ON o.id=COALESCE(r.order_id,x.value) WHERE o.entity=? AND ${at.sql}`, refs, c.entity, at.arg)).map(o => [o.ref, { id: o.id, number: o.number }]))
+      return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements: shown.map(({ lot: _l, ...m }) => ({ ...m, ...whyMoved({ ...m, lot: p.id }), ...(found.has(m.ref) ? { order: found.get(m.ref) } : {}) })), moved: past.rows.length > n, ...(past.away ? { away: true } : {}), contains, inside, orders: orders.slice(0, n), more: orders.length > n, deep }
     }
   },
   /** Lots whose liquid may go into a customer's bottle today. */
