@@ -54,6 +54,8 @@ async function impact(c: Ctx, d: Row, was: string, to: string) {
   // Our own pages stop showing a picture by themselves. Marketplaces and partners keep their copy until somebody asks.
   if (d.kind === 'media' && to !== 'draft' && JSON.parse(d.data).channels.some((x: string) => x !== 'web' && x !== 'pos')) await openTakedown(c, 'Marketplace and partner copies', d.id)
 }
+/** The approved consignment terms of a supplier, named by its record or by its house. */
+const agreed = (c: Ctx, supplier: string) => c.db.one("SELECT t.id,t.rev,t.data FROM doc t WHERE t.entity=?1 AND t.kind='consignment' AND t.state='approved' AND t.expires>?3 AND (t.subject=?2 OR t.subject IN (SELECT id FROM doc WHERE entity=?1 AND kind='supplier' AND subject=?2)) ORDER BY t.subject=?2 DESC,t.updated DESC LIMIT 1", c.entity, supplier, c.now)
 /** These answer one question about one subject, so a newly approved record replaces the one before it. */
 const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity' || kind === 'consignment' || kind === 'bom'
 function supersede(c: Ctx, d: Row) {
@@ -369,7 +371,7 @@ define({
       if (i.ownership === 'consignment') need(supplier, 'SUPPLIER', 400)
       if (i.supplier && !i.po) await c.db.must('SUPPLIER', "SELECT 1 FROM doc WHERE id=?1 AND entity=?2 AND kind='supplier' UNION SELECT 1 FROM house WHERE id=?1 AND entity=?2", i.supplier, c.entity)
       // The terms in force on arrival stay with the lot, so a later agreement never changes goods already here.
-      const terms = i.ownership === 'consignment' ? await c.db.one("SELECT t.id,t.rev,t.data FROM doc t WHERE t.entity=?1 AND t.kind='consignment' AND t.state='approved' AND t.expires>?3 AND (t.subject=?2 OR t.subject IN (SELECT id FROM doc WHERE entity=?1 AND kind='supplier' AND subject=?2)) ORDER BY t.subject=?2 DESC,t.updated DESC LIMIT 1", c.entity, supplier, c.now) : null, deal = terms ? JSON.parse(terms.data) : null
+      const terms = i.ownership === 'consignment' ? await agreed(c, supplier) : null, deal = terms ? JSON.parse(terms.data) : null
       const l = newId('lt'), repeat = await c.db.one('SELECT id FROM lot WHERE entity=? AND code=? AND supplier=?', c.entity, i.code, supplier)
       c.object = l
       c.add("INSERT INTO lot(id,entity,sku,code,supplier,ownership,unit_cost,expiry,received_at,po,state,terms,commission_bp,return_by) VALUES(?,?,?,?,?,?,?,?,?,?,'quarantine',?,?,?)", l, c.entity, i.sku, i.code, supplier, i.ownership, cost, i.expiry ? isoToMs(i.expiry) : null, c.now, i.po ?? null, terms ? `${terms.id}@${terms.rev}` : null, deal?.commission_basis === 'share' ? deal.commission_bp : null, deal ? c.now + deal.return_days * DAY : null)
@@ -395,7 +397,7 @@ define({
       need(i.ownership || i.rows.every((x: Row) => lines.get(x.sku)!.hk === 'own'), 'OWNERSHIP')
       const lots = i.rows.map((x: Row) => { const l = lines.get(x.sku)!, total = x.good + x.damaged; return { ...x, id: newId('lt'), journal: newId('j'), own: l.hk === 'own' ? 'own' : i.ownership, cost: l.unit_cost, worth: l.unit_cost * total, expiry: x.expiry ? isoToMs(x.expiry) : null } }), body = JSON.stringify(lots), lent = lots.some((x: Row) => x.own === 'consignment')
       need(lots.every((x: Row) => Number.isSafeInteger(x.worth)), 'QUANTITY', 400)
-      const terms = lent ? await c.db.one("SELECT t.id,t.rev,t.data FROM doc t WHERE t.entity=?1 AND t.kind='consignment' AND t.state='approved' AND t.expires>?3 AND (t.subject=?2 OR t.subject IN (SELECT id FROM doc WHERE entity=?1 AND kind='supplier' AND subject=?2)) ORDER BY t.subject=?2 DESC,t.updated DESC LIMIT 1", c.entity, p.supplier, c.now) : null, deal = terms ? JSON.parse(terms.data) : null
+      const terms = lent ? await agreed(c, p.supplier) : null, deal = terms ? JSON.parse(terms.data) : null
       const again = await c.db.all("SELECT DISTINCT code FROM lot WHERE entity=?1 AND supplier=?2 AND code IN (SELECT json_extract(value,'$.code') FROM json_each(?3)) LIMIT 300", c.entity, p.supplier, body), j = (k: string) => `json_extract(x.value,'$.${k}')`
       c.object = p.id; c.guard('PO', "EXISTS(SELECT 1 FROM po WHERE id=? AND state='open')", p.id)
       c.guard('OVER_ORDER', "NOT EXISTS(SELECT 1 FROM json_each(?2) x JOIN po_line l ON l.po=?1 AND l.sku=json_extract(x.value,'$[0]') WHERE l.received+json_extract(x.value,'$[1]')>l.ordered)", p.id, JSON.stringify([...sum]))
@@ -456,6 +458,15 @@ define({
       c.guard('COST_FIXED', "COALESCE((SELECT sum(qty) FROM stock WHERE entity=? AND lot=? AND qty>0 AND bucket<>'disposed'),0)=?", c.entity, l.id, n)
       const more = (i.unit_cost - l.unit_cost) * n; post(c, await c.day(from.to_loc), `cost:${l.id}:${l.rev}`, 'Lot cost corrected', [['inventory', more], ['payable:supplier', -more]])
       c.add('UPDATE lot SET unit_cost=?,rev=rev+1 WHERE id=?', i.unit_cost, l.id)
+    }
+  },
+  // Goods that came before their terms were approved get them later. Units sold until then stay owed as they were booked.
+  'lot.terms': {
+    roles: ['buyer', 'finance'], wide: true, input: { id },
+    async run(c, i) {
+      const l = await lotOf(c, i.id); need(l.ownership === 'consignment' && !l.terms, 'TERMS_FIXED'); const d = await agreed(c, l.supplier); if (!d) throw new Fail('TERMS_NONE')
+      const deal = JSON.parse(d.data); c.object = l.id; c.revision = l.rev + 1; c.guard('TERMS_FIXED', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=? AND terms IS NULL)', l.id, l.rev)
+      c.add('UPDATE lot SET terms=?,commission_bp=?,return_by=received_at+CAST(? AS INTEGER),rev=rev+1 WHERE id=?', `${d.id}@${d.rev}`, deal.commission_basis === 'share' ? deal.commission_bp : null, deal.return_days * DAY, l.id)
     }
   },
   'lot.release': {
