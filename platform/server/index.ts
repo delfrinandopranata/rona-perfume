@@ -87,7 +87,7 @@ export async function handle(req: Request, env: Env, now = Date.now(), later: (p
     if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b, now)) }
     if (act === 'review') return reply(await pub.review(env, b, ip, now))
     if (act === 'return') return reply(await pub.askReturn(env, b, ip, now))
-    if (act === 'book') return reply(await pub.book(env, b, ip, now)); if (act === 'unbook') return reply(await pub.unbook(env, b)); if (act === 'profile') { await auth.throttle(new Db(env.DB), 'profile:' + ip, 60, 600000, now); return reply(await pub.profile(env, b, now)) }
+    if (act === 'book') return reply(await pub.book(env, b, ip, now)); if (act === 'rebook') return reply(await pub.rebook(env, b, ip, now)); if (act === 'unbook') return reply(await pub.unbook(env, b)); if (act === 'profile') { await auth.throttle(new Db(env.DB), 'profile:' + ip, 60, 600000, now); return reply(await pub.profile(env, b, now)) }
     throw new Fail('NOT_FOUND', 404)
   }
   if (path === '/api/v1/enrol' && !get) { await auth.throttle(new Db(env.DB), 'enrol:' + ip, 20, 3600000, now); return reply(await auth.enrol(env, await body(req), now)) }
