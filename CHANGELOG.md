@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-29
+
 ### Added
 
 - Shelf cards can be printed ahead with the prices of a chosen day, and one press chooses only the cards whose price changed.
