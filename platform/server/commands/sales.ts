@@ -364,16 +364,24 @@ define({
     }
   },
   'rma.receive': {
-    roles: ['cashier', 'manager', 'warehouse'], input: { id, lot: id, location: id, seal: oneOf('sealed', 'opened', 'unknown') }, place: i => i.location,
+    roles: ['cashier', 'manager', 'warehouse'], input: { id, lot: id, location: id, seal: oneOf('sealed', 'opened', 'unknown'), qty: opt(int(1, 500)) }, place: i => i.location,
+    // `qty` takes in part of a return, for a customer who brings fewer units or units of two lots. The others wait under a request of their own.
     async run(c, i) {
       const r = await c.db.must('RETURN', "SELECT * FROM rma WHERE id=? AND entity=? AND state='requested'", i.id, c.entity), l = await c.db.must('LINE', 'SELECT * FROM order_line WHERE id=?', r.line)
-      const h = await c.db.must('LOT_NOT_SOLD', "SELECT * FROM hold WHERE line=? AND lot=? AND state='done' AND qty>=?", r.line, i.lot, r.qty); await c.location(i.location)
-      c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested')", r.id)
-      c.add("UPDATE rma SET state='received',lot=?,seal=? WHERE id=?", i.lot, i.seal, r.id)
+      const n = i.qty ?? r.qty, over = r.qty - n; need(over >= 0, 'QUANTITY')
+      const h = await c.db.must('LOT_NOT_SOLD', "SELECT * FROM hold WHERE line=? AND lot=? AND state='done' AND qty>=?", r.line, i.lot, n); await c.location(i.location)
+      c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested' AND qty=?)", r.id, r.qty)
+      const value = over ? Math.floor(r.value * n / r.qty) : r.value, rest = over ? newId('rm') : undefined
+      c.add("UPDATE rma SET state='received',lot=?,seal=?,qty=?,value=? WHERE id=?", i.lot, i.seal, n, value, r.id)
+      if (rest) {
+        // An exchange was worked out with the whole value.
+        c.guard('EXCHANGED', 'NOT EXISTS(SELECT 1 FROM orders WHERE entity=? AND exchange_of=?)', c.entity, r.id)
+        c.add("INSERT INTO rma(id,entity,order_id,line,lot,qty,reason,seal,state,disposition,value,due,at) VALUES(?,?,?,?,NULL,?,?,?,'requested',NULL,?,?,?)", rest, c.entity, r.order_id, r.line, over, r.reason, r.seal, r.value - value, r.due, r.at); c.detail = { rest }
+      }
       c.guard('LOT_NOT_SOLD', "(SELECT sum(qty) FROM rma WHERE line=?1 AND lot=?2 AND state IN ('received','closed'))<=(SELECT sum(qty) FROM hold WHERE line=?1 AND lot=?2 AND state='done')", r.line, i.lot)
       // Every return waits in quarantine, whatever a marketplace has already refunded. A recalled lot goes straight to recall.
-      move(c, i.lot, r.qty, [h.location, 'sold'], [i.location, (await lotOf(c, i.lot)).state === 'recalled' ? 'recall' : 'quarantine'], 'return', r.id)
-      await undo(c, await order(c, r.order_id), await c.day(i.location), [{ line: l.id, rma: r.id, qty: r.qty }])
+      move(c, i.lot, n, [h.location, 'sold'], [i.location, (await lotOf(c, i.lot)).state === 'recalled' ? 'recall' : 'quarantine'], 'return', r.id)
+      await undo(c, await order(c, r.order_id), await c.day(i.location), [{ line: l.id, rma: r.id, qty: n }]); return rest ? { id: r.id, rest, waiting: over } : { id: r.id }
     }
   },
   'rma.close': {
