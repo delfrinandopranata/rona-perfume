@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Finance and owners see the profit of each of the last 12 months from the books: sales, cost of goods, fees, running costs and the result, with the accounts behind them. The page says when rent and salaries are not booked.
 - Samples and testers lists the scents a store sells that nobody can smell there, and opens a tester from the list. It says so when that takes the last bottle.
 - Buyers, managers, finance and owners see what each trade customer bought in 12 months, the margin, and who bought before but not in the last 90 days. The list downloads as a file.
 - Buyers, finance and owners see which products got dearer or cheaper to buy in the last 12 months, what the change has cost since, and how much of the selling price the cost takes now.
@@ -13,6 +14,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Finance and owners see what has to be paid in the next eight weeks, week by week: supplier bills and ordered goods, against the money in the bank, with a warning when it runs short. Future sales are not guessed.
 - Finance, managers and owners see how often the drawer of each till was exact, over or short in the last 30, 60 or 90 days, with the amounts.
 - The shop's home page says once when the store has answered, and its link opens the order that is meant, also with several orders on the device.
+- Care and managers see how long customers of the web shop wait for a first answer, by store and by question, and how many still wait. The history of a request says when the customer asked and when they took it back.
 - Staff can answer a question or a return request, and the customer reads the answer in the shop with their order key. No message is sent.
 - Finance sees two weeks ahead that a tax rule without approval will stop sales, and a red notice while they stand still. Editing the rule in force says first that saving stops sales.
 - A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.
@@ -22,6 +24,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- What to buy lists the box of a gift set that sells, next to its vials. Before, the boxes ran out without a word and no set could be put together. Vials and boxes are now named as such in the list and in the suggested order.
 - The example site opens new times for a store visit by itself when none are left. Its only one had passed, so nobody could try the booking. A site with real data never does this.
 
 ## [0.48.0] - 2026-12-29

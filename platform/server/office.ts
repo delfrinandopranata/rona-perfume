@@ -9,6 +9,7 @@ import { monthPath } from './month.ts'
 import { cash } from './cash.ts'
 import { buyers } from './buyers.ts'
 import { costs } from './costs.ts'
+import { profit } from './profit.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
@@ -318,6 +319,8 @@ export const office: Record<string, View> = {
   owed: { wide: true, roles: ['finance', 'owner'], run: owed },
   /** Which products got dearer or cheaper to buy. */
   costs: { wide: true, roles: ['buyer', 'finance', 'owner'], run: costs },
+  /** What each month left over, from the books. */
+  profit: { wide: true, roles: ['finance', 'owner'], run: profit },
   /** What has to be paid in the next eight weeks, against the money in the bank. */
   cash: { wide: true, roles: ['finance', 'owner'], run: cash },
   /** What each trade customer bought, and who buys less than before. */
@@ -426,6 +429,21 @@ export const office: Record<string, View> = {
       const rows = await c.db.all(`SELECT s.id,s.name,s.house,count(*) n,avg(q.rating) average,sum(q.rating<=2) low,sum(q.state='review') waiting,sum(q.state='rejected') refused,sum(q.state='approved') shown,avg(CASE WHEN q.state='approved' THEN q.rating END) public
         FROM (SELECT d.subject,d.state,d.data->>'rating' rating FROM doc d INDEXED BY doc_kind WHERE d.entity=? AND d.kind='review' AND d.state IN ('review','approved','rejected')) q JOIN scent s ON s.id=q.subject GROUP BY s.id ORDER BY average,n DESC,s.name LIMIT 201`, c.entity), one = (x: number | null) => x === null ? null : Math.round(x * 10) / 10
       return { more: rows.length > 200, items: rows.slice(0, 200).map(r => ({ ...r, average: one(r.average), public: one(r.public) })) }
+    }
+  },
+  /** How long customers of the shop wait for a first answer, by store and by what they asked. Whoever still waits counts however long ago they asked. */
+  replies: {
+    roles: carers, async run(c, p) {
+      const days = [30, 60, 90].includes(+(p.days ?? 30)) ? +(p.days ?? 30) : 30, f = within(c, carers, "json_extract(d.data,'$.location')"), since = c.now - days * DAY, most = 3000
+      // A request that the customer took back, or whose words were erased before anyone answered, says nothing about the store.
+      const rows = await c.db.all(`SELECT * FROM (SELECT d.state,json_extract(d.data,'$.topic') topic,COALESCE(n.name,'') store,COALESCE(n.id,'') place,(SELECT min(at) FROM doc_rev WHERE id=d.id AND note='asked') asked,(SELECT min(at) FROM doc_rev WHERE id=d.id AND note='answered') told,json_extract(d.data,'$.note') words
+        FROM doc d INDEXED BY doc_kind LEFT JOIN location n ON n.id=json_extract(d.data,'$.location') WHERE d.entity=? AND d.kind='care' AND json_extract(d.data,'$.topic') LIKE 'Customer: %' AND ${f.sql}) q
+        WHERE (q.asked>? OR (q.told IS NULL AND q.state<>'closed')) AND NOT (q.told IS NULL AND q.state='closed' AND (q.words='-' OR q.words LIKE 'withdrawn. %')) ORDER BY q.asked DESC LIMIT ${most + 1}`, c.entity, ...f.args, since)
+      const read = rows.slice(0, most), sum = (all: Row[]) => {
+        const recent = all.filter(r => r.asked > since), took = recent.filter(r => r.told).map(r => r.told - r.asked).sort((a, b) => a - b), open = all.filter(r => !r.told && r.state !== 'closed'), known = open.filter(r => r.asked).map(r => r.asked as number), half = took.length >> 1
+        return { asked: recent.length, answered: took.length, quick: took.filter(x => x <= DAY).length, silent: recent.filter(r => !r.told && r.state === 'closed').length, usual: !took.length ? null : took.length % 2 ? took[half]! : Math.round((took[half - 1]! + took[half]!) / 2), waiting: open.length, oldest: known.length ? c.now - Math.min(...known) : null }
+      }, by = (key: string, more: (r: Row) => Row) => [...new Set(read.map(r => r[key] as string))].map(id => { const all = read.filter(r => r[key] === id); return { id, ...more(all[0]!), ...sum(all) } }).sort((a, b) => b.waiting - a.waiting || b.asked - a.asked || (a.id < b.id ? -1 : 1))
+      return { days, more: rows.length > most, total: sum(read), stores: by('place', r => ({ name: r.store })), topics: by('topic', () => ({})) }
     }
   },
   /** Codes that point at two things, waiting for a person to pick one. */
