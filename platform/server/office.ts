@@ -67,7 +67,7 @@ const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHER
 /** The parts of the business by which the audit trail is narrowed, and the acts that belong to each. */
 export const auditAreas: Record<string, string[]> = {
   sell: ['order', 'basket', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
-  products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
+  products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
   finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
 }
 /** A search by person, work or day has no index, so each step looks through this many entries and says how far back it got. */

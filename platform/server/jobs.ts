@@ -33,9 +33,9 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
   done.archived = await archive(env, now)
   return done
 }
-/** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown. */
+/** Expired creator work leaves our own pages by query. Third-party copies need a tracked takedown, and a new one when the content was approved again after the last one closed. */
 async function expireContent(db: Db, now: number) {
-  for (const d of await db.all("SELECT d.*,(SELECT market FROM entity WHERE id=d.entity) market FROM doc d INDEXED BY doc_kind WHERE entity IN (SELECT id FROM entity) AND kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id) LIMIT 2", now))
+  for (const d of await db.all("SELECT d.*,(SELECT market FROM entity WHERE id=d.entity) market FROM doc d INDEXED BY doc_kind WHERE entity IN (SELECT id FROM entity) AND kind IN ('creator','media') AND state='approved' AND expires<=? AND NOT EXISTS(SELECT 1 FROM doc t WHERE t.entity=d.entity AND t.kind='takedown' AND t.subject=d.id AND (t.state<>'closed' OR t.updated>=d.updated)) LIMIT 2", now))
     await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,'system',NULL,?)", newId('dc'), d.entity, d.id, JSON.stringify({ where: d.kind === 'creator' ? 'Creator channels' : 'Marketplace and partner copies', item: d.id, verified: '', due: dayIn(d.market, now + 7 * DAY) }), now)])
 }
 /** `only` sends one row now, for someone who waits at the packing table. */

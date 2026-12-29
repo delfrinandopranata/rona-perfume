@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { useLang } from '../lib/lang.ts'
 import { date, money, wall } from '../lib/format.ts'
 import { Link } from '../lib/router.tsx'
 import { Badge, Button, cn, Notice } from '../ui/index.tsx'
@@ -72,8 +73,8 @@ export function Elsewhere({ skus }: { skus: string[] }) {
 }
 /** The last order day and the promised day of each approved gift season. At checkout (`by`), only those that can still be kept. */
 export function Seasons({ skus, by, title }: { skus?: string[]; by?: string; title?: ReactNode }) {
-  const { cat, market, scents } = useShop(), all = seasonsFor(cat.seasons, wall(Date.now(), zone[market]).slice(0, 10), skus).filter(x => by === undefined || (x.open && by <= x.promise)); if (!all.length) return null
-  return <>{title}<ul className="grid gap-3" data-seasons>{all.map((x, i) => { const k = !skus && x.sku ? findItem(scents, x.sku) : null; return <li key={i} className="grid gap-0.5 border-l-3 border-current/40 pl-3 text-sm"><b className="text-base">{x.event}{k && `. ${k.name}, ${kindName(k)}`}</b><span><span className="font-bold">{s(x.open ? 'se_order' : 'se_shut', { x: date(x.cutoff) })}.</span> {s('se_get', { x: date(x.promise) })}.</span>{x.note && <span>{x.note}</span>}</li> })}</ul></>
+  const { cat, market, scents } = useShop(), lang = useLang(), all = seasonsFor(cat.seasons, wall(Date.now(), zone[market]).slice(0, 10), skus).filter(x => by === undefined || (x.open && by <= x.promise)); if (!all.length) return null
+  return <>{title}<ul className="grid gap-3" data-seasons>{all.map((x, i) => { const k = !skus && x.sku ? findItem(scents, x.sku) : null; return <li key={i} className="grid gap-0.5 border-l-3 border-current/40 pl-3 text-sm"><b className="text-base">{x.event}{k && `. ${k.name}, ${kindName(k)}`}</b><span><span className="font-bold">{s(x.open ? 'se_order' : 'se_shut', { x: date(x.cutoff) })}.</span> {s('se_get', { x: date(x.promise) })}.</span>{x.notes?.[lang] && <span>{x.notes[lang]}</span>}</li> })}</ul></>
 }
 /** What to do about a line of the bag that this store cannot give: another size of the same scent with its own price, fewer, another store, or without it. Nothing changes until one is pressed, and every choice is priced again. */
 export function Instead({ line, withdrawn, quiet }: { line: Line; withdrawn?: boolean; quiet?: boolean }) {

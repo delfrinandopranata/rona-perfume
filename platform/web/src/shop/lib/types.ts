@@ -12,8 +12,8 @@ export interface Item {
   intensity: number; brightness: number; warmth: number; perfumer: string; occasion: string; house: string; own: boolean
   price: number; stock: { store: string; level: Level }[]; copy: NoteCopy[]; claims: Text[]; media: { path: string; alt: Text } | null
 }
-/** Days are "2026-12-28". Without `sku` it is about everything in the shop. The note is one sentence as staff wrote it, in one language. */
-export interface Season { event: string; sku: string | null; cutoff: string; promise: string; note: string }
+/** Days are "2026-12-28". Without `sku` it is about everything in the shop. The notes are one sentence in each of the three languages. */
+export interface Season { event: string; sku: string | null; cutoff: string; promise: string; notes: string[] }
 export interface Store { id: string; name: string; tz: string }
 export interface Catalogue { market: Market; currency: string; seller: string; synthetic: boolean; at: number; stores: Store[]; items: Item[]; checkout: boolean; /** The web shop is not open in this country. Orders already placed can still be read. */ closed?: boolean; /** Approved gift seasons, the one that closes first in front. */ seasons?: Season[]; lanes: (Lane & { max_ml: number; max_units: number })[] }
 /** One fragrance with the formats sold in this country. */

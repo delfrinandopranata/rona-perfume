@@ -11,7 +11,8 @@ const both: M[] = ['ID', 'MY']
 before(async () => { t = await open() })
 after(async () => { await t.close() })
 const iso = (n: number) => new Date(t.now + n * DAY + 8 * 3600000).toISOString().slice(0, 10)
-const plan = (m: M, more: object = {}) => ({ event: 'Hari Raya', event_day: iso(60), cutoff: iso(40), promise: iso(50), promise_note: 'Before the holiday', pack_capacity: 200, imagery: t.w[m].doc.media, fallback: 'Collect in the store', ...more })
+const plan = (m: M, more: object = {}) => ({ event: 'Hari Raya', event_day: iso(60), cutoff: iso(40), promise: iso(50), promise_note_id: 'Tiba sebelum hari raya', promise_note_ms: 'Tiba sebelum hari raya', promise_note_en: 'Before the holiday', pack_capacity: 200, imagery: t.w[m].doc.media, fallback: 'Collect in the store', ...more })
+const shifted = { promise_note_id: 'Digeser ke setelah hari raya', promise_note_ms: 'Dianjak ke selepas hari raya', promise_note_en: 'Moved to after the holiday' }
 const save = (m: M, more: object = {}) => t.do(m, 'marketing', 'doc.save', { kind: 'season', data: plan(m, more) })
 const move = async (m: M, who: string, id: string, to: string) => t.do(m, who, 'doc.move', { id, rev: (await t.db.one('SELECT rev FROM doc WHERE id=?', id))!.rev, to, reason: 'Checked' })
 const approve = async (m: M, more: object = {}) => { const { id } = await save(m, more); await move(m, 'marketing', id, 'review'); return (await move(m, 'owner', id, 'approved')).state }
@@ -19,7 +20,7 @@ const approve = async (m: M, more: object = {}) => { const { id } = await save(m
 test('R107 orders for a season close before its gifts are promised and before the event', async () => {
   for (const m of both) {
     await refuses(save(m, { cutoff: iso(51) }), 'SEASON_DAYS'); await refuses(save(m, { cutoff: iso(61), promise: iso(62) }), 'SEASON_DAYS'); await refuses(save(m, { promise: iso(61) }), 'PROMISE_LATE')
-    assert.equal(await approve(m), 'approved'); assert.equal(await approve(m, { promise: iso(61), promise_note: 'Moved to after the holiday' }), 'approved')
+    assert.equal(await approve(m), 'approved'); assert.equal(await approve(m, { promise: iso(61), ...shifted }), 'approved')
   }
 })
 test('R107 a plan typed wrong before this check can still be stopped', async () => {
@@ -28,7 +29,7 @@ test('R107 a plan typed wrong before this check can still be stopped', async () 
 })
 test('R107 a promise moved after a late approval lies ahead, not in the past', async () => {
   for (const m of both) {
-    const late = { cutoff: iso(-10), promise_note: 'Moved after late approval' }
+    const late = { cutoff: iso(-10), ...shifted }
     await refuses(approve(m, { ...late, promise: iso(-5) }), 'PROMISE_NOT_UPDATED'); assert.equal(await approve(m, { ...late, promise: iso(3) }), 'approved')
   }
 })
@@ -42,6 +43,16 @@ test('R107 the picture of a season may be used in this country until the event',
 })
 test('R107 a season names a product of this seller', async () => {
   for (const m of both) { await refuses(save(m, { sku: 'sk_typo' }), 'SKU'); await refuses(save(m, { sku: t.w[m === 'ID' ? 'MY' : 'ID'].sku.S01 }), 'SKU'); assert((await save(m, { sku: t.w[m].sku.S01 })).id) }
+})
+test('R107 customers read the promise in three languages, and each says that the day moved', async () => {
+  for (const m of both) { await refuses(save(m, { promise_note_ms: '' }), 'INPUT'); await refuses(save(m, { promise: iso(61), ...shifted, promise_note_ms: 'Selepas hari raya' }), 'PROMISE_LATE') }
+})
+test('R107 a season whose words the shop would leave out is not approved', async () => {
+  for (const m of both) for (const words of [{ event: 'Heals stress' }, { promise_note_id: 'Mengobati sakit kepala' }, { promise_note_en: 'Lasts all day long' }]) { const { id } = await save(m, words); await refuses(move(m, 'marketing', id, 'review'), 'CLAIM_REFUSED'); assert.equal((await move(m, 'marketing', id, 'retired')).state, 'retired') }
+})
+test('R107 a season written before with one note is still approved and stopped', async () => {
+  const { id } = await save('ID'); await t.db.batch([t.db.q("UPDATE doc SET data=json_set(json_remove(data,'$.promise_note_id','$.promise_note_ms','$.promise_note_en'),'$.promise_note','Before the holiday') WHERE id=?", id)])
+  await move('ID', 'marketing', id, 'review'); assert.equal((await move('ID', 'owner', id, 'approved')).state, 'approved')
 })
 test('R115 a campaign says when it counted only part of a large audience', async () => {
   const e = t.w.ID.entity, id = await t.approve('ID', 'marketing', 'finance', 'campaign', '', { audience: 'Members', purpose: 'marketing', channel: 'sms', exclusions: 'None', budget: 0, budget_owner: 'Lead', holdout_bp: 0, starts: iso(-1), expires: iso(20) }), count = () => t.do('ID', 'marketing', 'campaign.prepare', { id })

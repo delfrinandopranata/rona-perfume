@@ -8,7 +8,7 @@ import { closeOrder, creditCode, placeOrder } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
 import { fillable, receives } from './today.ts'
 import { throttle } from './auth.ts'
-import { claimProblem } from './kinds.ts'
+import { claimProblem, promises } from './kinds.ts'
 
 const market = oneOf('ID', 'MY')
 /** The company whose web shop serves a country, or served it before it was closed. Orders already placed still belong to it. */
@@ -88,7 +88,7 @@ export async function build(env: Env, m: string, now: number) {
     }]
   }), listed = new Set(shown.map(x => x.id))
   // What a customer may know of a gift season. Its picture, packing capacity and fallback stay with staff, and so does a plan for a product that is not sold yet.
-  const gifts = seasons.map(x => JSON.parse(x.data) as Row).filter(j => (!j.sku || listed.has(j.sku)) && !claimProblem(j.event)).map(j => ({ event: j.event, sku: j.sku ?? null, cutoff: j.cutoff, promise: j.promise, note: claimProblem(j.promise_note) ? '' : j.promise_note }))
+  const gifts = seasons.map(x => JSON.parse(x.data) as Row).filter(j => (!j.sku || listed.has(j.sku)) && !claimProblem(j.event)).map(j => ({ event: j.event, sku: j.sku ?? null, cutoff: j.cutoff, promise: j.promise, notes: promises(j).map(x => claimProblem(x) ? '' : x) }))
   return { built, entity: e.id as string, page: {
     market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores,
     // Checkout shows these before the first price. The quote decides what the bag may really use.
