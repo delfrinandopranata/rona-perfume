@@ -65,6 +65,8 @@ test('a discount waits for the manager, then the sale goes through', async () =>
 })
 test('a returned bottle goes through quarantine back to stock and the refund needs a second person', async () => {
   const p = await as('cashier', '/staff/orders/' + order); await button(p, 'Start a return').click(); await fill(dialog(p), { Reason: 'Changed mind', Seal: 'Sealed' }); await button(dialog(p), 'Start a return').click(); await see(p, 'Requested')
+  // The form can be opened before the list of places is here. It still knows the place of the sale.
+  await p.route('**/api/v1/staff/organisation**', async r => { await new Promise(f => setTimeout(f, 2500)); await r.continue() }, { times: 1 })
   await p.goto(base + '/staff/returns'); await button(p, 'Receive goods').click(); await fill(dialog(p), { Lot: 1, Seal: 'Sealed' }); await button(dialog(p), 'Receive goods').click(); await see(p, 'Received')
   const m = await as('manager', '/staff/returns'); await button(m, 'Decide the goods').click(); await fill(dialog(m), { 'What happens': 'Back to stock', Reason: 'Seal intact' }); await button(dialog(m), 'Decide the goods').click(); await see(m, 'No returns.')
   await p.goto(base + '/staff/orders/' + order); await button(p, 'Request refund').click(); const d = dialog(p); await fill(d, { Return: 1, Amount: '100000', Reason: 'Returned' }); await button(d, 'Request refund').click(); await see(p, 'Waiting for approval'); await button(d, 'Close').last().click()

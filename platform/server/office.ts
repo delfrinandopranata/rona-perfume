@@ -150,6 +150,19 @@ export const office: Record<string, View> = {
       return { from, to, items: places.map(l => { const off = ahead(l.tz); return { id: l.id, name: l.name, hours: rows.filter(r => r.location === l.id).map(r => { const h = (r.h + off) % 168; return { day: (Math.floor(h / 24) + 3) % 7, hour: h % 24, n: r.n } }) } }) }
     }
   },
+  /** Scents that customers bought and kept in the same order in the chosen days. One order alone says nothing, so a pair needs two. Samples, kits and testers are left out. */
+  pairs: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'o.location')
+      const rows = await c.db.all(`WITH x AS MATERIALIZED (SELECT DISTINCT l.order_id o,k.scent s FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id JOIN sku k ON k.id=l.sku WHERE o.entity=? AND o.day BETWEEN ? AND ? AND l.fulfilled>l.returned AND k.kind IN ('bottle','partner') AND ${w.sql}),
+        y AS MATERIALIZED (SELECT o,s FROM x WHERE o IN (SELECT o FROM x GROUP BY o HAVING count(*)>1))
+        SELECT 'all' of,'' a,'' b,(SELECT count(DISTINCT o) FROM x) n,(SELECT count(DISTINCT o) FROM y) several UNION ALL SELECT 'one',s,'',count(*),0 FROM x GROUP BY s UNION ALL SELECT * FROM (SELECT 'two',a.s,b.s,count(*) n,0 FROM y a JOIN y b ON b.o=a.o AND b.s>a.s GROUP BY a.s,b.s HAVING n>1 ORDER BY n DESC,a.s,b.s LIMIT 10)`, c.entity, from, to, ...w.args)
+      const all = rows.find(r => r.of === 'all')!, orders = new Map(rows.filter(r => r.of === 'one').map(r => [r.a as string, r.n as number])), two = rows.filter(r => r.of === 'two')
+      const names = new Map((await c.db.all(`SELECT s.id,s.name,${field} field FROM scent s JOIN house h ON h.id=s.house WHERE s.id IN (SELECT value FROM json_each(?))`, JSON.stringify([...new Set(two.flatMap(r => [r.a, r.b]))]))).map(s => [s.id as string, s])), one = (id: string): Row => ({ ...names.get(id), orders: orders.get(id) })
+      // The scent with fewer orders comes first: of those orders, the larger share holds the other one too.
+      return { from, to, orders: all.n, several: all.several, items: two.map(r => { const [a, b] = [one(r.a), one(r.b)].sort((x, y) => x.orders - y.orders); return { a, b, n: r.n } }) }
+    }
+  },
   /** What each campaign earned after returns, from the orders' own records. An order counts only when it carries the campaign's promotion or marketplace code. */
   campaigns: {
     wide: true, roles: ['marketing', 'finance', 'owner'], async run(c) {

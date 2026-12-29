@@ -66,4 +66,10 @@ for (const [market, lang, width, show, top] of [['ID', '0', 390, 'Tampilkan jam 
   assert.equal(asked.length, 0); await button(p, show).click(); await p.getByText(top).waitFor(); assert.equal(asked.length, 1, 'read once, when asked for'); const grid = p.getByRole('table').filter({ has: p.locator('caption', { hasText: '–' }) }).first(); assert.equal(await grid.locator('tbody tr').count(), 12); assert.equal(await grid.getByRole('columnheader').count(), 8)
   await grid.scrollIntoViewIfNeeded(); await fits(p, `busy-${market}-${lang}-${width}`); await p.context().close()
 })
+for (const [market, lang, width, show, share] of [['ID', '0', 390, 'Tampilkan pasangan', '80% pesanan dengan'], ['MY', '1', 390, 'Tunjukkan pasangan', '80% pesanan dengan'], ['ID', '2', 1280, 'Show pairs', '80% of orders with']]) test(`${market} ${lang} ${width}: scents bought together`, async () => {
+  const p = await person('owner', '/staff/performance', width, market, lang), one = (id, name, field, orders) => ({ id, name, field, orders })
+  // The answer is made up, as the seed has no such orders. What the server says is tested in pairs.test.ts.
+  await p.route('**/api/v1/staff/pairs?*', q => q.fulfill({ json: { from: '2026-12-01', to: '2026-12-29', orders: 84, several: 19, items: [{ a: one('a', 'Hujan Pertama', 'woody', 10), b: one('b', 'Kopi Senja', 'amber', 31), n: 8 }, { a: one('c', 'Melati Malam di Tepi Pantai Selatan', 'floral', 12), b: one('b', 'Kopi Senja', 'amber', 31), n: 3 }] } }))
+  await button(p, show).click(); await p.getByText(share).waitFor(); await p.getByText(share).scrollIntoViewIfNeeded(); await fits(p, `pairs-${market}-${lang}-${width}`); await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))
