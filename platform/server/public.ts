@@ -260,10 +260,12 @@ export async function askReturn(env: Env, raw: any, ip: string, now: number) {
     ...askCare(db, o.entity, { topic: 'Customer: return', ...(o.customer ? { customer: o.customer } : {}), order: o.id, location: o.location, note, due }, now)])
   return { state: 'open' }
 }
+/** What buyers wrote about a perfume and the common questions about it. Those that belong to every perfume come last. */
 export async function reviews(env: Env, m: string, slug: string) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market')), of = "FROM doc d JOIN scent c ON c.id=d.subject WHERE d.entity=? AND d.kind='review' AND d.state='approved' AND c.entity=d.entity AND c.state='published' AND c.slug=?", a = [e.id, id(slug, 'slug')]
+  const common = (await db.all("SELECT d.data FROM doc d INDEXED BY doc_kind WHERE d.entity=?1 AND d.kind='common' AND d.state='approved' AND (d.subject='' OR d.subject=(SELECT id FROM scent WHERE entity=?1 AND state='published' AND slug=?2)) ORDER BY d.subject='',d.updated,d.id LIMIT 12", ...a)).map(x => { const j = JSON.parse(x.data); return { question: [j.question_id, j.question_ms, j.question_en], answer: [j.answer_id, j.answer_ms, j.answer_en] } })
   const sum = (await db.one(`SELECT count(*) n,avg(json_extract(d.data,'$.rating')) average,${[1, 2, 3, 4, 5].map(n => `sum(json_extract(d.data,'$.rating')=${n}) n${n}`)} ${of}`, ...a))!
-  return { count: sum.n, average: sum.n ? Math.round(sum.average * 10) / 10 : null, /** How many gave 1, 2, 3, 4 and 5. */ spread: [1, 2, 3, 4, 5].map(n => (sum['n' + n] ?? 0) as number), items: (await db.all(`SELECT d.data,d.updated ${of} ORDER BY d.updated DESC LIMIT 20`, ...a)).map(x => { const d = JSON.parse(x.data); return { rating: d.rating, text: d.text, lang: d.lang, at: x.updated } }) }
+  return { common, count: sum.n, average: sum.n ? Math.round(sum.average * 10) / 10 : null, /** How many gave 1, 2, 3, 4 and 5. */ spread: [1, 2, 3, 4, 5].map(n => (sum['n' + n] ?? 0) as number), items: (await db.all(`SELECT d.data,d.updated ${of} ORDER BY d.updated DESC LIMIT 20`, ...a)).map(x => { const d = JSON.parse(x.data); return { rating: d.rating, text: d.text, lang: d.lang, at: x.updated } }) }
 }
 /** Oldest points go first. Runs once a day for a seller that set `points_days`; without that setting points never expire. */
 export async function expirePoints(db: Db, now: number) {

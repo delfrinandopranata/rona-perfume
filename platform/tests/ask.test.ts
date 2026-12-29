@@ -33,3 +33,12 @@ test('[R094] a question that is closed and old goes with other old personal data
   await t.db.batch([t.db.q("INSERT INTO setting(entity,key,value) VALUES(?,'privacy_days','30') ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", t.w.MY.entity)])
   try { t.now = was + 20 * DAY; await forgetOld(t.db, t.now); assert.equal((await read(a))[0]!.answer, 'Yes.'); t.now = was + 31 * DAY; for (let i = 0; i < 3; i++) await forgetOld(t.db, t.now); const x = await read(a, b); assert.deepEqual([x[0], x[1]!.note], [null, 'Pagi: Old and open']) } finally { t.now = was }
 })
+
+for (const m of ['ID', 'MY'] as const) test(`[R090] ${m}: a common question shows on its perfume once a second person approves it, and one without a perfume on all`, async () => {
+  const other = m === 'ID' ? 'MY' : 'ID', scent = (await t.db.one("SELECT id FROM scent WHERE entity=? AND slug='pagi'", t.w[m].entity))!.id, see = async (slug = 'pagi', at: string = m) => ((await pub.reviews(t.env, at, slug)) as Row).common.map((x: Row) => x.question[2])
+  const words = (q: string) => ({ question_id: 'Tanya?', question_ms: 'Soal?', question_en: q, answer_id: 'Ya.', answer_ms: 'Ya, betul.', answer_en: 'Yes.' }), save = (subject: string, q: string, more: Row = {}) => t.do(m, 'care', 'doc.save', { kind: 'common', subject, data: { ...words(q), ...more } }), move = (who: string, id: string, to: string) => t.do(m, who, 'doc.move', { id, rev: 1, to, reason: 'Read' })
+  await refuses(save('', 'Does it help?', { answer_ms: 'Ia menyembuhkan sakit' }), 'CLAIM_REFUSED'); await refuses(save('nothing', 'Whose?'), 'SUBJECT'); await refuses(t.do(m, 'cashier', 'doc.save', { kind: 'common', subject: '', data: words('Mine?') }), 'FORBIDDEN')
+  const all = await save('', 'For every perfume?'), one = await save(scent, 'For Pagi?'); for (const d of [all, one]) await move('care', d.id, 'review'); assert.deepEqual(await see(), []); await refuses(move('care', one.id, 'approved'), 'SELF_APPROVAL')
+  for (const d of [all, one]) await move('manager', d.id, 'approved'); assert.deepEqual(await see(), ['For Pagi?', 'For every perfume?']); assert.deepEqual(await see('sela'), ['For every perfume?']); assert.deepEqual(await see('pagi', other), []); assert.deepEqual(((await pub.reviews(t.env, m, 'pagi')) as Row).common[0], { question: ['Tanya?', 'Soal?', 'For Pagi?'], answer: ['Ya.', 'Ya, betul.', 'Yes.'] })
+  await move('manager', one.id, 'suspended'); assert.deepEqual(await see(), ['For every perfume?']); await move('manager', all.id, 'retired'); assert.deepEqual(await see(), [])
+})
