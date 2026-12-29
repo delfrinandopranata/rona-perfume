@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-29
+
 ### Added
 
 - Buyers, finance, managers, owners and the warehouse see which lots will not sell out before they get too close to their expiry date, with the units and the cost at stake.
