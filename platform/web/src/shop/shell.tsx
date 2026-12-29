@@ -98,9 +98,11 @@ export default function ShopShell() {
   const header = useRef<HTMLElement>(null), [gone, setGone] = useState(false), along = gone && count(bags[market]) > 0 && !!route && !['bag', 'checkout'].includes(route.page)
   useEffect(() => { if (!header.current) return; const o = new IntersectionObserver(([e]) => setGone(!e!.isIntersecting)); o.observe(header.current); return () => o.disconnect() }, [path === '/'])
   useEffect(() => { document.documentElement.style.scrollPaddingTop = along ? '4rem' : ''; return () => { document.documentElement.style.scrollPaddingTop = '' } }, [along])
-  if (path === '/' || mended) return null
   // A lost connection is about stock only where goods are chosen, not beside an order that is already placed.
   const goods = !route || (!stays.includes(route.page) && route.page !== 'journal')
+  // A store can close after it was chosen. Where goods are chosen, the shop says which one it uses instead.
+  useEffect(() => { const was = stores[market]; if (!data || !goods || !was || data.stores.some(x => x.id === was)) return; const next = data.stores.find(x => x.id === bestStore(data)); if (next) { setStores(x => ({ ...x, [market]: next.id })); announce(s('store_shut', { x: next.name })) } }, [data, stores, goods])
+  if (path === '/' || mended) return null
   const at = { market, lang: tongue }, to = (page: Page = '', slug = '', q = '') => href(at, page, slug, q), n = count(bags[market])
   const store = data ? data.stores.find(x => x.id === stores[market])?.id ?? bestStore(data) : '', Screen = route ? screens[route.page] : null
   const value: Shop | null = data && route ? {
