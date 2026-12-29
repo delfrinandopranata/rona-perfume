@@ -58,6 +58,8 @@ export const jobs: Job[] = [
   { id: 'left', href: '/staff/shifts', who: ['manager'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff<>?4 AND ${leftOpen('?6')}`, late: '1', since: 's.opened' },
   { id: 'approval', href: '/staff/approvals', who: [], from: '' },
   { id: 'refused', href: '/staff/approvals', who: [], from: '' },
+  // A tax rule that has started without approval stops the sale of its goods, so finance hears of it two weeks ahead.
+  { id: 'taxstop', href: '/staff/records/tax', who: ['finance'], from: "doc d WHERE d.entity=?1 AND d.kind='tax' AND d.state IN ('draft','review','suspended') AND json_extract(d.data,'$.starts')<=date(?6,'+14 days') AND EXISTS(SELECT 1 FROM sku k WHERE k.entity=d.entity AND k.tax_class=json_extract(d.data,'$.tax_class') AND k.state='active')", late: "json_extract(d.data,'$.starts')<=?6" },
   { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3 AND NOT EXISTS(SELECT 1 FROM approval a WHERE a.entity=t.entity AND a.op='tender.return' AND a.state='pending' AND a.expires>?2 AND a.object=t.id)", since: 't.at' },
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   // Cash leaves a drawer, so only people with a till can pay it out.

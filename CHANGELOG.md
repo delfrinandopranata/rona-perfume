@@ -7,6 +7,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - Staff can answer a question or a return request, and the customer reads the answer in the shop with their order key. No message is sent.
+- Finance sees two weeks ahead that a tax rule without approval will stop sales, and a red notice while they stand still. Editing the rule in force says first that saving stops sales.
 - A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.
 - Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
 - Performance shows what kind of scent sells: by family, size, intensity and own or partner brand, beside the stock that is ready to sell and how many weeks it lasts.
