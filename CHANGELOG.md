@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-29
+
 ### Added
 
 - Performance shows which scents customers buy together in the chosen dates, and how often.
