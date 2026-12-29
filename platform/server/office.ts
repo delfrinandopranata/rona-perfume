@@ -15,6 +15,7 @@ import { fresh } from './fresh.ts'
 import { stores } from './stores.ts'
 import { cover } from './cover.ts'
 import { uncounted } from './uncounted.ts'
+import { unpaid } from './unpaid.ts'
 import { leaves } from './leaves.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { owed, statement } from './owed.ts'
@@ -226,6 +227,8 @@ export const office: Record<string, View> = {
       return { from, to, total: rows.length ? figures(rows) : null, items }
     }
   },
+  /** Orders of the web shop placed in the chosen days: how many were paid and how soon, and how many ran out or were cancelled before that. */
+  unpaid: { roles: reports, run: (c, p) => { const { from, to } = span(c, p); return unpaid(c, from, to, within(c, reports, 'o.location')) } },
   /** Which kinds of scent sell in the chosen days, beside the units that are ready to sell now: by family, size, strength and own or partner brand. Bottles only. The sales add up as in the report; trade belongs to a quote and stands apart. */
   range: {
     roles: reports, async run(c, p) {
