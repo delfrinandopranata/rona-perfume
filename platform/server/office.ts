@@ -11,6 +11,7 @@ import { buyers } from './buyers.ts'
 import { costs } from './costs.ts'
 import { profit } from './profit.ts'
 import { sets } from './sets.ts'
+import { fresh } from './fresh.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
@@ -222,6 +223,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, days, units: sum('units'), stock: sum('stock'), by: { family: by('family'), size: by('size'), strength: by('strength'), house: by('house') } }
     }
   },
+  /** How the scents that came in during the last twelve months started, in the stores this person reads. */
+  fresh: { roles: reports, run: c => fresh(c, col => within(c, reports, col)) },
   /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
   discounts: {
     roles: reports, async run(c, p) {
