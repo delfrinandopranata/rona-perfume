@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-29
+
 ### Added
 
 - A customer can ask the shop to say when a sold-out size is back. The front page names it on the next visit and the scent opens on that size. The wish stays on the customer's own device, and no message is sent.
