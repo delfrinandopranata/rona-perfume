@@ -4,12 +4,12 @@ import type { Baskets, Sets } from './basket.ts'
 
 // What stays on the device: product codes, saved product names and, only if the customer agrees, order keys.
 export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1', store: 'rona.store.v1', seen: 'rona.seen.v1', wait: 'rona.wait.v1', told: 'rona.told.v1', asks: 'rona.asks.v1' }
+const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1', store: 'rona.store.v1', seen: 'rona.seen.v1', wait: 'rona.wait.v1', told: 'rona.told.v1', asks: 'rona.asks.v1', later: 'rona.later.v1' }
 const read = (s: Store, k: string): unknown => { try { return JSON.parse(s.getItem(k) ?? 'null') } catch { return null } }
 const write = (s: Store, k: string, v: unknown) => { try { v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)) } catch { /* private mode: this visit only */ } }
 
-export function loadBaskets(s: Store): Baskets {
-  const raw = read(s, names.bag) as Record<string, unknown> | null
+const loadLines = (s: Store, name: string): Baskets => {
+  const raw = read(s, name) as Record<string, unknown> | null
   const clean = (v: unknown): Line[] => {
     const seen = new Set<string>(), out: Line[] = []
     for (const l of Array.isArray(v) ? v : []) if (typeof l?.sku === 'string' && l.sku.length < 80 && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= maxQty && !seen.has(l.sku)) { seen.add(l.sku); out.push({ sku: l.sku, qty: l.qty }) }
@@ -17,6 +17,10 @@ export function loadBaskets(s: Store): Baskets {
   }
   return raw ? { ID: clean(raw.ID), MY: clean(raw.MY) } : emptyBaskets()
 }
+export const loadBaskets = (s: Store) => loadLines(s, names.bag)
+/** Products the customer took out of the bag to buy another time. */
+export const loadLater = (s: Store) => loadLines(s, names.later)
+export const saveLater = (s: Store, b: Baskets) => write(s, names.later, b.ID.length + b.MY.length ? b : null)
 export const saveBaskets = (s: Store, b: Baskets) => write(s, names.bag, b.ID.length + b.MY.length ? b : null)
 export function loadSets(s: Store): Sets { const raw = read(s, names.sets) as Record<string, unknown> | null, clean = (v: unknown) => (Array.isArray(v) ? v : []).filter((x): x is string[] => Array.isArray(x) && x.length === 3 && x.every(k => typeof k === 'string' && k.length < 80)).slice(0, 20); return raw ? { ID: clean(raw.ID), MY: clean(raw.MY) } : noSets() }
 export const saveSets = (s: Store, v: Sets) => write(s, names.sets, v.ID.length + v.MY.length ? v : null)
