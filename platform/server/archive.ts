@@ -15,8 +15,8 @@ const STEP = { movement: 120, journal: 50, audit: 100 }
 const BYTES = { movement: 328, journal: 511, audit: 411 }
 /** What stays however old it is, because a later step still asks for it. */
 const stays = {
-  // Who received a lot (that person may not release it), refills (a recall contacts those customers), and everything about a return.
-  movement: "x.reason IN ('receive','refill') OR EXISTS(SELECT 1 FROM rma r WHERE r.id=x.ref)",
+  // Who received a lot (that person may not release it), what of it never came (its order is compared with the bill), refills (a recall contacts those customers), and everything about a return.
+  movement: "x.reason IN ('receive','refill') OR x.ref LIKE 'miscount:%' OR EXISTS(SELECT 1 FROM rma r WHERE r.id=x.ref)",
   // Payout restatements and trade sales are read by name, corrections by the month they correct, sampling by date.
   journal: "x.original_ym IS NOT NULL OR x.ref LIKE 'statement:%' OR x.ref LIKE 'explain:%' OR x.ref LIKE 'trade:%' OR x.ref LIKE 'tradeback:%' OR EXISTS(SELECT 1 FROM journal_line l WHERE l.journal=x.id AND l.account='sampling')",
   audit: 'EXISTS(SELECT 1 FROM onboarding_row o WHERE o.batch=x.object)'

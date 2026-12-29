@@ -22,13 +22,20 @@ async function subjectOk(c: Ctx, kind: string, subject: string) {
   if (kind === 'consignment') { await c.db.must('SUBJECT', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='supplier'", subject, c.entity); return }
   await c.db.must('SUBJECT', `SELECT 1 FROM ${table} WHERE id=? AND entity=?`, subject, c.entity)
 }
+/** The sets made with a lot. ?1 is the lot. */
+const SETS = 'SELECT parent FROM lot_component WHERE child=?1'
+/** Stops a lot and the sets made with it. What was for sale waits in quarantine. */
+function stopLot(c: Ctx, lot: string) {
+  c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT s.entity,s.lot,s.qty,s.location,'available',s.location,'quarantine','hold',s.lot,?3,CAST(?4 AS INTEGER) FROM (SELECT ?1 id UNION ${SETS}) x JOIN lot l ON l.id=x.id AND l.state='released' JOIN stock s ON s.entity=?2 AND s.lot=l.id AND s.bucket='available' AND s.qty>0`, lot, c.entity, c.actor.person, c.now)
+  c.add(`UPDATE lot SET state='held',rev=rev+1 WHERE entity=?2 AND state='released' AND id IN (SELECT ?1 UNION ${SETS})`, lot, c.entity)
+}
 /** Everything a change to a reviewed record must stop or reopen. */
 async function impact(c: Ctx, d: Row, was: string, to: string) {
   if (was !== 'approved' || to === 'approved') return
   if (d.kind === 'spec') { const j = JSON.parse(d.data); for (const m of j.markets) await openIssue(c, `Check ${m} release after supplier dossier change`, `${d.id}:${d.rev + 1}:${m}`) }
   if (d.kind.startsWith('dossier.')) for (const l of await c.db.all("SELECT connection,item,variation FROM listing WHERE entity=? AND sku=? AND state='mapped'", c.entity, d.subject))
     c.add("INSERT INTO outbox(id,entity,connection,op,ref,payload,state,next_at,at) VALUES(?,?,?,'delist',?,?,'manual',?,?) ON CONFLICT DO NOTHING", newId('ob'), c.entity, l.connection, `${d.id}:${d.rev}:${l.item}:${l.variation}`, JSON.stringify({ item: l.item, variation: l.variation, reason: 'dossier ' + to }), c.now, c.now)
-  if (d.kind === 'lotfile') c.add("UPDATE lot SET state='held',rev=rev+1 WHERE id=? AND entity=? AND state='released'", d.subject, c.entity)
+  if (d.kind === 'lotfile' || d.kind === 'authenticity') stopLot(c, d.subject)
   if (d.kind === 'creator') await openTakedown(c, 'Creator content', d.id)
 }
 /** These answer one question about one subject, so a newly approved record replaces the one before it. */
@@ -346,8 +353,31 @@ define({
     async run(c, i) {
       const l = await lotOf(c, i.id), code = i.code ?? l.code, expiry = i.expiry ? isoToMs(i.expiry) : l.expiry; need(['quarantine', 'held', 'released'].includes(l.state), 'LOT_STATE'); need(code !== l.code || expiry !== l.expiry, 'SAME_FACTS')
       c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.revision = l.rev + 1; c.detail = { was: { code: l.code, expiry: l.expiry } }
+      // A set ends with the first of its vials.
+      if (expiry !== l.expiry) c.guard('PART_EXPIRY', 'NOT EXISTS(SELECT 1 FROM lot_component x JOIN lot p ON p.id=x.child WHERE x.parent=? AND p.expiry<?)', l.id, expiry)
       c.add('UPDATE lot SET code=?,expiry=?,rev=rev+1 WHERE id=?', code, expiry, l.id)
+      if (expiry && expiry !== l.expiry) c.add(`UPDATE lot SET expiry=CAST(?2 AS INTEGER),rev=rev+1 WHERE entity=?3 AND id IN (${SETS}) AND (expiry IS NULL OR expiry>?2)`, l.id, expiry, c.entity)
       if (code !== l.code && await c.db.one('SELECT 1 FROM lot WHERE entity=? AND code=? AND supplier=? AND id<>?', c.entity, code, l.supplier, l.id)) await openIssue(c, 'Supplier lot code used again: ' + code, 'lotcode:' + l.id)
+    }
+  },
+  'lot.miscount': {
+    // More was typed on receipt than came. The units never existed, so the order, the stock value and the debt go back, and nothing is written off.
+    roles: ['warehouse', 'manager'], place: i => i.location, dual: () => ['manager', 'finance'], input: { id, location: id, from: oneOf('quarantine', 'damaged'), qty: int(1, 1000000), reason: s() },
+    async run(c, i) {
+      const l = await lotOf(c, i.id), k = await skuOf(c, l.sku); need(k.kind !== 'kit', 'KIND'); need(l.state === 'quarantine', 'LOT_STATE'); await c.location(i.location)
+      c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.revision = l.rev + 1
+      move(c, l.id, i.qty, [i.location, i.from], [i.location, 'disposed'], 'miscount', 'miscount:' + l.id)
+      if (l.po) {
+        // Only an order that this receipt completed opens again.
+        c.add("UPDATE po SET state='open' WHERE id=?1 AND state='closed' AND NOT EXISTS(SELECT 1 FROM po_line WHERE po=?1 AND received<ordered)", l.po)
+        c.add('UPDATE po_line SET received=received-? WHERE po=? AND sku=?', i.qty, l.po, l.sku)
+      }
+      if (l.ownership !== 'consignment') {
+        // Stock from before the first day was never owed to anyone.
+        const owed = await c.db.one("SELECT 1 FROM journal WHERE entity=?1 AND ref='receive:'||?2", c.entity, l.id), worth = l.unit_cost * i.qty
+        post(c, await c.day(i.location), `miscount:${l.id}:${l.rev}`, 'Receipt corrected', [[owed ? 'payable:supplier' : 'opening_balance', worth], ['inventory', -worth]])
+      }
+      c.add("UPDATE lot SET rev=rev+1,state=CASE WHEN EXISTS(SELECT 1 FROM stock WHERE entity=?2 AND lot=?1 AND qty>0 AND bucket<>'disposed') THEN state ELSE 'rejected' END WHERE id=?1", l.id, c.entity)
     }
   },
   'lot.cost': {
@@ -357,8 +387,8 @@ define({
       const l = await lotOf(c, i.id); need(l.unit_cost !== i.unit_cost, 'SAME_FACTS'); need(l.ownership !== 'consignment', 'COST_FIXED')
       const from = await c.db.must('COST_FIXED', "SELECT to_loc FROM movement WHERE entity=? AND lot=? AND reason='receive' ORDER BY seq LIMIT 1", c.entity, l.id), n = (await c.db.one("SELECT sum(qty) n FROM stock WHERE entity=? AND lot=? AND bucket IN ('available','reserved','picked','transit','quarantine','damaged','exception','recall')", c.entity, l.id))?.n ?? 0
       c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.revision = l.rev + 1; c.detail = { was: { unit_cost: l.unit_cost } }
-      c.guard('COST_FIXED', "EXISTS(SELECT 1 FROM journal WHERE entity=?1 AND ref='receive:'||?2) AND NOT EXISTS(SELECT 1 FROM stock WHERE entity=?1 AND lot=?2 AND qty>0 AND bucket NOT IN ('available','reserved','picked','transit','quarantine','damaged','exception','recall')) AND NOT EXISTS(SELECT 1 FROM rma WHERE entity=?1 AND lot=?2)", c.entity, l.id)
-      c.guard('COST_FIXED', "COALESCE((SELECT sum(qty) FROM stock WHERE entity=? AND lot=? AND qty>0),0)=?", c.entity, l.id, n)
+      c.guard('COST_FIXED', "EXISTS(SELECT 1 FROM journal WHERE entity=?1 AND ref='receive:'||?2) AND NOT EXISTS(SELECT 1 FROM stock WHERE entity=?1 AND lot=?2 AND qty>CASE bucket WHEN 'disposed' THEN COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=?1 AND m.ref='miscount:'||?2),0) ELSE 0 END AND bucket NOT IN ('available','reserved','picked','transit','quarantine','damaged','exception','recall')) AND NOT EXISTS(SELECT 1 FROM rma WHERE entity=?1 AND lot=?2)", c.entity, l.id)
+      c.guard('COST_FIXED', "COALESCE((SELECT sum(qty) FROM stock WHERE entity=? AND lot=? AND qty>0 AND bucket<>'disposed'),0)=?", c.entity, l.id, n)
       const more = (i.unit_cost - l.unit_cost) * n; post(c, await c.day(from.to_loc), `cost:${l.id}:${l.rev}`, 'Lot cost corrected', [['inventory', more], ['payable:supplier', -more]])
       c.add('UPDATE lot SET unit_cost=?,rev=rev+1 WHERE id=?', i.unit_cost, l.id)
     }
@@ -370,6 +400,7 @@ define({
       const file = "EXISTS(SELECT 1 FROM doc WHERE entity=? AND subject=? AND kind=? AND state='approved')"
       c.guard('DOSSIER_INCOMPLETE', file, c.entity, l.id, l.ownership === 'own' ? 'lotfile' : 'authenticity')
       c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev)
+      c.guard('PART_HELD', "NOT EXISTS(SELECT 1 FROM lot_component x JOIN lot p ON p.id=x.child WHERE x.parent=? AND p.state<>'released')", l.id)
       c.guard('RECEIVED_BY_REVIEWER', "NOT EXISTS(SELECT 1 FROM movement WHERE entity=? AND lot=? AND reason='receive' AND person=?)", c.entity, l.id, c.actor.person)
       c.add("UPDATE lot SET state='released',rev=rev+1 WHERE id=?", l.id)
       // Customer returns stay in quarantine until each one is inspected and closed.
@@ -412,7 +443,7 @@ define({
       return { lots: i.lots.length }
     }
   },
-  'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='held',rev=rev+1 WHERE id=?", l.id).add("INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,qty,location,'available',location,'quarantine','hold',lot,?,? FROM stock WHERE entity=? AND lot=? AND bucket='available' AND qty>0", c.actor.person, c.now, c.entity, l.id) } },
+  'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); if (l.state === 'released') stopLot(c, l.id); else c.add("UPDATE lot SET state='held',rev=rev+1 WHERE id=?", l.id) } },
   'lot.reject': { roles: ['safety', 'buyer'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='rejected',rev=rev+1 WHERE id=?", l.id) } },
   'stock.move': {
     roles: ['warehouse', 'manager'], place: i => i.location, input: { lot: id, location: id, from: oneOf('available', 'quarantine', 'damaged', 'exception', 'recall'), to: oneOf('available', 'quarantine', 'damaged', 'disposed', 'supplier_return'), qty: int(1), reason: s() },
@@ -420,7 +451,7 @@ define({
     dual: (c, i) => i.from === 'recall' ? ['safety'] : i.to !== 'available' ? null : i.from === 'exception' ? ['manager', 'finance'] : i.from === 'quarantine' ? ['safety', 'manager'] : null,
     async run(c, i) {
       need(i.from !== i.to, 'SAME_BUCKET', 400); need(i.to !== 'available' || ['exception', 'quarantine'].includes(i.from), 'INPUT', 400, { field: 'to' }); need(i.from !== 'recall' || ['disposed', 'supplier_return'].includes(i.to), 'RECALLED')
-      const l = await lotOf(c, i.lot); if (i.to === 'available') c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); need(i.to !== 'supplier_return' || l.ownership !== 'own', 'OWNERSHIP'); if (i.to === 'supplier_return') returnable(c, l); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
+      const l = await lotOf(c, i.lot); if (i.to === 'available') c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); need(i.to !== 'supplier_return' || l.ownership !== 'own' || l.po, 'OWNERSHIP'); if (i.to === 'supplier_return') returnable(c, l); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
       if (['disposed', 'supplier_return'].includes(i.to) && l.ownership !== 'consignment') post(c, await c.day(i.location), 'dispose:' + newId('x'), 'Stock ' + i.to, [[i.to === 'disposed' ? 'write_off' : 'payable:supplier', l.unit_cost * i.qty], ['inventory', -l.unit_cost * i.qty]])
     }
   },

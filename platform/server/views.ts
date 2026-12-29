@@ -93,7 +93,7 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
   // Some requests name only a row. Whoever decides needs what stands in it: the amount, the lot, the shop as it is now.
   const facts: Record<string, [string, string]> = {
     'tender.return': ['id', "SELECT order_id 'order',amount,kind FROM tender WHERE id=? AND entity=?"], 'gift_value.cancel': ['id', 'SELECT g.value amount,t.kind FROM gift_value g JOIN tender t ON t.id=g.tender WHERE g.id=? AND g.entity=?'],
-    'lot.correct': ['id', "SELECT id lot,code was_code,date(expiry/1000,'unixepoch') was_expiry FROM lot WHERE id=? AND entity=?"], 'lot.cost': ['id', 'SELECT id lot,unit_cost was_cost FROM lot WHERE id=? AND entity=?'],
+    'lot.correct': ['id', "SELECT id lot,code was_code,date(expiry/1000,'unixepoch') was_expiry FROM lot WHERE id=? AND entity=?"], 'lot.cost': ['id', 'SELECT id lot,unit_cost was_cost FROM lot WHERE id=? AND entity=?'], 'lot.miscount': ['id', 'SELECT id lot FROM lot WHERE id=? AND entity=?'],
     'recall.close': ['id', 'SELECT lot,affected FROM recall WHERE id=? AND entity=?'], 'connection.mode': ['id', "SELECT id 'connection',mode 'from' FROM connection WHERE id=? AND entity=?"], 'customer.merge': ['from', 'SELECT COALESCE(sum(delta),0) points FROM points WHERE customer=? AND entity=?']
   }
   await Promise.all(rows.map(async (a: Row) => { const f = facts[a.op]; if (!f) return; const x = await c.db.one(f[1], a.summary[f[0]], c.entity); if (!x) return; const { id, ...rest } = a.summary; a.summary = { ...x, ...rest }; a.said = Object.keys(x) }))
