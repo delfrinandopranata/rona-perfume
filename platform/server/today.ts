@@ -84,7 +84,7 @@ export const jobs: Job[] = [
     UNION ALL SELECT at FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
     UNION ALL SELECT NULL FROM listing WHERE entity=?1 AND state='review') q WHERE 1`, since: 'q.at' },
   { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
-  { id: 'takedown', href: '/staff/records/takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },
+  { id: 'takedown', href: '/staff/publishing?part=takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },
   { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing', 'manager'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY}`, late: 'd.expires<?2' },
   { id: 'setup', href: '/staff/setup', who: ['owner', 'admin'], from: 'entity e WHERE e.id=?1 AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.entity=e.id)' },
   { id: 'issue', href: '/staff/operations', who: ['manager', 'finance', 'warehouse', 'channels', 'buyer', 'safety', 'owner', 'admin'], from: `doc d WHERE d.entity=?1 AND d.kind='issue' AND d.state<>'closed' AND (${mine}=?5 OR ${unheld('issue')})`, late: past },

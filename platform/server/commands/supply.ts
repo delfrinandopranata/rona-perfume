@@ -4,7 +4,7 @@ import { DAY, Fail, bool, day, dayIn, id, int, list, need, newId, oneOf, opt, ob
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
-import { moved, kinds } from '../kinds.ts'
+import { moved, promises, kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
@@ -40,6 +40,8 @@ async function impact(c: Ctx, d: Row, was: string, to: string) {
     c.add("INSERT INTO outbox(id,entity,connection,op,ref,payload,state,next_at,at) VALUES(?,?,?,'delist',?,?,'manual',?,?) ON CONFLICT DO NOTHING", newId('ob'), c.entity, l.connection, `${d.id}:${d.rev}:${l.item}:${l.variation}`, JSON.stringify({ item: l.item, variation: l.variation, reason: 'dossier ' + to }), c.now, c.now)
   if (d.kind === 'lotfile' || d.kind === 'authenticity') stopLot(c, d.subject)
   if (d.kind === 'creator') await openTakedown(c, 'Creator content', d.id)
+  // Our own pages stop showing a picture by themselves. Marketplaces and partners keep their copy until somebody asks.
+  if (d.kind === 'media' && to !== 'draft' && JSON.parse(d.data).channels.some((x: string) => x !== 'web' && x !== 'pos')) await openTakedown(c, 'Marketplace and partner copies', d.id)
 }
 /** These answer one question about one subject, so a newly approved record replaces the one before it. */
 const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity' || kind === 'consignment'
@@ -57,9 +59,16 @@ async function holdable(c: Ctx, scope: string, target: string, channel: string) 
   need(sold.has(channel) && (scope !== 'channel' || sold.has(target)), 'CHANNEL', 404)
   if (scope === 'capability') need(['sales', 'messaging'].includes(target), 'TARGET', 404)
 }
+/** One request at a time for each piece of content. */
 async function openTakedown(c: Ctx, where: string, item: string) {
   const tid = newId('dc')
-  c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'takedown',?,'open',1,NULL,?,NULL,?,NULL,?)", tid, c.entity, item, JSON.stringify({ where, item, verified: '', due: dayIn(c.actor.market, c.now + 7 * DAY) }), c.actor.person, c.now)
+  c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT ?1,?2,'takedown',?3,'open',1,NULL,?4,NULL,?5,NULL,?6 WHERE NOT EXISTS(SELECT 1 FROM doc WHERE entity=?2 AND kind='takedown' AND subject=?3 AND state<>'closed')", tid, c.entity, item, JSON.stringify({ where, item, verified: '', due: dayIn(c.actor.market, c.now + 7 * DAY) }), c.actor.person, c.now)
+}
+/** A name typed wrong would point nowhere, and the person who waits would never be found. */
+async function careOk(c: Ctx, d: Row) {
+  if (d.customer) await c.db.must('CUSTOMER', 'SELECT 1 FROM customer WHERE id=? AND entity=?', d.customer, c.entity)
+  if (d.order) await c.db.must('ORDER', 'SELECT 1 FROM orders WHERE id=? AND entity=?', d.order, c.entity)
+  if (d.owner) await c.db.must('OPERATOR', 'SELECT 1 FROM staff WHERE id=? AND entity=?', d.owner, c.entity)
 }
 /** The store a record belongs to: its own field, or the store of its order for a personal label. Undefined when it belongs to the company. */
 export const homeOf = async (c: Ctx, kind: string, data: Row): Promise<string | undefined> => 'location' in kinds[kind].fields ? data.location : kind === 'personal' ? orderAt(c, data.order) : undefined
@@ -202,6 +211,7 @@ define({
       if (i.kind === 'trade_quote') await quoteOk(c, data, false)
       if (i.kind === 'campaign' && data.promotion) await c.db.must('PROMOTION', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='promotion'", data.promotion, c.entity)
       if (i.kind === 'season' && data.sku) await skuOf(c, data.sku)
+      if (i.kind === 'care') await careOk(c, data)
       // A product typed wrong would leave the promotion without effect, or discount what it should leave out.
       if (i.kind === 'promotion') { const of = JSON.stringify([...data.skus, ...data.exclude]); need((await c.db.one('SELECT NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE NOT EXISTS(SELECT 1 FROM sku k WHERE k.id=v.value AND k.entity=?2)) ok', of, c.entity))!.ok, 'SKU', 404) }
       if (!i.id) {
@@ -212,7 +222,8 @@ define({
       }
       const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=? AND kind=?', i.id, c.entity, i.kind); await here(JSON.parse(d.data))
       need(d.rev === i.rev, 'STALE'); need(!['retired', 'acknowledged', 'printed'].includes(d.state) && !k.locked?.includes(d.state), 'CLOSED')
-      const caseLike = !k.reviewed.length, state = caseLike ? d.state : k.first
+      const caseLike = !k.reviewed.length, state = caseLike ? d.state : k.first, left = caseLike ? k.check?.(data, state) : null
+      need(!left, left!, 409) // A closed case keeps what it needed to close.
       c.revision = d.rev + 1; await impact(c, d, d.state, state)
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
       c.add('UPDATE doc SET rev=rev+1,state=?,data=?,expires=?,editor=?,reviewer=NULL,updated=? WHERE id=?', state, body, expires, c.actor.person, c.now, d.id)
@@ -231,7 +242,7 @@ define({
       need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')
       if (d.kind === 'trade_quote') { need(i.to !== 'accepted', 'ARTWORK_APPROVAL', 409, { edition: data.artwork }); if (reviewed) await quoteOk(c, data, true) }
       if (d.kind === 'season' && reviewed && data.cutoff < dayIn(c.actor.market, c.now)) {
-        need(data.promise > data.cutoff && data.promise >= dayIn(c.actor.market, c.now) && moved(data.promise_note), 'PROMISE_NOT_UPDATED')
+        need(data.promise > data.cutoff && data.promise >= dayIn(c.actor.market, c.now) && promises(data).every(moved), 'PROMISE_NOT_UPDATED')
       }
       // The picture is printed for the season, so its rights run until the event, in this country.
       if (d.kind === 'season' && reviewed) await c.db.must('IMAGERY', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='media' AND state='approved' AND expires>max(?,?) AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?)", data.imagery, c.entity, c.now, isoToMs(data.event_day), c.actor.market)

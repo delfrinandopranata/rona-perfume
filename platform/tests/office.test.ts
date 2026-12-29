@@ -84,12 +84,12 @@ test('R106 accepted terms cannot be edited after goods are reserved', async () =
   await refuses(t.do('MY', 'buyer', 'doc.save', { id: q, kind: 'trade_quote', rev: d.rev, data: { ...d.data, lines: [`${t.w.MY.sku.S01}|6|1`] } }), 'CLOSED')
 })
 test('R107 a late approval must move the promise and unlicensed imagery is refused', async () => {
-  const plan = { event: 'Hari Raya', event_day: iso(T0 + 60 * DAY), cutoff: iso(T0 - DAY), pack_capacity: 200, promise: iso(T0 - DAY), promise_note: 'As planned', imagery: t.w.ID.doc.media, fallback: 'Collect at Senopati' }
+  const plan = { event: 'Hari Raya', event_day: iso(T0 + 60 * DAY), cutoff: iso(T0 - DAY), pack_capacity: 200, promise: iso(T0 - DAY), promise_note_id: 'Sesuai rencana', promise_note_ms: 'Seperti dirancang', promise_note_en: 'As planned', imagery: t.w.ID.doc.media, fallback: 'Collect at Senopati' }
   const go = async (data: Row) => { const d = await t.do('ID', 'marketing', 'doc.save', { kind: 'season', data }); await t.do('ID', 'marketing', 'doc.move', { id: d.id, rev: 1, to: 'review', reason: 'Ready' }); return t.do('ID', 'owner', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Checked' }) }
   await refuses(go(plan), 'PROMISE_NOT_UPDATED'); await refuses(go({ ...plan, cutoff: iso(T0 + DAY), promise: iso(T0 + 9 * DAY), imagery: 'unlicensed' }), 'IMAGERY')
   // At 06:30 in Jakarta it is still yesterday in UTC. A cutoff of yesterday has passed all the same.
   const was = t.now; t.now = Math.floor(T0 / DAY) * DAY + DAY - 30 * 60000; try { await refuses(go({ ...plan, cutoff: iso(t.now), promise: iso(t.now) }), 'PROMISE_NOT_UPDATED') } finally { t.now = was }
-  assert.equal((await go({ ...plan, promise: iso(T0 + 9 * DAY), promise_note: 'Moved after late approval' })).state, 'approved')
+  assert.equal((await go({ ...plan, promise: iso(T0 + 9 * DAY), promise_note_id: 'Digeser karena terlambat', promise_note_ms: 'Dianjak kerana lewat', promise_note_en: 'Moved after late approval' })).state, 'approved')
 })
 test('R108 one bad address holds only its own parcel, and expired manifests lose their addresses', async () => {
   const r = await open(); try {

@@ -57,6 +57,12 @@ async function pointed(c: Ctx, rows: Row[]) {
     const [orders, people] = await Promise.all([c.db.all('SELECT o.id,o.number name FROM json_each(?2) j CROSS JOIN orders o ON o.id=j.value AND o.entity=?1', c.entity, keys('order')), c.db.all("SELECT p.id,p.name FROM json_each(?2) j CROSS JOIN customer p ON p.id=j.value AND p.entity=?1 WHERE p.state<>'erased'", c.entity, keys('customer'))]), names = new Map([...orders, ...people].map(x => [x.id as string, x.name as string]))
     for (const r of care) r.named = Object.fromEntries(['order', 'customer'].filter(f => names.get(r.data[f])).map(f => [f, names.get(r.data[f])]))
   }
+  // Safety keeps what happened to itself. Care staff see only that it was handed over.
+  const asked = rows.filter(r => r.kind === 'care'), told = asked.length ? new Set((await c.db.all("SELECT subject FROM json_each(?2) j CROSS JOIN doc a ON a.entity=?1 AND a.subject=j.value AND a.kind='adverse'", c.entity, JSON.stringify(asked.map(r => r.id)))).map(x => x.subject)) : null
+  for (const r of asked) if (told!.has(r.id)) r.reported = true
+  // A takedown that the system opened names the content by its key.
+  const gone = rows.filter(r => r.kind === 'takedown' && r.subject && r.data.item === r.subject)
+  if (gone.length) { const names = new Map((await c.db.all("SELECT x.id,COALESCE(json_extract(x.data,'$.creator'),json_extract(x.data,'$.path')) name FROM json_each(?2) j CROSS JOIN doc x ON x.id=j.value AND x.entity=?1", c.entity, JSON.stringify(gone.map(r => r.subject)))).map(x => [x.id, x.name])); for (const r of gone) if (names.get(r.subject)) r.named = { item: names.get(r.subject) } }
   await Promise.all(Object.entries(pointers).map(async ([k, sql]) => {
     const of = rows.filter(r => r.kind === 'issue' && r.subject?.startsWith(k + ':')); if (!of.length) return
     const found = new Map((await c.db.all(sql, c.entity, JSON.stringify(of.map(r => r.subject.slice(k.length + 1))))).map(({ id, ...x }) => [id, x]))

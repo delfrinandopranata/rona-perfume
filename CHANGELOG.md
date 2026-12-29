@@ -6,10 +6,22 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Care staff can hand a customer's reaction to the safety team from the request itself. Safety reads what happened and the lot, not who the customer is.
 - An approved gift season shows in the shop: on the front page, with the scents it is about and at checkout. Customers read the last order day, the promised day and the note, also when a late approval moved the promise.
+
+### Changed
+
+- The promise note of a gift season is written in all three languages, and the shop shows the reader's own. A season with one note keeps showing it.
+- An adverse report closes only once its qualified reviewer is named.
 
 ### Fixed
 
+- A gift season whose name or note makes a refused claim is stopped at review. Before, it was approved and then left out of the shop.
+- A request from a customer who has not ordered yet can be taken on. Before, saving it was refused because it had no store.
+- A care request can't name a customer, order or colleague that doesn't exist.
+- The outcome or proof that closed a case can't be emptied afterwards.
+- Stopping a picture that marketplaces or partners may use opens a takedown. Content that was approved again and then ran out gets a new one, and there is one open takedown for each piece of content.
+- The takedown list names the content instead of showing an internal code, and the task on the start page opens that list.
 - A supplier bill can't be made smaller than the credit notes of its order.
 - A payment to a consignment supplier can't be dated in the future or in a closed month. Before, the request was only stopped after a second person had agreed, or not at all.
 - Goods past their expiry date can only be received as damaged.

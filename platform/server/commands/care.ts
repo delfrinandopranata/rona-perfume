@@ -1,5 +1,5 @@
 // Customers, benefits, services and the audit seal.
-import { DAY, bool, id, int, list, localDay, need, newId, oneOf, opt, s, seal, time, sha } from '../core.ts'
+import { DAY, bool, dayIn, id, int, list, localDay, need, newId, oneOf, opt, s, seal, time, sha } from '../core.ts'
 import { nextSeal } from '../archive.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
@@ -66,6 +66,21 @@ define({
       c.add(`UPDATE doc_rev SET ${blank} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${blank},live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1,updated=?,state=CASE WHEN ${over} THEN 'closed' ELSE state END WHERE id IN (${about})`, c.now, c.entity, ids, ids)
         .add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,?,'erased',CAST(? AS INTEGER) FROM doc WHERE id IN (${about})`, c.actor.person, c.now, c.entity, ids, ids)
       return { kept: 'Receipts and tax records stay under financial retention' }
+    }
+  },
+  // Whoever judges a reaction needs what happened and the lot, not who it happened to, so neither the name nor the request itself goes along.
+  'care.escalate': {
+    roles: ['care', 'manager', 'adviser'], input: { id, health: s(1000), lot: opt(s(80), 'unknown') },
+    async run(c, i) {
+      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='care'", i.id, c.entity); c.at(JSON.parse(d.data).location, 'care', 'manager', 'adviser'); need(d.state !== 'closed', 'CLOSED')
+      const fresh = "NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND kind='adverse' AND subject=?)"; need((await c.db.one(`SELECT ${fresh} ok`, c.entity, d.id))!.ok, 'ALREADY_REPORTED'); c.guard('ALREADY_REPORTED', fresh, c.entity, d.id)
+      c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
+      const a = newId('dc'), body = JSON.stringify({ lot: i.lot, health: i.health, reviewer: '', channel: JSON.parse(d.data).topic.startsWith('Customer: ') ? 'web' : 'care', due: dayIn(c.actor.market, c.now), outcome: '' })
+      c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'adverse',?,'open',1,NULL,?,NULL,?,NULL,?)", a, c.entity, d.id, body, c.actor.person, c.now)
+      c.add("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,1,'open',?,?,'created',?)", a, body, c.actor.person, c.now)
+      const to = d.state === 'open' ? 'working' : d.state
+      c.add('UPDATE doc SET state=?,updated=? WHERE id=?', to, c.now, d.id).add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev, to, d.data, c.actor.person, 'reported to safety', c.now)
+      return { id: d.id, state: to }
     }
   },
   'campaign.prepare': {
