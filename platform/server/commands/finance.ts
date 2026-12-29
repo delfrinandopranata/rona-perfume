@@ -102,7 +102,7 @@ define({
   }
 })
 /** What the inventory account should hold. An open tester was already booked as an expense, and a return keeps its cost in cogs until someone inspects it. Param: entity */
-const AT_COST = `(SELECT COALESCE(sum(s.qty*l.unit_cost),0) FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id JOIN lot l ON l.id=s.lot WHERE p.entity=?1 AND l.ownership<>'consignment' AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','recall','exception'))
+export const AT_COST = `(SELECT COALESCE(sum(s.qty*l.unit_cost),0) FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id JOIN lot l ON l.id=s.lot WHERE p.entity=?1 AND l.ownership<>'consignment' AND s.bucket IN ('available','quarantine','reserved','picked','transit','damaged','recall','exception'))
   -(SELECT COALESCE(sum(r.qty*l.unit_cost),0) FROM rma r INDEXED BY rma_open JOIN lot l ON l.id=r.lot WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received' AND l.ownership<>'consignment')
   -(SELECT COALESCE(sum(l.unit_cost),0) FROM tester x JOIN lot l ON l.id=x.lot WHERE x.entity=?1 AND x.state='open' AND l.state='recalled' AND l.ownership<>'consignment')`
 /** What was booked after the month. The shelves can only be read as they are now, so this takes them back to the end of the month. */
