@@ -13,6 +13,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Buyers, finance and owners see what each price in force leaves after tax and cost, the smallest first, and which prices leave nothing.
 - Managers, finance and owners see which goods nobody has counted for 30, 60 or 90 days, and how exact the counts of each store were.
 - Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
+- Performance shows what became of the orders of the web shop, by store and by pickup or delivery: how many were paid and how soon, and how many ran out or were cancelled before payment, with the amount.
 
 ### Fixed
 
