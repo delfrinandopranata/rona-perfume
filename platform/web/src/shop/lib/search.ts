@@ -86,21 +86,36 @@ export function priced(q: string, market: Market): { q: string; max: number | nu
   const max = market === 'MY' ? Math.round(n * 100) : Math.round(n < 1000 ? n * 1000 : n)
   return max > 0 && Number.isSafeInteger(max) ? { q: q.replace(m[0], ' ').trim(), max } : { q, max: null }
 }
+const refusal = /(?:^|\s)(?:tanpa|without|no|not|bukan|selain|except|tidak|tak|nggak|gak)(?:\s+(?:too|very|so|any|the|a|smell|scent|of|terlalu|sangat|ada|aroma|bau|wangi|haruman))*(?:\s+(\p{L}[\p{L}-]*(?:\s+(?:and|or|dan|atau)\s+\p{L}[\p{L}-]*)*)|\s*$)/giu
+/** What somebody does not want, as in "bunga tanpa melati" or "no musk", taken out of the words of a search. */
+export function refused(q: string): { q: string; out: string[] } {
+  const out: string[] = []
+  const rest = q.replace(refusal, (_, said?: string) => { let add = ' '; for (const w of (said ?? '').toLowerCase().split(/\s+(?:and|or|dan|atau)\s+/)) if (/^(mahal|expensive|pricey)$/.test(w)) add = ' murah '; else if (w && !out.includes(w)) out.push(w); return add })
+  return out.length || rest !== q ? { q: rest.replace(/\s+/g, ' ').trim(), out } : { q, out }
+}
+/** Whether the description of a scent names this. It says nothing about what is in the bottle. */
+const described = (s: Scent, word: string): boolean => { const w = fold(word); return !!w && index(s).some(x => x === w || (w.length >= 4 && x.startsWith(w)) || (w.length >= 5 && !/\d/.test(x) && slips(w, x, 1) <= 1)) }
+/** A set also counts for the scents it holds, which its description names. */
+const names = (all: Scent[], s: Scent, word: string): boolean => described(s, word) || (isSet(s) && all.some(x => !isSet(x) && index(s).includes(fold(x.name)) && described(x, word)))
+/** The unwanted words that leave a scent out, and those that no description names. */
+export function leftOut(all: Scent[], q: string, market: Market): { out: string[]; unknown: string[] } {
+  const said = refused(priced(q, market).q).out; return { out: said.filter(w => all.some(s => names(all, s, w))), unknown: said.filter(w => !all.some(s => names(all, s, w))) }
+}
 /** What comes nearest to a search that found nothing: scents with some of its words, or else all that the other filters leave. */
 export function closest(all: Scent[], f: Filters, store: string, market: Market = 'ID'): { some: boolean; scents: Scent[] } {
-  const asked = terms(priced(f.q, market).q), found = asked.map(q => search(all, { ...f, q }, store, market)), hits = new Map<Scent, number>()
+  const said = refused(priced(f.q, market).q), asked = terms(said.q), kept = all.filter(s => !said.out.some(w => names(all, s, w))), found = asked.map(q => search(kept, { ...f, q }, store, market)), hits = new Map<Scent, number>()
   if (asked.length > 1) for (const s of found.flat()) hits.set(s, (hits.get(s) ?? 0) + 1)
-  return hits.size ? { some: true, scents: [...hits].sort((a, b) => b[1] - a[1]).map(([s]) => s) } : { some: false, scents: f.q.trim() ? search(all, { ...f, q: '' }, store, market) : [] }
+  return hits.size ? { some: true, scents: [...hits].sort((a, b) => b[1] - a[1]).map(([s]) => s) } : { some: false, scents: f.q.trim() ? search(kept, { ...f, q: '' }, store, market) : [] }
 }
 /** The filters with a price from the search among them. */
-const read = (f: Filters, market: Market): Filters => { const said = priced(f.q, market); return { ...f, q: said.q, max: said.max === null ? f.max : Math.min(said.max, f.max ?? Infinity) } }
+const read = (f: Filters, market: Market): Filters & { out: string[] } => { const said = priced(f.q, market); return { ...f, ...refused(said.q), max: said.max === null ? f.max : Math.min(said.max, f.max ?? Infinity) } }
 /** The first size that satisfies format, budget and stock together. */
 const fit = (s: Scent, f: Filters, store: string): Item | undefined => s.items.find(i => (!f.format || formatOf(i) === f.format) && (f.max === null || i.price <= f.max) && (!f.available || level(i, store) !== 'none'))
 /** The size a tile names, prices and sells. Whoever asks for a vial or a low price is not handed the large bottle. */
 export const shown = (s: Scent, f: Filters, store: string, market: Market): Item => fit(s, read(f, market), store) ?? s.items[0]!
 export function search(all: Scent[], filters: Filters, store: string, market: Market = 'ID'): Scent[] {
   const f = read(filters, market), sort = f.sort || (fold(f.q).split(' ').some(t => thrifty.has(t)) ? 'low' : '')
-  return all.flatMap((s, i) => { const r = relevance(s, f.q), item = fit(s, f, store); return r > 0 && item && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.occasion || s.occasion === f.occasion) && (!f.intensity || strength(s.intensity) === f.intensity) ? [{ s, i, r, price: item.price }] : [] })
+  return all.flatMap((s, i) => { const r = relevance(s, f.q), item = fit(s, f, store); return r > 0 && item && !f.out.some(w => names(all, s, w)) && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.occasion || s.occasion === f.occasion) && (!f.intensity || strength(s.intensity) === f.intensity) ? [{ s, i, r, price: item.price }] : [] })
     // The price is the one its tile shows.
     .sort((a, b) => (sort ? (a.price - b.price) * (sort === 'low' ? 1 : -1) : 0) || b.r - a.r || a.i - b.i).map(x => x.s)
 }
