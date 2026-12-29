@@ -45,6 +45,11 @@ const mine = "json_extract(d.data,'$.owner')", past = "json_extract(d.data,'$.du
 const scheduled = (by: string) => `po p WHERE p.entity=?1 AND p.state='open' AND EXISTS(SELECT 1 FROM po_line l WHERE l.po=p.id AND l.received<(SELECT sum(json_extract(j.value,'$.units')) FROM json_each(l.schedule) j WHERE json_extract(j.value,'$.day')${by}?6))`
 const held = "EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='held')"
 
+const waits = "json_extract(d.data,'$.starts')<=date(?6,'+14 days')"
+/** The tax classes of the products that no rule covers today, without those whose new rule waits: that is another job. Each class is read once, however many products use it. */
+const untaxed = `WITH RECURSIVE c(v) AS (SELECT min(tax_class) FROM sku INDEXED BY sku_tax WHERE entity=?1 UNION ALL SELECT (SELECT min(k.tax_class) FROM sku k INDEXED BY sku_tax WHERE k.entity=?1 AND k.tax_class>c.v) FROM c WHERE c.v IS NOT NULL)
+  SELECT v FROM c WHERE v IS NOT NULL AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=?1 AND d.kind='tax' AND json_extract(d.data,'$.tax_class')=v AND (d.state='approved' AND json_extract(d.data,'$.starts')<=?6 OR d.state IN ('draft','review','suspended') AND ${waits}))`
+
 /** In the order they should be done when nothing is late. */
 export const jobs: Job[] = [
   { id: 'recall', href: '/staff/recalls', who: ['safety'], from: "recall r CROSS JOIN recall_item i ON i.recall=r.id AND i.state='open' WHERE r.entity=?1 AND r.state='open'", late: '1', since: 'r.at' },
@@ -59,7 +64,9 @@ export const jobs: Job[] = [
   { id: 'approval', href: '/staff/approvals', who: [], from: '' },
   { id: 'refused', href: '/staff/approvals', who: [], from: '' },
   // A tax rule that has started without approval stops the sale of its goods, so finance hears of it two weeks ahead.
-  { id: 'taxstop', href: '/staff/records/tax', who: ['finance'], from: "doc d WHERE d.entity=?1 AND d.kind='tax' AND d.state IN ('draft','review','suspended') AND json_extract(d.data,'$.starts')<=date(?6,'+14 days') AND EXISTS(SELECT 1 FROM sku k WHERE k.entity=d.entity AND k.tax_class=json_extract(d.data,'$.tax_class') AND k.state='active')", late: "json_extract(d.data,'$.starts')<=?6" },
+  { id: 'taxstop', href: '/staff/records/tax', who: ['finance'], from: `doc d WHERE d.entity=?1 AND d.kind='tax' AND d.state IN ('draft','review','suspended') AND ${waits} AND EXISTS(SELECT 1 FROM sku k WHERE k.entity=d.entity AND k.tax_class=json_extract(d.data,'$.tax_class') AND k.state='active')`, late: "json_extract(d.data,'$.starts')<=?6" },
+  // Goods with a price that no till can sell, mostly because of a word typed differently.
+  { id: 'taxnone', href: '/staff/records/tax', who: ['finance'], from: `sku k INDEXED BY sku_tax WHERE k.entity=?1 AND k.tax_class IN (${untaxed}) AND k.state='active' AND k.kind IN ('bottle','partner','vial','kit') AND EXISTS(SELECT 1 FROM price p WHERE p.entity=k.entity AND p.sku=k.id AND p.state='approved' AND p.starts<=?2 AND (p.ends IS NULL OR p.ends>?2))`, late: '1' },
   { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3 AND NOT EXISTS(SELECT 1 FROM approval a WHERE a.entity=t.entity AND a.op='tender.return' AND a.state='pending' AND a.expires>?2 AND a.object=t.id)", since: 't.at' },
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   // Cash leaves a drawer, so only people with a till can pay it out.
