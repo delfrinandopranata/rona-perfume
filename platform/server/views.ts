@@ -5,7 +5,7 @@ import { DAY, dayIn, RANGE, TAIL, Fail, cut, ground, many, need, newId, shapeOf,
 import type { Row } from './core.ts'
 import { registry } from './bus.ts'
 import type { Ctx, Role } from './bus.ts'
-import { kinds } from './kinds.ts'
+import { corrections, kinds } from './kinds.ts'
 import { owed } from './books.ts'
 import { homeOf } from './commands/supply.ts'
 import { freeUnits, promoCounts, releaseReasons } from './policy.ts'
@@ -38,6 +38,7 @@ const like = (q?: string) => '%' + (q ?? '').replace(/[%_]/g, '') + '%'
 export function shapeDoc(c: Ctx, d: Row) {
   const k = kinds[d.kind], j = JSON.parse(d.data)
   if (k.hide && !c.has(...k.hide.unless)) for (const f of k.hide.fields) delete j[f]
+  if (d.kind === 'article') { [j.correction_id, j.correction_ms, j.correction_en] = corrections(j); delete j.correction }
   return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => { const who = k.reviewed.includes(to) ? k.review : [...k.write, ...k.review]; return k.wide ? c.wide(...who) : 'location' in k.fields ? c.near(j.location, ...who) : c.has(...who) }).filter(to => !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
 }
 /** The lot, product, house or fragrance that a record is about, by the name people use. */

@@ -49,5 +49,5 @@ export interface Profile {
   saved: { scent: string; slug: string; name: string; note: string; remind_at: number | null }[]
   requests: { topic: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number }[]
 }
-export interface Article { slug: string; type: string; title: Text; body: Text; correction: string | null; updated: number }
+export interface Article { slug: string; type: string; title: Text; body: Text; corrections: Text | null; updated: number }
 export interface GiftView { store: string; message: string; recipient: string; ready: boolean; fulfil: 'pickup' | 'delivery'; address: 'waiting' | 'given' | null; open: boolean; state: 'preparing' | 'sent' | 'delivered' | 'closed'; items: { name: string; qty: number }[] }

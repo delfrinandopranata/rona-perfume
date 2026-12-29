@@ -8,7 +8,7 @@ import { closeOrder, creditCode, placeOrder } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
 import { fillable, receives } from './today.ts'
 import { throttle } from './auth.ts'
-import { claimProblem, promises } from './kinds.ts'
+import { claimProblem, corrections, promises } from './kinds.ts'
 
 const market = oneOf('ID', 'MY')
 /** The company whose web shop serves a country, or served it before it was closed. Orders already placed still belong to it. */
@@ -98,7 +98,9 @@ export async function build(env: Env, m: string, now: number) {
 }
 export async function journal(env: Env, m: string, now: number) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market')), today = dayIn(e.market, now)
-  return { items: (await db.all("SELECT id,rev,updated,data FROM doc WHERE entity=?1 AND kind='article' AND state='approved' AND expires>?2 AND json_extract(data,'$.embargo')<=?3 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?4) ORDER BY updated DESC LIMIT 30", e.id, now, today, e.market)).map(x => { const j = JSON.parse(x.data); return { slug: j.slug, type: j.type, title: [j.title_id, j.title_ms, j.title_en], body: [j.body_id, j.body_ms, j.body_en], correction: j.correction, updated: x.updated } }) }
+  // A piece approved ahead of its first public day is dated by that day, not by the day it was approved.
+  const out = `max(updated,CAST(strftime('%s',json_extract(data,'$.embargo')) AS INTEGER)*1000-${e.market === 'ID' ? 7 : 8}*3600000)`
+  return { items: (await db.all(`SELECT id,rev,${out} updated,data FROM doc WHERE entity=?1 AND kind='article' AND state='approved' AND expires>?2 AND json_extract(data,'$.embargo')<=?3 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?4) ORDER BY ${out} DESC LIMIT 30`, e.id, now, today, e.market)).map(x => { const j = JSON.parse(x.data), fixed = corrections(j); return { slug: j.slug, type: j.type, title: [j.title_id, j.title_ms, j.title_en], body: [j.body_id, j.body_ms, j.body_en], corrections: fixed.every(Boolean) && !claimProblem(fixed.join(' | ')) ? fixed : null, updated: x.updated } }) }
 }
 
 const quoteIn = obj({ market, location: id, lines: list(obj({ sku: id, qty: int(1, 9) }), 20, 1), fulfil: oneOf('pickup', 'delivery'), lane: opt(id), promo: opt(s(40)), credit: opt(s(40)), sets: opt(list(list(id, 3, 3), 20, 0)) })

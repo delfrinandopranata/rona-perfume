@@ -4,7 +4,7 @@ import { DAY, Fail, bool, day, dayIn, id, int, list, need, newId, oneOf, opt, ob
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
-import { failed, moved, promises, kinds } from '../kinds.ts'
+import { corrections, failed, moved, promises, kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
@@ -17,6 +17,14 @@ const skuOf = (c: Ctx, sku: string) => c.db.must('SKU', 'SELECT k.*,c.house,h.ki
 const past = (c: Ctx, expiry?: string) => !!expiry && isoToMs(expiry) + DAY <= c.now
 export const lotOf = (c: Ctx, lot: string) => c.db.must('LOT', 'SELECT * FROM lot WHERE id=? AND entity=?', lot, c.entity)
 const isoToMs = (d: string) => Date.parse(d + 'T00:00:00Z')
+const worded = ['title', 'body'].flatMap(x => ['id', 'ms', 'en'].map(l => `${x}_${l}`))
+/** Whoever read an article is told when its words change. The note of an earlier correction does not speak for this one. */
+async function corrected(c: Ctx, d: Row, data: Row) {
+  const past = await c.db.all("SELECT data,at,COALESCE((SELECT min(n.at) FROM doc_rev n WHERE n.id=h.id AND (n.rev>h.rev OR n.rev=h.rev AND n.at>h.at)),?2) until FROM doc_rev h WHERE h.id=?1 AND h.state='approved' ORDER BY h.at DESC,h.rev DESC LIMIT 20", d.id, c.now)
+  const read = past.map(x => ({ at: x.at as number, until: x.until as number, data: JSON.parse(x.data) as Row })).find(x => x.data.embargo <= dayIn(c.actor.market, x.until) && isoToMs(x.data.expires) + DAY > x.at && x.data.markets.includes(c.actor.market))
+  if (!read || worded.every(k => read.data[k] === data[k])) return
+  const now = corrections(data); need(now.every(Boolean) && now.join('|') !== corrections(read.data).join('|'), 'CORRECTION')
+}
 
 async function subjectOk(c: Ctx, kind: string, subject: string) {
   const type = kinds[kind].subject
@@ -251,6 +259,7 @@ define({
       }
       // The picture is printed for the season, so its rights run until the event, in this country.
       if (d.kind === 'season' && reviewed) await c.db.must('IMAGERY', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='media' AND state='approved' AND expires>max(?,?) AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?)", data.imagery, c.entity, c.now, isoToMs(data.event_day), c.actor.market)
+      if (d.kind === 'article' && (i.to === 'review' || reviewed)) await corrected(c, d, data)
       // Two articles with one address would hide each other.
       const alone = "NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND kind='article' AND state='approved' AND expires>? AND id<>? AND json_extract(data,'$.slug')=?)", one = [c.entity, c.now, d.id, data.slug]
       if (d.kind === 'article' && reviewed) { need((await c.db.one(`SELECT ${alone} ok`, ...one))!.ok, 'SLUG_TAKEN'); c.guard('SLUG_TAKEN', alone, ...one) }
