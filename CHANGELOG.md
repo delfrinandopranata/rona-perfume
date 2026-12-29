@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-29
+
 ### Added
 
 - Stores print shelf cards: name, notes, sizes with the till price, and a QR code that opens the scent's page in the shop.
