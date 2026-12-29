@@ -1,12 +1,12 @@
 import { money } from '../../lib/format.ts'
-import { Link, go } from '../../lib/router.tsx'
+import { Link } from '../../lib/router.tsx'
 import { Button, Notice } from '../../ui/index.tsx'
 import { useShop } from '../context.tsx'
 import { s } from '../lang.ts'
-import { join, maxQty, packed, stale, unpacked } from '../lib/basket.ts'
+import { maxQty, packed, stale, unpacked } from '../lib/basket.ts'
 import { findItem, isSet } from '../lib/catalogue.ts'
 import { sameSet } from '../lib/near.ts'
-import { Elsewhere, Head, Instead, SameSet, Stock, StorePick, kindName, send, sub } from '../parts.tsx'
+import { Elsewhere, Head, Instead, SameSet, Stock, StorePick, kindName, send, sub, useTake } from '../parts.tsx'
 import type { Line } from '../lib/types.ts'
 import { Band, Bottle, Thumb, onField, onFieldPlain } from '../stage.tsx'
 
@@ -16,16 +16,12 @@ export function Bag() {
 }
 /** A bag that somebody sent, as it is. It joins the visitor's own only when they say so. */
 function Sent({ lines: asked }: { lines: Line[] }) {
-  const { bags, market, scents, currency, to, setQty, say } = useShop(), mine = bags[market], lines = asked.filter(l => findItem(scents, l.sku)), gone = asked.length - lines.length, sum = lines.reduce((a, l) => a + findItem(scents, l.sku)!.price * l.qty, 0)
-  const keep = () => {
-    const was = new Map(mine.map(l => [l.sku, l.qty])), next = join(mine, lines); for (const l of next.lines) if (was.get(l.sku) !== l.qty) setQty(l.sku, l.qty)
-    go(to('bag'), true); document.getElementById('main')?.focus({ preventScroll: true }); say(next.left ? s('sb_full', { n: next.left }) : s('sb_kept'), { label: s('undo'), run: () => { for (const l of next.lines) setQty(l.sku, was.get(l.sku) ?? 0) } })
-  }
+  const { bags, market, scents, currency, to } = useShop(), take = useTake(), mine = bags[market], lines = asked.filter(l => findItem(scents, l.sku)), gone = asked.length - lines.length, sum = lines.reduce((a, l) => a + findItem(scents, l.sku)!.price * l.qty, 0)
   return <><Head title={s('sb_t')} lead={s(lines.length ? 'sb_b' : 'sb_none')}>{gone > 0 && lines.length > 0 && <Notice>{s('sb_some', { n: gone })}</Notice>}{lines.length > 0 && <StorePick />}</Head>
     <div className="grid max-w-3xl gap-6">{lines.length > 0 && <><ul aria-label={s('sb_t')}>{lines.map(l => { const i = findItem(scents, l.sku)!, x = scents.find(y => y.slug === i.slug)!; return <li key={l.sku} className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 border-t border-line py-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto]"><Thumb scent={x} kind={i.kind} className="max-sm:row-span-2" />
         <div className="grid justify-items-start gap-1"><Link href={to('scent', i.slug)} className="inline-flex min-h-11 min-w-11 items-center font-display text-2xl leading-none text-wine underline-offset-4 hover:underline">{i.name}</Link><p className="text-sm text-soft">{l.qty} × {kindName(i)}</p><Stock item={i} /></div><b className="tabular-nums sm:text-right">{money(i.price * l.qty, currency)}</b></li> })}</ul>
       <p className="flex flex-wrap justify-between gap-x-3 border-t border-line pt-4 text-xl"><span>{s('subtotal')}</span><b className="tabular-nums">{money(sum, currency)}</b></p></>}
-      <div className="flex flex-wrap gap-3">{lines.length > 0 && <Button className="min-h-13 text-base" onClick={keep}>{s('sb_keep')}</Button>}{(mine.length > 0 || !lines.length) && <Button asChild look="plain" className="min-h-13 text-base"><Link href={to('bag')}>{s('sb_mine')}</Link></Button>}</div></div></>
+      <div className="flex flex-wrap gap-3">{lines.length > 0 && <Button className="min-h-13 text-base" onClick={() => take(lines)}>{s('sb_keep')}</Button>}{(mine.length > 0 || !lines.length) && <Button asChild look="plain" className="min-h-13 text-base"><Link href={to('bag')}>{s('sb_mine')}</Link></Button>}</div></div></>
 }
 function Mine() {
   const { bags, market, scents, store, currency, setQty, to, cat, sets, setSets, say } = useShop(), lines = bags[market], bad = stale(scents, lines, store), other = market === 'ID' ? 'MY' : 'ID'

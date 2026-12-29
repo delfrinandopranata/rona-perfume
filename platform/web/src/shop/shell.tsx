@@ -76,17 +76,18 @@ export default function ShopShell() {
   useEffect(() => { if (path !== '/' && tongue !== current) setLang(tongue) }, [tongue, path])
   const cat = useLoad<Catalogue>(() => shop.get('catalogue', market) as Promise<Catalogue>, [market])
   const [bags, setBags] = useState(() => device.loadBaskets(kept)), [groups, setGroups] = useState(() => device.loadSets(kept)), [list, setList] = useState(() => device.loadList(kept)), [wait, setWait] = useState(() => device.loadWait(kept)), [keys, setKeys] = useState(() => device.loadKeys(visit, kept)), [stores, setStores] = useState(() => device.loadStores(kept))
-  const [field, setField] = useState(''), [said, say] = useState<{ text: string; n: number; act?: Act | 'bag' }>({ text: '', n: 0 }), timer = useRef(0), draft = useRef<Record<string, any>>({})
+  const [field, setField] = useState(''), [said, say] = useState<{ text: string; on?: string; n: number; act?: Act | 'bag' }>({ text: '', n: 0 }), timer = useRef(0), draft = useRef<Record<string, any>>({})
   useEffect(() => device.saveBaskets(kept, bags), [bags]); useEffect(() => device.saveSets(kept, { ID: fit(bags.ID, groups.ID), MY: fit(bags.MY, groups.MY) }), [bags, groups]); useEffect(() => device.saveList(kept, list), [list]); useEffect(() => device.saveWait(kept, wait), [wait]); useEffect(() => device.saveStores(kept, stores), [stores])
   // Many people open each scent in its own tab. Without this, the tab used last would write its own bag over the others'.
   useEffect(() => { const other = (e: StorageEvent) => { if (e.storageArea !== kept || !device.ours(e.key)) return; setBags(device.loadBaskets(kept)); setGroups(device.loadSets(kept)); setList(device.loadList(kept)); setWait(device.loadWait(kept)); setStores(device.loadStores(kept)); setKeys(device.loadKeys(visit, kept)) }; addEventListener('storage', other); return () => removeEventListener('storage', other) }, [])
   const data = cat.data?.market === market ? cat.data : null, [refused, setRefused] = useState<Refused[]>([]), scents = useMemo(() => (data ? group(corrected(data.items, refused)) : []), [data, refused])
   // The list the server hands out can be ten minutes behind on stock, so asking for it again would bring back what was just refused. The refusal counts for that long, and then a new list does.
   useEffect(() => { if (!refused.length) return; const h = setTimeout(() => { setRefused([]); cat.reload() }, LIST_AGE); return () => clearTimeout(h) }, [refused])
-  const announce = useCallback((text: string, act?: Act | 'bag') => { clearTimeout(timer.current); say(x => ({ text, act, n: x.n + 1 })); timer.current = window.setTimeout(hush, typeof act === 'object' ? 30000 : 8000) }, []), hush = () => say(x => ({ ...x, text: '' }))
+  const announce = useCallback((text: string, act?: Act | 'bag') => { clearTimeout(timer.current); say(x => ({ text, act, n: x.n + 1, on: location.pathname })); timer.current = window.setTimeout(hush, typeof act === 'object' ? 30000 : 8000) }, []), hush = () => say(x => ({ ...x, text: '' }))
   useEffect(() => { if (!said.text) return; const f = (e: KeyboardEvent) => { if (e.key === 'Escape') hush() }; addEventListener('keydown', f); return () => removeEventListener('keydown', f) }, [said.text])
   useEffect(keepFocus, [])
-  useEffect(() => announce(''), [path])
+  // A message leaves with its page. One about the page that just opened stays.
+  useEffect(() => say(x => (x.on === location.pathname ? x : { ...x, text: '' })), [path])
   useEffect(() => { if (route && path !== '/') device.saveMarket(kept, market) }, [market, path])
   const app = useApp(), lost = useSyncExternalStore(f => { contact.subs.add(f); addEventListener('offline', f); addEventListener('online', f); return () => { contact.subs.delete(f); removeEventListener('offline', f); removeEventListener('online', f) } }, () => contact.failed || !navigator.onLine)
   useEffect(() => { addEventListener('online', cat.reload); return () => removeEventListener('online', cat.reload) }, [cat.reload])

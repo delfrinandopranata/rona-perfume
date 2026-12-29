@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { shop, useLoad } from '../../lib/api.ts'
 import type { ApiError } from '../../lib/api.ts'
 import { date, dateTime, money } from '../../lib/format.ts'
-import { Link, go } from '../../lib/router.tsx'
+import { Link } from '../../lib/router.tsx'
 import { Button, Check, cn, Dialog, Field, Input, Notice } from '../../ui/index.tsx'
 import { Bars } from '../../ui/Bars.tsx'
 import { asError, explain, useShop } from '../context.tsx'
@@ -17,7 +17,7 @@ import { usable } from '../lib/credit.ts'
 import { statusOf } from '../lib/status.ts'
 import type { Credit, Order, Scent } from '../lib/types.ts'
 import { ReturnForm } from './ReturnForm.tsx'
-import { AddButton, Copy, Head, Section, Wait, kindName, send, sub } from '../parts.tsx'
+import { AddButton, Copy, Head, Section, Wait, kindName, send, sub, useTake } from '../parts.tsx'
 import { Band, Thumb, card, onField, onFieldPlain } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
 import { remembers } from '../../lib/storage.ts'
@@ -49,7 +49,7 @@ export function Orders() {
     <details className="border-t border-line pt-5"><summary className="min-h-11 cursor-pointer font-bold text-wine">{s('key_open')}</summary><div className="pt-3"><KeyForm onOpen={setPick} /></div></details><Forget /></div></>
 }
 function Detail({ secret }: { secret: string }) {
-  const { to, cat, hold, scents, setQty, market, say } = useShop(), got = useLoad<Order>(() => shop.post('lookup', { secret }) as Promise<Order>, [secret], 60), [ask, setAsk] = useState(false), [error, setError] = useState<ApiError | null>(null), [busy, setBusy] = useState(false), o = got.data
+  const { to, cat, hold, scents, market, say } = useShop(), take = useTake(), got = useLoad<Order>(() => shop.post('lookup', { secret }) as Promise<Order>, [secret], 60), [ask, setAsk] = useState(false), [error, setError] = useState<ApiError | null>(null), [busy, setBusy] = useState(false), o = got.data
   // The answer to a cancelled order stands at the top, so the page goes there instead of leaving the customer at the old button.
   const ended = useRef(false); useEffect(() => { if (!ended.current || o?.state !== 'cancelled') return; ended.current = false; scrollTo(0, 0); document.getElementById('main')?.focus({ preventScroll: true }) }, [o?.state])
   const remembered = loadKeys({ getItem: () => null, setItem() {}, removeItem() {} }, localStorage).some(k => k.key === secret)
@@ -66,7 +66,7 @@ function Detail({ secret }: { secret: string }) {
   const ground = ['cancelled', 'expired'].includes(o.state) ? 'house' : 'mixed', again = over && same.length > 0
   return <article><Band live field={ground} name={s(statusOf(o))} lead={<>{s('number', { x: o.number })}. {s('sold_by', { x: o.seller })}, {o.store}.</>}
       art={o.pickup && <div data-field="paper" className={card}><b>{s('pickup_code')}</b><code className="font-sans text-4xl font-bold tracking-[.12em] break-all text-(--word) lg:text-5xl">{o.pickup}</code><div className="bg-white py-3 text-black"><Bars of={o.pickup} label={s('pickup_bars')} className="h-16" /></div><p className="text-sm">{s('pickup_code_b', { x: o.store })}</p></div>}>
-      {['open', 'done'].includes(o.state) && <Steps o={o} />}{open && o.gift && (o.gift_code ?? o.pickup) && <Button look="plain" className={onFieldPlain} onClick={pass}>{s('gf_pass')}</Button>}{open && o.pay === 'paid' && !o.ready && !o.parcels.length && <p>{s('nx_wait')}</p>}{loose && <div className="grid justify-items-start gap-3"><p className="max-w-[46ch] text-sm">{remembers ? <>{s('keep_b')} {s('key_shared')}</> : s('keep_no')}</p>{remembers && <Button look="plain" className={onFieldPlain} onClick={() => { hold(secret, o.market, true); say(s('key_kept')) }}>{s('key_keep')}</Button>}</div>}{again && <Button className={onField} onClick={() => { for (const l of same) setQty(l.sku, l.qty); go(to('bag')) }}>{s('again')}</Button>}</Band>
+      {['open', 'done'].includes(o.state) && <Steps o={o} />}{open && o.gift && (o.gift_code ?? o.pickup) && <Button look="plain" className={onFieldPlain} onClick={pass}>{s('gf_pass')}</Button>}{open && o.pay === 'paid' && !o.ready && !o.parcels.length && <p>{s('nx_wait')}</p>}{loose && <div className="grid justify-items-start gap-3"><p className="max-w-[46ch] text-sm">{remembers ? <>{s('keep_b')} {s('key_shared')}</> : s('keep_no')}</p>{remembers && <Button look="plain" className={onFieldPlain} onClick={() => { hold(secret, o.market, true); say(s('key_kept')) }}>{s('key_keep')}</Button>}</div>}{again && <Button className={onField} onClick={() => take(same, o.lines.length - same.length)}>{s('again')}</Button>}</Band>
     <div className="grid gap-x-14 gap-y-8 pt-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:pt-14"><div className="grid min-w-0 content-start gap-8 empty:hidden">{got.error && <Notice tone="warn">{explain(got.error)}</Notice>}
     {o.gift_code && <div className="grid gap-2 bg-wash p-5"><b>{s('gc_t')}</b><span className="flex flex-wrap items-center gap-3"><code className="font-sans text-xl font-bold tracking-wider break-all">{o.gift_code}</code><Copy text={o.gift_code} label={s('gc_t')} /></span><p className="text-sm">{s(o.gift_address === 'given' ? 'gc_given' : 'gc_wait')}</p></div>}
     {due && <Section title={s('pay_t')}>{cat.synthetic && <Notice tone="warn">{s('pay_demo')}</Notice>}{o.expires && <p className="text-lg font-bold">{s('pay_by', { x: dateTime(o.expires, tz) })}</p>}
