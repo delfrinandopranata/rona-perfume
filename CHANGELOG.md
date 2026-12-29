@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-29
+
 ### Added
 
 - While a new version of a development brief or a components list is written, the approved version can be read beside it.
