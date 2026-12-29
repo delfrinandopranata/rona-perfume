@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Buyers, managers, owners and the warehouse see which goods stand still: ready to sell, but not bought for 30, 60 or 90 days. The list names the store where they do sell, and sends them to the warehouse that supplies it.
 - Finance and owners see what the stock on hand cost, by place, brand and lot, beside the stock account of the books. It names what is not for sale, what arrived over six months ago and what belongs to suppliers, and downloads as a file.
 
 ## [0.42.0] - 2026-12-29
