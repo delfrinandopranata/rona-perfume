@@ -151,12 +151,14 @@ export async function cancelUnits(c: Ctx, o: Row, line: string, qty: number) {
   if (finished) { post(c, await c.day(o.location), 'finish:' + o.id, 'Delivery charge earned', [['deposits', o.fee], ['shipping_income', -o.fee]]); await earn(c, o, after) }
   return finished ? 'done' : o.state as string
 }
+/** How long the credit of a discovery set can be used. A report counts back from its end, so old credits need their own end when this changes. */
+export const CREDIT_LIFE = 60 * DAY
 async function grantCredit(c: Ctx, o: Row, l: Row, units: number) {
   const value = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='discovery_value'", c.entity))?.value ?? 0)
   if (!value) return
   for (let n = l.fulfilled + 1; n <= l.fulfilled + units; n++) {
     const id = newId('bn')
-    c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'discovery',?,?,?,1,?,?,?,?,?,'granted',NULL)", id, c.entity, o.currency, value, await sha(await creditCode(c.env, id)), o.id, l.id, n, o.customer ?? null, c.now + 60 * DAY)
+    c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'discovery',?,?,?,1,?,?,?,?,?,'granted',NULL)", id, c.entity, o.currency, value, await sha(await creditCode(c.env, id)), o.id, l.id, n, o.customer ?? null, c.now + CREDIT_LIFE)
     c.add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', id, 'granted', o.id, c.now)
   }
 }
