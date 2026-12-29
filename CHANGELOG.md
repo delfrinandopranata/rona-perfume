@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-29
+
 ### Added
 
 - An owner or admin can close a store or warehouse once nothing is left open there, and open it again. The screen lists what still has to be finished.
