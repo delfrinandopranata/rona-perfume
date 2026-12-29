@@ -6,7 +6,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A suggested order says how many of its units already lie in another store that has too many.
 - Staff can take in part of a return: one bottle of two, or bottles of two lots one lot at a time. What did not come keeps waiting. Before, such a return could not be received at all.
+- A customer can change the time of a store visit with their visit key. The old time stays theirs until the new one is booked, and the key stays the same.
 - "What to buy" names stores that have more of a product than they will sell while another store runs short and the warehouse has none, and prepares the shipment back to the warehouse.
 - Buyers, finance, managers, owners and the warehouse see which lots will not sell out before they get too close to their expiry date, with the units and the cost at stake.
 - A customer can send their bag as a link. Whoever opens it sees the products at today's prices and stock, and adds them to their own bag with one press.

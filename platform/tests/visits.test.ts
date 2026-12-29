@@ -82,3 +82,18 @@ test('R103 a refill that nobody finished waits on the start page', async () => {
     await t.do(m, 'adviser', 'doc.move', { id: d.id, rev: 1, to: 'closed', reason: 'The guest took the bottle back' }); assert.equal(await work(m, 'adviser', 'refill'), undefined)
   }
 })
+test('R101 a guest changes the time with the key alone, and never loses the old one to a time that is taken', async () => {
+  for (const m of markets) {
+    const secret = (m + 'g').repeat(16), a = await slot(m, t.now + 8 * DAY), b = await slot(m, t.now + 8 * DAY + HOUR), c = await slot(m, t.now + 8 * DAY + 2 * HOUR), ip = '8.8.' + (m === 'ID' ? 1 : 2), go = (to: string, key = secret, from = ip + '.1') => pub.rebook(t.env, { secret: key, slot: to }, from, t.now) as Promise<Row>
+    await pub.book(t.env, { slot: a, name: 'Web guest', secret }, ip + '.9', t.now); const got = await go(b); assert.deepEqual([got.starts, got.state], [t.now + 8 * DAY + HOUR, 'confirmed']); assert(!JSON.stringify(got).includes('Web guest')); assert.deepEqual([await taken(a), await taken(b)], [{ booked: 0, held: 0 }, { booked: 1, held: 1 }])
+    assert.equal((await go(b)).starts, got.starts, 'pressed twice'); assert.equal((await taken(b)).booked, 1); await book(m, c, 'Other'); assert.equal(await code(go(c)), 'SLOT_FULL'); assert.deepEqual(await taken(b), { booked: 1, held: 1 }, 'the old time stays')
+    assert.equal(await code(go(a, 'x'.repeat(40))), 'BOOKING'); const abroad = await slot(m === 'ID' ? 'MY' : 'ID', t.now + 8 * DAY + 5 * HOUR); assert.equal(await code(go(abroad)), 'SLOT', 'another country')
+    const refill = 'rf' + m; await t.db.batch([t.db.q("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) SELECT ?,entity,location,'refill',starts+?,langs,operator,capacity FROM slot WHERE id=?", refill, 9 * HOUR, a)]); assert.equal(await code(go(refill)), 'SLOT', 'another service')
+    await t.do(m, 'manager', 'slot.drop', { id: a, booked: 0, reason: 'Ill' }); assert.equal(await code(go(a)), 'SLOT')
+    // Two guests want the last place, and one guest presses for two times at once. No place is counted twice.
+    const d = await slot(m, t.now + 9 * DAY), e = await slot(m, t.now + 9 * DAY + HOUR), rival = (m + 'r').repeat(16), f = await slot(m, t.now + 9 * DAY + 2 * HOUR); await pub.book(t.env, { slot: f, name: 'Rival', secret: rival }, ip + '.8', t.now); const race = await Promise.all([code(go(d, secret, ip + '.2')), code(go(d, rival, ip + '.3'))]); assert.equal(race.filter(x => x === 'done').length, 1, String(race))
+    await Promise.all([code(go(e, secret, ip + '.4')), code(go(f, secret, ip + '.5')), code(pub.unbook(t.env, { secret: rival }))]); for (const s of [b, d, e, f]) { const n = await taken(s); assert.equal(n.booked, n.held) }
+    const was = t.now; t.now += 10 * DAY; const later = await slot(m, t.now + DAY); assert.equal(await code(go(later)), 'VISIT_OVER', 'the visit has begun'); t.now = was; await pub.unbook(t.env, { secret }); assert.equal(await code(go(later)), 'VISIT_OVER')
+    for (let i = 0; i < 12; i++) await code(go(b, 'y'.repeat(40), ip + '.7')); assert.equal(await code(go(b, 'y'.repeat(40), ip + '.7')), 'SLOW_DOWN')
+  }
+})
