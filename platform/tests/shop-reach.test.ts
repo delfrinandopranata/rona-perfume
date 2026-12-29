@@ -75,7 +75,7 @@ for (const [code, width, l] of [['id/id', 320, 0], ['my/ms', 320, 1], ['id/en', 
   const look = async (name: string) => { await page.waitForTimeout(300); faults.push(...(await page.evaluate<string[]>(`(() => { const w = document.documentElement.clientWidth, out = []; if (document.documentElement.scrollWidth > w) out.push('the page is ' + document.documentElement.scrollWidth + ' wide')
     for (const e of document.querySelectorAll('body *')) { if (![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) || e.closest('select,.sr-only,[role=table],script,style,noscript') || !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue; const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); if (r.width > 1 && (r.left < -1 || r.right > w + 1)) out.push(e.textContent.trim().slice(0, 40)) } return out })()`)).map(f => `${name}: ${f}`)) }
   try {
-    for (const p of ['', 'collection', 'scent/pagi', 'scent/ember', 'finder', 'sets', 'bag', 'journal', 'journal/wear-first', 'visit', 'order', 'member', 'gift']) { await page.goto(`${x.base}/${code}/${p}`); await ready(page); await look(p || 'home') }
+    for (const p of ['', 'collection', 'scent/pagi', 'scent/ember', 'finder', 'sets', 'bag', 'journal', 'journal/wear-first', 'visit', 'order', 'member', 'gift', 'help']) { await page.goto(`${x.base}/${code}/${p}`); await ready(page); await look(p || 'home') }
     assert.equal(await page.evaluate('getComputedStyle(document.documentElement).fontSize'), '32px'); await page.goto(`${x.base}/${code}/scent/pagi`); await page.locator('form').getByRole('button', { name: starts(s('add')) }).click(); await page.getByRole('button', { name: s('shortlist_add'), exact: true }).click()
     for (const p of ['compare', 'bag', 'checkout']) { await page.goto(`${x.base}/${code}/${p}`); await ready(page); if (p === 'checkout') await page.locator('button[type=submit]:not([aria-busy])').waitFor(); await look(p) }
     await page.locator('button[type=submit]').click(); await page.locator('[data-key]').waitFor(); await look('order placed'); assert.deepEqual(faults, [])
@@ -91,7 +91,7 @@ const crowded = `(() => { const w = document.documentElement.clientWidth, out = 
 for (const code of ['id/id', 'my/ms', 'my/en']) test(`wider letters, words and lines fit: ${code}`, { skip }, async () => {
   const ctx = await x.browser.newContext({ bypassCSP: true, reducedMotion: 'reduce' }), page = await ctx.newPage(), faults: string[] = []; page.setDefaultTimeout(10000)
   try {
-    for (const width of [320, 390, 768, 1280]) { await page.setViewportSize({ width, height: 800 }); for (const p of ['', 'scent/pagi', 'scent/trio', 'collection', 'finder', 'sets', 'bag', 'journal', 'visit', 'order', 'member', 'gift']) {
+    for (const width of [320, 390, 768, 1280]) { await page.setViewportSize({ width, height: 800 }); for (const p of ['', 'scent/pagi', 'scent/trio', 'collection', 'finder', 'sets', 'bag', 'journal', 'visit', 'order', 'member', 'gift', 'help']) {
       await page.goto(`${x.base}/${code}/${p}`); await ready(page); await page.addStyleTag({ content: roomy }); faults.push(...(await page.evaluate<string[]>(crowded)).map(f => `${p || 'home'} at ${width}: ${f}`)) } }
     assert.deepEqual(faults, [])
   } finally { await ctx.close() }

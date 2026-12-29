@@ -7,6 +7,7 @@ import { Button, Facts, cn } from '../../ui/index.tsx'
 import { useField, useShop } from '../context.tsx'
 import { isKey, s } from '../lang.ts'
 import { Ask } from './Ask.tsx'
+import { Questions } from './Questions.tsx'
 import { ReviewList } from './ReviewList.tsx'
 import { isSet, level, placeOf } from '../lib/catalogue.ts'
 import { addSeen, loadSeen } from '../lib/device.ts'
@@ -72,7 +73,7 @@ function Page({ scent }: { scent: Scent }) {
       {scent.claims.length > 0 && <Section title={s('claims')}><ul className="grid gap-1">{scent.claims.map((c, i) => <li key={i}>{c[l]}</li>)}</ul></Section>}
       <Section title={s('reviews')}><ReviewList got={told} /></Section>
     </div>
-    {common.length > 0 && <section aria-labelledby="common" className="mt-12 grid gap-x-16 gap-y-4 border-t border-line pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><h2 id="common" className={sub}>{s('common_t')}</h2><div className="border-b border-line">{common.map(c => <details key={c.question[l]} className="border-t border-line lg:first:border-0"><summary className="min-h-11 cursor-pointer py-3 font-bold break-words text-wine">{c.question[l]}</summary><p className="max-w-[60ch] pt-1 pb-4 break-words whitespace-pre-line">{c.answer[l]}</p></details>)}</div></section>}
+    {common.length > 0 && <section aria-labelledby="common" className="mt-12 grid gap-x-16 gap-y-4 border-t border-line pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><h2 id="common" className={sub}>{s('common_t')}</h2><Questions items={common} /></section>}
     {remembers && <Ask key={scent.slug} scent={scent} />}
     {close.length > 0 && <section className="grid gap-6 pt-16 lg:pt-24"><h2 id="near" tabIndex={-1} className={`scroll-mt-6 ${sub}`}>{isSet(scent) ? s('inside') : s('near_t', { x: scent.name })}</h2>
       {/* A partner's page shows no Rona bottle or ground, so there the scents are drops in a list. */}

@@ -4,7 +4,7 @@ import type { Page, Route } from './route.ts'
 import type { Family, Text } from './types.ts'
 
 type Key = keyof typeof copy
-const heads: Record<Exclude<Page, 'scent'>, [Key, Key?]> = { '': ['home_t', 'home_b'], collection: ['col_t', 'col_b'], sets: ['sets_t', 'sets_b'], finder: ['quiz_t'], compare: ['cmp_t'], bag: ['bag_t'], checkout: ['co_t'], order: ['or_t'], member: ['me_t'], journal: ['jr_t'], gift: ['gf_t'], visit: ['vi_t'] }
+const heads: Record<Exclude<Page, 'scent'>, [Key, Key?]> = { '': ['home_t', 'home_b'], collection: ['col_t', 'col_b'], sets: ['sets_t', 'sets_b'], finder: ['quiz_t'], compare: ['cmp_t'], bag: ['bag_t'], checkout: ['co_t'], order: ['or_t'], member: ['me_t'], journal: ['jr_t'], gift: ['gf_t'], visit: ['vi_t'], help: ['help_t', 'help_b'] }
 export interface Named { name: string; house: string; family: Family; own: boolean; copy: { story: string }[] }
 export interface Piece { title: Text; body: Text }
 export const missing = (l: number) => ({ title: `${copy.missing_t[l]} | Rona`, text: copy.missing_b[l]! })

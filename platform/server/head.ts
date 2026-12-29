@@ -9,7 +9,7 @@ import type { Route } from '../web/src/shop/lib/route.ts'
 import { copy } from '../web/src/shop/copy.ts'
 
 /** Addresses that reach the Worker before the static files, exactly as in wrangler.example.jsonc. Bag, checkout, orders and staff pages stay static and cost no request. */
-export const first = ['/api/*', '/', '/robots.txt', '/sitemap.txt', '/sitemap.xml', ...['id', 'my'].flatMap(m => [`/${m}`, ...codes.map(l => `/${m}/${l}`), ...['collection', 'sets', 'journal', 'journal/*', 'scent/*'].map(p => `/${m}/*/${p}`)])]
+export const first = ['/api/*', '/', '/robots.txt', '/sitemap.txt', '/sitemap.xml', ...['id', 'my'].flatMap(m => [`/${m}`, ...codes.map(l => `/${m}/${l}`), ...['collection', 'sets', 'help', 'journal', 'journal/*', 'scent/*'].map(p => `/${m}/*/${p}`)])]
 const firsts = first.map(p => new RegExp('^' + p.replace(/\./g, '\\.').replace(/\*/g, '.*') + '$'))
 export const workerFirst = (path: string) => firsts.some(r => r.test(path))
 /** The same as the first block of web/public/_headers, which covers static files only. A test compares the two. */
@@ -54,7 +54,7 @@ async function sitemap(env: Env, origin: string, now: number, list: (market: str
     // A country that has no shop yet has no pages to offer.
     let cat: Row; try { cat = JSON.parse(await list(market)) } catch (e) { if (e instanceof Fail) continue; throw e }
     if (cat.closed) continue
-    const pages: [Route['page'], string][] = [['', ''], ['collection', ''], ['sets', ''], ['journal', ''], ...[...new Set<string>(cat.items.map((i: Row) => i.slug))].map((x): [Route['page'], string] => ['scent', x]), ...(await journal(env, market, now)).items.map((a): [Route['page'], string] => ['journal', a.slug])]
+    const pages: [Route['page'], string][] = [['', ''], ['collection', ''], ['sets', ''], ['help', ''], ['journal', ''], ...[...new Set<string>(cat.items.map((i: Row) => i.slug))].map((x): [Route['page'], string] => ['scent', x]), ...(await journal(env, market, now)).items.map((a): [Route['page'], string] => ['journal', a.slug])]
     for (const [page, slug] of pages) for (const lang of [0, 1, 2] as const) out.push(origin + href({ market, lang }, page, slug))
   }
   return out.join('\n') + '\n'
