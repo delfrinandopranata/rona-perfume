@@ -59,7 +59,7 @@ test('R114 content that is stopped is taken down once, and again when it runs ou
     const far = await media(['web', 'shopee']), near = await media(['web', 'pos']); for (const id of [far, near]) await t.do(m, 'marketing', 'doc.move', { id, rev: 1, to: 'suspended', reason: 'Rights withdrawn' })
     assert.equal((await open(far)).length, 1, 'a marketplace may still show the picture'); assert.equal((await open(near)).length, 0, 'our own pages stop by themselves')
     const c = { creator: 'Dewi', rights: 'Reels', gifted: [], disclosure: 'Ad', starts: iso(-5), expires: iso(5), channels: ['web'] }, id = await t.approve(m, 'marketing', 'editor', 'creator', 'x', c)
-    await t.do(m, 'marketing', 'doc.save', { id, kind: 'creator', subject: 'x', rev: 1, data: { ...c, rights: 'Reels and stories' } }); assert.equal((await open(id)).length, 1)
+    await t.do(m, 'marketing', 'doc.save', { id, kind: 'creator', subject: 'x', rev: 1, data: { ...c, rights: 'Reels and stories' } }); assert.equal((await open(id)).length, 0, 'the approved agreement stays in force')
     const again = async () => { await move(m, 'marketing', id, 'review'); await move(m, 'editor', id, 'approved') }; await again(); await move(m, 'marketing', id, 'suspended'); assert.equal((await open(id)).length, 1, 'one request at a time')
     assert.equal((await t.view(m, 'marketing', 'docs', { kind: 'takedown' })).items.find((x: any) => x.subject === id).named.item, 'Dewi'); assert.equal((await t.view(m, 'marketing', 'docs', { kind: 'takedown' })).items.find((x: any) => x.subject === far).named.item, JSON.parse(old.data).path)
     await done(id); t.now += 1000; await again(); await sweep(t.env, t.now); assert.equal((await open(id)).length, 0)

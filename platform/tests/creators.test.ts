@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { iso, open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { DAY } from '../server/core.ts'
+import { sweep } from '../server/jobs.ts'
 import type { Row } from '../server/core.ts'
 
 let t: Rig, n = 0
@@ -34,8 +35,31 @@ for (const m of markets) test(`R114 ${m}: a creator's orders are those with thei
 
 for (const m of markets) test(`R114 ${m}: a takedown closes without proof only while the agreement is approved again`, async () => {
   const id = await agree(m), move = async (doc: string, to: string, who = 'marketing') => t.do(m, who, 'doc.move', { id: doc, rev: (await t.db.one('SELECT rev FROM doc WHERE id=?', doc))!.rev, to, reason: 'Checked' })
-  await t.do(m, 'marketing', 'doc.save', { id, kind: 'creator', subject: 'c' + n, rev: 1, data: deal({ expires: day(90) }) }); const down = (await t.db.one("SELECT id FROM doc WHERE kind='takedown' AND subject=?", id))!.id, seen = async () => ((await t.view(m, 'marketing', 'docs', { kind: 'takedown' })).items as Row[]).find(r => r.id === down)!
+  await move(id, 'suspended'); await t.do(m, 'marketing', 'doc.save', { id, kind: 'creator', subject: 'c' + n, rev: 1, data: deal({ expires: day(90) }) }); const down = (await t.db.one("SELECT id FROM doc WHERE kind='takedown' AND subject=?", id))!.id, seen = async () => ((await t.view(m, 'marketing', 'docs', { kind: 'takedown' })).items as Row[]).find(r => r.id === down)!
   await refuses(move(down, 'closed'), 'VERIFY_TAKEDOWN'); assert.equal((await seen()).again, undefined); await move(id, 'review'); await refuses(move(down, 'closed'), 'VERIFY_TAKEDOWN'); await move(id, 'approved', 'editor')
   assert.equal((await seen()).again, day(90)); assert.equal((await move(down, 'closed')).state, 'closed')
   await move(id, 'suspended'); const next = (await t.db.one("SELECT id FROM doc WHERE kind='takedown' AND subject=? AND state='open'", id))!.id; await refuses(move(next, 'closed'), 'VERIFY_TAKEDOWN')
+})
+
+const downs = (id: string) => t.db.all("SELECT id,state,data FROM doc WHERE kind='takedown' AND subject=? AND state<>'closed'", id)
+for (const m of markets) test(`R114 ${m}: the approved agreement stays in force while a new version is written, and content comes down only when it ends`, async () => {
+  const id = await agree(m), of = 'c' + n, step = async (to: string, who = 'marketing') => t.do(m, who, 'doc.move', { id, rev: (await t.db.one('SELECT rev FROM doc WHERE id=?', id))!.rev, to, reason: 'Checked' }), edit = async (more: object) => t.do(m, 'marketing', 'doc.save', { id, kind: 'creator', subject: of, rev: (await t.db.one('SELECT rev FROM doc WHERE id=?', id))!.rev, data: deal(more) })
+  await edit({ rights: 'Reels and stories' }); assert.equal((await downs(id)).length, 0, 'an edit takes nothing down'); assert.equal((await t.view(m, 'marketing', 'doc', { id })).live.data.rights, 'Reels', 'the version in force can still be read')
+  await step('review'); await step('rejected', 'editor'); assert.equal((await downs(id)).length, 0, 'only the new version was turned down')
+  await edit({ rights: 'Stories' }); await step('review'); await step('approved', 'editor'); assert.equal((await downs(id)).length, 0)
+  await edit({ rights: 'Nothing' }); await step('retired'); assert.equal((await downs(id)).length, 1, 'giving up the agreement ends what was in force')
+})
+for (const m of markets) test(`R114 ${m}: rights that run out while a new version is being written still open one takedown`, async () => {
+  const deals = await agree(m, { expires: day(3) }), of = 'c' + n; await t.do(m, 'marketing', 'doc.save', { id: deals, kind: 'creator', subject: of, rev: 1, data: deal({ expires: day(200) }) })
+  const old = (await t.db.one('SELECT data,subject FROM doc WHERE id=?', t.w[m].doc.media))!, art = { ...JSON.parse(old.data), channels: ['web', 'shopee'], expires: day(3) }, picture = await t.approve(m, 'marketing', 'editor', 'media', old.subject, art)
+  await t.do(m, 'marketing', 'doc.save', { id: picture, kind: 'media', subject: old.subject, rev: 1, data: { ...art, expires: day(200) } })
+  await sweep(t.env, t.now); for (const id of [deals, picture]) assert.equal((await downs(id)).length, 0, 'not before the last day')
+  for (let i = 0; i < 6; i++) await sweep(t.env, t.now + 5 * DAY + i); for (const id of [deals, picture]) assert.equal((await downs(id)).length, 1)
+})
+for (const m of markets) test(`R020 ${m}: a picture turned down or given up after an edit is asked back from marketplaces`, async () => {
+  const old = (await t.db.one('SELECT data,subject FROM doc WHERE id=?', t.w[m].doc.media))!, art = { ...JSON.parse(old.data), channels: ['web', 'shopee'], expires: day(60) }
+  for (const [data, to, want] of [[{ ...art, channels: ['web'] }, 'rejected', 1], [{ ...art, channels: ['web'] }, 'retired', 1]] as const) {
+    const id = await t.approve(m, 'marketing', 'editor', 'media', old.subject, art), go = (to: string, who: string) => t.do(m, who, 'doc.move', { id, rev: 2, to, reason: 'Checked' }); await t.do(m, 'marketing', 'doc.save', { id, kind: 'media', subject: old.subject, rev: 1, data }); assert.equal((await downs(id)).length, 0)
+    if (to === 'rejected') await go('review', 'marketing'); await go(to, to === 'rejected' ? 'editor' : 'marketing'); assert.equal((await downs(id)).length, want)
+  }
 })
