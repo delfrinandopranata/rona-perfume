@@ -192,13 +192,13 @@ test('a price list shows the largest changes before it is used', async () => {
   await post(f, 'staff/do/price.set', { sku: k.id, amount: was, reason: 'Back' })
 })
 test('a purchase order is filled in from a sheet, and only what is missing stays open', async () => {
-  const b = await as('buyer', '/staff/partners', 'MY', 360), items = (await api(b, 'catalogue')).items.slice(0, 10), x = await api(b, 'purchasing'), supplier = x.suppliers.find(s => s.state === 'approved' && s.expires > x.now).id; assert.ok(items.length > 9)
+  const b = await as('buyer', '/staff/partners', 'MY', 360), items = (await api(b, 'catalogue')).items.filter(k => k.kind !== 'kit').slice(0, 10), x = await api(b, 'purchasing'), supplier = x.suppliers.find(s => s.state === 'approved' && s.expires > x.now).id, n = items.length, sum = items.reduce((a, _, i) => a + i + 2, 0); assert.ok(n > 8, 'a list this long is folded')
   await button(b, 'New purchase order').click(); const d = dialog(b), who = d.getByLabel('Supplier'); if (await who.count()) await who.selectOption(supplier)
-  await button(d, 'Fill in from a file').click(); await d.locator('input[type=file]').setInputFiles({ name: 'order.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Qty,Cost\n' + items.map((k, i) => `${k.code},${i + 2},${i === 9 ? '' : '12.50'}`).join('\n')) })
-  await see(d, '10 products, 65 items. 0 rows without a quantity are passed over.'); await button(d, 'Use these lines').click(); await see(d, `2 × `); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0)
+  await button(d, 'Fill in from a file').click(); await d.locator('input[type=file]').setInputFiles({ name: 'order.csv', mimeType: 'text/csv', buffer: Buffer.from('SKU,Qty,Cost\n' + items.map((k, i) => `${k.code},${i + 2},${i === n - 1 ? '' : '12.50'}`).join('\n')) })
+  await see(d, `${n} products, ${sum} items. 0 rows without a quantity are passed over.`); await button(d, 'Use these lines').click(); await see(d, `2 × `); assert.equal(await d.evaluate(e => e.scrollWidth - e.clientWidth), 0)
   if (process.env.SHOTS) await b.screenshot({ path: process.env.SHOTS + '/order.png' })
   const cost = d.getByLabel('Unit cost', { exact: true }); assert.equal(await cost.count(), 1, 'only the line without a cost is open'); if (!await cost.inputValue()) await cost.fill('9'); await button(d, 'Place order').click(); await d.waitFor({ state: 'detached' })
-  assert.deepEqual((await api(b, 'purchasing')).orders[0].lines.map(l => l.ordered).sort((a, c) => a - c), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]); await post(b, 'staff/do/po.close', { id: (await api(b, 'purchasing')).orders[0].id, reason: 'Test' })
+  assert.deepEqual((await api(b, 'purchasing')).orders[0].lines.map(l => l.ordered).sort((a, c) => a - c), items.map((_, i) => i + 2)); await post(b, 'staff/do/po.close', { id: (await api(b, 'purchasing')).orders[0].id, reason: 'Test' })
 })
 test('a delivery is received from its packing list, and the page says what the order still waits for', async () => {
   const b = await as('buyer', '/staff', 'MY'), items = (await api(b, 'catalogue')).items, k = c => items.find(x => x.code === c).id, supplier = (await api(b, 'purchasing')).suppliers[0].id, po = (await post(b, 'staff/do/po.save', { supplier, lines: [{ sku: k('S01'), ordered: 12, unit_cost: 9000 }, { sku: k('P01'), ordered: 6, unit_cost: 5000 }] })).id

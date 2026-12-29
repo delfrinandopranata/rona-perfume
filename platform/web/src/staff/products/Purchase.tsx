@@ -1,5 +1,5 @@
 // A purchase order as people fill it in: who, what, how many, at what cost. The rest stays folded away. What was typed survives a reload.
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useDo } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { money, num } from '../../lib/format.ts'
@@ -30,7 +30,7 @@ function Form({ from, like, orders, suppliers, done }: { from?: Row; like?: Row;
   const cost = (supplier: string, sku: string) => before(supplier).flatMap(o => o.lines as Row[]).find(l => l.sku === sku)?.unit_cost as number | undefined
   const only = suppliers.length === 1 ? suppliers[0].value : '', [blank] = useState<Draft>(() => ({ supplier: '', terms: '', reason: '', lines: [{}], ...(base ? { supplier: base.supplier, terms: base.terms ?? '', lines: copy(base, !!from) } : only ? fresh(only) : {}) })), was = JSON.stringify(blank)
   const { v, set, note, turn, draft, clear } = useDraft<Draft>('rona.draft.po.' + (from ? from.id + '.' + from.rev : like ? 'like.' + like.id : 'new'), blank, x => JSON.stringify(x) !== was), act = useDo(() => { clear(); done() }, draft)
-  const put = (i: number, n: Row) => set(x => ({ ...x, lines: x.lines.map((l, j) => j === i ? { ...l, ...n } : l) })), total = v.lines.reduce((a, l) => a + (l.ordered ?? 0) * (l.unit_cost ?? 0), 0), ready = v.supplier && v.lines.length && v.lines.every(full) && (!from || v.reason.trim()), options = pick.sku()
+  const put = (i: number, n: Row) => set(x => ({ ...x, lines: x.lines.map((l, j) => j === i ? { ...l, ...n } : l) })), total = v.lines.reduce((a, l) => a + (l.ordered ?? 0) * (l.unit_cost ?? 0), 0), ready = v.supplier && v.lines.length && v.lines.every(full) && (!from || v.reason.trim()), options = pick.goods
   // A long order reads as a list. A line opens to be changed, and one that misses something is open from the start.
   const names = new Map(pick.items.map(k => [k.id, k])), short = (ls: Row[]) => new Set(ls.length > 8 ? ls.filter(full).map(l => l.sku as string) : []), [folded, fold] = useState(() => short(v.lines))
   const take = (got: Wish[]) => set(x => { const mine = new Set(got.map(l => l.sku)), next = [...x.lines.filter(l => l.sku && !mine.has(l.sku)), ...got.map(l => ({ ...x.lines.find(o => o.sku === l.sku), ...l, unit_cost: l.unit_cost ?? cost(x.supplier, l.sku) }))]; fold(short(next)); return { ...x, lines: next } })
@@ -45,10 +45,10 @@ function Form({ from, like, orders, suppliers, done }: { from?: Row; like?: Row;
     {from && <Field label={t('reason')}><Input maxLength={200} value={v.reason} onChange={e => set(x => ({ ...x, reason: e.target.value }))} /></Field>}
     <p className="flex justify-between gap-4 border-t border-line pt-3"><span>{t('pt.total')}</span><b className="text-lg">{money(total, me.currency)}</b></p><Outcome of={act} /><Button type="submit" className={thumb} busy={act.busy} need={ready ? [] : [!v.supplier && t('kind.supplier'), !v.lines.every(l => l.sku) && 'SKU', !v.lines.every(l => l.ordered > 0) && t('f.ordered'), !v.lines.every(l => l.unit_cost != null) && t('f.unit_cost'), from && !v.reason.trim() && t('reason')]}>{t(from ? 'save' : 'pt.place')}</Button></form>
 }
-/** The lines of an order, taken from a sheet. They land in the form, where each can still be changed before the order is placed. */
+/** The lines of an order, taken from a sheet. They land in the form, where each can still be changed before the order is placed. A gift set is packed here, so its row is left out. */
 function Lines({ items, ready, onUse }: { items: Row[]; ready: boolean; onUse: (l: Wish[]) => void }) {
-  const me = useMe(), [open, setOpen] = useState(false), [data, setData] = useState<Loaded | null>(null), [got, setGot] = useState<{ lines: Wish[]; ready: boolean; head: string[]; map: unknown } | null>(null), take = useCallback((r: NonNullable<typeof got>) => setGot(r), [])
+  const me = useMe(), [open, setOpen] = useState(false), [data, setData] = useState<Loaded | null>(null), [got, setGot] = useState<{ lines: Wish[]; ready: boolean; head: string[]; map: unknown } | null>(null), take = useCallback((r: NonNullable<typeof got>) => setGot(r), []), goods = useMemo(() => items.filter(k => k.kind !== 'kit'), [items])
   if (!open) return <Row2><Button look="plain" size="sm" onClick={() => setOpen(true)}>{t('pt.sheet')}</Button></Row2>
-  return <div className="grid gap-4 border-t border-line pt-3"><ReportFile what={t('pt.sheet.what')} onData={setData} />{data && <OrderColumns data={data} items={items as { id: string; code: string }[]} currency={me.currency} onRows={take} />}
+  return <div className="grid gap-4 border-t border-line pt-3"><ReportFile what={t('pt.sheet.what')} onData={setData} />{data && <OrderColumns data={data} items={goods as { id: string; code: string }[]} currency={me.currency} onRows={take} />}
     <Button look="plain" className="justify-self-start" need={[!ready && t('kind.supplier'), (!data || !got?.ready) && t('rp.file')]} onClick={() => { if (!got?.ready) return; remember('order', got.head, got.map); onUse(got.lines); setOpen(false); setData(null) }}>{t('pt.sheet.use')}</Button></div>
 }

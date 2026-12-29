@@ -4,6 +4,8 @@ import type { Db, Row } from '../core.ts'
 import type { Ctx } from '../bus.ts'
 /** Whether nothing stands on a product yet. ?1 company, ?2 product. */
 export const unusedSku = "NOT EXISTS(SELECT 1 FROM lot WHERE entity=?1 AND sku=?2) AND NOT EXISTS(SELECT 1 FROM order_line WHERE entity=?1 AND sku=?2) AND NOT EXISTS(SELECT 1 FROM po_line WHERE sku=?2) AND NOT EXISTS(SELECT 1 FROM listing WHERE entity=?1 AND sku=?2) AND NOT EXISTS(SELECT 1 FROM recipe WHERE entity=?1 AND (kit=?2 OR component=?2)) AND NOT EXISTS(SELECT 1 FROM doc WHERE entity=?1 AND subject=?2 AND live_rev IS NOT NULL)"
+/** A day that has come, in a month that is still open. */
+export async function openDay(c: Ctx, day: string) { need(day <= dayIn(c.actor.market, c.now), 'FUTURE_DAY'); need(!(await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, day.slice(0, 7))), 'PERIOD_CLOSED') }
 /** Open one review case per reference. Repeats do not pile up. */
 export async function openIssue(c: Ctx, topic: string, ref: string) {
   const id = newId('dc')

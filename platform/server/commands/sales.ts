@@ -7,7 +7,7 @@ import { priceQuote, promoCounts } from '../policy.ts'
 import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { handled, leftOpen } from '../today.ts'
-import { openIssue, variance } from './shared.ts'
+import { openDay, openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
 export const kindsOfTender = oneOf('cash', 'transfer', 'qris', 'duitnow')
@@ -28,6 +28,11 @@ async function spend(c: Ctx, o: Row, t: Row, d: string, shift: string) {
   const g = await byCode(c, t.code), tid = newId('tn'); need(!g.expires || g.expires > c.now, 'GIFT_EXPIRED'); need(g.balance >= t.amount, 'GIFT_BALANCE')
   c.add("INSERT INTO tender(id,entity,order_id,merchant,kind,amount,currency,reference,state,note,shift,day,person,at) VALUES(?,?,?,?,'gift_value',?,?,NULL,'confirmed','',?,?,?,?)", tid, c.entity, o.id, g.merchant, t.amount, c.actor.currency, shift, d, c.actor.person, c.now)
   enter(c, g.id, 'used', -t.amount, tid); post(c, d, 'tender:' + tid, 'Gift value used', [[OWED, t.amount], ['deposits', -t.amount]])
+}
+/** What a consignment supplier is owed now, for a payment on that day. */
+async function settling(c: Ctx, i: Row) {
+  await openDay(c, i.day); const x = (await c.db.one('SELECT COALESCE(sum(amount),0) n,COALESCE(sum(gross),0) gross,COALESCE(sum(commission),0) commission FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL', c.entity, i.supplier))!
+  need(x.n === i.expect && x.n !== 0, 'AMOUNT_CHANGED', 409, { amount: x.n }); return x
 }
 /** Cash the drawer should hold. Param: shift */
 const EXPECTED = `(SELECT s.float_amount FROM shift s WHERE s.id=?1)
@@ -385,8 +390,14 @@ define({
   },
   'rma.refuse': { roles: ['manager'], input: { id, reason: s() }, async run(c, i) { const r = await c.db.must('RETURN', "SELECT o.location FROM rma x JOIN orders o ON o.id=x.order_id WHERE x.id=? AND x.entity=? AND x.state='requested'", i.id, c.entity); c.at(r.location, 'manager'); c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested')", i.id); c.add("UPDATE rma SET state='refused' WHERE id=?", i.id) } },
   'consign.settle': {
-    roles: ['finance'], wide: true, dual: () => ['finance', 'owner'], input: { supplier: id, day, expect: int(-10000000000) },
-    async run(c, i) { const { n, gross, commission } = (await c.db.one('SELECT COALESCE(sum(amount),0) n,COALESCE(sum(gross),0) gross,COALESCE(sum(commission),0) commission FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL', c.entity, i.supplier))!; need(n === i.expect && n !== 0, 'AMOUNT_CHANGED', 409, { amount: n }); const st = newId('cs'); c.add("INSERT INTO consign_statement(id,entity,supplier,amount,gross,commission,state,day,at) VALUES(?,?,?,?,?,?,'paid',?,?)", st, c.entity, i.supplier, n, gross, commission, i.day, c.now); c.guard('AMOUNT_CHANGED', '(SELECT sum(amount) FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL)=?', c.entity, i.supplier, n); c.add('UPDATE consign_item SET statement=? WHERE entity=? AND supplier=? AND statement IS NULL', st, c.entity, i.supplier); post(c, i.day, 'consign:' + st, 'Consignment settlement', [['payable:consignment', n], ['bank', -n]]); return { id: st, amount: n, gross, commission } }
+    // A request that could never be booked is refused before anyone is asked to agree to it.
+    roles: ['finance'], wide: true, dual: async (c, i) => { await settling(c, i); return ['finance', 'owner'] }, input: { supplier: id, day, expect: int(-10000000000) },
+    async run(c, i) {
+      const { n, gross, commission } = await settling(c, i), st = newId('cs')
+      c.add("INSERT INTO consign_statement(id,entity,supplier,amount,gross,commission,state,day,at) VALUES(?,?,?,?,?,?,'paid',?,?)", st, c.entity, i.supplier, n, gross, commission, i.day, c.now)
+      c.guard('AMOUNT_CHANGED', '(SELECT sum(amount) FROM consign_item WHERE entity=? AND supplier=? AND statement IS NULL)=?', c.entity, i.supplier, n)
+      c.add('UPDATE consign_item SET statement=? WHERE entity=? AND supplier=? AND statement IS NULL', st, c.entity, i.supplier); post(c, i.day, 'consign:' + st, 'Consignment settlement', [['payable:consignment', n], ['bank', -n]]); return { id: st, amount: n, gross, commission }
+    }
   },
 
   'recall.open': {

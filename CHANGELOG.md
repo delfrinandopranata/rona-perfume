@@ -4,6 +4,13 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- A supplier bill can't be made smaller than the credit notes of its order.
+- A payment to a consignment supplier can't be dated in the future or in a closed month. Before, the request was only stopped after a second person had agreed, or not at all.
+- Goods past their expiry date can only be received as damaged.
+- A gift set can no longer be ordered from a supplier or received as goods. It is packed here from its parts.
+
 ## [0.33.0] - 2026-12-29
 
 ### Added
