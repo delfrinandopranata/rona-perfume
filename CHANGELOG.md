@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-29
+
 ### Added
 
 - Buyers, managers, owners, finance and the warehouse see which units were lost in the last 30, 60 or 90 days and why: never found, damaged, expired, recalled, returned or lost on the way. Units that are missing now stand above them.
