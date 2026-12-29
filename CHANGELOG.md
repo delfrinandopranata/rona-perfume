@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Finance and owners see how many weeks the stock of each product lasts at the present pace, the money in goods beyond three months of sales, and which of those products are still on order.
 - Performance shows the stores side by side for the chosen days: sales and their change, the average order, units per order, returns, and for finance and owners what is left after tax and goods. The list downloads as a file.
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page.
 - Finance and owners see in an opened promotion what it leaves of each price after tax and cost, and which prices fall under cost, before they approve it.
