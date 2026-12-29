@@ -6,6 +6,7 @@ import { banked } from './commands/shared.ts'
 import { AT_COST, accountsOf, closeBlockers, isMonth, marketDay, monthReport } from './commands/finance.ts'
 import { rehearse } from './commands/launch.ts'
 import { monthPath } from './month.ts'
+import { owed } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
 import { asTable, markOf, pastEntries, plan, status, withPast } from './archive.ts'
@@ -298,6 +299,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, at: c.now, total: sum!.total, books: sum!.books, uninspected: add(own, 'value') - sum!.total, held: add(own, 'held'), old: add(own, 'old'), theirs: { units: add(theirs, 'units'), value: add(theirs, 'value') }, places: by('place', 'place_name'), houses: by('house', 'house_name'), lots: lots.slice(0, 2000), ...(lots.length > 2000 ? { more: true } : {}) }
     }
   },
+  /** Who still has to pay the company, by age, and what it still has to pay its suppliers, by day. */
+  owed: { wide: true, roles: ['finance', 'owner'], run: owed },
   /** What is left of one month, step by step. Without a month it answers with the one that needs work. */
   month: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPath(c, p.ym) },
   ledger: {
@@ -393,6 +396,14 @@ export const office: Record<string, View> = {
         c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=?1 AND w.state='held' AND w.seq=(SELECT max(t.seq) FROM launch_switch t WHERE t.entity=w.entity AND t.scope=w.scope AND t.target=w.target AND t.channel=w.channel AND t.starts<=?2) ORDER BY w.review_at IS NULL,w.review_at LIMIT 100`, c.entity, c.now),
         c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=? ORDER BY w.seq DESC LIMIT 60`, c.entity), c.db.all(`SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? ORDER BY s.name,k.code LIMIT ${RANGE}`, c.entity), c.db.all('SELECT id,name FROM house WHERE entity=? ORDER BY name', c.entity), c.db.all('SELECT DISTINCT origin FROM connection WHERE entity=? ORDER BY origin', c.entity)])
       return { holds, history, skus, houses, channels: ['pos', 'web', 'trade', ...channels.map(x => x.origin)] }
+    }
+  },
+  /** What buyers think of each perfume. A refused or unread review counts too, so the store sees more than the shop shows. What a customer took back is gone. */
+  rated: {
+    roles: ['care', 'marketing', 'manager'], async run(c) {
+      const rows = await c.db.all(`SELECT s.id,s.name,s.house,count(*) n,avg(q.rating) average,sum(q.rating<=2) low,sum(q.state='review') waiting,sum(q.state='rejected') refused,sum(q.state='approved') shown,avg(CASE WHEN q.state='approved' THEN q.rating END) public
+        FROM (SELECT d.subject,d.state,d.data->>'rating' rating FROM doc d INDEXED BY doc_kind WHERE d.entity=? AND d.kind='review' AND d.state IN ('review','approved','rejected')) q JOIN scent s ON s.id=q.subject GROUP BY s.id ORDER BY average,n DESC,s.name LIMIT 201`, c.entity), one = (x: number | null) => x === null ? null : Math.round(x * 10) / 10
+      return { more: rows.length > 200, items: rows.slice(0, 200).map(r => ({ ...r, average: one(r.average), public: one(r.public) })) }
     }
   },
   /** Codes that point at two things, waiting for a person to pick one. */

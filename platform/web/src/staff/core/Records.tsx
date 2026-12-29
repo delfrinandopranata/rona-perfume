@@ -8,6 +8,7 @@ import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
 import { homeOf } from './homes.ts'
+import { Rated } from '../care/Rated.tsx'
 import { Follow, Past, Returned, lastDay } from '../office/parts.tsx'
 import { Known, ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
@@ -43,7 +44,7 @@ function One({ later, id, picks, subjects, writes, move, onEdit }: { later?: () 
 }
 export default function RecordsPage({ params }: { params: Params }) {
   useLang(); const me = useMe(), pick = useChoices(), k = me.kinds.find(x => x.kind === params.kind), home = homeOf(me, params.kind ?? '')
-  if (params.kind) return <Page title={k ? kindName(k) : t('nav.records')} lead={<Link href="/staff/records" className="text-wine underline underline-offset-4">{t('nav.records')}</Link>}><Known value={{ tax_class: pick.classes }}><Records key={params.kind} kind={params.kind} home={home} picks={{ sku: pick.sku(), skus: pick.sku(), exclude: pick.sku(), location: pick.location, house: pick.house, channels: channelPicks(me.market) }} subjects={k?.subject === 'sku' ? pick.sku() : k?.subject === 'scent' ? pick.scent : undefined} /></Known></Page>
+  if (params.kind) return <Page title={k ? kindName(k) : t('nav.records')} lead={<Link href="/staff/records" className="text-wine underline underline-offset-4">{t('nav.records')}</Link>}><Known value={{ tax_class: pick.classes }}><Records key={params.kind} kind={params.kind} home={home} picks={{ sku: pick.sku(), skus: pick.sku(), exclude: pick.sku(), location: pick.location, house: pick.house, channels: channelPicks(me.market) }} subjects={k?.subject === 'sku' ? pick.sku() : k?.subject === 'scent' ? pick.scent : undefined} /></Known>{k && params.kind === 'review' && <Rated />}</Page>
   return <Index />
 }
 /** The area each kind belongs to, in the words of the menu. */
