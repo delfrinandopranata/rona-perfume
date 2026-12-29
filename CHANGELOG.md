@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
 - Performance shows what kind of scent sells: by family, size, intensity and own or partner brand, beside the stock that is ready to sell and how many weeks it lasts.
 - A customer can take a return request back while the store has not started on it, and ask again later. A request about a skin reaction stays with the store.
 - A customer can correct the delivery address of their order with their order key until the parcel is packed. Staff see when an address changed, so an older label is not used.
