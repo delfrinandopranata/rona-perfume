@@ -3,8 +3,9 @@ import { isSet, level } from './catalogue.ts'
 
 export type Format = 'bottle' | 'vial' | 'kit'
 export type Strength = 'soft' | 'medium' | 'strong'
-export interface Filters { q: string; family: Family | ''; house: string; format: Format | ''; max: number | null; intensity: Strength | ''; available: boolean; sort: 'low' | 'high' | '' }
-export const noFilters: Filters = { q: '', family: '', house: '', format: '', max: null, intensity: '', available: false, sort: '' }
+export type Occasion = 'day' | 'evening'
+export interface Filters { q: string; occasion: Occasion | ''; family: Family | ''; house: string; format: Format | ''; max: number | null; intensity: Strength | ''; available: boolean; sort: 'low' | 'high' | '' }
+export const noFilters: Filters = { q: '', occasion: '', family: '', house: '', format: '', max: null, intensity: '', available: false, sort: '' }
 export const formatOf = (i: Item): Format => (i.kind === 'partner' ? 'bottle' : i.kind)
 export const strength = (n: number): Strength => (n <= 2 ? 'soft' : n === 3 ? 'medium' : 'strong')
 
@@ -99,21 +100,23 @@ const fit = (s: Scent, f: Filters, store: string): Item | undefined => s.items.f
 export const shown = (s: Scent, f: Filters, store: string, market: Market): Item => fit(s, read(f, market), store) ?? s.items[0]!
 export function search(all: Scent[], filters: Filters, store: string, market: Market = 'ID'): Scent[] {
   const f = read(filters, market), sort = f.sort || (fold(f.q).split(' ').some(t => thrifty.has(t)) ? 'low' : '')
-  return all.flatMap((s, i) => { const r = relevance(s, f.q), item = fit(s, f, store); return r > 0 && item && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.intensity || strength(s.intensity) === f.intensity) ? [{ s, i, r, price: item.price }] : [] })
+  return all.flatMap((s, i) => { const r = relevance(s, f.q), item = fit(s, f, store); return r > 0 && item && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.occasion || s.occasion === f.occasion) && (!f.intensity || strength(s.intensity) === f.intensity) ? [{ s, i, r, price: item.price }] : [] })
     // The price is the one its tile shows.
     .sort((a, b) => (sort ? (a.price - b.price) * (sort === 'low' ? 1 : -1) : 0) || b.r - a.r || a.i - b.i).map(x => x.s)
 }
 /** Choices come only from what the server released for this country, so hidden houses never leak. */
 export const facets = (all: Scent[]) => ({
   houses: [...new Set(all.map(s => s.house))], families: [...new Set(all.map(s => s.family))], formats: [...new Set(all.flatMap(s => s.items.map(formatOf)))],
+  // The field is free text in the office, so only the moments the shop has a word for are offered.
+  occasions: lists.occasion.filter(x => all.some(s => s.occasion === x)),
 })
 export const budgets: Record<Market, number[]> = { ID: [150000, 400000, 700000], MY: [5000, 12000, 21000] }
 
-const lists = { family: ['fresh', 'floral', 'woody', 'amber', 'mixed'], format: ['bottle', 'vial', 'kit'], intensity: ['soft', 'medium', 'strong'], sort: ['low', 'high'] } as const
+const lists = { occasion: ['day', 'evening'], family: ['fresh', 'floral', 'woody', 'amber', 'mixed'], format: ['bottle', 'vial', 'kit'], intensity: ['soft', 'medium', 'strong'], sort: ['low', 'high'] } as const
 export function toQuery(f: Filters): string {
   const p = new URLSearchParams()
   if (f.q.trim()) p.set('q', f.q.trim())
-  for (const k of ['family', 'house', 'format', 'intensity', 'sort'] as const) if (f[k]) p.set(k, f[k])
+  for (const k of ['family', 'house', 'format', 'intensity', 'occasion', 'sort'] as const) if (f[k]) p.set(k, f[k])
   if (f.max !== null) p.set('max', String(f.max))
   if (f.available) p.set('available', '1')
   return p.toString()
@@ -123,7 +126,7 @@ export function fromQuery(query: string): Filters {
   const pick = <T extends string>(k: string, ok: readonly T[]): T | '' => ok.find(x => x === p.get(k)) ?? ''
   return {
     q: (p.get('q') ?? '').slice(0, 80), house: (p.get('house') ?? '').slice(0, 80), available: p.get('available') === '1',
-    family: pick('family', lists.family), format: pick('format', lists.format), intensity: pick('intensity', lists.intensity), sort: pick('sort', lists.sort),
+    family: pick('family', lists.family), format: pick('format', lists.format), intensity: pick('intensity', lists.intensity), occasion: pick('occasion', lists.occasion), sort: pick('sort', lists.sort),
     max: max && /^\d{1,9}$/.test(max) ? Number(max) : null,
   }
 }

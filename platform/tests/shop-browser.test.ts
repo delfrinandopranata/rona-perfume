@@ -454,3 +454,12 @@ test('the finder, filters and dialogs work from the keyboard, and losing the net
   await ctx.setOffline(true); await page.getByLabel(copy.key[2]).fill('A'.repeat(40)); await page.getByRole('button', { name: copy.key_open[2] }).click(); await page.getByText(copy.e_OFFLINE[2]).waitFor(); assert.deepEqual(wrong, []); await ctx.close()
 })
 })
+for (const [l, where, width] of [[0, 'id/id', 390], [1, 'my/ms', 390], [2, 'id/en', 768], [2, 'id/en', 1024], [1, 'my/ms', 1280], [0, 'id/id', 1280]] as const) test(`the collection by occasion, ${where} at ${width}`, { skip }, async () => {
+  const { ctx, page, wrong } = await visit(width), s = say(l); await page.goto(`${x.base}/${where}/collection`); await ready(page); const found = page.locator('main p[role=status]').first(), all = await found.innerText()
+  if (width < 768) await page.getByRole('button', { name: s('filters') }).click()
+  // A brand can have a name of any length. Every other choice is read in full.
+  await page.getByLabel(s('occasion'), { exact: true }).selectOption({ label: s('occ_evening') }); await page.waitForURL('**/collection?occasion=evening'); const off = page.getByRole('button', { name: s('drop', { x: s('occ_evening') }) }); await off.waitFor()
+  await page.locator('main p[role=status]').filter({ hasNotText: all }).first().waitFor(); const some = await found.innerText(), n = (x: string) => Number(x.match(/\d+/)![0]); assert(n(some) > 0 && n(some) < n(all), `${some} of ${all}`); const cut = await page.evaluate<string[]>(`[...document.querySelectorAll('#filters select')].slice(1).flatMap(e => { const has = e.offsetWidth; e.style.width = 'max-content'; const wants = e.offsetWidth; e.style.width = ''; return has < wants - 8 ? [e.options[1].text + ': ' + has + ' of ' + wants] : [] })`); assert.deepEqual(cut, [], 'a choice is cut off');
+  await page.evaluate('scrollTo(0, 0)'); await sound(page, `occasion-${where}-${width}`)
+  await page.reload(); await ready(page); await page.getByText(some, { exact: true }).first().waitFor(); await off.click(); await page.waitForURL(/collection$/); await page.getByText(all, { exact: true }).first().waitFor(); assert.deepEqual(wrong, []); await ctx.close()
+})

@@ -144,3 +144,9 @@ test('a shared list reads back what was sent, and nothing else gets in', () => {
   assert.deepEqual(shared(sharing(['pagi', 'sela'])), ['pagi', 'sela']); assert.deepEqual(shared('s=Pagi%2CSELA.'), ['pagi', 'sela']); assert.deepEqual(shared('s=pagi,pagi,<b>,' + 'x'.repeat(61)), ['pagi', 'b'])
   assert.deepEqual(shared(''), []); assert.deepEqual(shared('size=vial'), []); assert.equal(shared('s=' + Array.from({ length: 50 }, (_, i) => 'a' + i).join()).length, 30); assert(!indexable(parse('/id/en/compare', 's=pagi')!))
 })
+test('the collection is filtered by daytime or evening', () => {
+  const at = (occasion: 'day' | 'evening') => search(all.ID, { ...noFilters, occasion }, '', 'ID'), day = at('day'), evening = at('evening'); assert(day.length && evening.length)
+  assert(day.every(x => x.occasion === 'day') && evening.every(x => x.occasion === 'evening')); assert.deepEqual(facets(all.ID).occasions, ['day', 'evening'])
+  assert.deepEqual(facets(day).occasions, ['day'], 'a moment without a scent is not offered'); assert.deepEqual(facets(day.map(x => ({ ...x, occasion: 'Weddings' }))).occasions, [], 'nor one the shop has no word for')
+  assert.equal(toQuery({ ...noFilters, occasion: 'evening' }), 'occasion=evening'); assert.equal(fromQuery('occasion=evening').occasion, 'evening'); assert.equal(fromQuery('occasion=night').occasion, '')
+})
