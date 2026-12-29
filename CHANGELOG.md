@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Staff can answer a question or a return request, and the customer reads the answer in the shop with their order key. No message is sent.
 - A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.
 - A customer can take a return request back while the store has not started on it, and ask again later. A request about a skin reaction stays with the store.
 - A customer can correct the delivery address of their order with their order key until the parcel is packed. Staff see when an address changed, so an older label is not used.
