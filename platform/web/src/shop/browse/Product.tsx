@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { money } from '../../lib/format.ts'
 import { Link } from '../../lib/router.tsx'
 import { Button, Facts, cn } from '../../ui/index.tsx'
@@ -6,11 +6,12 @@ import { useField, useShop } from '../context.tsx'
 import { isKey, s } from '../lang.ts'
 import { ReviewList } from './ReviewList.tsx'
 import { isSet, level } from '../lib/catalogue.ts'
+import { addSeen, loadSeen } from '../lib/device.ts'
 import { near, steps } from '../lib/near.ts'
 import { strength } from '../lib/search.ts'
 import type { Scent } from '../lib/types.ts'
 import { AddButton, Elsewhere, Head, PerMl, Seasons, Section, Stock, StorePick, Vial, kindName, send, sub, useWide } from '../parts.tsx'
-import { Bottle, Spot, Word, fieldOf, useOpened } from '../stage.tsx'
+import { Bottle, Spot, Thumb, Word, fieldOf, useOpened } from '../stage.tsx'
 import { Poster } from '../tile.tsx'
 
 /** The campaign picture also exists at half its width, which is a quarter of the download on a phone. */
@@ -29,6 +30,8 @@ function Page({ scent }: { scent: Scent }) {
   const { scents, route, store, currency, list, toggle, to, say } = useShop(), [pick, setPick] = useState(''), [past, setPast] = useState(false), buy = useRef<HTMLDivElement>(null)
   const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? (route.query === 'size=vial' ? scent.items.find(i => i.kind === 'vial' && level(i, store) !== 'none') : undefined) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial', wide = useWide(), close = near(scents, scent, wide || !scent.own ? 3 : 2), whole = isSet(scent) && close.length > 2, opened = useOpened()
   useField(field)
+  const before = useMemo(() => loadSeen(sessionStorage).filter(x => x !== scent.slug), [scent.slug]), seen = before.flatMap(x => scents.find(y => y.slug === x) ?? []).slice(0, 4)
+  useEffect(() => addSeen(sessionStorage, scent.slug), [scent.slug])
   const how = (x: Scent) => [s(`fam_${x.family}`), ...(isSet(scent) ? [] : steps(scent, x).slice(0, 2).map(k => s(`near_${k}`)))].join(', ')
   // The address names the product and nothing about the visitor.
   const share = () => { const url = location.origin + to('scent', scent.slug); return send({ title: `${scent.name}, ${scent.house}`, url }, url, () => say(s('share_done')), () => say(s('share_fail'))) }
@@ -66,6 +69,7 @@ function Page({ scent }: { scent: Scent }) {
       {/* A partner's page shows no Rona bottle or ground, so there the scents are drops in a list. */}
       {scent.own ? <ul className={cn('gap-x-3 gap-y-8 sm:gap-x-6', whole ? 'flex flex-wrap gap-x-2 *:min-w-min *:flex-[1_0_30%] tight:*:basis-full' : 'grid grid-cols-2 *:min-w-0 tight:grid-cols-1 md:grid-cols-3')}>{close.map(x => <li key={x.slug} className="grid content-start gap-2"><Poster scent={x} heading="h3" className="aspect-[4/5]" /><p className="text-sm">{how(x)}</p><p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="text-sm text-soft">{kindName(x.items[0]!)}</span><b className="tabular-nums">{money(x.items[0]!.price, currency)}</b></p></li>)}</ul>
         : <ul>{close.map(x => <li key={x.slug} className="border-t border-line last:border-b"><Link href={to('scent', x.slug)} className="group flex flex-wrap items-center gap-x-5 gap-y-1 py-4"><span aria-hidden className="relative size-14 shrink-0"><Spot family={x.family} className="inset-0" /></span><span className="min-w-0 flex-1"><span className="block font-display text-3xl leading-none text-wine decoration-2 underline-offset-6 group-hover:underline">{x.name}</span><span className="mt-1 block text-sm">{x.house}. {how(x)}</span></span><b className="tabular-nums">{money(x.items[0]!.price, currency)}</b></Link></li>)}</ul>}</section>}
+    {seen.length > 0 && <nav aria-labelledby="seen" className="grid gap-4 pt-16 lg:pt-24"><h2 id="seen" className={sub}>{s('seen_t')}</h2><ul className="grid gap-2 min-[23rem]:grid-cols-2 lg:grid-cols-4">{seen.map(x => <li key={x.slug} className="grid"><Link href={to('scent', x.slug)} className="group flex items-center gap-3 border border-line pr-3"><Thumb scent={x} className="w-20 shrink-0" /><span className="grid min-w-0"><b className="break-words decoration-2 underline-offset-4 group-hover:underline">{x.name}</b><span className="text-sm text-soft">{x.house}</span></span></Link></li>)}</ul></nav>}
     <div data-buy={past || undefined} className={cn('bleed bottom-0 z-[5] mt-6 tall:sticky -mb-20 flex items-center justify-between gap-4 border-t border-line bg-paper px-4 py-2 sm:px-8 lg:hidden', !past && 'invisible')}><span className="min-w-0 text-sm">{kindName(item)}<b className="block text-lg leading-tight tabular-nums">{money(item.price, currency)}</b></span><AddButton item={item} className="min-h-12 shrink-0 whitespace-nowrap" /></div>
   </>
 }

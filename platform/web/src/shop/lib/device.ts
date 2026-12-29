@@ -4,7 +4,7 @@ import type { Baskets, Sets } from './basket.ts'
 
 // What stays on the device: product codes, saved product names and, only if the customer agrees, order keys.
 export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1', store: 'rona.store.v1' }
+const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1', store: 'rona.store.v1', seen: 'rona.seen.v1' }
 const read = (s: Store, k: string): unknown => { try { return JSON.parse(s.getItem(k) ?? 'null') } catch { return null } }
 const write = (s: Store, k: string, v: unknown) => { try { v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)) } catch { /* private mode: this visit only */ } }
 
@@ -22,6 +22,10 @@ export function loadSets(s: Store): Sets { const raw = read(s, names.sets) as Re
 export const saveSets = (s: Store, v: Sets) => write(s, names.sets, v.ID.length + v.MY.length ? v : null)
 export const loadList = (s: Store): string[] => { const v = read(s, names.list); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)).slice(0, 30) : [] }
 export const saveList = (s: Store, l: string[]) => write(s, names.list, l.length ? l : null)
+
+/** The scents opened in this tab, newest first. It goes when the tab closes, because a phone or a store tablet can have more than one user. */
+export const loadSeen = (s: Store): string[] => { const v = read(s, names.seen); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && /^[a-z0-9-]{1,60}$/.test(x)).slice(0, 6) : [] }
+export const addSeen = (s: Store, slug: string) => write(s, names.seen, [slug, ...loadSeen(s).filter(x => x !== slug)].slice(0, 6))
 
 // Order keys. The server stores only a digest, so the key is the one way back to an order without an account.
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
