@@ -26,7 +26,7 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: tasks are ticked off for one 
     await tick(till.id); await t.do(m, 'manager', 'chore.drop', { id: till.id }); x = await see(); assert.deepEqual((x.items as Row[]).map(i => i.id), [lamp.id]); assert.equal(x.past[0].due, 2)
     for (const go of [() => tick(till.id), () => t.do(m, 'manager', 'chore.drop', { id: till.id })]) await refuses(go(), 'CHORE_GONE')
     await later(2); assert.deepEqual(((await see()).past as Row[]).map(p => [p.due, p.left.length]), [[1, 1], [2, 1]])
-    // Two weeks on, who did what is gone for good.
+    // Two weeks on, the old ticks and tasks are cleared.
     await later(16); await tick(lamp.id); assert.equal((await t.db.one('SELECT count(*) n FROM chore_tick WHERE entity=?', w.entity))!.n, 1); assert.equal((await t.db.one('SELECT count(*) n FROM chore WHERE entity=?', w.entity))!.n, 1); assert.equal((await see()).past.length, 14)
   } finally { t.now = was }
   await refuses(add('open', 'x', 'cashier'), 'FORBIDDEN'); await refuses(add('noon', 'x'), 'INPUT'); await refuses(add('open', ' '), 'INPUT'); await refuses(add('open', 'x'.repeat(161)), 'INPUT'); await refuses(see('finance'), 'FORBIDDEN')

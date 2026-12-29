@@ -8,7 +8,7 @@ export const crew: Role[] = ['owner', 'manager', 'cashier', 'adviser', 'warehous
 /** How far back a list can be looked at, in days before today. */
 export const LOOK = 14
 export const before = (day: string, n: number) => new Date(Date.parse(day) - n * DAY).toISOString().slice(0, 10)
-/** Older ticks go with every change here, and tasks that ended before them, so nobody's work is on file for longer than it can be looked at. */
+/** Older ticks go with every change here, and tasks that ended before them, so the list stays small. The change log keeps its own entries. */
 const tidy = (c: Ctx, location: string, today: string) => { const last = before(today, LOOK); c.add('DELETE FROM chore_tick WHERE entity=? AND location=? AND day<?', c.entity, location, last).add('DELETE FROM chore WHERE entity=? AND location=? AND ended<=?', c.entity, location, last) }
 
 define({
