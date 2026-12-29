@@ -5,8 +5,8 @@ import {files, read} from '../lib/repo.mjs'
 import {checkConfig, checkMigration, checkPlan, checkSource, parse} from '../../../platform/tools/gate.ts'
 
 const web = files('platform/web/src').filter(f => /\.tsx?$/.test(f))
-const str = String.raw`'((?:[^'\\]|\\.)*)'`, triple = new RegExp(String.raw`(?:^|[\s{,])'?([\w.]+)'?: \[${str}, ${str}, ${str}\]`, 'g')
-const packs = web.filter(f => /(lang|words|copy|refusals)\.ts$/.test(f)), entries = packs.flatMap(f => [...read(f).matchAll(triple)].map(m => ({f, key: m[1], text: m.slice(2, 5)})))
+const str = String.raw`'((?:[^'\\]|\\.)*)'`, triple = new RegExp(String.raw`(?:^|[\s{,])(?:'([\w. ]+)'|([\w.]+)): \[${str}, ${str}, ${str}\]`, 'g')
+const packs = web.filter(f => /(lang|words|copy|refusals)\.ts$/.test(f)), entries = packs.flatMap(f => [...read(f).matchAll(triple)].map(m => ({f, key: m[1] ?? m[2], text: m.slice(3, 6)})))
 
 test('[R010.3] every platform wording has three languages with the same placeholders', () => {
   assert(entries.length > 300, `only ${entries.length} entries were read`)

@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-29
+
 ### Added
 
 - Care keeps ready answers in three languages, approved by a second person. In the reply to a customer one tap fills in the text in the language that the customer chose in the shop.
