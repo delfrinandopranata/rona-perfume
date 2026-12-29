@@ -24,7 +24,7 @@ const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRol
 const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
 const worth = (po: string, units: string) => `COALESCE((SELECT sum(l.unit_cost*(${units})) FROM lot l WHERE l.po=${po} AND l.ownership<>'consignment'),0)`
 /** Arrivals fill the earliest promised day first, so `left` is what each day still owes. */
-const awaited = (l: Row) => { let got = l.received as number; return (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1).map(x => { const n = Math.min(got, x.units); got -= n; return { ...x, left: x.units - n } }) }
+export const awaited = (l: Row) => { let got = l.received as number; return (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1).map(x => { const n = Math.min(got, x.units); got -= n; return { ...x, left: x.units - n } }) }
 
 export const storeViews: Record<string, View> = {
   /** The month's target of each open store beside what it sold, counted as in the report: by the day of the order, tax included, refunds left in. Trade orders belong to no store. */
