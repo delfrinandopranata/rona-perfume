@@ -18,6 +18,8 @@ export const homeZone = () => home ?? Intl.DateTimeFormat().resolvedOptions().ti
 export const dayAt = (days = 0) => new Date(Date.parse(wall(Date.now(), homeZone()).slice(0, 10)) + days * 86400000).toISOString().slice(0, 10)
 export const date = (at: number | string | null | undefined, tz?: string) => at == null || at === '' ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeZone: typeof at === 'string' ? 'UTC' : tz ?? home }).format(new Date(at))
 export const dateTime = (at: number | null | undefined, tz?: string) => at == null ? '–' : new Intl.DateTimeFormat(locale(), { dateStyle: 'medium', timeStyle: 'short', timeZone: tz ?? home }).format(at)
+/** The name of a day of the week. Monday is 0. */
+export const weekday = (n: number, whole = false) => new Intl.DateTimeFormat(locale(), { weekday: whole ? 'long' : 'short', timeZone: 'UTC' }).format(Date.UTC(2024, 0, 1 + n))
 export const num = (n: number | null | undefined) => n == null ? '–' : new Intl.NumberFormat(locale()).format(n)
 /** Rates are kept in hundredths of a percent: 1100 is 11%. */
 export const percent = (bp: number) => num(bp / 100) + '%'
