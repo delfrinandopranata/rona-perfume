@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Managers, finance and owners see which goods nobody has counted for 30, 60 or 90 days, and how exact the counts of each store were.
 - Performance shows how new scents start: the bottles sold in the first 4, 8 and 12 weeks of each scent that came in during the last 12 months, side by side.
 - Performance shows how fast orders are ready after payment, by store and by pickup, delivery or marketplace: the usual time, how many took under 24 or over 48 hours, and how many still wait.
 - Samples and testers shows what became of the discovery sets of the last 12 months: how many led to a bottle, how soon, which scents were chosen, and which credits lapsed.
