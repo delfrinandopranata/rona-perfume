@@ -20,6 +20,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A merge also moves points that the customer still owed back, and private notes where the other profile allows them.
 - A gift value can be paid back when everything bought with it was returned. Before, one purchase blocked this for good.
 - When points of more than 500 customers end on one day, all of them end that day.
+- The shop says that remaining points end too before a customer asks for erasure. A credit that was turned back into points no longer reads as cancelled after a return.
 
 ## [0.31.0] - 2026-12-28
 
