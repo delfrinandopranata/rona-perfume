@@ -137,6 +137,19 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, before, open: to >= marketDay(c), units: sum('units'), sales: sum('sales'), units_before: sum('units_before'), sales_before: sum('sales_before'), days: n <= 366 ? Array.from({ length: n }, (_, i) => day(Date.parse(from) + i * DAY)).map(d => ({ day: d, units: sold.get(d)?.units ?? 0, sales: sold.get(d)?.sales ?? 0 })) : [], best: best.map(line), fell: fell.map(line) }
     }
   },
+  /** Receipts at the tills by day of the week and hour, on the store's own clock, over eight whole weeks. */
+  busy: {
+    roles: reports, async run(c, p) {
+      const { to } = span(c, { to: p.to ?? '' }), from = new Date(Date.parse(to) - 55 * 86400000).toISOString().slice(0, 10), w = within(c, reports, 'l.id')
+      const [places, rows] = await Promise.all([
+        c.db.all(`SELECT l.id,l.name,l.tz FROM location l WHERE l.entity=? AND l.kind='store' AND l.state='active' AND ${w.sql} ORDER BY l.name,l.id`, c.entity, ...w.args),
+        // Counted by hour since 1970 modulo a week, so the database hands back 168 rows for each store at most.
+        c.db.all("SELECT o.location,o.at/3600000%168 h,count(*) n FROM orders o INDEXED BY orders_day WHERE o.entity=? AND o.day BETWEEN ? AND ? AND o.origin='pos' AND EXISTS(SELECT 1 FROM order_line l WHERE l.order_id=o.id AND l.fulfilled>0) GROUP BY 1,2", c.entity, from, to)])
+      // The zones of both countries are whole hours and never change their clocks. The first of January 1970 was a Thursday.
+      const ahead = (tz: string) => Math.round((Date.parse(new Date(c.now).toLocaleString('sv-SE', { timeZone: tz }).replace(' ', 'T') + 'Z') - c.now) / 3600000)
+      return { from, to, items: places.map(l => { const off = ahead(l.tz); return { id: l.id, name: l.name, hours: rows.filter(r => r.location === l.id).map(r => { const h = (r.h + off) % 168; return { day: (Math.floor(h / 24) + 3) % 7, hour: h % 24, n: r.n } }) } }) }
+    }
+  },
   /** What each campaign earned after returns, from the orders' own records. An order counts only when it carries the campaign's promotion or marketplace code. */
   campaigns: {
     wide: true, roles: ['marketing', 'finance', 'owner'], async run(c) {
