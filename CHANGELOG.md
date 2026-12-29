@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Managers, finance and owners see which goods nobody has counted for 30, 60 or 90 days, and how exact the counts of each store were.
 - Performance shows how new scents start: the bottles sold in the first 4, 8 and 12 weeks of each scent that came in during the last 12 months, side by side.
 - Samples and testers shows what became of the discovery sets of the last 12 months: how many led to a bottle, how soon, which scents were chosen, and which credits lapsed.
 - Finance and owners see the profit of each of the last 12 months from the books: sales, cost of goods, fees, running costs and the result, with the accounts behind them. The page says when rent and salaries are not booked.
