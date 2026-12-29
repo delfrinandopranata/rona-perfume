@@ -6,12 +6,25 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
-- Care keeps ready answers in three languages, approved by a second person. In the reply to a customer one tap fills in the text in the language that the customer chose in the shop.
+- Performance shows the stores side by side for the chosen days: sales and their change, the average order, units per order, returns, and for finance and owners what is left after tax and goods. The list downloads as a file.
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page. An answered question becomes one with a tap, with its words filled in.
+- Finance and owners see in an opened promotion what it leaves of each price after tax and cost, and which prices fall under cost, before they approve it.
+- Care keeps ready answers in three languages, approved by a second person. In the reply to a customer one tap fills in the text in the language that the customer chose in the shop.
 - A visitor can ask a store about a perfume before buying, without a name, a contact or an order, and read or delete the answer on the same page of the same device. The home page says when it is there.
 - An owner or manager can leave a short note for the people of a store, or for everyone. It stands on the start page until its last day.
 - Buyers, finance and owners see what each price in force leaves after tax and cost, the smallest first, and which prices leave nothing.
 - Managers, finance and owners see which goods nobody has counted for 30, 60 or 90 days, and how exact the counts of each store were.
+- Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
+
+### Fixed
+
+- A product's page takes the tax off before it says what is left per unit. Before, the page said so but showed the tax as profit.
+- What to buy also lists refill liquid, counted from what refills used up in the last four weeks. Before, the liquid ran out without a word.
+
+## [0.49.0] - 2026-12-29
+
+### Added
+
 - Performance shows how new scents start: the bottles sold in the first 4, 8 and 12 weeks of each scent that came in during the last 12 months, side by side.
 - Performance shows how fast orders are ready after payment, by store and by pickup, delivery or marketplace: the usual time, how many took under 24 or over 48 hours, and how many still wait.
 - Samples and testers shows what became of the discovery sets of the last 12 months: how many led to a bottle, how soon, which scents were chosen, and which credits lapsed.
@@ -32,8 +45,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
-- A product's page takes the tax off before it says what is left per unit. Before, the page said so but showed the tax as profit.
-- What to buy also lists refill liquid, counted from what refills used up in the last four weeks. Before, the liquid ran out without a word.
 - The words of closed questions and requests, with the store's answers, now also go after the number of days the owner set for personal data. A report of a skin reaction keeps its words for safety.
 - What to buy lists the box of a gift set that sells, next to its vials. Before, the boxes ran out without a word and no set could be put together. Vials and boxes are now named as such in the list and in the suggested order.
 - The example site opens new times for a store visit by itself when none are left. Its only one had passed, so nobody could try the booking. A site with real data never does this.

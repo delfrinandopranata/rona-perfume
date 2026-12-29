@@ -12,8 +12,10 @@ import { costs } from './costs.ts'
 import { profit } from './profit.ts'
 import { sets } from './sets.ts'
 import { fresh } from './fresh.ts'
+import { stores } from './stores.ts'
 import { uncounted } from './uncounted.ts'
 import { leaves } from './leaves.ts'
+import { promoLeaves } from './promo-leaves.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
@@ -238,6 +240,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, days, units: sum('units'), stock: sum('stock'), by: { family: by('family'), size: by('size'), strength: by('strength'), house: by('house') } }
     }
   },
+  /** The stores side by side in the chosen days, against the same number of days before. */
+  stores: { roles: reports, run: (c, p) => stores(c, span(c, p), within(c, reports, 'o.location'), c.covers(money, reports)) },
   /** How the scents that came in during the last twelve months started, in the stores this person reads. */
   fresh: { roles: reports, run: c => fresh(c, col => within(c, reports, col)) },
   /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
@@ -328,6 +332,8 @@ export const office: Record<string, View> = {
   costs: { wide: true, roles: ['buyer', 'finance', 'owner'], run: costs },
   /** What each price in force leaves after tax and the goods, the lowest first. */
   leaves: { wide: true, roles: ['finance', 'owner', 'buyer'], run: leaves },
+  /** Before finance or the owner approves a promotion: what it leaves of each price. */
+  'promo.leaves': { wide: true, roles: ['finance', 'owner'], run: promoLeaves },
   /** What each month left over, from the books. */
   profit: { wide: true, roles: ['finance', 'owner'], run: profit },
   /** Goods that nobody has counted for a while, in the places this person reads. A counter does not see this list, because counts stay blind. */
