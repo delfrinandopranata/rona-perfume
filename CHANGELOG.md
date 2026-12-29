@@ -12,6 +12,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - An owner or manager can leave a short note for the people of a store, or for everyone. It stands on the start page until its last day.
 - Buyers, finance and owners see what each price in force leaves after tax and cost, the smallest first, and which prices leave nothing.
 - Managers, finance and owners see which goods nobody has counted for 30, 60 or 90 days, and how exact the counts of each store were.
+- Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
 
 ### Fixed
 
@@ -39,7 +40,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.
 - Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
 - Performance shows what kind of scent sells: by family, size, intensity and own or partner brand, beside the stock that is ready to sell and how many weeks it lasts.
-- Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
 
 ### Fixed
 
