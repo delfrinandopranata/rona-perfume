@@ -22,6 +22,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A tester can only be opened from a released lot within its date. Testers of stopped lots stand first in the list.
 - A refill no longer takes liquid that is past its date, and says when its lot can't be used. The list of liquids now has every usable lot, not only those among the newest 100 lots.
 - A guest who has already arrived is no longer told that the visit was cancelled when they cancel it.
+- When the store that a customer chose closes, the shop changes to an open one and says which. Before, it changed without a word, or the checkout kept offering the closed one until the page was reloaded.
 - A guest who picks a time that was withdrawn meanwhile reads that it is no longer available. Before, the shop said that it had passed.
 - A set can no longer be sold while one of the products in it is held, and its page gives that reason.
 - A price can't end before today or name an unknown sales channel, and ending a price early no longer lengthens one that was already over.

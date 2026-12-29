@@ -24,6 +24,7 @@ Each story runs in Indonesian with rupiah, and in Malay and English with ringgit
 | Come back when two samples are left | The bag says that few are left | `bag-low` |
 | Come back when the samples are gone | The bag says so, stops the checkout and changes to the full size with one press | `bag-none` |
 | The size sells out while the order is sent | No order is made. The size is named, and the other size makes exactly one order | `sold-out` |
+| The store that was chosen closes | An open store takes its place, at checkout and on the next visit, and the shop says which | `store-closed` |
 | The answer to an order is lost, and the page is reloaded | No second order can be sent, and the first one is found | `no-answer` |
 | The order arrives only after the reload | The page waits for it, and there is one order | none |
 | The order never arrives | The button is free again after 15 seconds at most, and the next press makes one order | none |
