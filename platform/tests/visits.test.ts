@@ -112,5 +112,9 @@ test('R089 the example site opens new times for advice when none are left, and a
     }
     const n = async () => (await own.db.one('SELECT count(*) n FROM slot'))!.n, had = await n(); own.now += hour; await run('synthetic'); assert.equal(await n(), had, 'nothing while one is open')
     const s = (await free('ID'))[0]!; await pub.book(own.env, { slot: s.id, name: 'Guest', secret: 'k'.repeat(48) }, '1.2.3.4', own.now); await run('synthetic'); assert.equal(await n(), had)
+    // Nobody has signed in to a new example site yet, so its advisers are only invited. A real shop shows a time once somebody can receive the visitor, and nobody who has left ever counts.
+    const shown = async (profile: string) => (await pub.slots({ ...own.env, PROFILE: profile }, 'ID', own.now)).items as Row[], take = (profile: string, slot: string, secret: string) => pub.book({ ...own.env, PROFILE: profile }, { slot, name: 'Guest', secret: secret.repeat(48) }, '1.2.3.5', own.now), advisers = (state: string) => own.db.batch([own.db.q('UPDATE staff SET state=? WHERE id IN (SELECT operator FROM slot)', state)])
+    await advisers('invited'); assert.equal((await shown('live')).length, 0); const next = (await shown('synthetic'))[0]!; assert(next); await assert.rejects(take('live', next.id, 'l'), (e: any) => e.code === 'SLOT'); assert.equal((await take('synthetic', next.id, 'm') as Row).state, 'confirmed')
+    await advisers('suspended'); assert.equal((await shown('synthetic')).length, 0)
   } finally { await own.close() }
 })
