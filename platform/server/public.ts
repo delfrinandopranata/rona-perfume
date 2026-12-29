@@ -165,8 +165,10 @@ export async function submit(env: Env, raw: any, ip: string, now: number): Promi
 // Received means collected in the store, or marked delivered by the carrier. A parcel on its way is not received.
 const received = "l.fulfilled>l.returned AND EXISTS(SELECT 1 FROM hold h LEFT JOIN parcel p ON p.id=h.parcel WHERE h.line=l.id AND h.state='done' AND (h.parcel IS NULL OR json_extract(p.evidence,'$.delivered') IS NOT NULL))"
 export async function lookup(env: Env, raw: any, ip: string, now: number) {
-  const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB); await throttle(db, 'look:' + await mac(env, 'ip', ip), 60, 600000, now)
-  const o = await db.must('ORDER', 'SELECT o.*,l.name store,e.name seller,e.market FROM orders o JOIN location l ON l.id=o.location JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret)), g = JSON.parse(o.gift ?? '{}')
+  const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB), o = await db.one('SELECT o.*,l.name store,e.name seller,e.market FROM orders o JOIN location l ON l.id=o.location JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret))
+  // Only a key that opens nothing counts. A store's Wi-Fi or a phone network gives many customers one address, and their open order pages ask every minute.
+  if (!o) { await throttle(db, 'look:' + await mac(env, 'ip', ip), 60, 600000, now); throw new Fail('ORDER', 404) }
+  const g = JSON.parse(o.gift ?? '{}')
   const [lines, credits, parcels, pays] = await Promise.all([db.all(`SELECT l.sku,l.qty,l.cancelled,l.fulfilled,l.returned,l.net,l.unit,l.snapshot,k.volume_ul,c.slug,c.id scent,${received} received FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? ORDER BY l.id`, o.id), db.all("SELECT * FROM benefit WHERE source_order=?", o.id), db.all('SELECT state,tracking FROM parcel WHERE order_id=?', o.id), db.all('SELECT kind,label,reference FROM merchant WHERE entity=? AND state=\'active\' AND kind<>\'cash\'', o.entity)])
   const asks = await db.all(`SELECT state,updated at FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)
   const mine = await db.all("SELECT subject,state,data FROM doc WHERE entity=? AND kind='review' AND id IN (SELECT value FROM json_each(?))", o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))

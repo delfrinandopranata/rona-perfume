@@ -11,6 +11,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- Customers on one Wi-Fi or phone network can all keep their order pages open. Before, they shared one limit and could be turned away. Trying out wrong order keys is still stopped.
 - The shop opens in a browser that blocks saved data, and a customer can order there. Before, the page stayed empty. Such a browser is not offered to remember an order. The order page asks the customer to keep the key.
 - A finished refill record can't be rewritten. Records that are closed for good no longer offer Edit.
 - A recall names samples by their visit and day, and trade parcels by the buyer, in place of an internal code.

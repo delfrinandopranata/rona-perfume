@@ -69,3 +69,9 @@ test('R049 the same order sent twice is one order, and a changed one is refused'
   const q = await pub.quote(t.env, { market: 'MY', location: t.w.MY.store, lines: kit('MY'), fulfil: 'pickup' }, '7.7.7.7', t.now), body = { quote: q.id, secret: '3'.repeat(48), total: q.total, lang: 1 }, send = (x: Row = {}) => pub.submit(t.env, { ...body, ...x }, '7.7.7.7', t.now)
   const two = await Promise.all([send(), send()]); assert.equal(two[0].id, two[1].id); assert.equal((await t.db.one('SELECT count(*) n FROM orders WHERE lookup_hash IS NOT NULL'))!.n, 1); await refuses(send({ name: 'Other' }), 'REPLAY_CHANGED')
 })
+test('R014 customers behind one address keep their order pages, and guessing keys still stops', async () => {
+  const w = await t.web('ID', [{ sku: t.w.ID.sku.S01, qty: 1 }]) as Row, at = '9.8.7.6', open = (secret: string) => pub.lookup(t.env, { secret }, at, t.now) as Promise<Row>, number = (await see(w.secret)).number
+  for (let i = 0; i < 70; i++) assert.equal((await open(w.secret)).number, number)
+  for (let i = 0; i < 60; i++) await refuses(open('guess' + 'x'.repeat(40) + i), 'ORDER')
+  await refuses(open('guess' + 'x'.repeat(40)), 'SLOW_DOWN'); assert.equal((await open(w.secret)).number, number, 'the right key still opens its order')
+})
