@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-29
+
 ### Added
 
 - "What to buy" first names the stores that will run short of goods the warehouse still has. One press opens the shipment with the quantities filled in.
