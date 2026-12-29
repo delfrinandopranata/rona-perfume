@@ -257,6 +257,19 @@ test('a scent that is out everywhere leads to similar ones', { skip }, async () 
   const { ctx, page, wrong } = await visit(390), s = say(2); await page.route('**/shop/catalogue*', async q => { const r = await q.fetch(), c: any = await r.json(); for (const i of c.items) if (i.slug === 'pagi') for (const y of i.stock) y.level = 'none'; await q.fulfill({ response: r, json: c }) })
   await page.goto(`${x.base}/id/en/scent/sela`); await ready(page); const go = page.getByRole('button', { name: s('see_near'), exact: true }); assert.equal(await go.count(), 0); await page.goto(`${x.base}/id/en/scent/pagi`); await go.click(); assert.equal(await page.evaluate('document.activeElement.id'), 'near'); await until(page, "document.getElementById('near').getBoundingClientRect().top < innerHeight"); assert.deepEqual(wrong, []); await ctx.close()
 })
+for (const [where, l, width] of [['id/id', 0, 390], ['my/ms', 1, 320], ['id/en', 2, 1440]] as const) test(`a returning customer reads that a sold-out size is back: ${where}`, { skip }, async () => {
+  const { ctx, page, wrong } = await visit(width), s = say(l), kept = () => page.evaluate<string>("localStorage.getItem('rona.wait.v1')"), press = (n: string) => page.getByRole('button', { name: n, exact: true }).click(), bar = page.getByText(s('wait_see'), { exact: true }); let out = true, sent = 0, main: any
+  page.on('request', q => { if (q.method() === 'POST') sent++ })
+  await page.route('**/shop/catalogue*', async q => { const r = await q.fetch(), c: any = await r.json(); main = c.items.filter((i: any) => i.slug === 'pagi').sort((a: any, b: any) => a.ml - b.ml)[0]; if (out) for (const y of main.stock) y.level = 'none'; await q.fulfill({ response: r, json: c }) })
+  await page.goto(`${x.base}/${where}/scent/pagi`); await ready(page); assert.equal(await page.getByRole('button', { name: s('wait_add'), exact: true }).count(), 0, 'another size is in stock')
+  await page.locator('input[name=format]').last().check(); await press(s('wait_add')); await page.getByRole('button', { name: s('wait_on'), exact: true, pressed: true }).waitFor(); await sound(page, `wait ${where} ${width}`); assert.deepEqual(JSON.parse(await kept()), [main.id])
+  await press(s('wait_on')); assert.equal(await kept(), null, 'it can be taken back'); await press(s('wait_add'))
+  await page.goto(`${x.base}/${where}`); await ready(page); await page.waitForTimeout(300); assert.equal(await bar.count(), 0, 'still sold out')
+  out = false; await page.goto(`${x.base}/${where}`); await ready(page); await bar.waitFor(); assert((await page.locator('[data-buy]').innerText()).includes(main.name)); await sound(page, `back ${where} ${width}`)
+  // The scent opens on the size that was waited for, and the bar has done its work.
+  await bar.click(); await page.locator('input[name=format]:checked').waitFor(); await until(page, "!localStorage.getItem('rona.wait.v1')"); assert(await page.locator('input[name=format]').last().isChecked()); await page.goto(`${x.base}/${where}`); await ready(page); await page.waitForTimeout(300); assert.equal(await bar.count(), 0)
+  assert.equal(sent, 0, 'nothing leaves the device'); assert.deepEqual(wrong, []); await ctx.close()
+})
 for (const width of [390, 1280]) test(`a bag with something in it comes along down a long page at ${width}`, { skip }, async () => {
   const { ctx, page, wrong } = await visit(width), s = say(2), along = page.locator('[data-along]'), down = () => page.evaluate('scrollTo(0, 1500)'); await page.goto(`${x.base}/id/en/collection`); await ready(page); await page.locator('[data-scent]').last().waitFor()
   await down(); await page.waitForTimeout(300); assert.equal(await along.count(), 0, 'an empty bag stays in the header'); await page.evaluate('scrollTo(0, 0)'); await page.getByRole('button', { name: /^Add to bag/ }).first().click(); await down(); await along.waitFor()

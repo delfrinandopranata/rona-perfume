@@ -5,7 +5,7 @@ import { Link } from '../../lib/router.tsx'
 import { Button, cn } from '../../ui/index.tsx'
 import { useField, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
-import { isSet } from '../lib/catalogue.ts'
+import { findItem, isSet, placeOf } from '../lib/catalogue.ts'
 import { usable } from '../lib/credit.ts'
 import { useHeld } from '../lib/held.ts'
 import { zone } from '../lib/money.ts'
@@ -48,12 +48,16 @@ function Stage({ own }: { own: Scent[] }) {
     </div>
   </section>
 }
-/** Whoever left to pay or comes back to collect finds the order again, and after that the credit it earned. Only keys on this device lead here. The bar takes its place at the end of the page, so nothing above it moves. */
+/** The bar takes its place at the end of the page, so nothing above it moves. */
+const Foot = ({ title, text, href, go }: { title: string; text: string; href: string; go: string }) => <div data-buy className="bleed bottom-0 z-[5] -mb-20 border-t border-line bg-paper tall:sticky"><div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 py-2 tight:flex-wrap sm:px-8">
+  <p className="min-w-0 text-sm"><b className="block text-base">{title}</b>{text}</p><Button asChild className="shrink-0"><Link href={href}>{go}</Link></Button></div></div>
+/** Whoever left to pay or comes back to collect finds the order again, after that a size that is back, and then the credit it earned. Only what is on this device leads here. */
 function Waiting() {
-  const { to, market, currency } = useShop(), held = useHeld(), o = held.find(x => ['open', 'held'].includes(x.state)), c = o ? null : usable(held); if (!o && !c) return null
-  return <div data-buy className="bleed bottom-0 z-[5] -mb-20 border-t border-line bg-paper tall:sticky"><div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 py-2 tight:flex-wrap sm:px-8">
-    <p className="min-w-0 text-sm"><b className="block text-base">{o ? s(statusOf(o)) : s('cr_have', { x: money(c!.value, currency) })}</b>{o ? <>{s('or_wait')} {o.number}{o.pay === 'unpaid' && o.expires ? `. ${s('pay_by', { x: dateTime(o.expires, zone[o.market]) })}` : ''}</> : s('cr_until', { x: date(c!.expires, zone[market]) })}</p>
-    <Button asChild className="shrink-0"><Link href={o ? to('order') : to('collection', '', 'format=bottle')}>{s(o ? 'or_see' : 'cr_pick')}</Link></Button></div></div>
+  const { to, market, currency, scents, wait, store, cat } = useShop(), held = useHeld(), o = held.find(x => ['open', 'held'].includes(x.state)), back = o ? [] : wait.flatMap(k => { const i = findItem(scents, k), at = i && placeOf(i, store); return at ? [{ i: i!, at }] : [] }), c = o || back.length ? null : usable(held)
+  if (back[0]) return <Foot title={s('wait_back', { x: `${back[0].i.name}, ${kindName(back[0].i)}` })} text={`${s('wait_at', { x: cat.stores.find(x => x.id === back[0]!.at)?.name ?? '' })}${back.length > 1 ? ` ${s('wait_more', { n: back.length - 1 })}` : ''}`} href={to('scent', back[0].i.slug)} go={s('wait_see')} />
+  if (!o && !c) return null
+  return o ? <Foot title={s(statusOf(o))} text={`${s('or_wait')} ${o.number}${o.pay === 'unpaid' && o.expires ? `. ${s('pay_by', { x: dateTime(o.expires, zone[o.market]) })}` : ''}`} href={to('order')} go={s('or_see')} />
+    : <Foot title={s('cr_have', { x: money(c!.value, currency) })} text={s('cr_until', { x: date(c!.expires, zone[market]) })} href={to('collection', '', 'format=bottle')} go={s('cr_pick')} />
 }
 export function Home() {
   const { scents, to, route, currency, cat } = useShop(), own = scents.filter(x => x.own && !isSet(x)).sort((a, b) => b.brightness - a.brightness), other = scents.filter(x => !x.own), few = taste(other), set = scents.find(x => x.own && isSet(x)), kit = set?.items[0], families = facets(own.concat(other)).families.filter(f => f !== 'mixed')
