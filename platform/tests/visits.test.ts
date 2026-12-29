@@ -6,6 +6,7 @@ import type { Rig } from './rig.ts'
 import type { Role } from '../server/bus.ts'
 import { DAY } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
+import { sweep } from '../server/jobs.ts'
 import * as pub from '../server/public.ts'
 import { staff } from '../tools/seed.ts'
 
@@ -96,4 +97,20 @@ test('R101 a guest changes the time with the key alone, and never loses the old 
     const was = t.now; t.now += 10 * DAY; const later = await slot(m, t.now + DAY); assert.equal(await code(go(later)), 'VISIT_OVER', 'the visit has begun'); t.now = was; await pub.unbook(t.env, { secret }); assert.equal(await code(go(later)), 'VISIT_OVER')
     for (let i = 0; i < 12; i++) await code(go(b, 'y'.repeat(40), ip + '.7')); assert.equal(await code(go(b, 'y'.repeat(40), ip + '.7')), 'SLOW_DOWN')
   }
+})
+
+test('R089 the example site opens new times for advice when none are left, and a real one never does', async () => {
+  const own = await open(), hour = 3600000, quarter = 900000
+  try {
+    const free = async (m: M) => (await pub.slots(own.env, m, own.now)).items as Row[], run = (profile: string) => sweep({ ...own.env, PROFILE: profile }, own.now)
+    own.now += 20 * DAY; own.now -= own.now % hour; assert.equal((await free('ID')).length, 0)
+    await run('synthetic'); assert.equal((await free('ID')).length, 0, 'once an hour is enough'); own.now += 3 * quarter; await run('live'); assert.equal((await free('ID')).length, 0)
+    await run('synthetic')
+    for (const m of ['ID', 'MY'] as const) {
+      const all = await own.db.all("SELECT s.starts,l.tz FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=(SELECT id FROM entity WHERE market=?) AND s.starts>?", m, own.now); assert.equal(all.length, 28)
+      assert.deepEqual([...new Set(all.map(x => new Date(x.starts).toLocaleTimeString('en-GB', { timeZone: x.tz, hour: '2-digit', minute: '2-digit' })))].sort(), ['11:00', '15:00']); assert((await free(m)).length > 0)
+    }
+    const n = async () => (await own.db.one('SELECT count(*) n FROM slot'))!.n, had = await n(); own.now += hour; await run('synthetic'); assert.equal(await n(), had, 'nothing while one is open')
+    const s = (await free('ID'))[0]!; await pub.book(own.env, { slot: s.id, name: 'Guest', secret: 'k'.repeat(48) }, '1.2.3.4', own.now); await run('synthetic'); assert.equal(await n(), had)
+  } finally { await own.close() }
 })

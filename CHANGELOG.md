@@ -15,6 +15,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- The example site opens new times for a store visit by itself when none are left. Its only one had passed, so nobody could try the booking. A site with real data never does this.
 - The movement list of a lot says in your own language why units moved, with the note that was typed and a link to the order. Before, it showed short English codes.
 
 ## [0.47.0] - 2026-12-29
