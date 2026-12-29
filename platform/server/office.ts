@@ -416,6 +416,21 @@ export const office: Record<string, View> = {
       return { more: rows.length > 200, items: rows.slice(0, 200).map(r => ({ ...r, average: one(r.average), public: one(r.public) })) }
     }
   },
+  /** How long customers of the shop wait for a first answer, by store and by what they asked. Whoever still waits counts however long ago they asked. */
+  replies: {
+    roles: carers, async run(c, p) {
+      const days = [30, 60, 90].includes(+(p.days ?? 30)) ? +(p.days ?? 30) : 30, f = within(c, carers, "json_extract(d.data,'$.location')"), since = c.now - days * DAY, most = 3000
+      // A request that the customer took back, or whose words were erased before anyone answered, says nothing about the store.
+      const rows = await c.db.all(`SELECT * FROM (SELECT d.state,json_extract(d.data,'$.topic') topic,COALESCE(n.name,'') store,COALESCE(n.id,'') place,(SELECT min(at) FROM doc_rev WHERE id=d.id AND note='asked') asked,(SELECT min(at) FROM doc_rev WHERE id=d.id AND note='answered') told,json_extract(d.data,'$.note') words
+        FROM doc d INDEXED BY doc_kind LEFT JOIN location n ON n.id=json_extract(d.data,'$.location') WHERE d.entity=? AND d.kind='care' AND json_extract(d.data,'$.topic') LIKE 'Customer: %' AND ${f.sql}) q
+        WHERE (q.asked>? OR (q.told IS NULL AND q.state<>'closed')) AND NOT (q.told IS NULL AND q.state='closed' AND (q.words='-' OR q.words LIKE 'withdrawn. %')) ORDER BY q.asked DESC LIMIT ${most + 1}`, c.entity, ...f.args, since)
+      const read = rows.slice(0, most), sum = (all: Row[]) => {
+        const recent = all.filter(r => r.asked > since), took = recent.filter(r => r.told).map(r => r.told - r.asked).sort((a, b) => a - b), open = all.filter(r => !r.told && r.state !== 'closed'), known = open.filter(r => r.asked).map(r => r.asked as number), half = took.length >> 1
+        return { asked: recent.length, answered: took.length, quick: took.filter(x => x <= DAY).length, silent: recent.filter(r => !r.told && r.state === 'closed').length, usual: !took.length ? null : took.length % 2 ? took[half]! : Math.round((took[half - 1]! + took[half]!) / 2), waiting: open.length, oldest: known.length ? c.now - Math.min(...known) : null }
+      }, by = (key: string, more: (r: Row) => Row) => [...new Set(read.map(r => r[key] as string))].map(id => { const all = read.filter(r => r[key] === id); return { id, ...more(all[0]!), ...sum(all) } }).sort((a, b) => b.waiting - a.waiting || b.asked - a.asked || (a.id < b.id ? -1 : 1))
+      return { days, more: rows.length > most, total: sum(read), stores: by('place', r => ({ name: r.store })), topics: by('topic', () => ({})) }
+    }
+  },
   /** Codes that point at two things, waiting for a person to pick one. */
   aliases: {
     roles: ['buyer', 'studio', 'manager', 'warehouse', 'channels', 'owner'], run: async (c, p) => cut(await c.db.all(`SELECT a.id,a.kind,a.value,a.target,COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=a.target),(SELECT 'Lot '||code FROM lot WHERE id=a.target),(SELECT name FROM house WHERE id=a.target),a.target) label FROM alias a WHERE a.entity=? AND a.state='review' ORDER BY a.kind,a.value,a.id LIMIT ${many(p, 100) + 1}`, c.entity), many(p, 100))

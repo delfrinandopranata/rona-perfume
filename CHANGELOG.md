@@ -13,6 +13,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Finance and owners see what has to be paid in the next eight weeks, week by week: supplier bills and ordered goods, against the money in the bank, with a warning when it runs short. Future sales are not guessed.
 - Finance, managers and owners see how often the drawer of each till was exact, over or short in the last 30, 60 or 90 days, with the amounts.
 - The shop's home page says once when the store has answered, and its link opens the order that is meant, also with several orders on the device.
+- Care and managers see how long customers of the web shop wait for a first answer, by store and by question, and how many still wait. The history of a request says when the customer asked and when they took it back.
 - Staff can answer a question or a return request, and the customer reads the answer in the shop with their order key. No message is sent.
 - Finance sees two weeks ahead that a tax rule without approval will stop sales, and a red notice while they stand still. Editing the rule in force says first that saving stops sales.
 - A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.
