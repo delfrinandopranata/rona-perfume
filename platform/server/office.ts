@@ -12,6 +12,7 @@ import { costs } from './costs.ts'
 import { profit } from './profit.ts'
 import { sets } from './sets.ts'
 import { fresh } from './fresh.ts'
+import { stores } from './stores.ts'
 import { uncounted } from './uncounted.ts'
 import { leaves } from './leaves.ts'
 import { promoLeaves } from './promo-leaves.ts'
@@ -239,6 +240,8 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, days, units: sum('units'), stock: sum('stock'), by: { family: by('family'), size: by('size'), strength: by('strength'), house: by('house') } }
     }
   },
+  /** The stores side by side in the chosen days, against the same number of days before. */
+  stores: { roles: reports, run: (c, p) => stores(c, span(c, p), within(c, reports, 'o.location'), c.covers(money, reports)) },
   /** How the scents that came in during the last twelve months started, in the stores this person reads. */
   fresh: { roles: reports, run: c => fresh(c, col => within(c, reports, col)) },
   /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
