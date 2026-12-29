@@ -62,7 +62,9 @@ for (const [where, l, width] of [['id/id', 0, 390], ['my/ms', 1, 390], ['id/en',
   await page.locator('main a[href$="/checkout"]').first().click(); await page.waitForURL('**/checkout'); const place = page.locator('main form button[type=submit]').last(); await place.filter({ hasNotText: s('see_sum') }).waitFor()
   assert.equal(await page.getByRole('checkbox', { name: new RegExp(s('keep_o').slice(0, 20)) }).count(), 0, 'no promise that it cannot keep')
   await place.click(); await page.locator('[data-key]').waitFor(); await page.getByText(s('keep_no')).waitFor(); assert.equal(await page.getByRole('button', { name: s('key_keep') }).count(), 0)
-  await sound(page, `${c}-${lang}-order-unsaved@${width}`); assert.deepEqual(wrong, []); await ctx.close()
+  await sound(page, `${c}-${lang}-order-unsaved@${width}`)
+  await page.route('**/shop/catalogue*', async q => { const r = await q.fetch(), j: any = await r.json(); for (const i of j.items) for (const y of i.stock) y.level = 'none'; await q.fulfill({ response: r, json: j }) })
+  await page.goto(`${x.base}/${c}/${lang}/scent/pagi`); await ready(page); assert.equal(await page.locator('input[name=format]').count() > 0, true); assert.equal(await page.getByRole('button', { name: s('wait_add'), exact: true }).count(), 0, 'no reminder where nothing is kept'); assert.deepEqual(wrong, []); await ctx.close()
 })
 
 // Each part has its own browser session, so they can run side by side.
