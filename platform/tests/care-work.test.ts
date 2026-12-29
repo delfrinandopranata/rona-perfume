@@ -1,7 +1,7 @@
 // Care requests and reviews from the question to the answer: nobody's work stays unseen, and the oldest comes first.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
-import { open } from './rig.ts'
+import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { DAY, dayIn } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
@@ -50,5 +50,19 @@ test('R090 what a customer asked stands on the order and on the profile, for tho
     const r = await care(m, { topic: 'Customer: return', order: b.o.id, customer, due: '2026-12-30' }), done = await care(m, { topic: 'Earlier', order: b.o.id, customer }); await t.do(m, 'manager', 'doc.move', { id: done.id, rev: 1, to: 'closed', reason: 'Answered' }); await care(m, { topic: 'Of someone else' })
     const on = async (who: string) => ((await t.view(m, who, 'order', { id: b.o.id })).asks as Row[]).map(x => x.id); assert.deepEqual(await on('care'), [r.id, done.id]); assert.deepEqual(await on('warehouse'), [], 'a private note stays with those who answer')
     const page = (await t.view(m, 'care', 'customer', { id: customer })).asks as Row[]; assert.deepEqual([page.length, page.some(x => x.topic === 'Customer: order'), page.some(x => x.id === r.id), page.at(-1)!.id], [3, true, true, done.id]); assert.equal(page.some(x => x.topic === 'Of someone else'), false)
+  }
+})
+test('R090 an answer from the store stands in the shop, for the holder of the key only', async () => {
+  for (const m of markets) {
+    const w = t.w[m], who = { name: 'Dewi', contact: m + 'answer@example.com', contact_kind: 'email' }, b = await t.web(m, [{ sku: w.sku.S01, qty: 1 }], {}, who), other = await t.web(m, [{ sku: w.sku.S01, qty: 1 }], {}, { ...who, contact: m + 'other@example.com' }), me = (secret = b.secret, x: Row = { action: 'view' }) => pub.profile(t.env, { secret, ...x }, t.now) as Promise<Row>
+    assert.equal((await me(b.secret, { action: 'ask', topic: 'product', note: 'Which one is lighter?' })).requests[0].answer, ''); const customer = (await t.db.one('SELECT customer FROM orders WHERE id=?', b.o.id))!.customer, get = async () => (await t.db.one("SELECT * FROM doc WHERE kind='care' AND json_extract(data,'$.customer')=?", customer))!, d = await get(), say = (x: Row = {}, role = 'care') => t.do(m, role, 'care.answer', { id: d.id, answer: 'Pagi is lighter.', ...x })
+    await refuses(say({}, 'cashier'), 'FORBIDDEN'); await refuses(t.do(m === 'ID' ? 'MY' : 'ID', 'care', 'care.answer', { id: d.id, answer: 'x' }), 'DOC'); await refuses(say({ answer: 'It cures headaches' }), 'CLAIM_REFUSED'); await refuses(say({ answer: '' }), 'INPUT')
+    assert.deepEqual([(await say()).state, (await me()).requests[0].answer, (await me()).requests[0].state], ['working', 'Pagi is lighter.', 'working']); assert(!JSON.stringify(await me(other.secret)).includes('lighter'))
+    const seen = async (secret: string) => (await pub.lookup(t.env, { secret }, 'ip', t.now) as Row).answered; assert.deepEqual([await seen(b.secret), (await me()).answered, await seen(other.secret)], [t.now, t.now, null])
+    // Taking the request over keeps the answer, and the form can't bring in words that the answer may not hold.
+    const j = JSON.parse((await get()).data), save = (data: Row) => t.do(m, 'care', 'doc.save', { id: d.id, rev: 2, kind: 'care', subject: '', data: { ...j, owner: w.who.care!.staff, ...data } }); await refuses(save({ answer: 'It cures headaches' }), 'CLAIM_REFUSED'); await save({}); assert.equal((await me()).requests[0].answer, 'Pagi is lighter.')
+    await say({ answer: 'Pagi, in 30 ml.', close: true }); assert.deepEqual([(await me()).requests[0].answer, (await me()).requests[0].state], ['Pagi, in 30 ml.', 'closed']); await refuses(say(), 'CLOSED')
+    const own = await care(m, { topic: 'Call back' }); await refuses(t.do(m, 'care', 'care.answer', { id: own.id, answer: 'Hello' }), 'NOT_ASKED')
+    await t.do(m, 'care', 'customer.erase', { id: customer, basis: 'Request' }); assert.equal(await seen(b.secret), null); assert(!/30 ml\.|lighter/.test(JSON.stringify([await t.db.all("SELECT data FROM doc WHERE kind='care'"), await t.db.all('SELECT data FROM doc_rev WHERE id=?', d.id)])))
   }
 })

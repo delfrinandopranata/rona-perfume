@@ -8,6 +8,7 @@ import { fillable, receives } from '../today.ts'
 import { creditCode, memberOf, move, post } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
+import { claimProblem } from '../kinds.ts'
 import { homeOf, lotOf, unerased } from './supply.ts'
 
 const consentSql = "(SELECT state FROM consent q WHERE q.customer=c.id AND q.purpose=? AND q.channel=? ORDER BY seq DESC LIMIT 1)='granted' AND NOT EXISTS(SELECT 1 FROM suppression x WHERE x.entity=c.entity AND x.contact_hash=c.contact_hash) AND NOT EXISTS(SELECT 1 FROM customer d JOIN consent w ON w.customer=d.id WHERE d.entity=c.entity AND d.contact_hash=c.contact_hash AND d.id<>c.id AND w.purpose=? AND w.channel=? AND w.state='withdrawn' AND w.seq>(SELECT max(seq) FROM consent y WHERE y.customer=c.id AND y.purpose=w.purpose AND y.channel=w.channel))"
@@ -78,12 +79,23 @@ define({
       // What was written in a care request or on a personal label can name the person, so the words go and the record stays.
       // The number goes up, so a form that was open meanwhile can't put the words back.
       const about = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind IN ('care','personal') AND (json_extract(d.data,'$.customer') IN ${group} OR json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group}))`
-      const blank = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' OR json_extract(data,'$.topic')='Erasure request' THEN json_set(data,'$.note','-') ELSE json_set(data,'$.note','-','$.topic','-') END"
+      const blank = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' OR json_extract(data,'$.topic')='Erasure request' THEN json_remove(json_set(data,'$.note','-'),'$.answer') ELSE json_remove(json_set(data,'$.note','-','$.topic','-'),'$.answer') END"
       // The erasure request is done, and a question that names no order has neither its words nor a contact left. A reaction stays for safety, and goods may still come back.
       const over = "kind='care' AND state<>'closed' AND (json_extract(data,'$.topic')='Erasure request' OR (COALESCE(json_extract(data,'$.order'),'')='' AND json_extract(data,'$.topic')<>'Customer: reaction'))"
       c.add(`UPDATE doc_rev SET ${blank} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${blank},live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1,updated=?,state=CASE WHEN ${over} THEN 'closed' ELSE state END WHERE id IN (${about})`, c.now, c.entity, ids, ids)
         .add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,?,'erased',CAST(? AS INTEGER) FROM doc WHERE id IN (${about})`, c.actor.person, c.now, c.entity, ids, ids)
       return { kept: 'Receipts and tax records stay under financial retention' }
+    }
+  },
+  // No sender is connected, so the answer waits in the shop, where only the holder of the key reads it.
+  'care.answer': {
+    roles: ['care', 'manager', 'adviser'], input: { id, answer: s(1000), close: opt(bool, false) },
+    async run(c, i) {
+      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='care'", i.id, c.entity), j = JSON.parse(d.data); c.at(j.location, 'care', 'manager', 'adviser'); need(d.state !== 'closed', 'CLOSED'); need(j.topic.startsWith('Customer: '), 'NOT_ASKED'); need(!claimProblem(i.answer), 'CLAIM_REFUSED')
+      c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
+      const to = i.close ? 'closed' : d.state === 'open' ? 'working' : d.state, body = JSON.stringify({ ...j, answer: i.answer })
+      c.add('UPDATE doc SET rev=rev+1,state=?,data=?,updated=? WHERE id=?', to, body, c.now, d.id).add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev + 1, to, body, c.actor.person, 'answered', c.now)
+      return { id: d.id, rev: d.rev + 1, state: to }
     }
   },
   // Whoever judges a reaction needs what happened and the lot, not who it happened to, so neither the name nor the request itself goes along.

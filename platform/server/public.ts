@@ -170,14 +170,14 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
   if (!o) { await throttle(db, 'look:' + await mac(env, 'ip', ip), 60, 600000, now); throw new Fail('ORDER', 404) }
   const g = JSON.parse(o.gift ?? '{}')
   const [lines, credits, parcels, pays] = await Promise.all([db.all(`SELECT l.sku,l.qty,l.cancelled,l.fulfilled,l.returned,l.net,l.unit,l.snapshot,k.volume_ul,c.slug,c.id scent,${received} received FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? ORDER BY l.id`, o.id), db.all("SELECT * FROM benefit WHERE source_order=?", o.id), db.all('SELECT state,tracking FROM parcel WHERE order_id=?', o.id), db.all('SELECT kind,label,reference FROM merchant WHERE entity=? AND state=\'active\' AND kind<>\'cash\'', o.entity)])
-  const asks = (await db.all(`SELECT state,updated at,json_extract(data,'$.note') note FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map(x => ({ state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note) }))
+  const asks = (await db.all(`SELECT state,updated at,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map(x => ({ state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note), answer: x.answer }))
   const mine = await db.all("SELECT subject,state,data FROM doc WHERE entity=? AND kind='review' AND id IN (SELECT value FROM json_each(?))", o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))
   const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
   return { sets: ((g.sets ?? []) as string[][]).map(x => x.map(called)), gift: g.message || g.recipient || g.wrap ? { recipient: g.recipient ?? '', wrap: !!g.wrap } : null,
     // The sender learns that an address arrived, never what it is.
     gift_code: g.ask_address && o.state === 'open' ? await giftCode(env, o) : null, gift_address: g.ask_address ? (g.address ? 'given' : 'waiting') : null, movable: o.state === 'open' && o.fulfil === 'delivery' && !g.ask_address && !parcels.some(p => p.state !== 'cancelled'),
     number: o.number, market: o.market, seller: o.seller, store: o.store, state: o.state, pay: o.pay, fulfil: o.fulfil, total: o.total, tax: o.tax, fee: o.fee, currency: o.currency, day: o.day, expires: o.expires, promise: g.promise, ready: !!o.ready_at, pickup: o.fulfil === 'pickup' && o.ready_at && o.pay === 'paid' && o.state === 'open' ? await pickupCode(env, o.id) : null,
-    lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, asks, routes: o.pay === 'paid' ? [] : pays, credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))) }
+    lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, asks, answered: await answeredAt(db, o.entity, o.customer), routes: o.pay === 'paid' ? [] : pays, credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))) }
 }
 /** Opens one delivery gift. It names the order and proves itself, so nothing extra is stored. */
 const giftCode = async (env: Env, o: Row) => `${o.market}-${o.number}-${(await mac(env, 'gift', o.id)).slice(0, 12).toUpperCase()}`
@@ -211,6 +211,8 @@ export async function review(env: Env, raw: any, ip: string, now: number) {
   return { state: 'review' }
 }
 const asked = "kind='care' AND json_extract(data,'$.topic')='Customer: return' AND json_extract(data,'$.order')=?"
+/** When the store last answered this customer, so that the shop can say so once. The words stay on the page that shows them. */
+const answeredAt = async (db: Db, entity: string, customer: string | null): Promise<number | null> => customer ? (await db.one("SELECT max(r.at) at FROM doc d JOIN doc_rev r ON r.id=d.id AND r.note='answered' WHERE d.entity=? AND d.kind='care' AND json_extract(d.data,'$.customer')=? AND json_extract(d.data,'$.answer')<>''", entity, customer))?.at ?? null : null
 /** A buyer asks to send something back. It reaches the care inbox of the store that sold it. A person decides; no goods or money move here. */
 /** A skin reaction stays with the store, also when the customer keeps the bottle. */
 const reacted = (note: string) => /ml\. (sealed|opened)\. reaction(\.|$)/.test(note)
@@ -309,7 +311,7 @@ export async function profile(env: Env, raw: any, now: number) {
     db.all('SELECT id,value,state,expires FROM benefit WHERE entity=? AND customer=? ORDER BY expires DESC LIMIT 20', u.entity, u.id),
     db.all('SELECT purpose,channel,state,at,max(seq) seq FROM consent WHERE customer=? GROUP BY purpose,channel', u.id),
     db.all("SELECT w.scent,w.note,w.remind_at,c.name,c.slug FROM wear_note w JOIN scent c ON c.id=w.scent WHERE w.customer=? AND w.state='saved' ORDER BY c.name", u.id),
-    db.all("SELECT json_extract(data,'$.topic') topic,state,updated at FROM doc WHERE entity=? AND kind='care' AND json_extract(data,'$.customer')=? AND (json_extract(data,'$.topic') LIKE 'Customer: %' OR json_extract(data,'$.topic')='Erasure request') ORDER BY updated DESC LIMIT 20", u.entity, u.id)])
+    db.all("SELECT json_extract(data,'$.topic') topic,state,updated at,COALESCE(json_extract(data,'$.answer'),'') answer FROM doc WHERE entity=? AND kind='care' AND json_extract(data,'$.customer')=? AND (json_extract(data,'$.topic') LIKE 'Customer: %' OR json_extract(data,'$.topic')='Erasure request') ORDER BY updated DESC LIMIT 20", u.entity, u.id)])
   // The next points to lapse: oldest earned first, after everything already used.
   const days = Number((await db.one("SELECT value FROM setting WHERE entity=? AND key='points_days'", u.entity))?.value ?? 0); let next: Row | null = null
   if (days) { let gone = -sums.reduce((a, x) => a + x.used, 0); for (const p of await db.all("SELECT delta,at FROM points WHERE entity=? AND customer=? AND delta>0 ORDER BY at,seq", u.entity, u.id)) { if (gone >= p.delta) { gone -= p.delta; continue } next = { n: p.delta - gone, at: p.at + days * DAY }; break } }
@@ -318,6 +320,6 @@ export async function profile(env: Env, raw: any, now: number) {
     name: i.name ?? u.name, seller: e.name, market: e.market, contact_kind: u.contact_kind, points: sums.reduce((a, x) => a + x.n, 0),
     wallet: { pending: per ? open.reduce((a, o) => a + Math.floor(o.total / per), 0) : 0, earned: sum('earned'), spent: sum('spent'), reversed: sum('reversed'), expired: sum('expired'), next, entries },
     credits: await Promise.all(credits.map(async b => ({ value: b.value, expires: b.expires, state: b.state === 'granted' && b.expires <= now ? 'expired' : b.state, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))),
-    consents: consents.map(({ seq: _seq, ...c }) => c), saved, requests, requested: i.action === 'erase'
+    consents: consents.map(({ seq: _seq, ...c }) => c), saved, requests, answered: await answeredAt(db, u.entity, u.id), requested: i.action === 'erase'
   }
 }
