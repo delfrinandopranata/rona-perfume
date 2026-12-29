@@ -333,6 +333,16 @@ export const storeViews: Record<string, View> = {
       return { items: rows.map(r => ({ ...r, codes: JSON.parse(r.codes) })) }
     }
   },
+  /** How often the drawers of each till held what they should when they were counted. An amount that finance corrected later stays, because the count itself was off. No cashier is named here. */
+  tillgaps: {
+    roles: shiftRoles, async run(c, p) {
+      const days = [30, 60, 90].includes(+(p.days ?? 30)) ? +(p.days ?? 30) : 30, f = within(c, shiftRoles, 's.location')
+      const items = await c.db.all(`SELECT t.id,t.name till,n.name store,x.shifts,x.over,x.over_sum,x.short,x.short_sum FROM (SELECT s.till,count(*) shifts,sum(s.counted>s.expected) over,sum(max(s.counted-s.expected,0)) over_sum,sum(s.counted<s.expected) short,sum(max(s.expected-s.counted,0)) short_sum
+        FROM shift s INDEXED BY shift_recent WHERE s.entity=?1 AND s.opened>?2 AND s.state<>'open' AND ${f.sql.replace('?', '?3')} GROUP BY 1) x JOIN till t ON t.id=x.till JOIN location n ON n.id=t.location ORDER BY x.short_sum DESC,x.over_sum DESC,n.name,t.name,t.id`, c.entity, c.now - days * DAY, f.arg)
+      const sum = (k: string) => items.reduce((a, r) => a + r[k], 0)
+      return { currency: c.actor.currency, days, items, total: Object.fromEntries(['shifts', 'over', 'over_sum', 'short', 'short_sum'].map(k => [k, sum(k)])) }
+    }
+  },
   shifts: {
     roles: shiftRoles, async run(c, p) {
       // Unsealed shifts are always here. Of the sealed ones the newest come first, and older ones on request.
