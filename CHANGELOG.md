@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Performance shows when each store is busiest: till receipts by day of the week and hour, over the last eight weeks.
 - "What to buy" first names the stores that will run short of goods the warehouse still has. One press opens the shipment with the quantities filled in.
 - A scent page shows the other scents that the customer opened in this visit. The list stays in that browser tab and goes when it closes.
 - A refill record can name the order of the bottle's owner. When the liquid is recalled, the recall shows the bottle, the store and the day, with a link to that order.
