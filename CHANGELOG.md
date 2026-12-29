@@ -6,12 +6,13 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The search of the collection understands what somebody does not want, as in "floral without jasmine" or "not too strong". It says what it left out, and that this goes by the description, not by the ingredients.
+- Each store has a daily checklist for opening and closing. A manager writes the tasks, the team ticks them off, and the manager sees what was left undone in the last two weeks.
 - A customer can take a product out of the bag and keep it for later on their device, and move it back with one press.
 - Payments ahead shows the usual running costs, such as rent and salaries, of the last three full months, about what they come to in the next eight weeks, and what is left in the bank after them.
 - The shop has a help page: how an order arrives, with the price and the days of each approved delivery, the stores, orders and returns, and the common questions that belong to every perfume.
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page. An answered question becomes one with a tap, with its words filled in.
 - Performance shows what became of the orders of the web shop, by store and by pickup or delivery: how many were paid and how soon, and how many ran out or were cancelled before payment, with the amount.
-- The search of the collection understands what somebody does not want, as in "floral without jasmine" or "not too strong". It says what it left out, and that this goes by the description, not by the ingredients.
 - Care and managers see what visitors ask about each perfume before they buy, how many still wait, the newest questions, and which perfumes have no common question yet.
 - Finance sees which products have a price but can't be sold because no tax rule covers their tax class, for example after a typing mistake. The tax rules page names them and says what to do.
 - Finance and owners see how many weeks the stock of each product lasts at the present pace, the money in goods beyond three months of sales, and which of those products are still on order.

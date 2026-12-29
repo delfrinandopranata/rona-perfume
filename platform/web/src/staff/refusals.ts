@@ -5,6 +5,8 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
   PLACE_BUSY: ['Masih ada yang terbuka di lokasi ini. Selesaikan dulu.', 'Masih ada yang terbuka di lokasi ini. Selesaikan dahulu.', 'Something is still open at this location. Finish it first.'],
   IN_STOCK: ['Produk ini masih ada di toko, jadi bisa dijual.', 'Produk ini masih ada di kedai, jadi boleh dijual.', 'The store still has this product, so it can be sold.'],
+  CHORE_GONE: ['Tugas ini sudah dihapus dari daftar.', 'Tugas ini sudah dibuang daripada senarai.', 'This task has been taken off the list.'],
+  CHORE_MANY: ['Daftar ini sudah berisi 30 tugas. Hapus satu dulu.', 'Senarai ini sudah ada 30 tugas. Buang satu dahulu.', 'This list has 30 tasks already. Remove one first.'],
   NOTE_GONE: ['Catatan ini sudah dihapus.', 'Nota ini sudah dibuang.', 'This note has been removed already.'],
   NOTE_DAY: ['Pilih hari ini atau hari lain dalam 60 hari ke depan.', 'Pilih hari ini atau hari lain dalam 60 hari akan datang.', 'Choose today or a day within the next 60 days.'],
   NOTE_MANY: ['Sudah ada 10 catatan di sini. Hapus satu dulu.', 'Sudah ada 10 nota di sini. Buang satu dahulu.', 'There are 10 notes here already. Remove one first.'],

@@ -9,6 +9,7 @@ import { earned, sold } from './channel-views.ts'
 import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
+import { LOOK, before, crew, leads } from './commands/chores.ts'
 
 type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -95,6 +96,17 @@ export const storeViews: Record<string, View> = {
     const at = within(c, all, 'n.location'), mine = c.places('owner', 'manager'), own = within(c, ['owner', 'manager'], 'id')
     const items = await c.db.all(`SELECT n.id,n.location,l.name store,n.text,n.until,n.at,s.name author FROM team_note n INDEXED BY team_note_until JOIN staff s ON s.id=n.staff LEFT JOIN location l ON l.id=n.location WHERE n.entity=?1 AND n.until>=?2 AND (n.location IS NULL OR ${at.sql.replace('?', '?3')}) ORDER BY n.at DESC,n.id`, c.entity, marketDay(c), at.arg)
     return { items: items.map(n => ({ ...n, mine: mine === null || !!n.location && mine.includes(n.location) })), everyone: mine === null, places: mine?.length === 0 ? [] : await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${own.sql} ORDER BY name,id`, c.entity, own.arg) }
+  } },
+  /** The checklist of one store for today, and for those who lead it what was left on the days before. Without a place it is the first one the person works in. */
+  chores: { roles: crew, async run(c, p) {
+    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [], items: [], past: [] }
+    const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = before(today, LOOK)
+    const [all, ticks] = await Promise.all([
+      c.db.all('SELECT id,part,task,since,ended FROM chore INDEXED BY chore_place WHERE entity=? AND location=? AND (ended IS NULL OR ended>?) ORDER BY at,id', c.entity, on.id, first),
+      c.db.all('SELECT k.day,k.chore,k.at,s.name FROM chore_tick k JOIN staff s ON s.id=k.staff WHERE k.entity=? AND k.location=? AND k.day>=?', c.entity, on.id, leading ? first : today)])
+    const did = new Map(ticks.map(k => [k.day + k.chore, k])), past = !leading ? [] : Array.from({ length: LOOK }, (_, n) => before(today, n + 1)).flatMap(day => { const due = all.filter(h => h.since <= day && (!h.ended || h.ended > day)), left = due.filter(h => !did.has(day + h.id)); return due.length ? [{ day, due: due.length, left: left.map(h => ({ part: h.part, task: h.task })) }] : [] })
+    return { at: on.id, tz: on.tz, day: today, leading, places: places.map(({ id, name }) => ({ id, name })), items: all.filter(h => !h.ended).map(h => { const k = did.get(today + h.id); return { id: h.id, part: h.part, task: h.task, done: k ? { at: k.at, by: k.name } : null } }), past }
   } },
   goals: { roles: goalRoles, async run(c, p) {
     const today = marketDay(c), ym = isMonth(p.ym) ? p.ym! : today.slice(0, 7), days = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), at = within(c, goalRoles, 'l.id')
