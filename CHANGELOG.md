@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Performance shows which scents customers buy together in the chosen dates, and how often.
 - A sheet of suppliers becomes supplier drafts, up to 200 at once, with their house, contact, channels and end date. A buyer completes them and a second person approves each one as before. Until now the sheet was only checked, and every supplier had to be typed in again.
 - Performance shows when each store is busiest: till receipts by day of the week and hour, over the last eight weeks.
 - The Consignment page lists the supplier's goods that are still here, where they are and the last day to send them back. Store managers and the warehouse see on the start page when that day is less than two weeks away.
