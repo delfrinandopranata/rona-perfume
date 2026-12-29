@@ -57,5 +57,22 @@ export const words: Pack = {
   'sb.coming': ['Botol dipesan', 'Botol ditempah', 'Bottle on order'],
   'sb.open': ['Kredit masih berlaku', 'Kredit masih sah', 'Credit still open'],
   'sb.lapsed': ['Kredit hangus', 'Kredit luput', 'Credit lapsed'],
-  'sb.back': ['Botol kembali', 'Botol dipulangkan', 'Bottle came back']
+  'sb.back': ['Botol kembali', 'Botol dipulangkan', 'Bottle came back'],
+  'nc.title': ['Lama tidak dihitung', 'Lama tidak dikira', 'Not counted lately'],
+  'nc.what': ['Barang siap jual yang belum dihitung selama waktu ini. Barang yang baru pertama kali masuk ke tempat itu tidak ikut, karena dihitung saat diterima.', 'Barang sedia dijual yang belum dikira sepanjang tempoh ini. Barang yang baru pertama kali masuk ke tempat itu tidak termasuk, kerana dikira semasa diterima.', 'Goods ready to sell that nobody counted in this time. Goods that came to a place for the first time in these days are left out, because they were counted on arrival.'],
+  'nc.days': ['Tidak dihitung selama', 'Tidak dikira selama', 'Not counted for'],
+  'nc.empty': ['Tidak ada barang siap jual.', 'Tiada barang sedia dijual.', 'There are no goods ready to sell.'],
+  'nc.places': ['Menurut tempat', 'Mengikut tempat', 'By place'],
+  'nc.late': ['Perlu dihitung', 'Perlu dikira', 'To be counted'],
+  'nc.done': ['Lot sudah dihitung', 'Lot sudah dikira', 'Lots counted'],
+  'nc.of': ['{n} dari {all}', '{n} daripada {all}', '{n} of {all}'],
+  'nc.exact': ['Hitungan tepat', 'Kiraan tepat', 'Exact counts'],
+  'nc.short': ['Unit kurang', 'Unit kurang', 'Units short'],
+  'nc.over': ['Unit lebih', 'Unit lebih', 'Units over'],
+  'nc.list': ['Hitung ini dulu', 'Kira ini dahulu', 'Count these first'],
+  'nc.last': ['Terakhir dihitung', 'Terakhir dikira', 'Last counted'],
+  'nc.never': ['Belum pernah', 'Belum pernah', 'Never'],
+  'nc.came': ['Di sini sejak', 'Di sini sejak', 'Here since'],
+  'nc.none': ['Semua barang sudah dihitung dalam waktu ini.', 'Semua barang sudah dikira dalam tempoh ini.', 'Everything was counted in this time.'],
+  'nc.more': ['Masih ada {n} lot lain.', 'Masih ada {n} lot lain.', '{n} more lots are not shown.']
 }
