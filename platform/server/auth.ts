@@ -151,7 +151,8 @@ define({
     roles: ['owner'], wide: true, step: true, input: { id, grants: grantShape, reason: s() },
     async run(c, i) {
       await c.db.must('STAFF', 'SELECT 1 FROM staff WHERE id=? AND entity=?', i.id, c.entity)
-      for (const g of i.grants) if (g.location !== '*') await c.location(g.location)
+      // Access to a store that closed can stay, for its old orders, but nobody gets it anew.
+      const had = new Set((await c.db.all('SELECT location FROM staff_grant WHERE staff=?', i.id)).map(g => g.location)); for (const g of i.grants) if (g.location !== '*' && !had.has(g.location)) await c.location(g.location)
       c.add('DELETE FROM staff_grant WHERE staff=?', i.id)
       for (const g of i.grants) c.add('INSERT INTO staff_grant(staff,role,location) VALUES(?,?,?)', i.id, g.role, g.location)
       anOwner(c); return { id: i.id }

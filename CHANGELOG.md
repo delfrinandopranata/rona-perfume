@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- An owner or admin can close a store or warehouse once nothing is left open there, and open it again. The screen lists what still has to be finished.
+- The link between a store and a warehouse can be ended.
 - Units typed by mistake on receipt can be taken out again before the lot is released, once a second person agrees. The purchase order waits for them again, and the debt to the supplier goes down.
 - A set that waits says which of its parts is not released.
 - The start page and the visit schedule show refill times whose approval has ended or was stopped.
@@ -31,6 +33,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Holding a lot of vials also stops the sets made with it, and such a set can only be released once all its parts are.
 - When the date of a vial lot is put right to an earlier day, the sets made with it end on that day too.
 - Goods of Rona's own brand that came on a purchase order can go back to the maker, which lowers what is owed.
+- A closed store or warehouse no longer appears in the choices of staff, and orders of a closed store can still be refunded.
 
 ## [0.32.0] - 2026-12-29
 

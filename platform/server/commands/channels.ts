@@ -135,7 +135,7 @@ define({
     roles: ['channels', 'owner'], wide: true, step: true, input: { id, to: oneOf('disabled', 'fixture', 'read', 'shadow', 'limited', 'monitored', 'paused'), ops: opt(list(oneOf(...operations), 10), []), reason: s() },
     dual: (_c, i) => ['limited', 'monitored'].includes(i.to) ? ['owner'] : null,
     async run(c, i) {
-      const x = await connection(c, i.id); c.revision = x.version + 1
+      const x = await connection(c, i.id); c.revision = x.version + 1; if (i.to !== 'disabled') await c.location(x.location)
       if (liveModes.includes(i.to)) {
         transport(x.provider, c, c.actor.market as 'ID' | 'MY'); const t = await c.db.one("SELECT data FROM doc WHERE entity=? AND kind='contract' AND state='approved' AND expires>? AND json_extract(data,'$.provider')=? AND json_extract(data,'$.market')=?", c.entity, c.now, x.provider, c.actor.market)
         need(t, 'CONTRACT_EVIDENCE'); need(x.grant_state === 'verified' && x.grant_expires > c.now && x.tested, 'GRANT')

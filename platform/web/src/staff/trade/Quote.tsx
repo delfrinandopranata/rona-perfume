@@ -38,7 +38,7 @@ export default function Quote({ params }: { params: Params }) {
 function pasted(body: string, skus: Row[]) { return body.split('\n').filter(l => l.trim()).map(l => { const [code = '', qty = '', ...rest] = l.split(/\t|;/), k = skus.find(s => s.code.toLowerCase() === code.trim().toLowerCase()); return { sku: k?.id ?? code.trim(), qty: Number(qty.trim()), address: rest.join(' ').trim() } }) }
 function EditQuote({ id, skus, accounts, locations, after }: { id: string; skus: { value: string; label: string }[]; accounts: Row[]; locations: Row[]; after: () => void }) {
   const d = useView('doc', { id }); if (!d.data) return null
-  return <QuoteForm look="plain" label={t('rc.edit')} record={d.data} skus={skus} picks={{ account: accounts.map(a => ({ value: a.id, label: a.legal_name })), location: locations.map(l => ({ value: l.id, label: l.name })) }} after={() => { d.reload(); after() }} />
+  return <QuoteForm look="plain" label={t('rc.edit')} record={d.data} skus={skus} picks={{ account: accounts.map(a => ({ value: a.id, label: a.legal_name })), location: locations.filter(l => l.state === 'active').map(l => ({ value: l.id, label: l.name })) }} after={() => { d.reload(); after() }} />
 }
 export function Parcels({ rows, place, after, showQuote }: { rows: Row[]; place: (id: string) => string; after: () => void; showQuote?: boolean }) {
   useLang(); const me = useMe(), days = { keep_days: whole(1, 90) }, stopped = (p: Row) => p.state === 'reserved' && p.lot_state !== 'released', why = (p: Row) => stopped(p) ? t('tr.lot.stopped', { lot: p.lot_code }) : p.problem && p.state !== 'purged' ? has('tr.problem.' + p.problem) ? t('tr.problem.' + p.problem) : p.problem : ''

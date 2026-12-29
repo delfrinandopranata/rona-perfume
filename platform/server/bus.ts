@@ -23,7 +23,8 @@ export class Ctx {
   covers(want: Role[], base: Role[]) { const p = this.places(...want), b = this.places(...base); return p === null || (b !== null && b.every(x => p.includes(x))) }
   at(location: string, ...want: Role[]) { const p = this.places(...want); need(p === null || p.includes(location), 'LOCATION', 403) }
   async location(id: string) { return this.db.must('LOCATION', "SELECT * FROM location WHERE id=? AND entity=? AND state='active'", id, this.entity) }
-  async day(location: string, at = this.now) { return localDay((await this.location(location)).tz, at) }
+  /** The business day there. A store that closed still has one, because its old orders can be refunded. */
+  async day(location: string, at = this.now) { return localDay((await this.db.must('LOCATION', 'SELECT tz FROM location WHERE id=? AND entity=?', location, this.entity)).tz, at) }
   /** Allocate the next document number inside the batch and read it back with number(). */
   number(kind: string) { return this.add('INSERT INTO counter(entity,kind,n) VALUES(?,?,1) ON CONFLICT(entity,kind) DO UPDATE SET n=n+1', this.entity, kind) }
 }
