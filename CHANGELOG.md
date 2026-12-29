@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-29
+
 ### Added
 
 - When a product runs short at the till, the line names the other stores that hold the rest, so the cashier can send the customer there.
