@@ -162,11 +162,11 @@ Measured on 2026-12-25 with `node platform/tools/archive.ts proof 50000 200000` 
 An owner or finance sets the number of days under Organisation, Rules, "Days until personal data is removed". Nothing is removed until then. Take the number from the privacy policy, which has to say the same.
 
 1. Set the days: at least 30. 0 turns the rule off again.
-2. Every sweep then removes up to 40 orders' worth of names, addresses and gift messages, 40 guest names and 40 unused customer profiles for each company. The order, its amounts and its receipt stay.
-3. These stay: orders that are open, on hold, on their way or coming back, and profiles with points, a credit, a permission, an open question or a newer order.
+2. Every sweep then removes up to 40 orders' worth of names, addresses and gift messages, 40 guest names, the words of 40 closed care requests and 40 unused customer profiles for each company. The order, its amounts and its receipt stay.
+3. These stay: orders that are open, on hold, on their way or coming back, profiles with points, a credit, a permission, an open question or a newer order, and requests that are open or about a skin reaction.
 4. The audit shows "Old personal data removed" with the counts. What was removed can't be brought back, and a recall can no longer reach that customer.
 
-Not covered: the words of closed care requests, personal labels and reviews. Erasing one customer's data covers those. A recovery copy made earlier still holds what was removed since.
+Not covered: the words about a skin reaction, personal labels and reviews. Erasing one customer's data covers those. A recovery copy made earlier still holds what was removed since.
 
 ## Starting a real company
 
