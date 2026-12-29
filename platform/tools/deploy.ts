@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { cli, version as number } from '../../tools/cli.ts'
 import { secret } from '../server/core.ts'
-import { cloud, refuse, release, wranglerEnv } from './cloud.ts'
+import { cloud, probeEnv, refuse, release, wranglerEnv } from './cloud.ts'
 import { parse } from './gate.ts'
 import { invite } from './owner.ts'
 import { quote, syntheticSql } from './synthetic.ts'
@@ -16,7 +16,7 @@ cli({
 })
 const platform = join(import.meta.dirname, '..'), root = join(platform, '..'), proof = join(root, 'proof'), config = join(platform, 'wrangler.jsonc'), name = 'rona-synthetic', site = 'rona'
 const say = (s: string) => console.log(s)
-const wrangler = (args: string[], input?: string) => execFileSync('npx', ['wrangler', ...args], { cwd: platform, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], env: wranglerEnv(process.env) as NodeJS.ProcessEnv, maxBuffer: 64e6 })
+const wrangler = (args: string[], input?: string, env = wranglerEnv(process.env)) => execFileSync('npx', ['wrangler', ...args], { cwd: platform, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], env: env as NodeJS.ProcessEnv, maxBuffer: 64e6 })
 const failure = (f: () => string) => { try { f(); return null } catch (e: any) { return String(e.stdout) + String(e.stderr) } }
 const no = refuse(process.env); if (no) { say('✗ ' + no); process.exit(1) }
 mkdirSync(proof, { recursive: true })
@@ -28,7 +28,7 @@ if (!there(site) && there(name)) { say(`✗ Rename the Worker ${name} to ${site}
 // 1. The Free plan refuses a CPU limit. A paid plan accepts it, and then nothing else happens.
 const probe = join(proof, 'probe.jsonc'); writeFileSync(join(proof, 'probe.js'), 'export default { fetch() { return new Response(null, { status: 503 }) } }')
 writeFileSync(probe, JSON.stringify({ name: name + '-probe', main: 'probe.js', compatibility_date: '2026-12-01', workers_dev: false, preview_urls: false, limits: { cpu_ms: 50 } }))
-const refused = failure(() => wrangler(['deploy', '-c', probe]))
+const refused = failure(() => wrangler(['deploy', '-c', probe], undefined, probeEnv(process.env)))
 if (!refused) { wrangler(['delete', '-c', probe, '--force']); say('✗ This account is on a paid Workers plan. Nothing was deployed.'); process.exit(1) }
 if (!/100328|not supported for the Free plan/i.test(refused)) { say('✗ The plan could not be proven:\n' + refused.slice(-600)); process.exit(1) }
 writeFileSync(join(proof, 'cloudflare-plan.json'), JSON.stringify({ workers_plan: 'free', checked_at: new Date().toISOString(), how: 'CPU limit refused with error 100328' })); say('✓ Workers Free confirmed')

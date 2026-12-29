@@ -9,3 +9,5 @@ export const cloud = (env: Vars) => env.WORKERS_CI === '1'
 export const refuse = (env: Vars) => cloud(env) && env.WORKERS_CI_BRANCH !== RELEASE ? `Only ${RELEASE} is published, not ${env.WORKERS_CI_BRANCH ?? 'an unnamed branch'}.` : null
 /** The environment for Wrangler. The build machine sets a name that wins over every configuration file. With it the test of the plan would go to the live Worker, and be deleted there on a paid plan, so it is taken out. */
 export const wranglerEnv = (env: Vars): Vars => { const { WRANGLER_CI_OVERRIDE_NAME: _, ...rest } = env; return { ...rest, WRANGLER_SEND_METRICS: 'false', CI: '1' } }
+/** For the test of the plan alone. The build machine lets Wrangler deploy to the connected Worker only, and the test uses a Worker that does not exist. Every other call keeps that check. */
+export const probeEnv = (env: Vars): Vars => { const { WRANGLER_CI_MATCH_TAG: _, ...rest } = wranglerEnv(env); return rest }
