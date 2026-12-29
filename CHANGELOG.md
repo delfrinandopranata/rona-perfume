@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Performance shows which scents customers buy together in the chosen dates, and how often.
 - Performance shows when each store is busiest: till receipts by day of the week and hour, over the last eight weeks.
 - The Consignment page lists the supplier's goods that are still here, where they are and the last day to send them back. Store managers and the warehouse see on the start page when that day is less than two weeks away.
 - Finance opens a settlement with a supplier, or what is owed now, and sees which bottles it pays for. The list downloads as a file for the supplier and names no customer.
