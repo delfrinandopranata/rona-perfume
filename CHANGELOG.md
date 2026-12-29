@@ -16,6 +16,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A customer can take a return request back while the store has not started on it, and ask again later. A request about a skin reaction stays with the store.
 - A customer can correct the delivery address of their order with their order key until the parcel is packed. Staff see when an address changed, so an older label is not used.
 - Performance shows how store visits went: the places offered, the guests who came, stayed away or cancelled, and the places left empty, by store and by hour.
+- Samples and testers lists the scents a store sells that nobody can smell there, and opens a tester from the list. It says so when that takes the last bottle.
 
 ### Fixed
 
