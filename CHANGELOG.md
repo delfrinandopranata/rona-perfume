@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Payments ahead shows the usual running costs, such as rent and salaries, of the last three full months, about what they come to in the next eight weeks, and what is left in the bank after them.
 - The shop has a help page: how an order arrives, with the price and the days of each approved delivery, the stores, orders and returns, and the common questions that belong to every perfume.
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page. An answered question becomes one with a tap, with its words filled in.
 - Performance shows what became of the orders of the web shop, by store and by pickup or delivery: how many were paid and how soon, and how many ran out or were cancelled before payment, with the amount.
