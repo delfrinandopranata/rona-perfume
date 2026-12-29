@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-29
+
 ### Added
 
 - The shop has a help page: how an order arrives, with the price and the days of each approved delivery, the stores, orders and returns, and the common questions that belong to every perfume.
