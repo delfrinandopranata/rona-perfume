@@ -62,3 +62,12 @@ for (const [market, lang, width, title, short] of [['ID', '0', 390, 'Pembayaran 
   const [file] = await Promise.all([p.waitForEvent('download'), p.locator('main button').filter({ hasText: /CSV|Unduh|Muat|Download/i }).first().click()]), rows = readFileSync(await file.path(), 'utf8').replace(/^\uFEFF/, '').trim().split('\r\n').map(l => l.slice(1, -1).split('","')); assert.equal(rows.length, 10); assert.equal(Number(rows.at(-1)[3]) * (market === 'MY' ? 100 : 1), -7 * k)
   assert.doesNotMatch(await p.locator('main').innerText(), /\b(wk|of|ow|pf|nav)\.[a-z]+/); await fits(p, `cash-${market}-${lang}-${width}`); assert.deepEqual(trouble, []); await c.close()
 })
+
+for (const [market, lang, width, title, dearer] of [['ID', '0', 390, 'Perubahan biaya beli', 'Lebih mahal'], ['MY', '1', 390, 'Perubahan kos belian', 'Lebih mahal'], ['ID', '2', 1280, 'Cost changes', 'Dearer']]) test(`${market} ${lang} ${width}: products that got dearer or cheaper to buy`, async () => {
+  const c = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 800 }, bypassCSP: true, deviceScaleFactor: 2 }); await c.addInitScript(l => localStorage.setItem('rona.lang', l), lang)
+  const p = await c.newPage(); p.setDefaultTimeout(12000); p.on('pageerror', e => trouble.push(e.message)); const k = market === 'ID' ? 1000 : 10
+  // Made up. What the server says is tested in costs.test.ts.
+  await p.route('**/api/v1/staff/costs*', r => r.fulfill({ json: { currency: market === 'ID' ? 'IDR' : 'MYR', up: 1, down: 1, extra: 1100 * k, items: [{ id: 's1', name: 'Example Amber', kind: 'partner', volume_ul: 50000, supplier: 'Example House Supply', cost: 250 * k, before: 200 * k, rise: 2500, since: day(-20), units: 30, extra: 1500 * k, price: 500 * k, next: { cost: 260 * k, order: 'PO-000014' } }, { id: 's2', name: 'Example Citrus', kind: 'partner', volume_ul: 100000, supplier: null, cost: 90 * k, before: 100 * k, rise: -1000, since: day(-9), units: 40, extra: -400 * k, price: null, next: null }] } }))
+  await p.goto(`${base}/__dev/login?as=buyer&market=${market}&to=${encodeURIComponent('/staff/partners?part=costs')}`); await p.getByText('Example Amber').first().waitFor(); await p.getByText(dearer, { exact: true }).first().waitFor(); assert.ok(await p.getByText(title, { exact: true }).count() >= 1); assert.ok(await p.getByText('+25%').count() >= 1)
+  assert.doesNotMatch(await p.locator('main').innerText(), /\b(cc|of|pt|hs|nav)\.[a-z]+/); await fits(p, `costs-${market}-${lang}-${width}`); assert.deepEqual(trouble, []); await c.close()
+})
