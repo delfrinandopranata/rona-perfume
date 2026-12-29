@@ -15,6 +15,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page.
 - Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
 - Each store has a daily checklist for opening and closing. A manager writes the tasks, the team ticks them off, and the manager sees what was left undone in the last two weeks.
+- The team counts the people who walk into a store with one tap each. Owners and managers see for each day and hour of the last four weeks how many of them bought something.
 
 ## [0.50.0] - 2026-12-29
 

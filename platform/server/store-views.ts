@@ -10,6 +10,7 @@ import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads } from './commands/chores.ts'
+import { HOUR, doors } from './commands/footfall.ts'
 
 type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -107,6 +108,17 @@ export const storeViews: Record<string, View> = {
       c.db.all('SELECT k.day,k.chore,k.at,s.name FROM chore_tick k JOIN staff s ON s.id=k.staff WHERE k.entity=? AND k.location=? AND k.day>=?', c.entity, on.id, leading ? first : today)])
     const did = new Map(ticks.map(k => [k.day + k.chore, k])), past = !leading ? [] : Array.from({ length: LOOK }, (_, n) => before(today, n + 1)).flatMap(day => { const due = all.filter(h => h.since <= day && (!h.ended || h.ended > day)), left = due.filter(h => !did.has(day + h.id)); return due.length ? [{ day, due: due.length, left: left.map(h => ({ part: h.part, task: h.task })) }] : [] })
     return { at: on.id, tz: on.tz, day: today, leading, places: places.map(({ id, name }) => ({ id, name })), items: all.filter(h => !h.ended).map(h => { const k = did.get(today + h.id); return { id: h.id, part: h.part, task: h.task, done: k ? { at: k.at, by: k.name } : null } }), past }
+  } },
+  /** Visitors of one store today, and for those who lead it how many bought in the last four weeks. Receipts count only in hours in which visitors were counted, so a morning without a count does not make the share look better. */
+  footfall: { roles: doors, async run(c, p) {
+    const at = within(c, doors, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND kind='store' AND ${at.sql} ORDER BY name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [], hours: [] }
+    const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), off = Math.round((Date.parse(new Date(c.now).toLocaleString('sv-SE', { timeZone: on.tz }).replace(' ', 'T') + 'Z') - c.now) / HOUR), start = Date.parse(today) / HOUR - off, first = leading ? start - 27 * 24 : start
+    const [seen, sold] = await Promise.all([
+      c.db.all('SELECT hour,n FROM footfall WHERE entity=? AND location=? AND hour>=? AND n>0 ORDER BY hour', c.entity, on.id, first),
+      leading ? c.db.all("SELECT o.at/3600000 hour,count(*) n FROM orders o INDEXED BY orders_day WHERE o.entity=? AND o.day>=? AND o.location=? AND o.origin='pos' AND EXISTS(SELECT 1 FROM order_line l WHERE l.order_id=o.id AND l.fulfilled>0) GROUP BY 1", c.entity, before(today, 28), on.id) : []])
+    const receipts = new Map(sold.map(r => [r.hour, r.n])), by = (key: (h: number) => string | number, name: string) => { const m = new Map<string | number, Row>(); for (const r of seen) { const k = key(r.hour), x = m.get(k) ?? { [name]: k, visitors: 0, receipts: 0 }; x.visitors += r.n; x.receipts += receipts.get(r.hour) ?? 0; m.set(k, x) } return [...m.values()] }
+    return { at: on.id, leading, from: start, places: places.map(({ id, name }) => ({ id, name })), hours: seen.filter(r => r.hour >= start), ...(leading ? { days: by(h => new Date((h + off) * HOUR).toISOString().slice(0, 10), 'day').reverse(), clock: by(h => (h + off) % 24, 'hour').sort((a, b) => a.hour - b.hour) } : {}) }
   } },
   goals: { roles: goalRoles, async run(c, p) {
     const today = marketDay(c), ym = isMonth(p.ym) ? p.ym! : today.slice(0, 7), days = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), at = within(c, goalRoles, 'l.id')
