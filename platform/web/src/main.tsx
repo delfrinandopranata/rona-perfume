@@ -1,3 +1,4 @@
+import './lib/storage.ts'
 import './style.css'
 import './words.ts'
 import { StrictMode, Suspense, lazy } from 'react'

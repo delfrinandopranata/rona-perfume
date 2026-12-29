@@ -55,6 +55,16 @@ test('R014 a returning visitor sees the shop\'s own message when the host refuse
   } finally { x.refuse.status = 0; await ctx.close() }
 })
 
+for (const [where, l, width] of [['id/id', 0, 390], ['my/ms', 1, 390], ['id/en', 2, 1440]] as const) test(`R011 a browser that blocks saved data can still order: ${where}`, { skip }, async () => {
+  const { ctx, page, wrong } = await visit(width), s = say(l), [c, lang] = where.split('/')
+  await page.addInitScript("for (const n of ['localStorage', 'sessionStorage']) Object.defineProperty(window, n, { configurable: true, get() { throw new DOMException('Access is denied for this document.', 'SecurityError') } })")
+  await page.goto(`${x.base}/${c}/${lang}/scent/pagi`); await ready(page); await page.locator('form button').first().click(); await page.locator('[data-said] a').click(); await page.waitForURL('**/bag')
+  await page.locator('main a[href$="/checkout"]').first().click(); await page.waitForURL('**/checkout'); const place = page.locator('main form button[type=submit]').last(); await place.filter({ hasNotText: s('see_sum') }).waitFor()
+  assert.equal(await page.getByRole('checkbox', { name: new RegExp(s('keep_o').slice(0, 20)) }).count(), 0, 'no promise that it cannot keep')
+  await place.click(); await page.locator('[data-key]').waitFor(); await page.getByText(s('keep_no')).waitFor(); assert.equal(await page.getByRole('button', { name: s('key_keep') }).count(), 0)
+  await sound(page, `${c}-${lang}-order-unsaved@${width}`); assert.deepEqual(wrong, []); await ctx.close()
+})
+
 // Each part has its own browser session, so they can run side by side.
 describe('storefront', { concurrency: 3 }, () => {
 for (const [where, l] of [['id/id', 0], ['id/en', 2], ['my/ms', 1]] as const) test(`every page is readable and accessible: ${where}`, { skip }, async () => {

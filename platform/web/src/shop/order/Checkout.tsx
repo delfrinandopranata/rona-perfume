@@ -17,6 +17,7 @@ import type { ContactKind, Lane, Quote } from '../lib/types.ts'
 import { EmptyBag } from './Bag.tsx'
 import { Faults, Head, Instead, Seasons, StorePick, kindName, sub } from '../parts.tsx'
 import { Thumb } from '../stage.tsx'
+import { remembers } from '../../lib/storage.ts'
 
 /** Something in the bag can no longer be had here. */
 const gone = (e: ApiError) => ['SHORT', 'NOT_AVAILABLE'].includes(e.code)
@@ -141,7 +142,7 @@ export function Checkout() {
           : out ? <Instead line={out} withdrawn={error!.code === 'NOT_AVAILABLE'} /> : error && <Notice tone={open ? 'warn' : 'bad'}>{open ? s('unknown') : explain(error)}</Notice>}
         {late && !open && <Notice tone="warn">{s('e_QUOTE_EXPIRED')}</Notice>}
         {changes.length > 0 && !open && <Notice tone="warn" title={s('changed_t')}><ul>{changes.map(c => <li key={c.sku}>{s('changed', { x: c.name || s('total'), a: money(c.from, currency), b: money(c.to, currency) })}</li>)}</ul></Notice>}
-        {quote && !error && <Check label={<>{s('keep_o')}. <span className="text-soft">{s('key_shared')}</span></>} checked={keep} disabled={locked} onChange={e => setKeep(e.target.checked)} />}
+        {remembers && quote && !error && <Check label={<>{s('keep_o')}. <span className="text-soft">{s('key_shared')}</span></>} checked={keep} disabled={locked} onChange={e => setKeep(e.target.checked)} />}
         {sent ? <Button type="submit" disabled className="min-h-13 text-base">{s('sent_wait')}</Button> : refused ? <Button look="plain" onClick={() => { const c = { ...typed, [refused]: '' }; setCodes(c); setUsed(c) }}>{s('code_off')}</Button> : !open && (late || !quote) && !busy ? <Button look="plain" onClick={() => price(false)}>{s('refresh')}</Button> : changes.length > 0 && !open ? <Button look="plain" onClick={() => { setRead(quote); setError(null) }}>{s('accept')}</Button>
           : <Button type="submit" busy={sending || busy} className="min-h-13 text-base">{sending ? s('placing') : quote ? s('place', { x: money(quote.total, currency) }) : s('place', { x: '' }).replace(/, *$/, '')}</Button>}
         <p className="text-sm text-soft">{s('place_note')}</p>{!locked && <Link href={to('bag')} className="inline-flex min-h-11 items-center justify-self-start font-bold text-wine underline underline-offset-4">{s('co_edit')}</Link>}
