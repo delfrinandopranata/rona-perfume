@@ -1,14 +1,15 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
 import { throttle } from './auth.ts'
-import { DAY, RANGE, Fail, dayIn, ground, many, unsettled } from './core.ts'
+import { DAY, RANGE, Fail, cut, dayIn, ground, many, unsettled } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
 import { stages } from './policy.ts'
+import { earned, sold } from './channel-views.ts'
 import { handled, leftOpen } from './today.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 
-type View = { roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
+type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
 const costRoles: Role[] = ['finance', 'owner', 'buyer', 'studio'], sellable = "('bottle','partner','vial','kit')"
 /** Outlet filter for a view's roles, as SQL plus its one JSON parameter. */
@@ -34,6 +35,21 @@ export const storeViews: Record<string, View> = {
     // Today still counts as a day to sell on.
     const left = ym > today.slice(0, 7) ? days : ym < today.slice(0, 7) ? 0 : days - +today.slice(8) + 1
     return { currency: c.actor.currency, ym, days, left, open: ym >= today.slice(0, 7), items }
+  } },
+  /** The orders of one month that carry a creator's code: the promotion with that code, or the name a marketplace gave the line. Only days of the agreement count, and what came back is taken off. */
+  'creator.sales': { wide: true, roles: ['marketing', 'owner'], async run(c, p) {
+    const d = await c.db.must('CREATOR', "SELECT id,data FROM doc WHERE id=? AND entity=? AND kind='creator'", p.id, c.entity), x = JSON.parse(d.data), code = String(x.affiliate ?? '').trim().toUpperCase(), ym = isMonth(p.ym) ? p.ym! : marketDay(c).slice(0, 7), base = { currency: c.actor.currency, ym, linked: !!code }
+    if (!code) return base
+    const from = x.starts > ym + '-01' ? x.starts : ym + '-01', to = x.expires < ym + '-31' ? x.expires : ym + '-31', cap = 1000
+    const [promos, others] = await Promise.all([
+      c.db.all("SELECT id FROM doc WHERE entity=? AND kind='promotion' AND upper(trim(json_extract(data,'$.code')))=?", c.entity, code),
+      c.db.all("SELECT DISTINCT json_extract(data,'$.creator') name FROM doc WHERE entity=?1 AND kind='creator' AND id<>?2 AND state NOT IN ('retired','rejected') AND upper(trim(json_extract(data,'$.affiliate')))=?3 AND json_extract(data,'$.starts')<=?5 AND json_extract(data,'$.expires')>=?4 ORDER BY 1 LIMIT 10", c.entity, d.id, code, x.starts, x.expires)])
+    const found = from > to ? [] : await c.db.all(`SELECT o.id,o.number,o.day,o.origin FROM orders o INDEXED BY orders_day WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND (EXISTS(SELECT 1 FROM ext_line e WHERE e.order_id=o.id AND upper(trim(e.attribution))=?4)
+      OR EXISTS(SELECT 1 FROM order_line l JOIN json_each(l.snapshot,'$.parts') e WHERE l.order_id=o.id AND json_extract(e.value,'$.id') IN (SELECT value FROM json_each(?5)))) AND EXISTS(SELECT 1 FROM order_line l WHERE l.order_id=o.id AND l.fulfilled>0) ORDER BY o.day DESC,o.at DESC LIMIT ${cap + 1}`, c.entity, from, to, code, JSON.stringify(promos.map(r => r.id)))
+    const { items: orders, more } = cut(found, cap), sums = new Map(orders.map((o): [string, Row] => [o.id, { ...o, units: 0, returned: 0, sales: 0 }]))
+    if (orders.length) for (const r of await c.db.all(sold + ' AND o.id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(orders.map(o => o.id)))) { const s = sums.get(r.order_id)!; s.units += r.fulfilled; s.returned += r.returned; s.sales += earned(r).sales }
+    const items = [...sums.values()], sum = (k: string) => items.reduce((a, r) => a + r[k], 0)
+    return { ...base, code, promotion: promos.length > 0, shared: others.map(r => r.name), orders: items.length, units: sum('units'), returned: sum('returned'), sales: sum('sales'), items, more }
   } },
   scent: {
     roles: all, async run(c, p) {

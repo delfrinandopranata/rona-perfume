@@ -258,7 +258,11 @@ define({
       const reviewed = k.reviewed.includes(i.to), who = reviewed || ['suspended', 'rejected', 'retired'].includes(i.to) ? [...new Set([...k.review, ...(reviewed ? [] : k.write)])] : k.write
       need(c.has(...who), 'FORBIDDEN', 403); need(!k.wide || c.wide(...who), 'COMPANY_ONLY', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
-      const data = JSON.parse(d.data), p = k.check?.(data, i.to); const at = await homeOf(c, d.kind, data); if (at !== undefined) c.at(at, ...who); need(d.kind !== 'training' || data.staff === c.actor.staff, 'OWN_PRACTICE', 403); need(!p, p!, 409)
+      const data = JSON.parse(d.data)
+      // Content whose rights were approved again may stay up, so nobody has to claim that it is gone.
+      const stays = d.kind === 'takedown' && i.to === 'closed' && !!d.subject && !!await c.db.one("SELECT 1 FROM doc WHERE id=? AND entity=? AND kind IN ('creator','media') AND state='approved' AND expires>?", d.subject, c.entity, c.now)
+      if (stays) c.guard('VERIFY_TAKEDOWN', "EXISTS(SELECT 1 FROM doc WHERE id=? AND state='approved')", d.subject)
+      const p = stays ? null : k.check?.(data, i.to); const at = await homeOf(c, d.kind, data); if (at !== undefined) c.at(at, ...who); need(d.kind !== 'training' || data.staff === c.actor.staff, 'OWN_PRACTICE', 403); need(!p, p!, 409)
       need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')
       if (d.kind === 'trade_quote') { need(i.to !== 'accepted', 'ARTWORK_APPROVAL', 409, { edition: data.artwork }); if (reviewed) await quoteOk(c, data, true) }
       if (d.kind === 'season' && reviewed && data.cutoff < dayIn(c.actor.market, c.now)) {
