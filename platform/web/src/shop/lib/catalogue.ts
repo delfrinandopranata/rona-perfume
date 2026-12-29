@@ -18,6 +18,8 @@ export interface Refused { sku: string; store: string; level: Level }
 export const LIST_AGE = 600000
 export const corrected = (items: Item[], refused: Refused[]): Item[] => !refused.length ? items : items.map(i => { const mine = refused.filter(x => x.sku === i.id); return mine.length ? { ...i, stock: i.stock.map(x => ({ ...x, level: mine.find(y => y.store === x.store)?.level ?? x.level })) } : i })
 export const level = (item: Item, store: string): Level => item.stock.find(s => s.store === store)?.level ?? 'none'
+/** Whether any store of the country has it, the chosen one first. */
+export const placeOf = (item: Item, store: string): string | null => [store, ...item.stock.map(x => x.store)].find(x => level(item, x) !== 'none') ?? null
 export const findItem = (all: Scent[], sku: string): Item | null => all.flatMap(s => s.items).find(i => i.id === sku) ?? null
 /** The gift seasons that matter for these products, or all of them. Orders are open up to and including the last order day. */
 export const seasonsFor = (all: Season[] | undefined, today: string, skus?: string[]) => (all ?? []).filter(x => x.promise >= today && (!skus || !x.sku || skus.includes(x.sku))).map(x => ({ ...x, open: x.cutoff >= today }))

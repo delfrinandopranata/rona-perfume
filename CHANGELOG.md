@@ -6,13 +6,21 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
-- The owner can set how many days personal data is kept. Then addresses, names on old orders, names of guests and unused customer profiles are removed. Nothing is removed until a number is set. Migration 0047.
 - Care can record that a customer took back their request to erase their data, after an identity check. The customer's page says when such a request is open.
-- Finance and owners see what the stock on hand cost, by place, brand and lot, beside the stock account of the books. It names what is not for sale, what arrived over six months ago and what belongs to suppliers, and downloads as a file.
+- A customer can ask the shop to say when a sold-out size is back. The front page names it on the next visit and the scent opens on that size. The wish stays on the customer's own device, and no message is sent.
+- Performance shows how customers pay: cash, transfer, QRIS, DuitNow, gift value or at the marketplace, with the share, the orders and the refunds of each, and the same by store.
+- Buyers, managers, owners and the warehouse see which goods stand still: ready to sell, but not bought for 30, 60 or 90 days. The list names the store where they do sell, and sends them to the warehouse that supplies it.
+- The owner can set how many days personal data is kept. Then addresses, names on old orders, names of guests and unused customer profiles are removed. Nothing is removed until a number is set. Migration 0047.
 
 ### Fixed
 
 - A customer's request to erase their data stays open until the data is gone or the customer takes it back. Before, staff could close it with the data still there.
+
+## [0.43.0] - 2026-12-29
+
+### Added
+
+- Finance and owners see what the stock on hand cost, by place, brand and lot, beside the stock account of the books. It names what is not for sale, what arrived over six months ago and what belongs to suppliers, and downloads as a file.
 
 ## [0.42.0] - 2026-12-29
 

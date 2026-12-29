@@ -117,6 +117,7 @@ test('R049 a new quote lists exactly what changed', () => {
 test('a tampered or full device store never breaks the shop', () => {
   assert.deepEqual(device.loadBaskets(memory({ 'rona.bag.v1': '{' })), emptyBaskets())
   assert.deepEqual(device.loadBaskets(memory({ 'rona.bag.v1': JSON.stringify({ ID: [{ sku: 'a', qty: 1, price: 1 }, { sku: 'a', qty: 2 }, { sku: 'b', qty: 99 }] }) })).ID, [{ sku: 'a', qty: 1 }])
+  assert.deepEqual(device.loadWait(memory({ 'rona.wait.v1': JSON.stringify(['a', 1, '', 'x'.repeat(90), 'b']) })), ['a', 'b']); assert.deepEqual(device.loadWait(memory({ 'rona.wait.v1': '{' })), [])
   assert.doesNotThrow(() => device.saveList({ ...memory(), setItem() { throw new Error('full') } }, ['pagi']))
 })
 test('R052 order keys stay for this visit unless the customer agrees, and are forgotten on request', () => {

@@ -20,6 +20,8 @@ export interface Shop {
   /** What was typed at checkout. It lives in memory only, so going back to the bag loses nothing and a closed page keeps nothing. */
   draft: { current: Record<string, any> }
   list: string[]; toggle: (slug: string) => void
+  /** Sold-out sizes to look out for. A size leaves the list once the customer has seen that it is back. */
+  wait: string[]; watch: (sku: string, on: boolean) => void
   keys: Held[]; hold: (key: string, market: Market, keep: boolean) => void; forgetAll: () => void
   to: (page?: Page, slug?: string, query?: string) => string
   setField: (field: string) => void
