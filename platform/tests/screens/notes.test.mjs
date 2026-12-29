@@ -130,4 +130,10 @@ for (const [market, lang, width, title, empty] of [['ID', '0', 390, 'Tidak berge
   const go = p.getByRole('table', { name: title }).getByRole('button').first(); assert.ok((await go.innerText()).endsWith(depot.name)); await go.click(); await dialog(p).locator('li').first().waitFor(); assert.equal(await dialog(p).locator('li').count(), 1, 'only the product of the row'); assert.ok((await dialog(p).locator('li').innerText()).includes(here.name))
   await fits(p, `standing-send-${market}-${lang}-${width}`); await p.context().close()
 })
+for (const [market, lang, width, show, says, places] of [['ID', '0', 390, 'Tampilkan cara bayar', 'Dibayar di marketplace', 'Cara bayar per toko'], ['MY', '1', 390, 'Tunjukkan cara bayaran', 'Dibayar di marketplace', 'Cara bayaran setiap kedai'], ['ID', '2', 1280, 'Show payment methods', 'Paid at the marketplace', 'Payment methods by store']]) test(`${market} ${lang} ${width}: how customers pay`, async () => {
+  const p = await person('owner', '/staff/performance', width, market, lang), one = (id, orders, amount, back) => ({ id, orders, amount, back }), of = { cash: 41250000, qris: 128400000, transfer: 9900000, external: 77300000 }
+  // The answer is made up, so that every method shows. What the server says is tested in paidby.test.ts.
+  await p.route('**/api/v1/staff/paidby?*', q => q.fulfill({ json: { currency: market === 'ID' ? 'IDR' : 'MYR', from: '2026-12-01', to: '2026-12-29', amount: 256850000, kinds: [one('qris', 214, 128400000, 1290000), one('external', 131, 77300000, 0), one('cash', 88, 41250000, 0), one('transfer', 12, 9900000, 0)], places: [{ id: 'a', name: 'Senopati', amount: 200000000, of }, { id: 'b', name: 'Seminyak', amount: 56850000, of: { cash: 1000, qris: 56849000 } }] } }))
+  await button(p, show).click(); await p.getByText(says, { exact: true }).filter({ visible: true }).first().waitFor(); await p.getByRole('table', { name: places }).waitFor(); await p.getByRole('table', { name: places }).scrollIntoViewIfNeeded(); await fits(p, `paidby-${market}-${lang}-${width}`); await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))

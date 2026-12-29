@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Performance shows how customers pay: cash, transfer, QRIS, DuitNow, gift value or at the marketplace, with the share, the orders and the refunds of each, and the same by store.
 - Buyers, managers, owners and the warehouse see which goods stand still: ready to sell, but not bought for 30, 60 or 90 days. The list names the store where they do sell, and sends them to the warehouse that supplies it.
 - The owner can set how many days personal data is kept. Then addresses, names on old orders, names of guests and unused customer profiles are removed. Nothing is removed until a number is set. Migration 0047.
 - Finance and owners see what the stock on hand cost, by place, brand and lot, beside the stock account of the books. It names what is not for sale, what arrived over six months ago and what belongs to suppliers, and downloads as a file.
