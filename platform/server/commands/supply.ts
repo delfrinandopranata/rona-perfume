@@ -298,6 +298,10 @@ define({
       const skus = i.lines.map((l: Row) => l.sku), lines = JSON.stringify(i.lines)
       need(new Set(skus).size === skus.length, 'DUPLICATE_LINE', 400)
       const known = (await c.db.one("SELECT count(*) n,COALESCE(sum(kind='kit'),0) kits FROM sku WHERE entity=? AND id IN (SELECT value FROM json_each(?))", c.entity, JSON.stringify(skus)))!; need(known.n === skus.length, 'SKU', 404); need(!known.kits, 'KIT_PACKED')
+      // Another brand needs its own approval, which the same company may hold. An order from before keeps such a line, or less of it.
+      const foreign = await c.db.all(`SELECT k.id,COALESCE((SELECT l.ordered FROM po_line l WHERE l.po=?5 AND l.sku=k.id),0) had FROM json_each(?2) j CROSS JOIN sku k ON k.id=j.value AND k.entity=?1 JOIN scent z ON z.id=k.scent JOIN house h ON h.id=z.house WHERE h.kind='partner' AND h.id<>?3
+        AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=?1 AND d.kind='supplier' AND d.subject=h.id AND d.state='approved' AND d.expires>?6 AND EXISTS(SELECT 1 FROM json_each(d.data,'$.markets') WHERE value=?7) AND lower(trim(json_extract(d.data,'$.legal_name')))=lower(trim(?4)))`, c.entity, JSON.stringify(skus), d.subject, JSON.parse(d.data).legal_name, i.id ?? '', c.now, c.actor.market)
+      for (const f of foreign) need(i.lines.find((l: Row) => l.sku === f.id).ordered <= f.had, 'SUPPLIER_HOUSE', 409, { sku: f.id })
       for (const l of i.lines) {
         need(l.ordered >= l.min_units, 'BELOW_MINIMUM', 409, { sku: l.sku, min: l.min_units })
         need(!l.schedule.length || l.schedule.reduce((a: number, x: Row) => a + x.units, 0) === l.ordered, 'SCHEDULE', 409, { sku: l.sku })
