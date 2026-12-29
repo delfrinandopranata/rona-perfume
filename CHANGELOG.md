@@ -4,11 +4,19 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A refill record can name the order of the bottle's owner. When the liquid is recalled, the recall shows the bottle, the store and the day, with a link to that order.
+
+### Fixed
+
+- A finished refill record can't be rewritten. Records that are closed for good no longer offer Edit.
+- A recall names samples by their visit and day, and trade parcels by the buyer, in place of an internal code.
+
 ## [0.36.0] - 2026-12-29
 
 ### Added
 
-- A refill record can name the order of the bottle's owner. When the liquid is recalled, the recall shows the bottle, the store and the day, with a link to that order.
 - When a product runs short at the till, the line names the other stores that hold the rest, so the cashier can send the customer there.
 - A customer can share their saved scents as a link. Whoever opens it sees those scents side by side, and their own saved list changes only when they choose to save them. The link names the scents and nothing about the sender.
 - Managers see who has not finished practice for the role they hold, with those people first.
@@ -20,8 +28,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
-- A finished refill record can't be rewritten. Records that are closed for good no longer offer Edit.
-- A recall names samples by their visit and day, and trade parcels by the buyer, in place of an internal code.
 - An operating routine can't be marked as done on a day that has not come. Before, that kept it off the late list.
 - Both notes of a practice shift are kept whole. Before, long ones were cut.
 - The short message after copying a link or keeping a key no longer offers the way to the bag. Only a message about the bag does.
