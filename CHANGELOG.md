@@ -8,13 +8,17 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - Finance and owners see what has to be paid in the next eight weeks, week by week: supplier bills and ordered goods, against the money in the bank, with a warning when it runs short. Future sales are not guessed.
 - Finance and owners open a statement of account for a trade customer: goods sent, goods back, payments and the balance after each, for chosen days. It prints for the customer and downloads as a file.
+- Finance sees two weeks ahead that a tax rule without approval will stop sales, and a red notice while they stand still. Editing the rule in force says first that saving stops sales.
+- A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.
 - Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
+- Performance shows what kind of scent sells: by family, size, intensity and own or partner brand, beside the stock that is ready to sell and how many weeks it lasts.
 - A customer can take a return request back while the store has not started on it, and ask again later. A request about a skin reaction stays with the store.
 - A customer can correct the delivery address of their order with their order key until the parcel is packed. Staff see when an address changed, so an older label is not used.
 - Performance shows how store visits went: the places offered, the guests who came, stayed away or cancelled, and the places left empty, by store and by hour.
 
 ### Fixed
 
+- The example site opens new times for a store visit by itself when none are left. Its only one had passed, so nobody could try the booking. A site with real data never does this.
 - The movement list of a lot says in your own language why units moved, with the note that was typed and a link to the order. Before, it showed short English codes.
 
 ## [0.47.0] - 2026-12-29

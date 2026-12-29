@@ -203,6 +203,21 @@ export const office: Record<string, View> = {
       return { from, to, total: join(() => '', () => ({}))[0] ?? null, items, hours: join(r => String(r.hour), r => ({ hour: r.hour })).sort((a, b) => a.hour - b.hour) }
     }
   },
+  /** Which kinds of scent sell in the chosen days, beside the units that are ready to sell now: by family, size, strength and own or partner brand. Bottles only. The sales add up as in the report; trade belongs to a quote and stands apart. */
+  range: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'o.location'), wf = within(c, reports, 'f.location'), full = "k.kind IN ('bottle','partner')"
+      const [sold, free] = await Promise.all([
+        c.db.all(`SELECT l.sku id,sum(l.fulfilled) units,sum(l.net*l.fulfilled/l.qty) sales FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id JOIN sku k ON k.id=l.sku WHERE o.entity=? AND o.day BETWEEN ? AND ? AND l.fulfilled>0 AND ${full} AND ${w.sql} GROUP BY 1`, c.entity, from, to, ...w.args),
+        c.db.all(`SELECT f.sku id,sum(f.qty) stock FROM free_stock f JOIN sku k ON k.id=f.sku WHERE f.entity=? AND f.qty>0 AND ${full} AND ${wf.sql} GROUP BY 1`, c.entity, ...wf.args)])
+      const goods = new Map<string, Row>(); for (const r of [...sold, ...free]) goods.set(r.id, { units: 0, sales: 0, stock: 0, ...goods.get(r.id), ...r })
+      const facts = await c.db.all('SELECT k.id,k.volume_ul size,s.family,s.intensity strength,h.kind house FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.id IN (SELECT value FROM json_each(?))', JSON.stringify([...goods.keys()])), all = facts.map((f): Row => ({ ...f, ...goods.get(f.id) }))
+      const by = (k: string) => { const m = new Map<string, Row>(); for (const r of all) { const id = String(r[k]), x = m.get(id) ?? { id, products: 0, units: 0, sales: 0, stock: 0 }; x.products++; for (const n of ['units', 'sales', 'stock']) x[n] += r[n]; m.set(id, x) } return [...m.values()].sort((a, b) => b.units - a.units || b.stock - a.stock || (a.id < b.id ? -1 : 1)) }
+      // Days that have not come yet sold nothing, so they do not slow the pace down.
+      const last = to < marketDay(c) ? to : marketDay(c), days = Math.max(1, Math.round((Date.parse(last) - Date.parse(from)) / DAY) + 1), sum = (k: string) => all.reduce((a, r) => a + r[k], 0)
+      return { currency: c.actor.currency, from, to, days, units: sum('units'), stock: sum('stock'), by: { family: by('family'), size: by('size'), strength: by('strength'), house: by('house') } }
+    }
+  },
   /** The discounts of the orders of the chosen days, by promotion and by store. Only units that were handed over count, as in the report. Marketplace and trade orders carry no promotion of the shop. */
   discounts: {
     roles: reports, async run(c, p) {
@@ -385,6 +400,14 @@ export const office: Record<string, View> = {
         c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=?1 AND w.state='held' AND w.seq=(SELECT max(t.seq) FROM launch_switch t WHERE t.entity=w.entity AND t.scope=w.scope AND t.target=w.target AND t.channel=w.channel AND t.starts<=?2) ORDER BY w.review_at IS NULL,w.review_at LIMIT 100`, c.entity, c.now),
         c.db.all(`SELECT w.*,${label} FROM launch_switch w WHERE w.entity=? ORDER BY w.seq DESC LIMIT 60`, c.entity), c.db.all(`SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? ORDER BY s.name,k.code LIMIT ${RANGE}`, c.entity), c.db.all('SELECT id,name FROM house WHERE entity=? ORDER BY name', c.entity), c.db.all('SELECT DISTINCT origin FROM connection WHERE entity=? ORDER BY origin', c.entity)])
       return { holds, history, skus, houses, channels: ['pos', 'web', 'trade', ...channels.map(x => x.origin)] }
+    }
+  },
+  /** What buyers think of each perfume. A refused or unread review counts too, so the store sees more than the shop shows. What a customer took back is gone. */
+  rated: {
+    roles: ['care', 'marketing', 'manager'], async run(c) {
+      const rows = await c.db.all(`SELECT s.id,s.name,s.house,count(*) n,avg(q.rating) average,sum(q.rating<=2) low,sum(q.state='review') waiting,sum(q.state='rejected') refused,sum(q.state='approved') shown,avg(CASE WHEN q.state='approved' THEN q.rating END) public
+        FROM (SELECT d.subject,d.state,d.data->>'rating' rating FROM doc d INDEXED BY doc_kind WHERE d.entity=? AND d.kind='review' AND d.state IN ('review','approved','rejected')) q JOIN scent s ON s.id=q.subject GROUP BY s.id ORDER BY average,n DESC,s.name LIMIT 201`, c.entity), one = (x: number | null) => x === null ? null : Math.round(x * 10) / 10
+      return { more: rows.length > 200, items: rows.slice(0, 200).map(r => ({ ...r, average: one(r.average), public: one(r.public) })) }
     }
   },
   /** Codes that point at two things, waiting for a person to pick one. */
