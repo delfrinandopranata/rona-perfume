@@ -8,6 +8,7 @@ import { Link, go, useUrl } from '../../lib/router.tsx'
 import { Badge, Button, Field, Input, Notice, Page, Ready, Section, Table } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { To } from '../parts/index.tsx'
+import { Back } from './Back.tsx'
 import { Busy } from './Busy.tsx'
 import { Goals } from './Goals.tsx'
 import { Pairs } from './Pairs.tsx'
@@ -24,6 +25,7 @@ export default function Performance() {
       <Goals key={'g' + r.to} ym={r.to.slice(0, 7)} />
       <Busy key={'b' + r.to} to={r.to} />
       <Pairs key={'p' + r.from + r.to} from={r.from} to={r.to} />
+      <Back key={'c' + r.from + r.to} from={r.from} to={r.to} />
       <Section title={t('pf.channels')}>{kinds.length ? <ul className="grid gap-1">{kinds.map(k => { const label = `${word('origin', k.c)}: ${cash(k.n)}, ${t('tr.units', { n: num(k.units) })}`; return <li key={k.c}><Link href={drill(k.c)} title={label} className="grid gap-x-4 gap-y-1 rounded-md px-2 py-2 hover:bg-wash sm:grid-cols-[9rem_1fr_10rem] sm:items-center"><span className="flex justify-between gap-4 text-sm font-bold text-wine underline underline-offset-4 sm:block">{word('origin', k.c)}<span className="text-ink no-underline tabular-nums sm:hidden">{cash(k.n)}</span></span><svg aria-hidden className="h-4 w-full"><rect width={Math.max(0.5, k.n / top * 100) + '%'} height="100%" rx="4" className="fill-wine" /><rect width="4" height="100%" className="fill-wine" /></svg><span className="hidden text-right text-sm tabular-nums sm:block">{cash(k.n)}</span></Link></li> })}</ul> : <p className="text-soft">{t('pf.none')}</p>}</Section>
       {lines.length > 0 && <Section title={t('pf.houses')} action={<Button look="plain" size="sm" onClick={() => download(`rona-${me.market}-${r.from}-${r.to}.csv`, csv(lines.map(l => ({ ...l, currency: r.currency }))))}>{t('of.export')}</Button>}><Table caption={t('pf.houses')} rows={lines} id={l => l.channel + l.house} onOpen={l => go(drill(l.channel, l.house))} cols={[{ head: t('f.channel'), cell: l => word('origin', l.channel) + ' · ' + l.house }, { head: t('f.qty'), num: true, cell: l => num(l.units) }, { head: t('pf.sales'), num: true, cell: l => cash(l.sales) }, { head: t('pf.tax'), num: true, cell: l => cash(l.tax) }, { head: t('pf.refunds'), num: true, cell: l => cash(l.returned) }, ...(cost ? [{ head: t('pf.cost'), num: true, cell: (l: Row) => cash(l.cost) }, { head: t('pf.contribution'), num: true, cell: (l: Row) => <b>{cash(l.contribution)}</b> }] : [])]} /></Section>}
       <div className="grid items-start gap-x-10 gap-y-5 lg:grid-cols-2">

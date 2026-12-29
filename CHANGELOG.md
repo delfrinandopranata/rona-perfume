@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Performance shows which products customers bring back, their share of the units sold, and how many were opened.
 - A creator agreement shows the orders that came in with the creator's code, month by month and after returns, with a file to download. A code counts through a promotion with the same code, or when a marketplace names it.
 
 ### Fixed

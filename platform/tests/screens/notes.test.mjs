@@ -72,4 +72,10 @@ for (const [market, lang, width, show, share] of [['ID', '0', 390, 'Tampilkan pa
   await p.route('**/api/v1/staff/pairs?*', q => q.fulfill({ json: { from: '2026-12-01', to: '2026-12-29', orders: 84, several: 19, items: [{ a: one('a', 'Hujan Pertama', 'woody', 10), b: one('b', 'Kopi Senja', 'amber', 31), n: 8 }, { a: one('c', 'Melati Malam di Tepi Pantai Selatan', 'floral', 12), b: one('b', 'Kopi Senja', 'amber', 31), n: 3 }] } }))
   await button(p, show).click(); await p.getByText(share).waitFor(); await p.getByText(share).scrollIntoViewIfNeeded(); await fits(p, `pairs-${market}-${lang}-${width}`); await p.context().close()
 })
+for (const [market, lang, width, show, says] of [['ID', '0', 390, 'Tampilkan pengembalian', '9 dari 412 unit kembali (2,2%).'], ['MY', '1', 390, 'Tunjukkan pulangan', '9 daripada 412 unit dipulangkan (2.2%).'], ['ID', '2', 1280, 'Show returns', '9 of 412 units came back (2.2%).']]) test(`${market} ${lang} ${width}: products brought back`, async () => {
+  const p = await person('owner', '/staff/performance', width, market, lang), row = (id, name, field, units, back, opened) => ({ id, name, field, kind: 'bottle', volume_ul: 30000, units, back, opened })
+  // The answer is made up, as the seed has no returns. What the server says is tested in broughtback.test.ts.
+  await p.route('**/api/v1/staff/broughtback?*', q => q.fulfill({ json: { from: '2026-12-01', to: '2026-12-29', units: 412, back: 9, items: [row('a', 'Hujan Pertama', 'woody', 48, 6, 5), row('b', 'Melati Malam di Tepi Pantai Selatan', 'floral', 120, 3, 0)] } }))
+  await button(p, show).click(); await p.getByText(says).waitFor(); await p.getByText(says).scrollIntoViewIfNeeded(); await fits(p, `back-${market}-${lang}-${width}`); await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))
