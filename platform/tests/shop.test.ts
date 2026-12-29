@@ -124,6 +124,8 @@ test('R049 a new quote lists exactly what changed', () => {
 test('a tampered or full device store never breaks the shop', () => {
   assert.deepEqual(device.loadBaskets(memory({ 'rona.bag.v1': '{' })), emptyBaskets())
   assert.deepEqual(device.loadBaskets(memory({ 'rona.bag.v1': JSON.stringify({ ID: [{ sku: 'a', qty: 1, price: 1 }, { sku: 'a', qty: 2 }, { sku: 'b', qty: 99 }] }) })).ID, [{ sku: 'a', qty: 1 }])
+  const shelf = memory({ 'rona.told.v1': '[5,"x"]' }); device.addTold(shelf, 7); device.addTold(shelf, 7); device.addTold(shelf, null); assert.deepEqual(device.loadTold(shelf), [7, 5])
+  const row = [{ key: 'a', market: 'ID', at: 2 }, { key: 'b', market: 'ID', at: 1 }] as const; assert.deepEqual(['', device.nthOf(1), 'n=3', 'n=0', 'x'].map(q => device.fromNth(q, [...row])), ['a', 'b', '', 'a', 'a'])
   assert.deepEqual(device.loadWait(memory({ 'rona.wait.v1': JSON.stringify(['a', 1, '', 'x'.repeat(90), 'b']) })), ['a', 'b']); assert.deepEqual(device.loadWait(memory({ 'rona.wait.v1': '{' })), [])
   assert.doesNotThrow(() => device.saveList({ ...memory(), setItem() { throw new Error('full') } }, ['pagi']))
 })

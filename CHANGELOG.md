@@ -9,6 +9,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Finance and owners open a statement of account for a trade customer: goods sent, goods back, payments and the balance after each, for chosen days. It prints for the customer and downloads as a file.
 - Finance and owners see what has to be paid in the next eight weeks, week by week: supplier bills and ordered goods, against the money in the bank, with a warning when it runs short. Future sales are not guessed.
 - Finance, managers and owners see how often the drawer of each till was exact, over or short in the last 30, 60 or 90 days, with the amounts.
+- The shop's home page says once when the store has answered, and its link opens the order that is meant, also with several orders on the device.
+- Staff can answer a question or a return request, and the customer reads the answer in the shop with their order key. No message is sent.
 - Finance sees two weeks ahead that a tax rule without approval will stop sales, and a red notice while they stand still. Editing the rule in force says first that saving stops sales.
 - A product page shows how many buyers gave each rating from 1 to 5, and staff see the ratings by perfume, with unread and rejected reviews counted.
 - Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
