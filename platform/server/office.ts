@@ -174,6 +174,18 @@ export const office: Record<string, View> = {
       return { from, to, units: sum('units'), back: sum('back'), items: most.map(r => ({ ...names.get(r.id), ...r })) }
     }
   },
+  /** How the orders of the chosen days were paid, by method and by store. An order paid in two ways counts in both. A marketplace collects the money itself, so its orders stand apart. Trade payments belong to a quote, not to a store. */
+  paidby: {
+    roles: reports, async run(c, p) {
+      const { from, to } = span(c, p), w = within(c, reports, 'o.location'), when = `o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND ${w.sql.replace('?', '?4')}`
+      const rows = (await Promise.all([
+        c.db.all(`SELECT o.location,x.kind,count(DISTINCT o.id) orders,sum(x.amount) amount,sum((SELECT COALESCE(sum(r.amount),0) FROM refund r INDEXED BY refund_tender WHERE r.tender=x.id AND r.state='confirmed')) back FROM orders o INDEXED BY orders_day CROSS JOIN tender x INDEXED BY tender_order ON x.order_id=o.id WHERE ${when} AND x.state='confirmed' GROUP BY 1,2`, c.entity, from, to, ...w.args),
+        c.db.all(`SELECT o.location,'external' kind,count(*) orders,sum(o.total) amount,0 back FROM orders o INDEXED BY orders_day WHERE ${when} AND o.pay='external' AND o.state IN ('held','done') GROUP BY 1`, c.entity, from, to, ...w.args)])).flat()
+      const by = (k: string) => { const m = new Map<string, Row>(); for (const r of rows) { const x = m.get(r[k]) ?? { id: r[k], orders: 0, amount: 0, back: 0, of: {} as Row }; x.orders += r.orders; x.amount += r.amount; x.back += r.back; x.of[r.kind] = (x.of[r.kind] ?? 0) + r.amount; m.set(r[k], x) } return [...m.values()].sort((a, b) => b.amount - a.amount || (a.id < b.id ? -1 : 1)) }
+      const names = new Map((await c.db.all('SELECT id,name FROM location WHERE entity=?', c.entity)).map(l => [l.id, l.name]))
+      return { currency: c.actor.currency, from, to, amount: rows.reduce((a, r) => a + r.amount, 0), kinds: by('kind').map(({ of: _of, ...x }) => x), places: by('location').map(({ orders: _n, back: _b, ...x }) => ({ ...x, name: names.get(x.id) })) }
+    }
+  },
   /** What each campaign earned after returns, from the orders' own records. An order counts only when it carries the campaign's promotion or marketplace code. */
   campaigns: {
     wide: true, roles: ['marketing', 'finance', 'owner'], async run(c) {
