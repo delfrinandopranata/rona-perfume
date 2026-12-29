@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- "What to buy" first names the stores that will run short of goods the warehouse still has. One press opens the shipment with the quantities filled in.
 - A scent page shows the other scents that the customer opened in this visit. The list stays in that browser tab and goes when it closes.
 - A refill record can name the order of the bottle's owner. When the liquid is recalled, the recall shows the bottle, the store and the day, with a link to that order.
 
