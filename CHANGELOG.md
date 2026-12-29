@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Stores print shelf cards: name, notes, sizes with the till price, and a QR code that opens the scent's page in the shop.
+- "Coming up" shows the next 4, 8 or 12 weeks day by day: prices, promotions, campaigns, gift seasons and approvals that start or end, goods due from suppliers, bills to pay, and the last day that a lot can be sold or sent back. Each person sees what their role opens anyway.
 - An order and the packing list show the personal label and whether it is printed. The start page says when a label is ready to print, and a label nobody wants any more can be put away.
 
 ### Fixed

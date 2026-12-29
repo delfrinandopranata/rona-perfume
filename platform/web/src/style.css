@@ -67,5 +67,8 @@
   /* Receipts fill an 80 mm or 58 mm roll. On office paper they keep roll width. */
   @page receipt { margin: 3mm }
   @page label { size: 50mm 25mm; margin: 2mm }
+  /* Eight cards to a sheet, four rows of two. */
+  @page shelf { size: A4; margin: 10mm }
+  @media print { html:has(.shelf-card) { page: shelf } body:has(.shelf-card), body:has(.shelf-card) * { min-height: 0 !important } body:has(.shelf-card) :is(#main, #main > *) { padding: 0 !important; gap: 0 !important } body:has(.shelf-card) :is(h1, header) { display: none !important } html, body, body * { &:has(.shelf-card) { background: white !important } } .shelf-card { height: 67mm; break-inside: avoid } }
   @media print { html:has(.label) { page: label } html:has(.receipt) { page: receipt } body:has(.label, .receipt), body:has(.label, .receipt) * { min-height: 0 !important } body:has(.label, .receipt) #main { padding: 0 !important; gap: 0 !important } .label { height: 20mm } .receipt { max-width: 72mm !important; padding: 0 !important } .no-print { display: none !important } body { background: white } }
 }

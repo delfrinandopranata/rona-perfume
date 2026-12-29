@@ -78,4 +78,27 @@ for (const [market, lang, width, show, says] of [['ID', '0', 390, 'Tampilkan pen
   await p.route('**/api/v1/staff/broughtback?*', q => q.fulfill({ json: { from: '2026-12-01', to: '2026-12-29', units: 412, back: 9, items: [row('a', 'Hujan Pertama', 'woody', 48, 6, 5), row('b', 'Melati Malam di Tepi Pantai Selatan', 'floral', 120, 3, 0)] } }))
   await button(p, show).click(); await p.getByText(says).waitFor(); await p.getByText(says).scrollIntoViewIfNeeded(); await fits(p, `back-${market}-${lang}-${width}`); await p.context().close()
 })
+for (const [market, lang, width, title, last, supply] of [['ID', '0', 390, 'Yang akan datang', 'Hari terakhir dijual', 'Barang dan tagihan 3'], ['MY', '1', 390, 'Akan datang', 'Hari terakhir dijual', 'Barang dan bil 3'], ['ID', '2', 1280, 'Coming up', 'Last day on sale', 'Goods and bills 3']]) test(`${market} ${lang} ${width}: the next weeks day by day`, async () => {
+  const p = await person('owner', '/staff/ahead', width, market, lang), asked = []; await p.getByRole('heading', { level: 1, name: title }).waitFor()
+  // The answer is made up, so that each sort of entry shows. What the server says is tested in ahead.test.ts.
+  await p.route('**/api/v1/staff/ahead?*', q => { asked.push(q.request().url()); return q.fulfill({ json: { from: '2026-12-29', to: '2027-02-23', currency: market === 'ID' ? 'IDR' : 'MYR', items: [
+    { day: '2026-12-29', of: 'po', what: 'arrives', id: 'po1', name: 'PO-0012', supplier: 'PT Wewangian Nusantara Sejahtera Abadi', units: 240 }, { day: '2026-12-30', of: 'price', what: 'starts', id: 'a', name: 'Melati Malam di Tepi Pantai Selatan', kind: 'bottle', volume_ul: 30000, amount: 42900000, location: '*', channel: '*', n: 14 },
+    { day: '2026-12-30', of: 'doc', what: 'starts', kind: 'promotion', id: 'd1', name: '', type: 'percent', value: 1500 }, { day: '2027-01-02', of: 'price', what: 'ends', id: 'b', name: 'Kopi Senja', kind: 'bottle', volume_ul: 50000, amount: 42900000, location: '*', channel: 'web', n: 1 },
+    { day: '2027-01-05', of: 'doc', what: 'out', kind: 'article', id: 'd2', name: ['Cara menyimpan parfum di iklim tropis', 'Cara menyimpan minyak wangi di iklim tropika', 'How to keep perfume in a tropical climate'] }, { day: '2027-01-08', of: 'lot', what: 'lastsale', id: 'l1', name: 'Hujan Pertama', kind: 'bottle', volume_ul: 30000, code: 'HP-2024-118', units: 31 },
+    { day: '2027-01-08', of: 'bill', what: 'pay', id: 'b1', name: 'INV/2026/12/00418', supplier: 'PT Wewangian Nusantara', amount: 1284000000 }, { day: '2027-01-20', of: 'doc', what: 'cutoff', kind: 'season', id: 'd3', name: 'Imlek' }, { day: '2027-01-31', of: 'doc', what: 'ends', kind: 'supplier', id: 'd4', name: 'PT Wewangian Nusantara' }] } }) })
+  await p.getByText('8', { exact: false }).first().waitFor(); await p.locator('input[name=ahead-days]').nth(1).check({ force: true }); await p.getByText(last, { exact: true }).waitFor(); assert.match(asked.at(-1), /days=56/); await p.getByRole('link', { name: '15%', exact: true }).waitFor(); assert.equal(await p.locator('main section ul > li').count(), 9)
+  await fits(p, `ahead-${market}-${lang}-${width}`); await p.getByText(supply, { exact: true }).click(); await p.waitForTimeout(100); assert.equal(await p.locator('main section ul > li').count(), 3); await p.context().close()
+})
+for (const [market, lang, width, print] of [['ID', '0', 390, 'Cetak kartu'], ['MY', '1', 390, 'Cetak kad'], ['ID', '2', 1280, 'Print cards']]) test(`${market} ${lang} ${width}: shelf cards print alone, eight to a sheet`, async () => {
+  const p = await person('cashier', '/staff/shelf-cards', width, market, lang), all = p.locator('.shelf-card'); await all.first().waitFor(); const n = await all.count(); assert.ok(n > 1); await button(p, `${print} (${n})`).waitFor()
+  assert.ok(await all.locator('svg').count() > 0); await fits(p, `shelf-${market}-${lang}-${width}`)
+  await p.locator('main li input[type=checkbox]').first().uncheck(); await button(p, `${print} (${n - 1})`).waitFor(); await p.emulateMedia({ media: 'print' }); assert.equal(await p.locator('.shelf-card:visible').count(), n - 1)
+  assert.equal(await p.locator('nav:visible, button:visible, header:visible, h1:visible, select:visible, input:visible').count(), 0, 'only the cards print')
+  // Eight cards fill one sheet, the ninth starts another, and none spills over.
+  for (const [cards, sheets] of [[8, 1], [9, 2]]) {
+  await p.evaluate(cards => { const l = document.querySelector('.shelf-card').closest('ul'), one = [...l.children].find(x => !x.className.includes('no-print')); l.replaceChildren(...Array.from({ length: cards }, () => one.cloneNode(true))) }, cards)
+  await p.setViewportSize({ width: 718, height: 1000 }); assert.equal(await p.evaluate(() => [...document.querySelectorAll('.shelf-card')].filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).length), 0)
+  const pdf = await p.pdf({ preferCSSPageSize: true, ...(shots ? { path: `${shots}/shelf-${market}-${cards}.pdf` } : {}), printBackground: true }); assert.equal(pdf.toString('latin1').match(/\/Type \/Page\b/g).length, sheets, `${cards} cards`) }
+  await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))

@@ -18,6 +18,7 @@ import { asTable, markOf, pastLines, withPast } from './archive.ts'
 import { isMonth, marketDay, outgoing } from './commands/finance.ts'
 import { channelViews } from './channel-views.ts'
 import { asksOf } from './asks.ts'
+import { ahead } from './ahead.ts'
 import { leftAt, todo, unheld, receives, fillable, unanswered } from './today.ts'
 
 /** `wide` marks company figures: a role that is limited to named stores does not open them. */
@@ -184,6 +185,8 @@ export const views: Record<string, View> = {
   } },
   /** The list of the start page alone, for the counts in the menu. */
   work: { roles: all, run: async c => ({ work: await todo(c, await approvalsFor(c)) }) },
+  /** What starts, ends or arrives in the next 4, 8 or 12 weeks, for the roles this person holds. */
+  ahead: { roles: all, run: (c, p) => ahead(c, p, { may: canRead, placed, about: aboutDoc }) },
   approvals: { roles: all, run: async c => ({ items: await outlook(c, await approvalsFor(c)) }) },
   // A session goes a day after it ends, so an older sign-in is read from the audit trail.
   staff: { roles: ['owner', 'admin'], run: async c => ({ items: await c.db.all("SELECT t.id,t.person,t.handle,t.name,t.state,(SELECT group_concat(role||'@'||location,', ') FROM staff_grant g WHERE g.staff=t.id) grants,nullif(max(COALESCE((SELECT max(seen) FROM session s WHERE s.staff=t.id),0),COALESCE((SELECT a.at FROM audit a INDEXED BY audit_object WHERE a.entity=t.entity AND a.object=t.id AND a.op='session.start' ORDER BY a.seq DESC LIMIT 1),0)),0) used,CASE WHEN t.state IN ('invited','recovering') THEN (SELECT max(expires) FROM invite i WHERE i.staff=t.id AND i.used=0) END link FROM staff t WHERE t.entity=? ORDER BY t.name", c.entity) }) },
