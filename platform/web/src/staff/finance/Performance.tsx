@@ -12,6 +12,7 @@ import { Back } from './Back.tsx'
 import { Busy } from './Busy.tsx'
 import { Discounts } from './Discounts.tsx'
 import { Visited } from './Visited.tsx'
+import { Fresh } from './Fresh.tsx'
 import { Goals } from './Goals.tsx'
 import { Pairs } from './Pairs.tsx'
 import { PaidBy } from './PaidBy.tsx'
@@ -31,6 +32,7 @@ export default function Performance() {
       <Busy key={'b' + r.to} to={r.to} />
       <Pairs key={'p' + r.from + r.to} from={r.from} to={r.to} />
       <Range key={'r' + r.from + r.to} from={r.from} to={r.to} />
+      <Fresh />
       <Back key={'c' + r.from + r.to} from={r.from} to={r.to} />
       <PaidBy key={'m' + r.from + r.to} from={r.from} to={r.to} />
       <Discounts key={'d' + r.from + r.to} from={r.from} to={r.to} />
