@@ -86,8 +86,8 @@ test('R026 an open purchase order gets a new version, with minimums and delivery
   assert.deepEqual((await seen()).lines[0].schedule.map((x: any) => [x.day, x.left]), [['2027-01-10', 0], ['2027-01-20', 7]])
   const next = { id: po.id, rev: 1, reason: 'Fewer bottles', terms: 'Net 45' }
   await refuses(save({ ...next, reason: '' }), 'REASON'); await refuses(save({ ...next, rev: 2 }), 'STALE'); await refuses(save({ ...next, supplier: w.doc['supplier.veil'] }), 'SUPPLIER_CHANGED')
-  await refuses(save({ ...next, lines: [{ ...line, ordered: 4, min_units: 1, schedule: [] }] }), 'BELOW_RECEIVED'); await refuses(save({ ...next, lines: [{ ...line, sku: w.sku.P02 }] }), 'BELOW_RECEIVED')
-  const both = await Promise.allSettled([1, 2].map(n => save({ ...next, lines: [{ ...line, ordered: 8, schedule: [] }, { sku: w.sku.P02, ordered: n, unit_cost: 1 }] }))); assert.equal(both.filter(x => x.status === 'fulfilled').length, 1)
+  await refuses(save({ ...next, lines: [{ ...line, ordered: 4, min_units: 1, schedule: [] }] }), 'BELOW_RECEIVED'); await refuses(save({ ...next, lines: [{ ...line, sku: w.sku.S01 }] }), 'BELOW_RECEIVED')
+  const both = await Promise.allSettled([1, 2].map(n => save({ ...next, lines: [{ ...line, ordered: 8, schedule: [] }, { sku: w.sku.S01, ordered: n, unit_cost: 1 }] }))); assert.equal(both.filter(x => x.status === 'fulfilled').length, 1)
   const now = await seen(); assert.equal(now.rev, 2); assert.equal(now.lines.find((l: any) => l.sku === sku).received, 5); assert.equal(now.terms, 'Net 45'); assert.deepEqual(now.versions.map((v: any) => [v.rev, v.lines[0].ordered]), [[2, 8], [1, 12]])
   assert(!JSON.stringify((await seen('warehouse')).versions).includes('unit_cost'))
   assert.equal((await save({ id: po.id, rev: 2, reason: 'That is all', lines: [{ sku, ordered: 5, unit_cost: 400000 }] })).state, 'closed')

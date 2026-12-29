@@ -21,6 +21,8 @@ async function person(role, path = '/staff', width = 390) {
   await p.goto(`${base}/__dev/login?as=${role}&market=MY&to=${encodeURIComponent(path)}`); await p.locator('main').waitFor(); return p
 }
 const api = (p, path) => p.evaluate(async x => (await fetch('/api/v1/staff/' + x)).json(), path)
+/** The supplier that may sell the brand of P01. */
+const seller = async p => { const { house_id } = (await api(p, 'catalogue')).items.find(k => k.code === 'P01'); return (await api(p, 'purchasing')).suppliers.find(s => s.state === 'approved' && s.house === house_id) }
 const send = (p, path, body) => p.evaluate(async ([path, body]) => (await fetch('/api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(body) })).json(), [path, body])
 const button = (p, name) => p.getByRole('button', { name, exact: true }).first(), dialog = p => p.locator('dialog[open]'), see = (p, text) => p.getByText(text).first().waitFor()
 /** The change reaches the server and is saved, but the answer never arrives. A 502 is used because Chromium quietly resends a dropped request. */
@@ -114,7 +116,7 @@ test('till: one field takes a name, a part of a name and a code', async () => {
   await f.fill('nothing like it'); await f.press('Enter'); await c.getByRole('alert').first().waitFor(); await wide(c); await c.keyboard.press('Escape'); await clear.click(); await f.waitFor()
 })
 test('receiving: a scan leaves the deliveries that wait for the product, and a wrong product is said at once', async () => {
-  const b = await person('buyer'), items = (await api(b, 'catalogue')).items, id = k => items.find(x => x.code === k).id, supplier = (await api(b, 'purchasing')).suppliers[0].id, code = async k => (await api(b, 'sku?id=' + id(k))).aliases.find(a => a.kind === 'barcode').value; for (const n of [7, 9]) await send(b, 'staff/do/po.save', { supplier, lines: [{ sku: id('P01'), ordered: n, unit_cost: 9000 }] })
+  const b = await person('buyer'), items = (await api(b, 'catalogue')).items, id = k => items.find(x => x.code === k).id, supplier = (await seller(b)).id, code = async k => (await api(b, 'sku?id=' + id(k))).aliases.find(a => a.kind === 'barcode').value; for (const n of [7, 9]) await send(b, 'staff/do/po.save', { supplier, lines: [{ sku: id('P01'), ordered: n, unit_cost: 9000 }] })
   const w = await person('warehouse', '/staff/receive'), go = button(w, 'Receive into quarantine'), scan = async k => { await w.getByLabel('Scan a barcode or type a code').fill(await code(k)); await button(w, 'Find').click() }; await w.getByRole('radio', { name: 'Bangsar' }).check({ force: true }); assert.equal(await w.getByLabel('Unit cost').count(), 0, 'cost is asked only without an order')
   await scan('P01'); await w.getByRole('radio', { name: /7 × Ember/ }).check(); await scan('S01'); await see(w, /Pagi 30 ml is not due on order PO-/); assert.ok(await go.isDisabled()); await scan('P01'); await w.getByText(/is not due on order/).waitFor({ state: 'detached' }); await button(w, 'All 7 arrived').click(); await wide(w)
   await w.getByLabel(/^Lot/).fill('P01-C1'); if (!await w.getByRole('radio', { name: 'Bought' }).isChecked()) await w.getByRole('radio', { name: 'Bought' }).check({ force: true }); await go.click(); await see(w, 'Received 7 units of lot P01-C1'); assert.ok(await w.evaluate(() => scrollY < 5), 'the outcome is in view')
