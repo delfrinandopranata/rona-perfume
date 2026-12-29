@@ -209,4 +209,15 @@ for (const [market, lang, width, title, low] of [['ID', '0', 390, 'Penilaian per
   await p.route('**/api/v1/staff/rated', q => q.fulfill({ json: { more: false, items: [one('a', 'Senja di Atas Kota', 14, 2.6, 7, 3, 2, 3.4), one('b', 'Pagi', 128, 4.3, 6, 0, 1, 4.4), one('c', 'Sela', 1, 5, 0, 1, 0, null)] } }))
   await p.goto(base + '/staff/records/review'); const table = p.getByRole('table', { name: title }); await table.waitFor(); assert.ok(await table.getByText(low).count()); await fits(p, `rated-${market}-${lang}-${width}`); await p.context().close()
 })
+for (const [market, lang, width, name, sure, again] of [['ID', '0', 390, 'Jawab pelanggan', 'Jawaban untuk pelanggan', 'Ubah jawaban'], ['MY', '1', 390, 'Jawab pelanggan', 'Jawapan untuk pelanggan', 'Tukar jawapan'], ['ID', '2', 1280, 'Answer the customer', 'Answer to the customer', 'Change the answer']]) test(`${market} ${lang} ${width}: care answers a question from the shop`, async () => {
+  const p = await person('care', '/staff/care', width, market, lang), sku = (await api(p, 'catalogue')).items.find(k => k.code === 'S01').id, stores = (await api(p, 'organisation')).locations.filter(l => l.kind === 'store').map(l => l.id), words = `Which one is lighter? ${market}${lang}`
+  const secret = await p.evaluate(async ([market, sku, stores, note]) => {
+    const post = async (path, x) => (await fetch('/api/v1/shop/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1' }, body: JSON.stringify(x) })).json(), secret = 'A'.repeat(30) + Date.now() + 'BCDE'; let q
+    for (const location of stores) if (!q?.id) q = await post('quote', { market, location, lines: [{ sku, qty: 1 }], fulfil: 'pickup' })
+    await post('order', { quote: q.id, secret, total: q.total, lang: 2, name: 'Dewi', contact: `dewi${secret}@example.test`, contact_kind: 'email' }); const r = await post('profile', { secret, action: 'ask', topic: 'product', note }); return r.requests?.length === 1 ? secret : ''
+  }, [market, sku, stores, words]); assert.ok(secret)
+  const id = (await api(p, 'docs?kind=care')).items.find(r => r.data.note === words).id; await p.goto(base + '/staff/care?id=' + id); await dialog(p).getByText(words).waitFor(); await fits(p, `care-ask-${market}-${lang}-${width}`); await button(p, name).click(); await p.getByLabel(sure).fill('Pagi is lighter.'); await fits(p, `care-answer-${market}-${lang}-${width}`)
+  await dialog(p).last().locator('button[type=submit]').click(); await button(p, again).waitFor(); await fits(p, `care-answered-${market}-${lang}-${width}`)
+  const got = await p.evaluate(async secret => (await fetch('/api/v1/shop/profile', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1' }, body: JSON.stringify({ secret, action: 'view' }) })).json(), secret); assert.deepEqual([got.requests[0].answer, got.requests[0].state], ['Pagi is lighter.', 'working']); await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))

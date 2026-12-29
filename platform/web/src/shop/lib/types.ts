@@ -37,7 +37,8 @@ export interface Order {
   pay: 'unpaid' | 'part' | 'paid' | 'review' | 'external'; fulfil: 'pickup' | 'delivery'; total: number; tax: number; fee: number; currency: string
   day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
   lines: { slug: string; reviewable: boolean; review: Review | null; name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
-  asks: { state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean }[]
+  asks: { state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean; answer: string }[]
+  /** When the store last answered this customer. */ answered: number | null
   parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]
 }
 export type Purpose = 'marketing' | 'reminder' | 'journal' | 'attribution'
@@ -47,7 +48,8 @@ export interface Profile {
   credits: Credit[]
   consents: { purpose: Purpose; channel: ContactKind | 'none'; state: 'granted' | 'withdrawn'; at: number }[]
   saved: { scent: string; slug: string; name: string; note: string; remind_at: number | null }[]
-  requests: { topic: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number }[]
+  answered: number | null
+  requests: { topic: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number; answer: string }[]
 }
 export interface Article { slug: string; type: string; title: Text; body: Text; corrections: Text | null; updated: number }
 export interface GiftView { store: string; message: string; recipient: string; ready: boolean; fulfil: 'pickup' | 'delivery'; address: 'waiting' | 'given' | null; open: boolean; state: 'preparing' | 'sent' | 'delivered' | 'closed'; items: { name: string; qty: number }[] }
