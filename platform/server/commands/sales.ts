@@ -294,7 +294,7 @@ define({
     async run(c, i) {
       const o = await order(c, i.order); c.at(o.location, 'care', 'manager'); need(['open', 'held'].includes(o.state) && o.fulfil === 'delivery', 'ORDER_STATE'); c.object = o.id
       c.guard('ORDER_STATE', "EXISTS(SELECT 1 FROM orders WHERE id=? AND state IN ('open','held'))", o.id).guard('PARCEL_PACKED', "NOT EXISTS(SELECT 1 FROM parcel WHERE order_id=? AND state<>'cancelled')", o.id)
-      c.add("UPDATE orders SET gift=json_set(COALESCE(gift,'{}'),'$.address',?) WHERE id=?", await seal(c.env, 'address', i.address), o.id)
+      c.add("UPDATE orders SET gift=json_set(COALESCE(gift,'{}'),'$.address',?,'$.moved',?) WHERE id=?", await seal(c.env, 'address', i.address), c.now, o.id)
       if (i.name) c.add("UPDATE orders SET gift=json_set(gift,'$.to',?) WHERE id=?", await seal(c.env, 'contact', i.name), o.id)
       return { id: o.id }
     }

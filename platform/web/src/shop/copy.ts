@@ -157,6 +157,8 @@ export const copy = {
   gf_closed: ['Hadiah ini tidak dikirim. Tanyakan kepada pengirimnya.', 'Hadiah ini tidak dihantar. Tanya pengirimnya.', 'This gift is not being sent. Ask the person who gave it.'],
   gf_where: ['Kirim ke mana?', 'Hantar ke mana?', 'Where should it go?'],
   gf_change: ['Ubah alamat', 'Tukar alamat', 'Change the address'],
+  ad_b: ['Bisa diubah sampai paket disiapkan. Ongkos kirim tetap sama. Hanya tim toko yang membaca alamat ini.', 'Boleh ditukar sehingga bungkusan disediakan. Bayaran penghantaran kekal sama. Hanya pasukan kedai membaca alamat ini.', 'You can change it until the parcel is packed. The delivery fee stays the same. Only the store team reads this address.'],
+  ad_name: ['Kosongkan jika penerimanya tetap.', 'Biarkan kosong jika penerimanya sama.', 'Leave empty if the recipient stays the same.'],
   gf_private: ['Hanya tim toko yang membaca alamat ini. Pengirim tidak melihatnya, dan kami tidak memakainya untuk promosi.', 'Hanya pasukan kedai membaca alamat ini. Pengirim tidak melihatnya dan kami tidak menggunakannya untuk promosi.', 'Only the store team reads this address. The sender does not see it, and we do not use it for marketing.'],
   gf_saved: ['Alamat tersimpan.', 'Alamat disimpan.', 'Address saved.'],
   gf_send: ['Simpan alamat', 'Simpan alamat', 'Save address'],
