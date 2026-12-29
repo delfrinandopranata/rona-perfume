@@ -28,7 +28,7 @@ export interface Quote {
 export type ContactKind = 'email' | 'whatsapp' | 'sms'
 export interface Credit { value: number; state: 'granted' | 'redeemed' | 'void' | 'expired'; expires: number; code: string | null }
 export interface Review { state: 'review' | 'approved' | 'rejected' | 'retired'; rating: number; text: string }
-export interface Reviews { count: number; average: number | null; spread: number[]; items: { rating: number; text: string; lang: Lang; at: number }[] }
+export interface Reviews { /** Common questions with their answers, each in the three languages. */ common: { question: string[]; answer: string[] }[]; count: number; average: number | null; spread: number[]; items: { rating: number; text: string; lang: Lang; at: number }[] }
 export interface Slot { id: string; service: 'consultation' | 'refill'; starts: number; langs: string; store: string; tz: string; free: number }
 export interface Visit { state: 'confirmed' | 'cancelled' | 'attended'; service: Slot['service']; starts: number; store: string; tz: string; market: Market }
 /** A question from the page of a perfume. */
