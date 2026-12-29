@@ -60,7 +60,7 @@ export default function RecordsPage({ params }: { params: Params }) {
   return <Index />
 }
 /** The area each kind belongs to, in the words of the menu. */
-const areas: [string, string[]][] = [['products', ['dossier.ID', 'dossier.MY', 'claim', 'media', 'brief', 'spec', 'bom', 'supplier', 'consignment', 'authenticity']], ['stock', ['lotfile', 'refill', 'adverse', 'personal']], ['channels', ['lane', 'contract']], ['customers', ['promotion', 'season', 'campaign', 'article', 'creator', 'takedown', 'review', 'care', 'trade', 'quote', 'tradequote']], ['finance', ['tax', 'filing', 'giftvalue']]]
+const areas: [string, string[]][] = [['products', ['dossier.ID', 'dossier.MY', 'claim', 'media', 'brief', 'spec', 'bom', 'supplier', 'consignment', 'authenticity']], ['stock', ['lotfile', 'refill', 'adverse', 'personal']], ['channels', ['lane', 'contract']], ['customers', ['promotion', 'season', 'campaign', 'article', 'creator', 'takedown', 'review', 'care', 'ready', 'trade', 'quote', 'tradequote']], ['finance', ['tax', 'filing', 'giftvalue']]]
 /** The kinds with something to do come first, then all of them by area. The product file of the other country shows only when this market holds one. */
 function Index() {
   const me = useMe(), d = useView('records', {}, 60), n = new Map(((d.data?.items ?? []) as Row[]).map(r => [r.kind as string, r])), mine = me.kinds.filter(k => !k.kind.startsWith('dossier.') || k.kind.endsWith('.' + me.market) || n.get(k.kind)?.n), busy = mine.filter(k => n.get(k.kind)?.review || n.get(k.kind)?.expiring), placed = new Set(areas.flatMap(([, k]) => k)), groups = [...areas.map(([a, ks]) => [a, mine.filter(k => ks.includes(k.kind))] as const), ['settings', mine.filter(k => !placed.has(k.kind))] as const].filter(([, ks]) => ks.length)

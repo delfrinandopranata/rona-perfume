@@ -4,7 +4,7 @@ import type { Baskets, Sets } from './basket.ts'
 
 // What stays on the device: product codes, saved product names and, only if the customer agrees, order keys.
 export type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1', store: 'rona.store.v1', seen: 'rona.seen.v1', wait: 'rona.wait.v1', told: 'rona.told.v1' }
+const names = { bag: 'rona.bag.v1', list: 'rona.shortlist.v1', keys: 'rona.keys.v1', pending: 'rona.pending.v1', visits: 'rona.visits.v1', sets: 'rona.sets.v1', market: 'rona.market.v1', store: 'rona.store.v1', seen: 'rona.seen.v1', wait: 'rona.wait.v1', told: 'rona.told.v1', asks: 'rona.asks.v1' }
 const read = (s: Store, k: string): unknown => { try { return JSON.parse(s.getItem(k) ?? 'null') } catch { return null } }
 const write = (s: Store, k: string, v: unknown) => { try { v === null ? s.removeItem(k) : s.setItem(k, JSON.stringify(v)) } catch { /* private mode: this visit only */ } }
 
@@ -34,6 +34,11 @@ export const addSeen = (s: Store, slug: string) => write(s, names.seen, [slug, .
 /** The answers of the store that were already on the screen, by their time. */
 export const loadTold = (s: Store): number[] => { const v = read(s, names.told); return Array.isArray(v) ? v.filter((x): x is number => Number.isSafeInteger(x)).slice(0, 30) : [] }
 export const addTold = (s: Store, at: number | null) => { const all = loadTold(s); if (at && !all.includes(at)) write(s, names.told, [at, ...all].slice(0, 30)) }
+
+/** Questions about a perfume from this device, newest first. Each key opens one question and its answer, and nothing else. */
+export interface Asked { key: string; market: Market; slug: string }
+export const loadAsks = (s: Store): Asked[] => { const v = read(s, names.asks); return (Array.isArray(v) ? v : []).filter(a => typeof a?.key === 'string' && readKey(a.key) && (a.market === 'ID' || a.market === 'MY') && typeof a.slug === 'string' && /^[a-z0-9-]{1,60}$/.test(a.slug)).slice(0, 10) }
+export const saveAsks = (s: Store, l: Asked[]) => write(s, names.asks, l.length ? l.slice(0, 10) : null)
 
 // Order keys. The server stores only a digest, so the key is the one way back to an order without an account.
 const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'

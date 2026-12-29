@@ -80,7 +80,7 @@ const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHER
 export const auditAreas: Record<string, string[]> = {
   sell: ['order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
   products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
-  finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
+  finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['note', 'staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
 }
 /** A search by person, work or day has no index, so each step looks through this many entries and says how far back it got. */
 const auditStep = 5000
@@ -442,6 +442,15 @@ export const office: Record<string, View> = {
       const rows = await c.db.all(`SELECT s.id,s.name,s.house,count(*) n,avg(q.rating) average,sum(q.rating<=2) low,sum(q.state='review') waiting,sum(q.state='rejected') refused,sum(q.state='approved') shown,avg(CASE WHEN q.state='approved' THEN q.rating END) public
         FROM (SELECT d.subject,d.state,d.data->>'rating' rating FROM doc d INDEXED BY doc_kind WHERE d.entity=? AND d.kind='review' AND d.state IN ('review','approved','rejected')) q JOIN scent s ON s.id=q.subject GROUP BY s.id ORDER BY average,n DESC,s.name LIMIT 201`, c.entity), one = (x: number | null) => x === null ? null : Math.round(x * 10) / 10
       return { more: rows.length > 200, items: rows.slice(0, 200).map(r => ({ ...r, average: one(r.average), public: one(r.public) })) }
+    }
+  },
+  /** The approved answers that fit one request, in the language its customer chose in the shop. */
+  ready: {
+    roles: carers, async run(c, p) {
+      const d = await c.db.must('DOC', "SELECT data FROM doc WHERE id=? AND entity=? AND kind='care'", p.id, c.entity), j = JSON.parse(d.data); c.at(j.location, ...carers)
+      const lang = (await c.db.one('SELECT lang FROM customer WHERE id=? AND entity=?', j.customer ?? '', c.entity))?.lang ?? (await c.db.one("SELECT json_extract(data,'$.lang') lang FROM doc_rev WHERE id=? AND rev=1 AND note='asked'", p.id))?.lang ?? (c.actor.market === 'ID' ? 0 : 1), text = ['text_id', 'text_ms', 'text_en'][lang]
+      const rows = await c.db.all(`SELECT id,json_extract(data,'$.name') name,json_extract(data,'$.${text}') text FROM doc INDEXED BY doc_kind WHERE entity=? AND kind='ready' AND state='approved' ORDER BY name,id LIMIT 101`, c.entity)
+      return { lang, more: rows.length > 100, items: rows.slice(0, 100) }
     }
   },
   /** How long customers of the shop wait for a first answer, by store and by what they asked. Whoever still waits counts however long ago they asked. */

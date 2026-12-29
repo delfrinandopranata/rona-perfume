@@ -7,6 +7,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - Finance sees which products have a price but can't be sold because no tax rule covers their tax class, for example after a typing mistake. The tax rules page names them and says what to do.
+- Care keeps ready answers in three languages, approved by a second person. In the reply to a customer one tap fills in the text in the language that the customer chose in the shop.
+- A visitor can ask a store about a perfume before buying, without a name, a contact or an order, and read or delete the answer on the same page of the same device. The home page says when it is there.
+- An owner or manager can leave a short note for the people of a store, or for everyone. It stands on the start page until its last day.
 - Buyers, finance and owners see what each price in force leaves after tax and cost, the smallest first, and which prices leave nothing.
 - Managers, finance and owners see which goods nobody has counted for 30, 60 or 90 days, and how exact the counts of each store were.
 - Performance shows how new scents start: the bottles sold in the first 4, 8 and 12 weeks of each scent that came in during the last 12 months, side by side.

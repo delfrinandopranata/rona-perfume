@@ -31,6 +31,8 @@ export interface Review { state: 'review' | 'approved' | 'rejected' | 'retired';
 export interface Reviews { count: number; average: number | null; spread: number[]; items: { rating: number; text: string; lang: Lang; at: number }[] }
 export interface Slot { id: string; service: 'consultation' | 'refill'; starts: number; langs: string; store: string; tz: string; free: number }
 export interface Visit { state: 'confirmed' | 'cancelled' | 'attended'; service: Slot['service']; starts: number; store: string; tz: string; market: Market }
+/** A question from the page of a perfume. */
+export interface Question { state: 'open' | 'working' | 'waiting' | 'closed'; note: string; answer: string; answered: number | null }
 export interface Order {
   sets: string[][]; gift: { recipient: string; wrap: boolean } | null; gift_code: string | null; gift_address: 'waiting' | 'given' | null; movable: boolean
   number: string; market: Market; seller: string; store: string; state: 'open' | 'held' | 'cancelled' | 'expired' | 'done'

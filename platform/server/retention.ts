@@ -11,13 +11,19 @@ const STEP = 40
 export const wordless = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' OR json_extract(data,'$.topic')='Erasure request' THEN json_remove(json_set(data,'$.note','-'),'$.answer') ELSE json_remove(json_set(data,'$.note','-','$.topic','-'),'$.answer') END"
 /** The words of a closed request. One about a reaction stays with the store for safety. */
 const worded = "kind='care' AND state='closed' AND json_extract(data,'$.note')<>'-' AND updated<? AND json_extract(data,'$.topic')<>'Customer: reaction' AND NOT (json_extract(data,'$.topic')='Customer: return' AND (json_extract(data,'$.note') LIKE '%ml. sealed. reaction%' OR json_extract(data,'$.note') LIKE '%ml. opened. reaction%'))"
+/** Takes the words of these requests out of every version. With `cut` only those that are closed and old, without it at once, and they are closed too. */
+export function takeWords(db: Db, ids: string, now: number, cut?: number) {
+  const these = '(SELECT value FROM json_each(?))', told = `SELECT id FROM doc WHERE id IN ${these}${cut === undefined ? '' : ` AND ${worded}`}`, by = cut === undefined ? [ids] : [ids, cut]
+  return [db.q(`UPDATE doc_rev SET ${wordless} WHERE id IN (${told})`, ...by), db.q(`UPDATE doc SET ${wordless},${cut === undefined ? "state='closed',updated=CAST(? AS INTEGER)," : ''}live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1 WHERE id IN (${told})`, ...(cut === undefined ? [now] : []), ...by),
+    db.q(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,'system','erased',CAST(? AS INTEGER) FROM doc WHERE id IN ${these} AND json_extract(data,'$.note')='-' AND NOT EXISTS(SELECT 1 FROM doc_rev r WHERE r.id=doc.id AND r.rev=doc.rev)`, now, ids)]
+}
 /** One small step for each seller. It runs with every sweep, so many old records leave within days and none of it is large. */
 export async function forgetOld(db: Db, now: number) {
   for (const x of await db.all("SELECT s.entity,CAST(s.value AS INTEGER) days,(SELECT value FROM setting m WHERE m.entity=s.entity AND m.key='privacy_seen') seen FROM entity e CROSS JOIN setting s ON s.entity=e.id AND s.key='privacy_days' WHERE CAST(s.value AS INTEGER)>0")) {
     const cut = now - x.days * DAY, [at, last] = x.seen ? JSON.parse(x.seen) as [number, string] : [0, '']
     const orders = await db.all(`SELECT o.id FROM orders o INDEXED BY orders_private WHERE o.entity=? AND o.at<? AND ${held.replaceAll('gift', 'o.gift')} AND NOT ${busy('o')} ORDER BY o.at LIMIT ${STEP}`, x.entity, cut)
     const visits = await db.all(`SELECT b.id FROM booking b INDEXED BY booking_named WHERE b.entity=? AND b.name<>'' AND b.at<? AND (SELECT starts FROM slot WHERE id=b.slot)<? ORDER BY b.at LIMIT ${STEP}`, x.entity, cut, cut)
-    const asks = await db.all(`SELECT id FROM doc INDEXED BY doc_care_words WHERE entity=? AND ${worded} ORDER BY updated LIMIT ${STEP}`, x.entity, cut), told = `SELECT id FROM doc WHERE id IN (SELECT value FROM json_each(?)) AND ${worded}`
+    const asks = await db.all(`SELECT id FROM doc INDEXED BY doc_care_words WHERE entity=? AND ${worded} ORDER BY updated LIMIT ${STEP}`, x.entity, cut)
     // Profiles that have to stay would block the way, so each step goes on behind the one before and starts again at the end.
     const people = await db.all(`SELECT id,at,state FROM customer INDEXED BY customer_recent WHERE entity=? AND at<? AND at>=? AND (at>? OR id>?) ORDER BY at,id LIMIT ${STEP}`, x.entity, cut, at, at, last)
     const roots = people.filter(p => p.state === 'active').map(p => p.id as string), old = roots.length ? await unused(db, x.entity, roots, cut, now) : []
@@ -26,7 +32,7 @@ export async function forgetOld(db: Db, now: number) {
       ...(orders.length ? [db.q(`UPDATE orders SET gift=json_remove(gift,'$.name','$.to','$.recipient','$.message','$.address') WHERE id IN ${these} AND state NOT IN ('open','held')`, ids(orders))] : []),
       ...(visits.length ? [db.q(`UPDATE booking SET name='' WHERE id IN ${these}`, ids(visits))] : []),
       // Its history holds the same words. The request comes last, because it says which ones are still to do.
-      ...(asks.length ? [db.q(`UPDATE doc_rev SET ${wordless} WHERE id IN (${told})`, ids(asks), cut), db.q(`UPDATE doc SET ${wordless},live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1 WHERE id IN (${told})`, ids(asks), cut), db.q(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,'system','erased',CAST(? AS INTEGER) FROM doc WHERE id IN ${these} AND json_extract(data,'$.note')='-' AND NOT EXISTS(SELECT 1 FROM doc_rev r WHERE r.id=doc.id AND r.rev=doc.rev)`, now, ids(asks))] : []),
+      ...(asks.length ? takeWords(db, ids(asks), now, cut) : []),
       // The person may have come back a moment ago, so whether the profile is unused is judged again in the same step.
       ...(old.length ? [db.q(`UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE entity=?1 AND id IN (${idle})`, x.entity, JSON.stringify(roots), cut, now)] : [])]
     if (todo.length) todo.push(db.q("INSERT INTO audit(id,at,entity,person,op,object,detail) VALUES(?,?,?,'system','customer.forget','privacy_days',?)", newId('a'), now, x.entity, JSON.stringify({ orders: orders.length, visits: visits.length, profiles: old.length, requests: asks.length, days: x.days })))
