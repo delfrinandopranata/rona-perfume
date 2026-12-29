@@ -12,6 +12,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Changed
 
+- When the words of a published article change, its correction has to be written, in all three languages. Readers see it in their own. An article with one correction keeps showing it.
 - A batch file with a failed result, or an authenticity record whose packaging does not match, stops its lot at once. The lot can't be released while that paper stands.
 - A specification needs safety evidence before it is approved.
 - Approving a components list replaces the earlier one of the same product.
@@ -20,6 +21,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- An article that was approved ahead of time carries the date of its first public day, and stands in that place in the journal. Before, it carried the day it was approved.
+- A refused claim in the correction of an article stops its approval.
 - Turning down a new version of a brief or a components list no longer ends the approved version before it.
 - A brief, specification, components list, batch file or authenticity record can't be saved without saying what it is about.
 - A gift season whose name or note makes a refused claim is stopped at review. Before, it was approved and then left out of the shop.
