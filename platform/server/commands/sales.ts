@@ -1,5 +1,5 @@
 // Till, payments, orders, dispatch, returns and recall.
-import { DAY, bool, day, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, sha } from '../core.ts'
+import { DAY, bool, day, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
@@ -288,6 +288,17 @@ define({
   },
   // The address itself is added to the answer after this is recorded, so it never reaches the log.
   'order.address': { roles: ['warehouse', 'manager'], input: { order: id, reason: opt(s(), 'Packing') }, async run(c, i) { const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && o.fulfil === 'delivery', 'ORDER_STATE'); c.object = o.id; return { id: o.id } } },
+  // The customer moved or made a typing mistake. The way of delivery and its fee stay as they were paid.
+  'order.readdress': {
+    roles: ['care', 'manager'], input: { order: id, address: s(400, 12), name: opt(s(80)), reason: s() },
+    async run(c, i) {
+      const o = await order(c, i.order); c.at(o.location, 'care', 'manager'); need(['open', 'held'].includes(o.state) && o.fulfil === 'delivery', 'ORDER_STATE'); c.object = o.id
+      c.guard('ORDER_STATE', "EXISTS(SELECT 1 FROM orders WHERE id=? AND state IN ('open','held'))", o.id).guard('PARCEL_PACKED', "NOT EXISTS(SELECT 1 FROM parcel WHERE order_id=? AND state<>'cancelled')", o.id)
+      c.add("UPDATE orders SET gift=json_set(COALESCE(gift,'{}'),'$.address',?) WHERE id=?", await seal(c.env, 'address', i.address), o.id)
+      if (i.name) c.add("UPDATE orders SET gift=json_set(gift,'$.to',?) WHERE id=?", await seal(c.env, 'contact', i.name), o.id)
+      return { id: o.id }
+    }
+  },
   'parcel.pack': {
     roles: ['warehouse', 'manager'], input: { order: id, holds: list(id, 60, 1), lane: opt(id), documents: opt(s(200), '') },
     async run(c, i) {
