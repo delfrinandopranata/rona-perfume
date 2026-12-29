@@ -224,6 +224,9 @@ define({
       if (i.kind === 'campaign' && data.promotion) await c.db.must('PROMOTION', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='promotion'", data.promotion, c.entity)
       if (i.kind === 'season' && data.sku) await skuOf(c, data.sku)
       if (i.kind === 'care') await careOk(c, data)
+      if (i.kind === 'training') need(data.staff === c.actor.staff, 'OWN_PRACTICE', 403)
+      if (i.kind === 'routine') need(!data.last_done || data.last_done <= dayIn(c.actor.market, c.now), 'NOT_YET')
+      if (i.kind === 'gate' || i.kind === 'refill') need(data.market === c.actor.market, 'MARKET')
       if (i.subject && failed(data) && ['lotfile', 'authenticity'].includes(i.kind)) stopLot(c, i.subject)
       // A product typed wrong would leave the promotion without effect, or discount what it should leave out.
       if (i.kind === 'promotion') { const of = JSON.stringify([...data.skus, ...data.exclude]); need((await c.db.one('SELECT NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE NOT EXISTS(SELECT 1 FROM sku k WHERE k.id=v.value AND k.entity=?2)) ok', of, c.entity))!.ok, 'SKU', 404) }
@@ -233,7 +236,7 @@ define({
         c.add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d, 1, k.first, body, c.actor.person, 'created', c.now)
         return { id: d, rev: 1, state: k.first }
       }
-      const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=? AND kind=?', i.id, c.entity, i.kind); await here(JSON.parse(d.data))
+      const d = await c.db.must('DOC', 'SELECT * FROM doc WHERE id=? AND entity=? AND kind=?', i.id, c.entity, i.kind), old = JSON.parse(d.data); await here(old); need(i.kind !== 'training' || old.staff === c.actor.staff, 'OWN_PRACTICE', 403)
       need(d.rev === i.rev, 'STALE'); need(!['retired', 'acknowledged', 'printed'].includes(d.state) && !k.locked?.includes(d.state), 'CLOSED')
       const caseLike = !k.reviewed.length, state = caseLike ? d.state : k.first, left = caseLike ? k.check?.(data, state) : null
       need(!left, left!, 409) // A closed case keeps what it needed to close.
@@ -251,7 +254,7 @@ define({
       const reviewed = k.reviewed.includes(i.to), who = reviewed || ['suspended', 'rejected', 'retired'].includes(i.to) ? [...new Set([...k.review, ...(reviewed ? [] : k.write)])] : k.write
       need(c.has(...who), 'FORBIDDEN', 403); need(!k.wide || c.wide(...who), 'COMPANY_ONLY', 403); need(d.rev === i.rev, 'STALE'); need(k.flow[d.state]?.includes(i.to), 'TRANSITION')
       if (reviewed) need(d.editor !== c.actor.person, 'SELF_APPROVAL', 403)
-      const data = JSON.parse(d.data), p = k.check?.(data, i.to); const at = await homeOf(c, d.kind, data); if (at !== undefined) c.at(at, ...who); need(!p, p!, 409)
+      const data = JSON.parse(d.data), p = k.check?.(data, i.to); const at = await homeOf(c, d.kind, data); if (at !== undefined) c.at(at, ...who); need(d.kind !== 'training' || data.staff === c.actor.staff, 'OWN_PRACTICE', 403); need(!p, p!, 409)
       need(!(reviewed || i.to === 'accepted') || !d.expires || d.expires > c.now, 'EXPIRED')
       if (d.kind === 'trade_quote') { need(i.to !== 'accepted', 'ARTWORK_APPROVAL', 409, { edition: data.artwork }); if (reviewed) await quoteOk(c, data, true) }
       if (d.kind === 'season' && reviewed && data.cutoff < dayIn(c.actor.market, c.now)) {
