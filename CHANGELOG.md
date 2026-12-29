@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-29
+
 ### Added
 
 - Care can record that a customer took back their request to erase their data, after an identity check. The customer's page says when such a request is open.
