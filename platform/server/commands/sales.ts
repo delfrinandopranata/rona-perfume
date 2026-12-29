@@ -59,7 +59,8 @@ async function undo(c: Ctx, o: Row, day: string, taken: { line: string; rma: str
   }
   const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
   // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
-  if (o.customer) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, await memberOf(c, o.customer), taken.at(-1)!.rma, c.now, o.id, base)
+  const member = o.customer ? await memberOf(c, o.customer) : null
+  if (member) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, member, taken.at(-1)!.rma, c.now, o.id, base)
 }
 /** Goods inside a live parcel are not on the shelf, so they cannot be freed or swapped. */
 const noParcel = (c: Ctx, where: string, arg: string) => c.guard('PARCEL_OPEN', `NOT EXISTS(SELECT 1 FROM hold h JOIN parcel p ON p.id=h.parcel WHERE ${where} AND h.state IN ('held','picked') AND p.state IN ('packed','label_unknown','labelled'))`, arg)

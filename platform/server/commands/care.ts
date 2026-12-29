@@ -5,7 +5,7 @@ import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import type { Row } from '../core.ts'
 import { receives } from '../today.ts'
-import { creditCode, move, post } from '../books.ts'
+import { creditCode, memberOf, move, post } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
 import { homeOf, lotOf } from './supply.ts'
@@ -26,11 +26,15 @@ define({
       need(a.verified && b.verified, 'NOT_VERIFIED'); c.object = i.into
       // Two merges at the same moment could point two profiles at each other, or hand the same points on twice.
       c.guard('CUSTOMER', "(SELECT count(*) FROM customer WHERE id IN (?,?) AND state='active')=2", i.from, i.into)
-      // Receipts and permissions stay on the original profile. Only points move, as visible entries.
+      // Receipts and permissions stay on the original profile. Points move as visible entries, also when more was taken back than was left.
       c.add("UPDATE customer SET state='merged',merged_into=?,token_hash=NULL WHERE id=?", i.into, i.from)
       const n = (await c.db.one('SELECT COALESCE(sum(delta),0) n FROM points WHERE entity=? AND customer=?', c.entity, i.from))!.n
       c.guard('STALE', 'COALESCE((SELECT sum(delta) FROM points WHERE entity=? AND customer=?),0)=?', c.entity, i.from, n)
-      if (n > 0) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?),(?,?,?,'earned',?,?)", c.entity, i.from, -n, 'merge:' + i.from, c.now, c.entity, i.into, n, 'merge:' + i.from, c.now)
+      const ref = 'merge:' + i.from, [out, into] = n > 0 ? ['spent', 'earned'] : ['earned', 'spent']
+      if (n) c.add('INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,?,?,?),(?,?,?,?,?,?)', c.entity, i.from, -n, out, ref, c.now, c.entity, i.into, n, into, ref, c.now)
+      // Private notes follow only where the kept profile allows them, and a reminder only where it allows reminders on its own channel.
+      const may = (p: string, ch: string) => `(SELECT state FROM consent WHERE customer=?2 AND purpose='${p}' AND channel=${ch} ORDER BY seq DESC LIMIT 1)='granted'`
+      c.add(`UPDATE OR IGNORE wear_note SET customer=?2,remind_at=CASE WHEN ${may('reminder', '(SELECT contact_kind FROM customer WHERE id=?2)')} THEN remind_at END WHERE customer=?1 AND state='saved' AND ${may('journal', "'none'")}`, i.from, i.into)
     }
   },
   'customer.erase': {
@@ -47,13 +51,17 @@ define({
       c.add(`UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id IN ${group}`, ids)
       c.add(`INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,n.customer,n.purpose,n.channel,'withdrawn','erasure',x.lang,? FROM (SELECT DISTINCT customer,purpose,channel FROM consent WHERE customer IN ${group} AND purpose IN ('marketing','reminder','journal','attribution')) n JOIN customer x ON x.id=n.customer`, c.entity, c.now, ids)
       c.add(`UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer IN ${group}`, ids)
+      // Nobody can use these points any more, so they stop counting as owed.
+      c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,customer,-sum(delta),'expired','erase:'||customer,CAST(? AS INTEGER) FROM points WHERE entity=? AND customer IN ${group} GROUP BY entity,customer HAVING sum(delta)<>0`, c.now, c.entity, ids)
       const mine = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind='review' AND json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group})`
       c.add(`UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id IN (${mine})`, c.entity, ids).add(`UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id IN (${mine})`, c.now, c.entity, ids)
       // What was written in a care request or on a personal label can name the person, so the words go and the record stays.
       // The number goes up, so a form that was open meanwhile can't put the words back.
       const about = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind IN ('care','personal') AND (json_extract(d.data,'$.customer') IN ${group} OR json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group}))`
-      const blank = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' THEN json_set(data,'$.note','-') ELSE json_set(data,'$.note','-','$.topic','-') END"
-      c.add(`UPDATE doc_rev SET ${blank} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${blank},live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1,updated=? WHERE id IN (${about})`, c.now, c.entity, ids, ids)
+      const blank = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' OR json_extract(data,'$.topic')='Erasure request' THEN json_set(data,'$.note','-') ELSE json_set(data,'$.note','-','$.topic','-') END"
+      // The erasure request is done, and a question that names no order has neither its words nor a contact left. A reaction stays for safety, and goods may still come back.
+      const over = "kind='care' AND state<>'closed' AND (json_extract(data,'$.topic')='Erasure request' OR (COALESCE(json_extract(data,'$.order'),'')='' AND json_extract(data,'$.topic')<>'Customer: reaction'))"
+      c.add(`UPDATE doc_rev SET ${blank} WHERE id IN (${about})`, c.entity, ids, ids).add(`UPDATE doc SET ${blank},live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1,updated=?,state=CASE WHEN ${over} THEN 'closed' ELSE state END WHERE id IN (${about})`, c.now, c.entity, ids, ids)
         .add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,?,'erased',CAST(? AS INTEGER) FROM doc WHERE id IN (${about})`, c.actor.person, c.now, c.entity, ids, ids)
       return { kept: 'Receipts and tax records stay under financial retention' }
     }
@@ -85,6 +93,16 @@ define({
       const g = Object.fromEntries((await c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('reward_points','reward_value')", c.entity)).map(x => [x.key, Number(x.value)])); need(g.reward_points > 0 && g.reward_value > 0, 'REWARD_NOT_SET'); await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity)
       const b = newId('bn'); c.object = i.customer; c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?)", c.entity, i.customer, -g.reward_points, b, c.now); c.guard('POINTS', '(SELECT sum(delta) FROM points WHERE entity=? AND customer=?)>=0', c.entity, i.customer)
       c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'reward',?,?,?,0,'points',?,1,?,?,'granted',NULL)", b, c.entity, c.actor.currency, g.reward_value, await sha(await creditCode(c.env, b)), b, i.customer, c.now + 90 * DAY); return { id: b, value: g.reward_value }
+    }
+  },
+  /** A credit made by mistake turns back into its points, while nobody has used it. */
+  'points.restore': {
+    roles: ['cashier', 'adviser', 'manager', 'care'], input: { id, reason: s() },
+    async run(c, i) {
+      const b = await c.db.must('REWARD_OVER', "SELECT b.id,b.customer,-p.delta n FROM benefit b JOIN points p ON p.kind='spent' AND p.ref=b.id WHERE b.id=? AND b.entity=? AND b.kind='reward' AND b.state='granted' AND b.expires>?", i.id, c.entity, c.now), to = await memberOf(c, b.customer)
+      need(to, 'CUSTOMER', 404); c.object = to!; c.guard('REWARD_OVER', "EXISTS(SELECT 1 FROM benefit WHERE id=? AND state='granted')", b.id)
+      c.add("UPDATE benefit SET state='void' WHERE id=?", b.id).add("INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,'void',NULL,?)", b.id, c.now)
+      c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?)", c.entity, to, b.n, 'undo:' + b.id, c.now); return { points: b.n }
     }
   },
 

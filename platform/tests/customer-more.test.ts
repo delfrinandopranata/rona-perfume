@@ -78,7 +78,7 @@ test('R096 erasing a profile clears what care requests and labels say about the 
   await t.do('MY', 'care', 'customer.erase', { id: customer, basis: 'Request' }); const all = JSON.stringify([await t.db.all('SELECT data FROM doc'), await t.db.all('SELECT data FROM doc_rev')]); assert(!/left arm|Zubaidah/.test(all))
   // A colleague had the request open and saves what stands on the screen.
   await refuses(t.do('MY', 'care', 'doc.save', { id: care.id, rev: care.rev, kind: 'care', data: { topic: 'Call Zubaidah', customer, location: t.w.MY.store, note: 'Zubaidah prefers mornings', due: '2026-12-20' } }), 'STALE'); assert.equal((await t.db.one("SELECT count(*) n FROM doc_rev WHERE id=? AND note='erased'", care.id))!.n, 1)
-  const d = (await t.db.one('SELECT * FROM doc WHERE id=?', care.id))!; assert.equal(d.state, 'open'); await t.do('MY', 'care', 'doc.move', { id: d.id, rev: d.rev, to: 'closed', reason: 'Done' })
+  const d = (await t.db.one('SELECT * FROM doc WHERE id=?', care.id))!; assert.equal(d.state, 'closed', 'it names no order, and neither its words nor a contact are left'); assert.equal((await t.view('MY', 'care', 'docs', { kind: 'care' })).items.find((x: Row) => x.id === care.id)?.state ?? 'closed', 'closed')
 })
 test('R096 erasing a profile takes its reviews down', async () => {
   const w = await t.web('MY', [{ sku: t.w.MY.sku.S01!, qty: 1 }], {}, who); await collect('MY', w); await pub.review(t.env, { secret: w.secret, slug: 'pagi', rating: 5, text: 'Bright pomelo, then quiet tea.' }, '1.1.1.1', t.now); const d = (await t.db.one("SELECT * FROM doc WHERE kind='review'"))!; await t.do('MY', 'marketing', 'doc.move', { id: d.id, rev: 1, to: 'approved', reason: 'Read' })
