@@ -2,6 +2,7 @@
 import { takesCredit, usable } from '../web/src/shop/lib/credit.ts'
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
+import { remindOn, reminder } from '../web/src/shop/lib/calendar.ts'
 import { open } from './rig.ts'
 import type { Rig } from './rig.ts'
 import * as pub from '../server/public.ts'
@@ -156,4 +157,10 @@ test('the collection is filtered by daytime or evening', () => {
   assert(day.every(x => x.occasion === 'day') && evening.every(x => x.occasion === 'evening')); assert.deepEqual(facets(all.ID).occasions, ['day', 'evening'])
   assert.deepEqual(facets(day).occasions, ['day'], 'a moment without a scent is not offered'); assert.deepEqual(facets(day.map(x => ({ ...x, occasion: 'Weddings' }))).occasions, [], 'nor one the shop has no word for')
   assert.equal(toQuery({ ...noFilters, occasion: 'evening' }), 'occasion=evening'); assert.equal(fromQuery('occasion=evening').occasion, 'evening'); assert.equal(fromQuery('occasion=night').occasion, '')
+})
+test('a credit reminder falls a week before the end, on the country\'s own day, and never after it', () => {
+  const now = Date.parse('2026-12-29T03:00:00Z'), tz = 'Asia/Jakarta'
+  assert.equal(remindOn(Date.parse('2027-02-01T16:59:00Z'), tz, now), '20270125'); assert.equal(remindOn(Date.parse('2027-02-01T17:00:00Z'), tz, now), '20270126', 'midnight in Jakarta')
+  assert.equal(remindOn(now + 3 * 86400000, tz, now), '20261230'); assert.equal(remindOn(now + 3600000, tz, now), null); assert.equal(remindOn(now - 1, tz, now), null)
+  const text = reminder({ day: '20270125', id: 'credit-1', title: 'RONA; a, b', about: 'x\ny' }, now); assert(text.includes('DTSTART;VALUE=DATE:20270125\r\n')); assert(text.includes('SUMMARY:RONA\\; a\\, b\r\n')); assert(text.includes('DESCRIPTION:x y\r\n')); assert(text.endsWith('END:VCALENDAR\r\n'))
 })

@@ -57,13 +57,13 @@ server.on('request', async (req, res) => {
     const token = secret(32), now = Date.now(); await db.batch([db.q('INSERT INTO session(hash,staff,created,expires,seen,step_up) VALUES(?,?,?,?,?,?)', await sha(token), who.staff, now, now + 36000000, now, now + 36000000)])
     res.writeHead(302, { 'set-cookie': `__Host-rona=${token}; Path=/; Secure; HttpOnly; SameSite=Strict`, location: url.searchParams.get('to') ?? '/staff' }).end(); return
   }
-  if (built ? workerFirst(url.pathname) : url.pathname.startsWith('/api/')) {
+  const file = web + '/dist' + decodeURIComponent(url.pathname), here = !url.pathname.includes('..') && existsSync(file) && !statSync(file).isDirectory()
+  if (built ? workerFirst(url.pathname) || !here : url.pathname.startsWith('/api/')) {
     const parts: Buffer[] = []; for await (const c of req) parts.push(c as Buffer)
     const r = await worker.fetch(new Request(url, { method: req.method, headers: req.headers as Record<string, string>, body: parts.length ? Buffer.concat(parts) : undefined }) as any, rig.env, { waitUntil: (p: Promise<unknown>) => { p.catch(() => {}) }, passThroughOnException() {} } as any)
     res.writeHead(r.status, Object.fromEntries(r.headers)).end(Buffer.from(await r.arrayBuffer())); return
   }
   if (dev) { dev.middlewares(req, res); return }
-  let file = web + '/dist' + decodeURIComponent(url.pathname); if (url.pathname.includes('..') || !existsSync(file) || statSync(file).isDirectory()) file = web + '/dist/index.html'
   for (const r of rules) if (new RegExp('^' + r.path.replace(/[.]/g, '\\.').replace(/\*/g, '.*') + '$').test(url.pathname)) for (const [k, v] of Object.entries(r)) if (k !== 'path') res.setHeader(k, v)
   res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file))
 })

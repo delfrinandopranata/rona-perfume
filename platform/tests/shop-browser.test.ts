@@ -45,6 +45,26 @@ test('delivery appears only with an approved carrier, needs an address and charg
   assert.equal(o.fulfil, 'delivery'); assert.equal(o.fee, 18000); assert(!o.gift.includes('Example street'), 'the address is stored sealed'); assert.deepEqual(wrong, []); await ctx.close()
 })
 
+// Alone, because the missing file is missing for every visitor of this test site.
+test('R013 a page that opens before its own files are there tries again by itself', { skip }, async () => {
+  // The page can open again while it is being read.
+  const seen = async (page: Page, what: string) => { for (let i = 0; i < 150; i++) { if (await page.evaluate(what).catch(() => false)) return; await page.waitForTimeout(50) } throw new Error('never: ' + what) }
+  const html = await (await fetch(`${x.base}/id/en/scent/pagi`)).text(), entry = /<script type="module"[^>]* src="([^"]+)"/.exec(html)![1]!, sheet = /<link rel="stylesheet"[^>]* href="([^"]+)"/.exec(html)![1]!, code = [...html.matchAll(/rel="modulepreload"[^>]* href="([^"]+)"/g)].map(m => m[1]!).find(f => /shell/.test(f))!; assert(code, 'the shop has its own file')
+  for (const [file, at] of [[entry, '/id/en/scent/pagi'], [code, '/my/ms/collection'], [sheet, '/id/id']] as const) {
+    const { ctx, page } = await visit(390); x.late.set(file, 0)
+    try { await page.goto(x.base + at); await seen(page, "sessionStorage.getItem('rona.again') === '1'"); assert(x.late.get(file)! > 0) } finally { x.late.delete(file) }
+    await ready(page); await seen(page, "!sessionStorage.getItem('rona.again')"); assert(await page.evaluate("[...document.querySelectorAll('link[rel=stylesheet]')].every(l => l.sheet.cssRules.length)")); await ctx.close()
+  }
+  // Files that never come end the tries, so no page opens again for ever.
+  for (const file of [entry, sheet]) {
+    const { ctx, page } = await visit(390); x.late.set(file, 0); let opened = 0; page.on('framenavigated', () => opened++)
+    try {
+      await page.goto(`${x.base}/id/en`); await seen(page, "sessionStorage.getItem('rona.again') === '2'"); assert.equal(opened, 2, 'it counts on'); await page.evaluate("sessionStorage.setItem('rona.again', '5')"); for (let i = 0; i < 150 && opened < 3; i++) await page.waitForTimeout(100); assert.equal(opened, 3)
+      await seen(page, "document.readyState === 'complete' && sessionStorage.getItem('rona.again') === '5'"); await page.waitForTimeout(2500); assert.equal(opened, 3, 'the last try')
+    } finally { x.late.delete(file); await ctx.close() }
+  }
+})
+
 // Alone, because the refusal holds for every visitor of this test site.
 test('R014 a returning visitor sees the shop\'s own message when the host refuses', { skip }, async () => {
   const { ctx, page } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); await until(page, '!!navigator.serviceWorker.controller')
@@ -113,6 +133,7 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1
   await page.reload(); await page.getByRole('heading', { name: s('s_ready') }).waitFor(); assert.equal(await page.getByText(s('l_open'), { exact: true }).count(), 0, 'a line says the same as the order'); await sound(page, at('order-ready')); const pickup = (await page.locator('main article code').first().textContent())!
   await page.goto(`${x.base}/${code}/gift`); await page.getByLabel(s('gf_code')).fill(pickup); await button(s('gf_open')).click(); await page.getByText('Salam').waitFor(); await sound(page, at('gift')); assert(!/Rp|RM\s?\d/.test((await page.locator('main').textContent())!))
   await x.rig.do(m, 'cashier', 'order.collect', { code: pickup }); await page.goto(`${x.base}/${code}/order`); const credit = page.locator('main li code'); await credit.waitFor(); await sound(page, at('order-done')); const c = (await credit.textContent())!
+  const [ics] = await Promise.all([page.waitForEvent('download'), button(s('cr_cal')).first().click()]), cal = readFileSync(await ics.path(), 'utf8'); assert.equal(ics.suggestedFilename(), 'rona-credit.ics'); assert.match(cal, /DTSTART;VALUE=DATE:\d{8}\r\n/); assert(!cal.includes(c), 'the code stays out of the calendar'); assert(!cal.includes(o.number))
   // Membership: points, a note with its permission, then permission withdrawn.
   await page.goto(`${x.base}/${code}/member`); await button(s('notes_on')).click(); const pick = page.getByLabel(s('notes_add'), { exact: true }); await pick.selectOption('pagi'); await button(s('save')).first().click(); await page.getByLabel(s('note', { x: 'Pagi' })).fill('Bright'); await button(s('save')).first().click(); await page.getByText(s('saved')).first().waitFor()
   await page.getByLabel(s('question')).fill('Example question'); await button(s('send')).click(); await page.getByText(s('sent')).waitFor(); await sound(page, at('member')); assert(Number((await x.rig.db.one('SELECT sum(delta) n FROM points WHERE customer=?', o.customer))!.n) > 0)

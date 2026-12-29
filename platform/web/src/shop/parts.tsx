@@ -110,6 +110,8 @@ export function useTake() {
     say([next.left ? s('sb_full', { n: next.left }) : s('sb_kept'), missing ? s('again_some', { n: missing }) : ''].filter(Boolean).join(' '), { label: s('undo'), run: () => { for (const l of next.lines) setQty(l.sku, was.get(l.sku) ?? 0) } })
   }
 }
+/** Hands a calendar file to the device. */
+export function saveCalendar(text: string, name: string) { const u = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' })), a = document.createElement('a'); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000) }
 /** The phone's own sheet where there is one, otherwise the clipboard. */
 export async function send(what: ShareData, text: string, done: () => void, fail: () => void) {
   if (navigator.share) try { return await navigator.share(what) } catch (e) { if ((e as Error).name === 'AbortError') return }

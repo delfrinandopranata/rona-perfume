@@ -1,5 +1,22 @@
 // Shows the first scent on its colour and asks for its bottle and the catalogue while the app's own code is still on its way.
 // lib/api.ts picks the catalogue up, and shop/shell.tsx takes the picture off once the page's own stands in the same place. Without this file the shop only starts later.
+// First of all, a page whose own code did not arrive tries again by itself. That happens in the first moments after a release, when not every server has the new files yet.
+(() => {
+  const own = () => [...document.querySelectorAll('script[src^="/app/"],link[href^="/app/"]')], count = 'rona.again', waits = [1500, 3000, 6000, 12000, 24000]; let asked = false
+  /** Fetches the files anew, past whatever the browser kept, and opens the page again. False once it has tried enough, or cannot count. */
+  window.ronaAgain = () => {
+    if (asked) return true; if (!navigator.onLine) return false
+    let n; try { n = +(sessionStorage.getItem(count) ?? 0); if (!(n < waits.length)) return false; sessionStorage.setItem(count, String(n + 1)) } catch { return false }
+    return asked = !!setTimeout(() => Promise.allSettled(own().map(e => fetch(e.src || e.href, { cache: 'reload' }))).then(() => location.reload()), waits[n])
+  }
+  // The entry sets the mark as it starts, which is always before the load event. A style sheet that is missing counts as an empty one. The count ends only once all of it is there, or a page could open again for ever.
+  const check = () => {
+    if (document.readyState !== 'complete' || !own().length) return
+    if (!window.ronaUp || own().some(e => e.rel === 'stylesheet' && !e.sheet?.cssRules.length)) window.ronaAgain()
+    else if (window.ronaUp === 'open') try { sessionStorage.removeItem(count) } catch { /* Nothing was counted. */ }
+  }
+  addEventListener('load', () => setTimeout(check)); addEventListener('rona-open', check)
+})();
 (() => {
   // The scents a first visit most often opens on. A wrong or missing line costs time, never correctness: the catalogue decides what is shown.
   const known = { pagi: 'fresh', sela: 'floral', bara: 'woody' }
