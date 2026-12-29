@@ -7,6 +7,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - Performance shows which products customers bring back, their share of the units sold, and how many were opened.
+- A creator agreement shows the orders that came in with the creator's code, month by month and after returns, with a file to download. A code counts through a promotion with the same code, or when a marketplace names it.
 - Performance shows which scents customers buy together in the chosen dates, and how often.
 - A sheet of suppliers becomes supplier drafts, up to 200 at once, with their house, contact, channels and end date. A buyer completes them and a second person approves each one as before. Until now the sheet was only checked, and every supplier had to be typed in again.
 - Performance shows when each store is busiest: till receipts by day of the week and hour, over the last eight weeks.
@@ -16,6 +17,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- A takedown request can close without proof once the rights of its content are approved again. Before, a renewed agreement left a request that could only close by saying the content was gone.
 - Receiving returned goods knows the store of the sale, also when the form is opened before the list of places has loaded. Before, the goods could not be booked in until a store was chosen.
 
 ## [0.37.0] - 2026-12-29

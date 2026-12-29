@@ -63,7 +63,7 @@ async function pointed(c: Ctx, rows: Row[]) {
   for (const r of asked) if (told!.has(r.id)) r.reported = true
   // A takedown that the system opened names the content by its key.
   const gone = rows.filter(r => r.kind === 'takedown' && r.subject && r.data.item === r.subject)
-  if (gone.length) { const names = new Map((await c.db.all("SELECT x.id,COALESCE(json_extract(x.data,'$.creator'),json_extract(x.data,'$.path')) name FROM json_each(?2) j CROSS JOIN doc x ON x.id=j.value AND x.entity=?1", c.entity, JSON.stringify(gone.map(r => r.subject)))).map(x => [x.id, x.name])); for (const r of gone) if (names.get(r.subject)) r.named = { item: names.get(r.subject) } }
+  if (gone.length) { const names = new Map((await c.db.all("SELECT x.id,COALESCE(json_extract(x.data,'$.creator'),json_extract(x.data,'$.path')) name,CASE WHEN x.state='approved' AND x.expires>?3 THEN json_extract(x.data,'$.expires') END again FROM json_each(?2) j CROSS JOIN doc x ON x.id=j.value AND x.entity=?1", c.entity, JSON.stringify(gone.map(r => r.subject)), c.now)).map(x => [x.id, x])); for (const r of gone) { const x = names.get(r.subject); if (x?.name) r.named = { item: x.name }; if (x?.again && r.state !== 'closed') r.again = x.again } }
   await Promise.all(Object.entries(pointers).map(async ([k, sql]) => {
     const of = rows.filter(r => r.kind === 'issue' && r.subject?.startsWith(k + ':')); if (!of.length) return
     const found = new Map((await c.db.all(sql, c.entity, JSON.stringify(of.map(r => r.subject.slice(k.length + 1))))).map(({ id, ...x }) => [id, x]))
