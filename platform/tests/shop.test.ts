@@ -6,7 +6,7 @@ import { open } from './rig.ts'
 import type { Rig } from './rig.ts'
 import * as pub from '../server/public.ts'
 import { bestStore, findItem, group, isSet } from '../web/src/shop/lib/catalogue.ts'
-import { emptyBaskets, quoteChanges, setQty, stale } from '../web/src/shop/lib/basket.ts'
+import { emptyBaskets, join, packed, quoteChanges, setQty, stale, unpacked } from '../web/src/shop/lib/basket.ts'
 import * as device from '../web/src/shop/lib/device.ts'
 import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
@@ -106,6 +106,12 @@ test('R045 one disliked note outweighs a full match', () => {
 test('R049 each country keeps its own bag', () => {
   let b = setQty(emptyBaskets(), 'ID', 'a', 2); b = setQty(b, 'MY', 'b', 1)
   assert.deepEqual(b, { ID: [{ sku: 'a', qty: 2 }], MY: [{ sku: 'b', qty: 1 }] }); assert.deepEqual(setQty(b, 'ID', 'a', 0).MY, b.MY); assert.throws(() => setQty(b, 'ID', 'a', 1.5)); assert.equal(setQty(b, 'ID', 'a', 50).ID[0]!.qty, 9)
+})
+test('R049 a bag that was sent reads back as it was, junk stays out, and it joins a bag only once', () => {
+  const sent = [{ sku: 'sk_A-b_9', qty: 2 }, { sku: 'sk_c', qty: 1 }]; assert.deepEqual(unpacked(packed(sent)), sent); assert.deepEqual(unpacked(packed(sent) + '.'), sent, 'a full stop behind the link'); assert.deepEqual(unpacked(''), [])
+  assert.deepEqual(unpacked('b=a.0,a.12,<b>.1,a,.3,b.2,b.5,' + 'x'.repeat(41) + '.1'), [{ sku: 'b', qty: 2 }]); assert.equal(unpacked('b=' + Array.from({ length: 50 }, (_, i) => `a${i}.1`).join()).length, 20)
+  const mine = [{ sku: 'sk_c', qty: 3 }, { sku: 'z', qty: 1 }], once = join(mine, sent); assert.deepEqual(once, { lines: [...mine, sent[0]], left: 0 }); assert.deepEqual(join(once.lines, sent), once)
+  const full = Array.from({ length: 19 }, (_, i) => ({ sku: 'f' + i, qty: 1 })); assert.deepEqual([join(full, sent).lines.length, join(full, sent).left], [20, 1])
 })
 test('R047 lines that cannot be bought are flagged, not dropped', () => {
   const s01 = t.w.ID.sku.S01!; assert.deepEqual(stale(all.ID, [{ sku: s01, qty: 1 }, { sku: 'gone', qty: 1 }], t.w.ID.store), ['gone']); assert.deepEqual(stale(all.ID, [{ sku: s01, qty: 1 }], 'elsewhere'), [s01]); assert.equal(findItem(all.ID, 'gone'), null)

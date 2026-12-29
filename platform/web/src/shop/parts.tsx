@@ -2,12 +2,12 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { useLang } from '../lib/lang.ts'
 import { date, money, wall } from '../lib/format.ts'
-import { Link } from '../lib/router.tsx'
+import { Link, go } from '../lib/router.tsx'
 import { Badge, Button, cn, Notice } from '../ui/index.tsx'
 import { useShop } from './context.tsx'
 import { s } from './lang.ts'
 import type { Key } from './lang.ts'
-import { maxQty } from './lib/basket.ts'
+import { join, maxQty } from './lib/basket.ts'
 import { isSet, level, findItem, seasonsFor } from './lib/catalogue.ts'
 import { perMl, zone } from './lib/money.ts'
 import { strength } from './lib/search.ts'
@@ -101,6 +101,15 @@ export const title = 'font-display text-5xl leading-[.92] tracking-tight break-w
 export const sub = 'font-display text-3xl leading-none text-wine sm:text-4xl'
 export const Section = ({ title: name, children }: { title: ReactNode; children: ReactNode }) => <section className="grid min-w-0 content-start gap-4 border-t border-line pt-6"><h2 className={sub}>{name}</h2>{children}</section>
 export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-4 pt-10 pb-8 lg:pt-14 lg:pb-10"><h1 className={cn(title, 'min-w-0 max-w-4xl text-wine')}>{name}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
+/** Puts several products into the visitor's bag, goes there and says so. A number that is there already never shrinks, and one press takes it all back. `missing` counts what is not sold here any more. */
+export function useTake() {
+  const { bags, market, setQty, to, say, route } = useShop()
+  return (lines: Line[], missing = 0) => {
+    const mine = bags[market], was = new Map(mine.map(l => [l.sku, l.qty])), next = join(mine, lines); for (const l of next.lines) if (was.get(l.sku) !== l.qty) setQty(l.sku, l.qty)
+    go(to('bag'), route.page === 'bag'); document.getElementById('main')?.focus({ preventScroll: true })
+    say([next.left ? s('sb_full', { n: next.left }) : s('sb_kept'), missing ? s('again_some', { n: missing }) : ''].filter(Boolean).join(' '), { label: s('undo'), run: () => { for (const l of next.lines) setQty(l.sku, was.get(l.sku) ?? 0) } })
+  }
+}
 /** The phone's own sheet where there is one, otherwise the clipboard. */
 export async function send(what: ShareData, text: string, done: () => void, fail: () => void) {
   if (navigator.share) try { return await navigator.share(what) } catch (e) { if ((e as Error).name === 'AbortError') return }
