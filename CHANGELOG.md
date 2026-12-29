@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-29
+
 ### Added
 
 - An owner or manager can set a sales target for each store and month. Performance shows how far the store is and what each remaining day has to bring.
