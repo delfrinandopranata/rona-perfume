@@ -17,6 +17,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page.
 - Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
 
+### Fixed
+
+- The example site shows its times for store visits before its advisers have signed in. A real shop still shows a time only when somebody can receive the visitor.
+
 ## [0.50.0] - 2026-12-29
 
 ### Added
