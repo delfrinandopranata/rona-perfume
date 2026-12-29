@@ -7,13 +7,13 @@ import { open } from './rig.ts'
 import type { Rig } from './rig.ts'
 import * as pub from '../server/public.ts'
 import { bestStore, findItem, group, isSet } from '../web/src/shop/lib/catalogue.ts'
-import { emptyBaskets, join, packed, quoteChanges, setQty, stale, unpacked } from '../web/src/shop/lib/basket.ts'
+import { emptyBaskets, join, maxLines, packed, quoteChanges, setQty, shift, stale, unpacked } from '../web/src/shop/lib/basket.ts'
 import * as device from '../web/src/shop/lib/device.ts'
 import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
 import { alternates, href, indexable, mend, parse, shared, sharing } from '../web/src/shop/lib/route.ts'
 import { near, sameSet, steps } from '../web/src/shop/lib/near.ts'
-import { closest, facets, fromQuery, noFilters, priced, search, shown, slips, toQuery } from '../web/src/shop/lib/search.ts'
+import { closest, facets, fromQuery, leftOut, noFilters, priced, refused, search, shown, slips, toQuery } from '../web/src/shop/lib/search.ts'
 import type { Filters } from '../web/src/shop/lib/search.ts'
 import { copy } from '../web/src/shop/copy.ts'
 import type { Catalogue, Quote, Scent } from '../web/src/shop/lib/types.ts'
@@ -61,6 +61,14 @@ test('R048 a search that finds nothing still shows scents, and says which kind t
   const near = (q: string, f: Partial<Filters> = {}) => { const c = closest(all.ID, { ...noFilters, ...f, q }, t.w.ID.store); return [c.some, c.scents.map(x => x.slug)] as const }
   assert.deepEqual(find('melati oud'), []); assert.deepEqual(near('melati oud'), [true, find('melati')]); assert.deepEqual(near('bvlgari'), [false, find('')])
   assert.deepEqual(near('oud', { family: 'fresh' }), [false, find('', { family: 'fresh' })], 'the other filters stay'); assert.deepEqual(near('', { max: 1 }), [false, []])
+})
+test('R048 what a shopper does not want is left out, and an unknown word is never taken for a promise', () => {
+  const whole = find('').sort(), jasmine = find('melati'), less = whole.filter(k => !jasmine.includes(k) && k !== 'trio'); assert(jasmine.includes('sela') && less.length > 0, 'the set holds a vial of Sela')
+  for (const q of ['tanpa melati', 'parfum tanpa aroma melur', 'without jasmine', 'no jasmin', 'perfume without any jasmine']) assert.deepEqual(find(q).sort(), less, q)
+  assert.deepEqual(find('segar tanpa melati'), find('segar').filter(k => less.includes(k))); assert.deepEqual(find('tanpa melati di bawah 100 ribu').sort(), find('', { max: 100000 }).filter(k => less.includes(k)).sort()); assert(find('not too strong').every(k => !find('strong').includes(k)))
+  assert.deepEqual(refused('fresh without jasmine or musk'), { q: 'fresh', out: ['jasmine', 'musk'] }); assert.deepEqual(refused('no 5'), { q: 'no 5', out: [] }); assert.deepEqual(refused('nona manis'), { q: 'nona manis', out: [] }); assert.deepEqual(refused('segar tanpa'), { q: 'segar', out: [] }); assert.deepEqual(find('tidak mahal'), find('murah'))
+  assert.deepEqual(leftOut(all.ID, 'tanpa melati dan alkohol', 'ID'), { out: ['melati'], unknown: ['alkohol'] }); assert.deepEqual(find('tanpa alkohol').sort(), whole)
+  const c = closest(all.ID, { ...noFilters, q: 'bvlgari tanpa melati' }, t.w.ID.store); assert.deepEqual(c.scents.map(x => x.slug).sort(), less, 'the nearest scents leave it out too')
 })
 test('R048 size, budget and stock must hold for the same format', () => {
   assert(!find('', { format: 'bottle', max: 100000 }).includes('pagi')); assert(find('', { format: 'vial', max: 100000 }).includes('pagi'))
@@ -165,4 +173,9 @@ test('a credit reminder falls a week before the end, on the country\'s own day, 
   assert.equal(remindOn(Date.parse('2027-02-01T16:59:00Z'), tz, now), '20270125'); assert.equal(remindOn(Date.parse('2027-02-01T17:00:00Z'), tz, now), '20270126', 'midnight in Jakarta')
   assert.equal(remindOn(now + 3 * 86400000, tz, now), '20261230'); assert.equal(remindOn(now + 3600000, tz, now), null); assert.equal(remindOn(now - 1, tz, now), null)
   const text = reminder({ day: '20270125', id: 'credit-1', title: 'RONA; a, b', about: 'x\ny' }, now); assert(text.includes('DTSTART;VALUE=DATE:20270125\r\n')); assert(text.includes('SUMMARY:RONA\\; a\\, b\r\n')); assert(text.includes('DESCRIPTION:x y\r\n')); assert(text.endsWith('END:VCALENDAR\r\n'))
+})
+test('a line moves between the bag and later, adds up to nine and never pushes another out', () => {
+  const full = Array.from({ length: maxLines }, (_, i) => ({ sku: 'x' + i, qty: 1 })), a = [{ sku: 'a', qty: 6 }]
+  assert.deepEqual(shift(a, [], 'a'), { from: 0, to: 6 }); assert.deepEqual(shift(a, [{ sku: 'a', qty: 5 }], 'a'), { from: 0, to: 9 }); assert.equal(shift(a, full, 'a'), null); assert.deepEqual(shift([{ sku: 'x1', qty: 2 }], full, 'x1'), { from: 0, to: 3 }); assert.equal(shift(a, [], 'b'), null)
+  const s = memory({ 'rona.later.v1': JSON.stringify({ ID: [{ sku: 'a', qty: 2 }, { sku: 'a', qty: 1 }, { sku: 'b', qty: 99 }], MY: 'x' }) }); assert.deepEqual(device.loadLater(s), { ID: [{ sku: 'a', qty: 2 }], MY: [] }); device.forget(s); assert.deepEqual(device.loadLater(s), { ID: [], MY: [] })
 })
