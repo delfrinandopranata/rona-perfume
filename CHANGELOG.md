@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Units typed by mistake on receipt can be taken out again before the lot is released, once a second person agrees. The purchase order waits for them again, and the debt to the supplier goes down.
+- A set that waits says which of its parts is not released.
 - The start page and the visit schedule show refill times whose approval has ended or was stopped.
 - The till takes a promo code, and says so when the code does not apply to the basket.
 - Publishing marks a campaign whose promotion is not running, and it can't be prepared for sending.
@@ -25,6 +27,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Two articles can't share one web address, and a picture for the shop must be one the shop can load. The picture approved last is the one shown.
 - A product with two supplier papers, each for its own sales channel, no longer reads as blocked.
 - Publishing a fragrance also checks its name, perfumer, occasions and search words for claims that need proof.
+- A partner lot stops selling when its authenticity record is stopped. Before, only Rona's own lots did.
+- Holding a lot of vials also stops the sets made with it, and such a set can only be released once all its parts are.
+- When the date of a vial lot is put right to an earlier day, the sets made with it end on that day too.
+- Goods of Rona's own brand that came on a purchase order can go back to the maker, which lowers what is owed.
 
 ## [0.32.0] - 2026-12-29
 

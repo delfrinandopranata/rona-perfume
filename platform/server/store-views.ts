@@ -20,8 +20,8 @@ export const whereabouts = (c: Ctx) => ['m.from_loc', 'm.to_loc', 'o.location'].
 const countRoles: Role[] = ['warehouse', 'manager', 'cashier'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
 /** What came for an order, and what went back to the supplier, at what each lot cost. Consigned goods are paid by settlement instead. */
-const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
-const worth = (po: string, units: string) => `COALESCE((SELECT sum(l.unit_cost*${units}) FROM lot l WHERE l.po=${po} AND l.ownership<>'consignment'),0)`
+const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
+const worth = (po: string, units: string) => `COALESCE((SELECT sum(l.unit_cost*(${units})) FROM lot l WHERE l.po=${po} AND l.ownership<>'consignment'),0)`
 /** Arrivals fill the earliest promised day first, so `left` is what each day still owes. */
 const awaited = (l: Row) => { let got = l.received as number; return (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1).map(x => { const n = Math.min(got, x.units); got -= n; return { ...x, left: x.units - n } }) }
 
@@ -100,6 +100,8 @@ export const storeViews: Record<string, View> = {
         deep ? c.db.all('SELECT l.id,l.code,l.state,x.units FROM lot_component x JOIN lot l ON l.id=x.parent WHERE x.child=? AND l.entity=?', p.id, c.entity) : [],
         deep ? c.db.all('SELECT o.id,o.number,o.channel,sum(h.qty) qty,h.state FROM hold h JOIN orders o ON o.id=h.order_id WHERE h.entity=? AND h.lot=? AND (' + at.sql + ') GROUP BY o.id,h.state ORDER BY o.at DESC,o.id,h.state LIMIT ' + (n + 1), c.entity, p.id, at.arg) : []])
       const past = deep ? await withPast(c, 'movement', p.id, movements, n + 1, m => m.lot === p.id, json => c.db.all(`SELECT m.seq,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM ${asTable('movement')} m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE (${from.sql}) OR (${to.sql})`, json, from.arg, to.arg)) : { rows: movements }
+      // Units that never came left the books by the same door as thrown-away ones, but nobody threw them away.
+      if (stock.some(s => s.bucket === 'disposed')) for (const x of await c.db.all('SELECT to_loc location,sum(qty) qty FROM movement INDEXED BY movement_ref WHERE entity=? AND ref=? GROUP BY to_loc', c.entity, 'miscount:' + p.id)) { const at = stock.findIndex(s => s.location === x.location && s.bucket === 'disposed'); if (at < 0) continue; const s = stock[at]; stock.splice(at, 1, ...(s.qty > x.qty ? [{ ...s, qty: s.qty - x.qty }] : []), { ...s, bucket: 'never', qty: x.qty }) }
       return { ...l, ...(c.has(...costRoles) ? { unit_cost, commission_bp, terms } : {}), stock, movements: past.rows.slice(0, n), moved: past.rows.length > n, ...(past.away ? { away: true } : {}), contains, inside, orders: orders.slice(0, n), more: orders.length > n, deep }
     }
   },
