@@ -21,6 +21,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Finance and owners see what is still owed: by trade customers and marketplaces, with the age of each debt, and to suppliers, with what is overdue and what is due within 7 days. The list downloads as a file.
 - Performance shows what kind of scent sells: by family, size, intensity and own or partner brand, beside the stock that is ready to sell and how many weeks it lasts.
 - Performance shows how fast orders are ready after payment, by store and by pickup, delivery or marketplace: the usual time, how many took under 24 or over 48 hours, and how many still wait.
+- An owner or manager can leave a short note for the people of a store, or for everyone. It stands on the start page until its last day.
 
 ### Fixed
 
