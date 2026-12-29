@@ -40,7 +40,7 @@ Add `--engine chromium` where Safari's engine can't be installed. The sale opens
 
 A role held for one store reads and changes only that store. A command says so in one of three ways: `place` names the store, `c.at(...)` checks it inside, or `wide` asks for a role held for the whole company (`'asker'` lets the second person come from one store). A view uses `wide`, `within` or `scoped`. Two exceptions are deliberate: customers may bring goods back to any store, and a manager of one store may stop all sales in an emergency but not start them again. `tests/acceptance/server/scope.test.ts` and `acts.test.ts` try every read and every action as staff of another store, so a new one without a limit fails there.
 
-The test site gets each round after its merge. Its health address names the revision it runs. `npm run platform:deploy` applies every missing migration. The next free migration number is 0038.
+The test site gets each round after its merge. Its health address names the revision it runs. `npm run platform:deploy` applies every missing migration. The next free migration number is 0046.
 
 ## Conventions
 
