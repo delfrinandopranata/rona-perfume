@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { shop, useLoad } from '../../lib/api.ts'
 import { money } from '../../lib/format.ts'
 import { Link } from '../../lib/router.tsx'
 import { remembers } from '../../lib/storage.ts'
@@ -11,7 +12,7 @@ import { isSet, level, placeOf } from '../lib/catalogue.ts'
 import { addSeen, loadSeen } from '../lib/device.ts'
 import { near, steps } from '../lib/near.ts'
 import { strength } from '../lib/search.ts'
-import type { Scent } from '../lib/types.ts'
+import type { Reviews, Scent } from '../lib/types.ts'
 import { AddButton, Elsewhere, Head, PerMl, Seasons, Section, Stock, StorePick, Vial, kindName, send, sub, useWide } from '../parts.tsx'
 import { Bottle, Spot, Thumb, Word, fieldOf, useOpened } from '../stage.tsx'
 import { Poster } from '../tile.tsx'
@@ -32,6 +33,7 @@ function Page({ scent }: { scent: Scent }) {
   const { scents, route, store, currency, list, toggle, wait, watch, to, say } = useShop(), [pick, setPick] = useState(''), [past, setPast] = useState(false), buy = useRef<HTMLDivElement>(null)
   const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? (route.query === 'size=vial' ? scent.items.find(i => i.kind === 'vial' && level(i, store) !== 'none') : undefined) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial', wide = useWide(), close = near(scents, scent, wide || !scent.own ? 3 : 2), whole = isSet(scent) && close.length > 2, opened = useOpened()
   useField(field)
+  const told = useLoad<Reviews>(() => shop.get('reviews', route.market, { slug: scent.slug }) as Promise<Reviews>, [route.market, scent.slug]), common = told.data?.common ?? []
   const before = useMemo(() => loadSeen(sessionStorage).filter(x => x !== scent.slug), [scent.slug]), seen = before.flatMap(x => scents.find(y => y.slug === x) ?? []).slice(0, 4)
   useEffect(() => addSeen(sessionStorage, scent.slug), [scent.slug])
   // Whoever waited for a size opens on it, and the shop has then kept its word.
@@ -68,8 +70,9 @@ function Page({ scent }: { scent: Scent }) {
       <Section title={s('details')}><Facts items={[[s('f_family'), s(`fam_${scent.family}`)], [s('intensity'), s(`int_${strength(scent.intensity)}`)], [s('concentration'), scent.concentration], ...(isKey(occ) ? [[s('occasion'), s(occ)] as [string, string]] : []), ...(scent.perfumer ? [[s('perfumer'), scent.perfumer] as [string, string]] : [])]} /></Section>
       <Section title={s('warnings')}><p>{copy.warning}</p></Section>
       {scent.claims.length > 0 && <Section title={s('claims')}><ul className="grid gap-1">{scent.claims.map((c, i) => <li key={i}>{c[l]}</li>)}</ul></Section>}
-      <Section title={s('reviews')}><ReviewList slug={scent.slug} /></Section>
+      <Section title={s('reviews')}><ReviewList got={told} /></Section>
     </div>
+    {common.length > 0 && <section aria-labelledby="common" className="mt-12 grid gap-x-16 gap-y-4 border-t border-line pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><h2 id="common" className={sub}>{s('common_t')}</h2><div className="border-b border-line">{common.map(c => <details key={c.question[l]} className="border-t border-line lg:first:border-0"><summary className="min-h-11 cursor-pointer py-3 font-bold break-words text-wine">{c.question[l]}</summary><p className="max-w-[60ch] pt-1 pb-4 break-words whitespace-pre-line">{c.answer[l]}</p></details>)}</div></section>}
     {remembers && <Ask key={scent.slug} scent={scent} />}
     {close.length > 0 && <section className="grid gap-6 pt-16 lg:pt-24"><h2 id="near" tabIndex={-1} className={`scroll-mt-6 ${sub}`}>{isSet(scent) ? s('inside') : s('near_t', { x: scent.name })}</h2>
       {/* A partner's page shows no Rona bottle or ground, so there the scents are drops in a list. */}
