@@ -211,6 +211,10 @@ export async function review(env: Env, raw: any, ip: string, now: number) {
   return { state: 'review' }
 }
 const asked = "kind='care' AND json_extract(data,'$.topic')='Customer: return' AND json_extract(data,'$.order')=?"
+/** A request from the shop. Its first line of history keeps when it was asked, because the request itself only keeps when it last changed. */
+const askCare = (db: Db, entity: string, data: Row, now: number) => { const id = newId('dc'), body = JSON.stringify(data); return [
+  db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", id, entity, body, now),
+  db.q("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,1,'open',?,'customer','asked',?)", id, body, now)] }
 /** When the store last answered this customer, so that the shop can say so once. The words stay on the page that shows them. */
 const answeredAt = async (db: Db, entity: string, customer: string | null): Promise<number | null> => customer ? (await db.one("SELECT max(r.at) at FROM doc d JOIN doc_rev r ON r.id=d.id AND r.note='answered' WHERE d.entity=? AND d.kind='care' AND json_extract(d.data,'$.customer')=? AND json_extract(d.data,'$.answer')<>''", entity, customer))?.at ?? null : null
 /** A buyer asks to send something back. It reaches the care inbox of the store that sold it. A person decides; no goods or money move here. */
@@ -230,7 +234,7 @@ export async function askReturn(env: Env, raw: any, ip: string, now: number) {
   need(l?.received && i.qty <= l.kept, 'RETURN_NONE')
   const note = [`${i.qty} × ${JSON.parse(l.snapshot).name}, ${l.volume_ul / 1000} ml`, i.seal, i.reason, i.note].filter(Boolean).join('. '), due = dayIn(o.market, now + (i.reason === 'reaction' ? 0 : 2) * DAY)
   await db.batch([db.guard('RETURN_ASKED', `NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND state<>'closed' AND ${asked})`, o.entity, o.id),
-    db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", newId('dc'), o.entity, JSON.stringify({ topic: 'Customer: return', ...(o.customer ? { customer: o.customer } : {}), order: o.id, location: o.location, note, due }), now)])
+    ...askCare(db, o.entity, { topic: 'Customer: return', ...(o.customer ? { customer: o.customer } : {}), order: o.id, location: o.location, note, due }, now)])
   return { state: 'open' }
 }
 export async function reviews(env: Env, m: string, slug: string) {
@@ -288,7 +292,7 @@ export async function profile(env: Env, raw: any, now: number) {
   const care = async (topic: string, note: string, days: number) => {
     const at = await db.one('SELECT location FROM orders WHERE customer=? ORDER BY at DESC LIMIT 1', u.id)
     need((await db.one("SELECT count(*) n FROM doc WHERE entity=? AND kind='care' AND state<>'closed' AND json_extract(data,'$.customer')=?", u.entity, u.id))!.n < 5, 'TOO_MANY_OPEN')
-    stmts.push(db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'care','','open',1,NULL,?,NULL,'customer',NULL,?)", newId('dc'), u.entity, JSON.stringify({ topic, customer: u.id, location: at?.location ?? '', note, due: dayIn(e.market, now + days * DAY) }), now))
+    stmts.push(...askCare(db, u.entity, { topic, customer: u.id, location: at?.location ?? '', note, due: dayIn(e.market, now + days * DAY) }, now))
   }
   if (i.action === 'consent') {
     need(i.purpose && i.channel && i.grant !== undefined, 'INPUT', 400); need(!i.grant || fits(i.purpose, i.channel), 'CHANNEL', 400)
