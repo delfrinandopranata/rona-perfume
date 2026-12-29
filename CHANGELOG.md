@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- The owner can set how many days personal data is kept. Then addresses, names on old orders, names of guests and unused customer profiles are removed. Nothing is removed until a number is set. Migration 0047.
+
 ## [0.43.0] - 2026-12-29
 
 ### Added
 
-- The owner can set how many days personal data is kept. Then addresses, names on old orders, names of guests and unused customer profiles are removed. Nothing is removed until a number is set. Migration 0047.
 - Finance and owners see what the stock on hand cost, by place, brand and lot, beside the stock account of the books. It names what is not for sale, what arrived over six months ago and what belongs to suppliers, and downloads as a file.
 
 ## [0.42.0] - 2026-12-29
