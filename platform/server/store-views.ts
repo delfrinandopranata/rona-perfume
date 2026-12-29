@@ -277,6 +277,18 @@ export const storeViews: Record<string, View> = {
       }
     }
   },
+  /** Scents a store has ready to sell that nobody can smell there. A tester of a held or recalled lot has to come off the shelf, so it does not count. The smallest bottle comes first, because one is opened. */
+  untested: {
+    roles: sampleRoles, async run(c) {
+      const f = within(c, sampleRoles, 'n.id'), CAP = 200
+      const lots = await c.db.all(`SELECT n.id location,n.name store,s.qty,l.id,l.code,k.volume_ul,z.id scent,z.name,${ground('z')} FROM location n CROSS JOIN stock s INDEXED BY stock_place ON s.entity=n.entity AND s.location=n.id AND s.bucket='available' JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent z ON z.id=k.scent
+        WHERE n.entity=?1 AND n.kind='store' AND n.state='active' AND ${f.sql.replace('?', '?2')} AND s.qty>0 AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?3) AND k.kind IN ('bottle','partner') ORDER BY n.name,n.id,k.volume_ul,l.expiry IS NULL,l.expiry,l.id`, c.entity, f.arg, c.now + 30 * DAY)
+      const out = new Set((await c.db.all("SELECT DISTINCT x.location||':'||k.scent at FROM tester x INDEXED BY tester_open JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku WHERE x.entity=? AND x.state='open' AND l.state='released'", c.entity)).map(x => x.at as string)), items = new Map<string, Row>()
+      for (const l of lots) { const id = l.location + ':' + l.scent; if (out.has(id)) continue; const x = items.get(id) ?? { id, location: l.location, store: l.store, name: l.name, field: l.field, units: 0, lots: [] }; x.units += l.qty; x.lots.push({ id: l.id, code: l.code, volume_ul: l.volume_ul, units: l.qty }); items.set(id, x) }
+      const all = [...items.values()].sort((a, b) => (a.store < b.store ? -1 : a.store > b.store ? 1 : b.units - a.units || (a.name < b.name ? -1 : 1)))
+      return { items: all.slice(0, CAP), over: Math.max(0, all.length - CAP) }
+    }
+  },
   /** What to fetch for all orders that can be picked now: one line for each lot, with the orders it is for. */
   round: {
     roles: dispatchRoles, async run(c) {

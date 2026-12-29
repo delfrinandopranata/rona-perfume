@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Samples and testers lists the scents a store sells that nobody can smell there, and opens a tester from the list. It says so when that takes the last bottle.
+- Buyers, managers, finance and owners see what each trade customer bought in 12 months, the margin, and who bought before but not in the last 90 days. The list downloads as a file.
 - Buyers, finance and owners see which products got dearer or cheaper to buy in the last 12 months, what the change has cost since, and how much of the selling price the cost takes now.
 - Finance and owners open a statement of account for a trade customer: goods sent, goods back, payments and the balance after each, for chosen days. It prints for the customer and downloads as a file.
 - Finance and owners see what has to be paid in the next eight weeks, week by week: supplier bills and ordered goods, against the money in the bank, with a warning when it runs short. Future sales are not guessed.
