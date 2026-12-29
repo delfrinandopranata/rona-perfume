@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-29
+
 ### Added
 
 - Finance and owners see in an opened promotion what it leaves of each price after tax and cost, and which prices fall under cost, before they approve it.
