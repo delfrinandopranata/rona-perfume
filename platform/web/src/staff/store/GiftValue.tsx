@@ -1,4 +1,4 @@
-// Gift value at the till: sell one, see what is left on a code, or take an unused one back.
+// Gift value at the till: sell one, see what is left on a code, or take back one that still holds its full value.
 import { useState } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'

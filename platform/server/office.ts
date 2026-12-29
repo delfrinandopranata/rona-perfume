@@ -218,9 +218,11 @@ export const office: Record<string, View> = {
   customer: {
     roles: carers, async run(c, p) {
       const n = many(p, 40), f = served(c), x = await c.db.must('CUSTOMER', `SELECT c.id,c.name,c.contact_kind,c.verified,c.lang,c.state,c.merged_into,c.at,EXISTS(SELECT 1 FROM suppression s WHERE s.entity=c.entity AND s.contact_hash=c.contact_hash) suppressed FROM customer c WHERE c.id=? AND c.entity=? AND ${f.sql}`, p.id, c.entity, ...f.args), w = within(c, carers, 'o.location')
+      // Requests asked under a profile that was joined into this one belong to the same person.
+      const joined = await c.db.all(`WITH RECURSIVE g(id) AS (SELECT ? UNION SELECT x.id FROM g CROSS JOIN customer x ON x.merged_into=g.id) SELECT c.id,c.name,${f.sql} seen FROM g CROSS JOIN customer c ON c.id=g.id WHERE c.entity=? AND c.state='merged' AND c.id<>?`, x.id, ...f.args, c.entity, x.id)
       const [orders, consent, points, benefits] = await Promise.all([c.db.all(`SELECT o.id,o.number,o.day,o.total,o.currency,o.state FROM orders o WHERE o.entity=? AND o.customer=? AND ${w.sql} ORDER BY o.at DESC LIMIT ${n + 1}`, c.entity, x.id, ...w.args), c.db.all('SELECT seq,purpose,channel,state,policy,lang,at FROM consent WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 60', c.entity, x.id),
         c.db.all('SELECT seq,delta,kind,ref,at FROM points WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 60', c.entity, x.id), c.db.all('SELECT id,kind,value,currency,state,expires FROM benefit WHERE entity=? AND customer=? ORDER BY expires DESC LIMIT 40', c.entity, x.id)])
-      return { ...x, orders: orders.slice(0, n), ...(orders.length > n ? { more: true } : {}), consent, points, benefits, asks: await asksOf(c, 'customer', x.id), balance: points.length < 60 ? points.reduce((a, r) => a + r.delta, 0) : (await c.db.one('SELECT sum(delta) n FROM points WHERE entity=? AND customer=?', c.entity, x.id))!.n }
+      return { ...x, orders: orders.slice(0, n), ...(orders.length > n ? { more: true } : {}), consent, points, benefits, asks: await asksOf(c, 'customer', [x.id, ...joined.map(j => j.id as string)]), joined: joined.filter(j => j.seen).map(j => ({ id: j.id, name: j.name })), balance: points.length < 60 ? points.reduce((a, r) => a + r.delta, 0) : (await c.db.one('SELECT sum(delta) n FROM points WHERE entity=? AND customer=?', c.entity, x.id))!.n }
     }
   },
   membership: {
@@ -229,7 +231,7 @@ export const office: Record<string, View> = {
       const [points, benefits, rules, events] = await Promise.all([c.db.all("SELECT key kind,amount n,n entries FROM running WHERE entity=? AND kind='points' ORDER BY key", c.entity), c.db.all("SELECT substr(key,1,instr(key,':')-1) kind,substr(key,instr(key,':')+1) state,n,amount value FROM running WHERE entity=? AND kind='benefit' AND n>0 ORDER BY key", c.entity),
         c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('discovery_value','points_unit','reward_points','reward_value')", c.entity), c.db.all('SELECT e.seq,e.kind,e.at,b.kind benefit,b.value,o.number FROM benefit_event e JOIN benefit b ON b.id=e.benefit LEFT JOIN orders o ON o.id=e.order_id WHERE b.entity=? AND ' + near.sql + ' ORDER BY e.seq DESC LIMIT 40', c.entity, ...near.args)])
       const rule = Object.fromEntries(rules.map(r => [r.key, +r.value])), balance = points.reduce((a, r) => a + r.n, 0)
-      return { points, benefits, rules: rule, balance, liability: { benefits: benefits.filter(b => b.state === 'granted').reduce((a, b) => a + b.value, 0), points: rule.reward_points ? Math.floor(balance * rule.reward_value / rule.reward_points) : null }, events, gift: { approved: !!(await approvedValue(c.db, c.entity, c.now)), ...(await giftSums(c.db, c.entity)) } as Row }
+      return { points, benefits, rules: rule, balance, liability: { benefits: benefits.filter(b => b.state === 'granted').reduce((a, b) => a + b.value, 0), points: rule.reward_points ? Math.floor(balance * rule.reward_value / rule.reward_points) : null }, events, gift: { approved: !!(await approvedValue(c.db, c.entity, c.now)), ...(await giftSums(c.db, c.entity, c.now)) } as Row }
     }
   },
   audit: {

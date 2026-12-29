@@ -8,11 +8,18 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - Trade units that came back or got lost on the way can be recorded. Their price leaves the invoice, the report and the tax, and sealed units wait in quarantine. Before, the customer kept owing them.
 - A trade customer who paid more than they took can get the rest back. A second person agrees, and the bank line settles it.
+- A credit made from points by mistake can be turned back into points while nobody has used it. Its code stops working at once.
+- A customer's profile lists the profiles merged into it and shows what was asked under them.
+- The membership page shows how much of the unused gift value is past its date.
 
 ### Fixed
 
 - A reserved trade parcel whose lot was stopped says so, and one press takes the units from another lot. Before, it could only be released and reserved again. A lot past its date no longer leaves with a trade parcel.
 - The parcels of a trade quote read well on a phone.
+- The points of a person whose data was erased end with the profile. Before, they stayed in what Rona owes, and a later order or return still changed them. Their erasure request now closes by itself, and so do their questions that name no order. A report of a skin reaction stays open.
+- A merge also moves points that the customer still owed back, and private notes where the other profile allows them.
+- A gift value can be paid back when everything bought with it was returned. Before, one purchase blocked this for good.
+- When points of more than 500 customers end on one day, all of them end that day.
 
 ## [0.31.0] - 2026-12-28
 

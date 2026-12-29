@@ -1,0 +1,67 @@
+// Membership and gift value from joining to leaving: points, credits, merged and erased profiles.
+import test, { afterEach, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { iso, open, refuses } from './rig.ts'
+import type { Rig } from './rig.ts'
+import * as pub from '../server/public.ts'
+import type { Row } from '../server/core.ts'
+
+let t: Rig; const DAY = 86400000
+beforeEach(async () => { t = await open() }); afterEach(() => t.close())
+const me = (secret: string, action = 'view', x: Row = {}) => pub.profile(t.env, { secret, action, ...x }, t.now) as Promise<Row>
+/** A web order with its own profile, paid, and collected unless told otherwise. */
+async function joins(name: string, got = true, sku = 'S01') {
+  const w = await t.web('ID', [{ sku: t.w.ID.sku[sku]!, qty: 1 }], {}, { name, contact: name + '@example.test', contact_kind: 'email' }), id = (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer as string
+  await t.pay('ID', w.o.id, w.q.total); await t.pick('ID', w.o.id); if (got) await collect(w); return { ...w, id }
+}
+const collect = async (w: Row) => t.do('ID', 'cashier', 'order.collect', { code: ((await pub.lookup(t.env, { secret: w.secret }, '1.2.3.4', t.now)) as Row).pickup })
+const has = async (id: string) => (await t.db.one('SELECT COALESCE(sum(delta),0) n FROM points WHERE customer=?', id))!.n as number, give = (id: string, n: number) => t.db.batch([t.db.q("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'earned',?,?)", t.w.ID.entity, id, n, 'gift:' + id + n, t.now)])
+const merge = async (a: string, b: string) => { for (const id of [a, b]) await t.do('ID', 'care', 'customer.verify', { id, evidence: 'Receipt' }); await t.dual('ID', 'care', 'manager', 'customer.merge', { from: a, into: b, evidence: 'Same person' }) }
+const erase = (id: string) => t.do('ID', 'care', 'customer.erase', { id, basis: 'Written request' }), club = () => t.view('ID', 'finance', 'membership')
+const comesBack = async (w: Row) => { const l = (await t.db.one('SELECT id FROM order_line WHERE order_id=?', w.o.id))!, h = (await t.db.one("SELECT lot FROM hold WHERE order_id=? AND state='done'", w.o.id))!, a = await t.do('ID', 'cashier', 'rma.open', { order: w.o.id, line: l.id, qty: 1, reason: 'Unwanted', seal: 'sealed' }); await t.do('ID', 'cashier', 'rma.receive', { id: a.id, lot: h.lot, location: t.w.ID.store, seal: 'sealed' }) }
+
+test('R093 points of an erased person end with the profile, and a later order or return adds none', async () => {
+  const before = (await club()).balance, a = await joins('leaves'), b = await joins('leaves-early', false), n = await has(a.id); assert(n > 0); assert.equal((await club()).balance, before + n)
+  await erase(a.id); await erase(b.id); assert.equal(await has(a.id), 0); assert.equal((await club()).balance, before)
+  await collect(b); assert.equal(await has(b.id), 0); await comesBack(a); assert.equal(await has(a.id), 0); assert.equal((await club()).balance, before)
+})
+test('R093 erasing closes the request for it and questions nobody can answer, and keeps an order, a return and a reaction open', async () => {
+  const a = await joins('asks'); await me(a.secret, 'erase'); for (const topic of ['product', 'reaction']) await me(a.secret, 'ask', { topic, note: 'Private words' })
+  await t.do('ID', 'manager', 'doc.save', { kind: 'care', data: { topic: 'Late parcel', note: 'Private words', location: t.w.ID.store, due: iso(t.now + DAY), customer: a.id, order: a.o.id } }); await erase(a.id)
+  const docs = await t.db.all("SELECT state,json_extract(data,'$.topic') topic,json_extract(data,'$.note') note FROM doc WHERE kind='care' AND json_extract(data,'$.customer')=? ORDER BY topic", a.id)
+  assert.deepEqual(docs.map(d => [d.topic, d.state]), [['-', 'open'], ['Customer: product', 'closed'], ['Customer: reaction', 'open'], ['Erasure request', 'closed']]); assert(docs.every(d => !d.note.includes('Private')))
+})
+test('R093 a merge also moves points that are owed back, private notes where allowed, and shows the requests', async () => {
+  const a = await joins('old'), b = await joins('new'), n = await has(b.id); await give(b.id, 100)
+  for (const s of [a.secret, b.secret]) { await me(s, 'consent', { purpose: 'journal', channel: 'none', grant: true }) }
+  await me(a.secret, 'consent', { purpose: 'reminder', channel: 'email', grant: true }); await me(a.secret, 'save', { slug: 'pagi', note: 'Bright', remind_days: 30 }); await me(a.secret, 'ask', { topic: 'product', note: 'Which one is lighter?' })
+  await give(a.id, 1); await t.db.batch([t.db.q("INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,customer,-sum(delta)-40,'spent','over',? FROM points WHERE customer=?", t.now, a.id)]); assert.equal(await has(a.id), -40)
+  await merge(a.id, b.id); assert.equal(await has(a.id), 0); assert.equal(await has(b.id), n + 60)
+  const saved = (await me(b.secret)).saved; assert.equal(saved.length, 1); assert.equal(saved[0].note, 'Bright'); assert.equal(saved[0].remind_at, null, 'the kept profile never allowed reminders')
+  const p = await t.view('ID', 'care', 'customer', { id: b.id }); assert.deepEqual(p.joined.map((x: Row) => x.id), [a.id]); assert.equal(p.asks.length, 1); assert.equal(p.asks[0].note, 'Which one is lighter?')
+})
+test('R093 private notes stay behind when the kept profile does not allow them', async () => {
+  const a = await joins('writes'), b = await joins('silent'); await me(a.secret, 'consent', { purpose: 'journal', channel: 'none', grant: true }); await me(a.secret, 'save', { slug: 'pagi', note: 'Bright' })
+  await merge(a.id, b.id); assert.equal((await me(b.secret)).saved.length, 0); assert.equal((await t.db.one("SELECT customer FROM wear_note WHERE note='Bright'"))!.customer, a.id)
+})
+test('R093 a credit made by mistake turns back into its points once, and never after it was used', async () => {
+  const a = await joins('swaps'); await give(a.id, 5000); const n = await has(a.id), r = await t.do('ID', 'cashier', 'points.redeem', { customer: a.id }), undo = () => t.do('ID', 'cashier', 'points.restore', { id: r.id, reason: 'Wrong customer' }); assert(await has(a.id) < n)
+  await undo(); assert.equal(await has(a.id), n); await refuses(undo(), 'REWARD_OVER'); assert.equal((await me(a.secret)).credits.find((c: Row) => c.state === 'granted'), undefined); assert.equal((await me(a.secret)).wallet.spent, 0)
+  const s = await t.do('ID', 'cashier', 'points.redeem', { customer: a.id }); await t.db.batch([t.db.q("UPDATE benefit SET state='redeemed' WHERE id=?", s.id)]); await refuses(t.do('ID', 'cashier', 'points.restore', { id: s.id, reason: 'Late' }), 'REWARD_OVER')
+})
+test('R097 a day with more than 500 people whose points end takes them all', async () => {
+  const e = t.w.ID.entity, at = t.now - 40 * DAY; await t.db.batch([t.db.q("INSERT INTO setting(entity,key,value) VALUES(?,'points_days','30') ON CONFLICT(entity,key) DO UPDATE SET value='30'", e), t.db.q("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<620) INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT ?,'cu_many'||i,7,'earned','many'||i,CAST(? AS INTEGER) FROM n", e, at)])
+  const left = async () => (await t.db.one("SELECT sum(delta) n FROM points WHERE customer LIKE 'cu_many%'"))!.n; await pub.expirePoints(t.db, t.now); assert.equal(await left(), 120 * 7); await pub.expirePoints(t.db, t.now); assert.equal(await left(), 0)
+  assert(await t.db.one("SELECT 1 FROM setting WHERE entity=? AND key='points_swept'", e))
+})
+test('R099 a gift value whose purchase came back whole can be paid back, and one past its date is counted apart', async () => {
+  const sh = (await t.do('ID', 'cashier', 'shift.open', { till: t.w.ID.till, float: 1000000 })).id
+  const d = (await t.do('ID', 'finance', 'doc.save', { kind: 'digital_value', subject: '', data: { legal_treatment: 'Example', accounting_treatment: 'Liability until used', refund_rule: 'Back the way it was paid', amounts: [{ amount: 500000 }], valid_days: 365, evidence: ['Example memo'], expires: iso(t.now + 300 * DAY) } })).id
+  await t.do('ID', 'finance', 'doc.move', { id: d, rev: 1, to: 'review', reason: 'Checked' }); await t.do('ID', 'owner', 'doc.move', { id: d, rev: 1, to: 'approved', reason: 'Checked' })
+  const g = await t.do('ID', 'cashier', 'gift_value.sell', { shift: sh, amount: 500000, kind: 'cash' }), code = (await t.view('ID', 'cashier', 'gift_code', { id: g.id })).code, price = (await t.view('ID', 'cashier', 'price', { lines: JSON.stringify([{ sku: t.w.ID.sku.S01, qty: 1 }]) })).total
+  const s = await t.do('ID', 'cashier', 'pos.sale', { shift: sh, lines: [{ sku: t.w.ID.sku.S01, qty: 1 }], expect: price, tenders: [{ kind: 'gift_value', amount: price, code }] }), o = await t.view('ID', 'manager', 'order', { id: s.id }), back = () => t.dual('ID', 'cashier', 'manager', 'gift_value.cancel', { id: g.id, shift: sh, reason: 'Not wanted' }); await refuses(back(), 'GIFT_USED')
+  const r = await t.do('ID', 'manager', 'rma.open', { order: s.id, line: o.lines[0].id, qty: 1, reason: 'Wrong', seal: 'sealed' }); await t.do('ID', 'manager', 'rma.receive', { id: r.id, lot: t.w.ID.lot.S01, location: t.w.ID.store, seal: 'sealed' })
+  const f = await t.dual('ID', 'manager', 'finance', 'refund.request', { order: s.id, tender: o.tenders[0].id, amount: price, rma: r.id, reason: 'Wrong' }); await t.do('ID', 'manager', 'refund.confirm', { id: f.id, outcome: 'confirmed' })
+  assert.equal((await club()).gift.ended, 0); t.now += 366 * DAY; assert.equal((await club()).gift.ended, 500000); t.now -= 366 * DAY
+  assert.equal((await t.do('ID', 'cashier', 'gift_value.check', { code })).unused, true); await back(); assert.equal(await t.account('ID', 'gift_liability'), 0); await refuses(back(), 'GIFT_USED'); await t.balanced()
+})

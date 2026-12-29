@@ -18,15 +18,15 @@ define({
   // The code travels in the request body and is left out of the trail.
   'gift_value.check': {
     roles: ['cashier', 'manager'], input: { code: s(40, 8) },
-    async run(c, i) { const g = await byCode(c, i.code); c.object = g.id; return { id: g.id, value: g.value, balance: g.balance, expires: g.expires, paid_by: g.paid_by, usable: g.balance > 0 && (!g.expires || g.expires > c.now) && !!(await approvedValue(c.db, c.entity, c.now)), unused: g.entries === 1 } }
+    async run(c, i) { const g = await byCode(c, i.code); c.object = g.id; return { id: g.id, value: g.value, balance: g.balance, expires: g.expires, paid_by: g.paid_by, usable: g.balance > 0 && (!g.expires || g.expires > c.now) && !!(await approvedValue(c.db, c.entity, c.now)), unused: g.balance === g.value } }
   },
-  // Money goes back the way it came, only while nothing was spent. A suspended approval never blocks this.
+  // Money goes back the way it came, only while the whole value is there: nothing was bought with it, or all of that came back. A suspended approval never blocks this.
   'gift_value.cancel': {
     roles: ['cashier', 'manager'], dual: () => ['manager', 'finance', 'owner'], place: async (i, c) => (await c.db.one('SELECT location FROM shift WHERE id=? AND entity=?', i.shift, c.entity))?.location,
     input: { id, shift: id, reference: opt(s(80, 4)), reason: s() },
     async run(c, i) {
       const g = await c.db.must('GIFT_CODE', 'SELECT g.*,t.kind paid_by FROM gift_value g JOIN tender t ON t.id=g.tender WHERE g.id=? AND g.entity=?', i.id, c.entity), sh = await openShift(c, i.shift); shiftGuard(c, i.shift)
-      c.guard('GIFT_USED', "(SELECT count(*) FROM gift_value_entry WHERE gift=?)=1", g.id); need(g.paid_by === 'cash' || i.reference, 'REFERENCE_REQUIRED', 400)
+      c.guard('GIFT_USED', '(SELECT sum(amount) FROM gift_value_entry WHERE gift=?)=?', g.id, g.value); need(g.paid_by === 'cash' || i.reference, 'REFERENCE_REQUIRED', 400)
       if (g.paid_by === 'cash') { inDrawer(c, sh.id, g.value); c.add("INSERT INTO cash_move(id,entity,shift,kind,amount,reason,person,at) VALUES(?,?,?,'paid_out',?,?,?,?)", newId('cm'), c.entity, sh.id, g.value, i.reason, c.actor.person, c.now) }
       enter(c, g.id, 'cancelled', -g.value, g.id); post(c, await c.day(sh.location), 'giftback:' + g.id, 'Gift value taken back' + (i.reference ? ' ' + i.reference : ''), [[OWED, g.value], [account(g.paid_by), -g.value]]); return { id: g.id, state: 'cancelled' }
     }

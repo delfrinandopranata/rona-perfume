@@ -223,7 +223,8 @@ export async function expirePoints(db: Db, now: number) {
   const day = new Date(now).toISOString().slice(0, 10), out = 'sum(CASE WHEN delta<0 THEN delta ELSE 0 END)', old = 'sum(CASE WHEN delta>0 AND at<=?1 THEN delta ELSE 0 END)'
   const x = await db.one("SELECT s.entity,CAST(s.value AS INTEGER) days FROM setting s WHERE s.key='points_days' AND CAST(s.value AS INTEGER)>0 AND NOT EXISTS(SELECT 1 FROM setting d WHERE d.entity=s.entity AND d.key='points_swept' AND d.value=?) ORDER BY s.entity LIMIT 1", day); if (!x) return
   await db.batch([db.q(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,customer,-(${old}+${out}),'expired','expire:'||customer||':'||?3,?4 FROM points WHERE entity=?2 GROUP BY entity,customer HAVING ${old}+${out}>0 LIMIT 500 ON CONFLICT DO NOTHING`, now - x.days * DAY, x.entity, day, now),
-    db.q("INSERT INTO setting(entity,key,value) VALUES(?,'points_swept',?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", x.entity, day)])
+    // A full round means that more may be waiting, so the day is only marked once a round had room left.
+    db.q("INSERT INTO setting(entity,key,value) SELECT ?,'points_swept',? WHERE changes()<500 ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", x.entity, day)])
 }
 export async function cancel(env: Env, raw: any, now: number) {
   const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB), o = await db.must('ORDER', 'SELECT o.*,e.market em,e.currency ec FROM orders o JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret))
@@ -266,7 +267,7 @@ export async function profile(env: Env, raw: any, now: number) {
   // Staff may erase or merge this profile meanwhile. Nothing is written into one that is gone.
   if (stmts.length) await db.batch([db.guard('PROFILE', "EXISTS(SELECT 1 FROM customer WHERE id=? AND state='active')", u.id), ...stmts])
   const [sums, entries, open, unit, credits, consents, saved, requests] = await Promise.all([
-    db.all('SELECT kind,sum(delta) n FROM points WHERE entity=? AND customer=? GROUP BY kind', u.entity, u.id),
+    db.all('SELECT kind,sum(delta) n,sum(min(delta,0)) used FROM points WHERE entity=? AND customer=? GROUP BY kind', u.entity, u.id),
     db.all('SELECT delta,kind,at FROM points WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 20', u.entity, u.id),
     db.all("SELECT total FROM orders WHERE entity=? AND customer=? AND state='open' AND pay='paid'", u.entity, u.id),
     db.one("SELECT value FROM setting WHERE entity=? AND key='points_unit'", u.entity),
@@ -276,7 +277,7 @@ export async function profile(env: Env, raw: any, now: number) {
     db.all("SELECT json_extract(data,'$.topic') topic,state,updated at FROM doc WHERE entity=? AND kind='care' AND json_extract(data,'$.customer')=? AND (json_extract(data,'$.topic') LIKE 'Customer: %' OR json_extract(data,'$.topic')='Erasure request') ORDER BY updated DESC LIMIT 20", u.entity, u.id)])
   // The next points to lapse: oldest earned first, after everything already used.
   const days = Number((await db.one("SELECT value FROM setting WHERE entity=? AND key='points_days'", u.entity))?.value ?? 0); let next: Row | null = null
-  if (days) { let gone = -sums.filter(x => x.kind !== 'earned').reduce((a, x) => a + x.n, 0); for (const p of await db.all("SELECT delta,at FROM points WHERE entity=? AND customer=? AND delta>0 ORDER BY at,seq", u.entity, u.id)) { if (gone >= p.delta) { gone -= p.delta; continue } next = { n: p.delta - gone, at: p.at + days * DAY }; break } }
+  if (days) { let gone = -sums.reduce((a, x) => a + x.used, 0); for (const p of await db.all("SELECT delta,at FROM points WHERE entity=? AND customer=? AND delta>0 ORDER BY at,seq", u.entity, u.id)) { if (gone >= p.delta) { gone -= p.delta; continue } next = { n: p.delta - gone, at: p.at + days * DAY }; break } }
   const sum = (k: string) => sums.find(x => x.kind === k)?.n ?? 0, per = Number(unit?.value ?? 0)
   return {
     name: i.name ?? u.name, seller: e.name, market: e.market, contact_kind: u.contact_kind, points: sums.reduce((a, x) => a + x.n, 0),
