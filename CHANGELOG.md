@@ -7,6 +7,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - Care can record that a customer took back their request to erase their data, after an identity check. The customer's page says when such a request is open.
+- Buyers see how each supplier kept its promised days over the last 12 months: the share on time, how late the rest came, what is overdue and what was damaged on arrival.
 - A customer can ask the shop to say when a sold-out size is back. The front page names it on the next visit and the scent opens on that size. The wish stays on the customer's own device, and no message is sent.
 - Performance shows how customers pay: cash, transfer, QRIS, DuitNow, gift value or at the marketplace, with the share, the orders and the refunds of each, and the same by store.
 - Buyers, managers, owners and the warehouse see which goods stand still: ready to sell, but not bought for 30, 60 or 90 days. The list names the store where they do sell, and sends them to the warehouse that supplies it.
