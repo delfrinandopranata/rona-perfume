@@ -34,10 +34,11 @@ export function ScanBox({ onFound, onCode, onProblem, label, raw, many, note, fi
   }
   useEffect(() => { if (!held.length) return; const f = () => { if (!contact.failed) again.current() }, h = setInterval(() => again.current(), 5000); contact.subs.add(f); return () => { clearInterval(h); contact.subs.delete(f) } }, [held.length > 0])
   go.current = async (text, typed) => {
-    // The field is cleared before the search, so the next scan never lands behind a name.
-    if (find && typed && /[^\d\s]/.test(text)) { set(''); setBusy(true); const known = await find.named(text.trim()); setBusy(false); if (known) return }
-    const r = readScan(text), odd = !r.ok && r.reason === 'CHECK_DIGIT', code = r.ok ? r.code : text.trim(); if (!r.ok && !odd) { onProblem(t('scan.' + r.reason)); box.current?.select(); return }
-    set(''); if (raw) { onCode?.(code); return }
+    // The field is cleared once, before the search. After it, the text in the field is the next one.
+    const name = !!find && !!typed && /[^\d\s]/.test(text)
+    if (name) { set(''); setBusy(true); const known = await find.named(text.trim()); setBusy(false); if (known) return }
+    const r = readScan(text), odd = !r.ok && r.reason === 'CHECK_DIGIT', code = r.ok ? r.code : text.trim(); if (!r.ok && !odd) { onProblem(t('scan.' + r.reason)); if (!name) box.current?.select(); return }
+    if (!name) set(''); if (raw) { onCode?.(code); return }
     setBusy(true); try { onFound?.(await staff.view('scan', { code }), code) } catch (e) { const x = e instanceof ApiError ? e : new ApiError('UNAVAILABLE', 500); if (silent(x)) hold(l => many ? [...l, code] : [code]); else onProblem(odd && x.code === 'SCAN_UNKNOWN' ? t('scan.CHECK_DIGIT') : problem(x), x.code) } setBusy(false)
     // A handheld scanner may already be sending the next code. Moving focus then would split it between two places.
     if (typed) box.current?.focus()
