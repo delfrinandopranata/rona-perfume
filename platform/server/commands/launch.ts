@@ -1,13 +1,14 @@
-// Opening data: every source row gets a verdict first. Accepted rows become products and stock once a second person agrees.
+// Opening data: every source row gets a verdict first. Accepted rows become products and stock once a second person agrees, and suppliers become drafts for the usual review.
 import { DAY, bool, day, id, int, list, need, newId, obj, oneOf, opt, s } from '../core.ts'
 import type { Check, Row } from '../core.ts'
 import { Ctx, define } from '../bus.ts'
 import { post } from '../books.ts'
 import { setup } from '../setup.ts'
+import { kinds } from '../kinds.ts'
 
 const isoToMs = (d: string) => Date.parse(d + 'T00:00:00Z')
 const shapes: Record<string, Check> = {
-  product: obj({ key: id, house: s(80), name: s(80), kind: oneOf('bottle', 'partner', 'vial', 'kit'), ml: int(1, 5000), price: int(1), barcode: opt(s(64)), family: opt(oneOf('fresh', 'floral', 'woody', 'amber', 'mixed')), concentration: opt(s(40)), intensity: opt(int(1, 5)) }), supplier: obj({ key: id, legal_name: s(), rights: s(200) }),
+  product: obj({ key: id, house: s(80), name: s(80), kind: oneOf('bottle', 'partner', 'vial', 'kit'), ml: int(1, 5000), price: int(1), barcode: opt(s(64)), family: opt(oneOf('fresh', 'floral', 'woody', 'amber', 'mixed')), concentration: opt(s(40)), intensity: opt(int(1, 5)) }), supplier: obj({ key: id, legal_name: s(), rights: s(200), house: opt(s(80)), contact: opt(s()), channels: opt(s(200)), expires: opt(day) }),
   opening: obj({ key: id, sku: id, lot: s(64), qty: int(1, 1000000), unit_cost: int(), expiry: opt(day) }), order: obj({ key: id, total: int(1), paid: int(), promised: day })
 }
 /** The most one row of stock may be worth. A whole sheet of such rows still adds up exactly. */
@@ -64,19 +65,43 @@ async function stock(c: Ctx, batch: string, rows: Kept[], location: string) {
   c.add(`INSERT INTO movement(entity,lot,qty,to_loc,to_bucket,reason,ref,person,at) SELECT ?1,${of('made')},${of('qty')},?2,'quarantine','receive',${of('made')},?3,?4 FROM json_each(?5)`, c.entity, location, c.actor.person, c.now, made)
   post(c, at, 'opening:' + batch, 'Opening stock', [['inventory', worth], ['opening_balance', -worth]])
 }
-const make = (c: Ctx, batch: string, w: Awaited<ReturnType<typeof waiting>>, location = '') => w.kind === 'opening' ? stock(c, batch, w.rows, location) : w.kind === 'product' ? products(c, w.rows) : undefined
+/** A channel as people write it in a sheet. Marketplaces belong to the country of the company. */
+const channelOf = (v: string, market: string) => {
+  const x = low(v).replace(/[\s_]+/g, ' '), shop = /^(shopee|lazada|tokopedia|tiktok|blibli)(?: shop)?(?:-(id|my))?$/.exec(x)
+  if (/^(\*|all|semua|everywhere)$/.test(x)) return '*'
+  if (/^(web|website|online|situs|laman web)$/.test(x)) return 'web'
+  if (/^(pos|store|toko|kedai)$/.test(x)) return 'pos'
+  if (x === 'trade') return x
+  return shop && (!shop[2] || shop[2] === low(market)) && (market === 'ID' || !['tokopedia', 'blibli'].includes(shop[1])) ? `${shop[1]}-${low(market)}` : ''
+}
+/** Supplier records as drafts. What the sheet says about rights becomes their evidence, and copy rights stay off until somebody reads the agreement. */
+async function suppliers(c: Ctx, rows: Kept[]) {
+  const [houses, old] = await Promise.all([c.db.all('SELECT id,name FROM house WHERE entity=?', c.entity), c.db.all("SELECT subject,json_extract(data,'$.legal_name') name FROM doc WHERE entity=? AND kind='supplier' AND state NOT IN ('retired','rejected')", c.entity)])
+  const same = (name: string, house: string) => low(name) + '|' + house, there = new Set(old.map(x => same(x.name, x.subject)))
+  for (const r of rows) {
+    const h = r.house ? houses.find(x => low(x.name) === low(r.house)) : null, to = [...new Set((r.channels ?? '').split(/[,;\/|]/).filter((x: string) => x.trim()).map((x: string) => channelOf(x, c.actor.market)))]
+    r.why = !(r.contact && to.length && r.expires) ? 'SUPPLIER_FACTS' : r.house && !h ? 'HOUSE_NONE' : to.includes('') ? 'CHANNEL_NONE' : isoToMs(r.expires) + DAY <= c.now ? 'DATE_PAST' : there.has(same(r.legal_name, h?.id ?? '')) ? 'SUPPLIER_EXISTS' : ''
+    if (r.why) continue
+    const data = obj(kinds.supplier.fields)({ legal_name: r.legal_name, ...(h ? { house: h.id } : {}), markets: [c.actor.market], channels: to, contact: r.contact, copy_rights: false, evidence: [r.rights], expires: r.expires }, 'data')
+    there.add(same(r.legal_name, h?.id ?? '')); Object.assign(r, { made: newId('dc'), subject: h?.id ?? '', data: JSON.stringify(data), until: isoToMs(r.expires) + DAY })
+  }
+  const made = JSON.stringify(rows.filter(r => r.made).map(({ made, subject, data, until }) => ({ made, subject, data, until }))), of = (k: string) => `json_extract(value,'$.${k}')`
+  c.add(`INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT ${of('made')},?1,'supplier',${of('subject')},'draft',1,NULL,${of('data')},${of('until')},?2,NULL,CAST(?3 AS INTEGER) FROM json_each(?4)`, c.entity, c.actor.person, c.now, made)
+  c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT ${of('made')},1,'draft',${of('data')},?1,'created',CAST(?2 AS INTEGER) FROM json_each(?3)`, c.actor.person, c.now, made)
+}
+const make = (c: Ctx, batch: string, w: Awaited<ReturnType<typeof waiting>>, location = '') => w.kind === 'opening' ? stock(c, batch, w.rows, location) : w.kind === 'product' ? products(c, w.rows) : w.kind === 'supplier' ? suppliers(c, w.rows) : undefined
 /** What would happen to the rows that are left. Nothing is written. */
 export async function rehearse(c: Ctx, batch: string) {
   const w = await waiting(c, batch), dry = new Ctx(c.env, c.actor, c.now); await make(dry, batch, w)
   return { kind: w.kind, rows: w.rows.length, worth: w.worth, ready: w.rows.filter(r => r.made).length, why: w.rows.filter(r => r.why).map(({ n, why }) => ({ n, why })) }
 }
 async function agreed(c: Ctx, i: Row) {
-  const w = await waiting(c, i.id); need(w.rows.length, 'NOTHING_LEFT'); need(w.kind === 'product' || w.kind === 'opening', 'SHEET_KIND'); need(w.rows.length === i.rows && w.worth === i.worth, 'SHEET_CHANGED'); need((w.kind === 'opening') === !!i.location, 'LOCATION', 400)
+  const w = await waiting(c, i.id); need(w.rows.length, 'NOTHING_LEFT'); need(w.kind !== 'order', 'SHEET_KIND'); need(w.kind !== 'supplier' || c.has(...kinds.supplier.write), 'FORBIDDEN', 403); need(w.rows.length === i.rows && w.worth === i.worth, 'SHEET_CHANGED'); need((w.kind === 'opening') === !!i.location, 'LOCATION', 400)
   if (i.location) await c.location(i.location); return w
 }
 define({
   'onboard.apply': {
-    roles: ['buyer', 'finance', 'owner'], wide: true, async dual(c, i) { await agreed(c, i); need((await rehearse(c, i.id)).ready, 'NOTHING_MADE'); return ['owner', 'finance'] },
+    roles: ['buyer', 'finance', 'owner'], wide: true, async dual(c, i) { const w = await agreed(c, i); need((await rehearse(c, i.id)).ready, 'NOTHING_MADE'); return w.kind === 'supplier' ? null : ['owner', 'finance'] },
     // The number of rows and their worth are part of the request, so the second person approves what the first one saw.
     input: { id, location: opt(id), rows: int(1, 200), worth: int(0, 200 * MOST) },
     async run(c, i) {
