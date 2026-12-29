@@ -283,11 +283,11 @@ export const office: Record<string, View> = {
   aliases: {
     roles: ['buyer', 'studio', 'manager', 'warehouse', 'channels', 'owner'], run: async (c, p) => cut(await c.db.all(`SELECT a.id,a.kind,a.value,a.target,COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=a.target),(SELECT 'Lot '||code FROM lot WHERE id=a.target),(SELECT name FROM house WHERE id=a.target),a.target) label FROM alias a WHERE a.entity=? AND a.state='review' ORDER BY a.kind,a.value,a.id LIMIT ${many(p, 100) + 1}`, c.entity), many(p, 100))
   },
-  /** Names for pickers: active colleagues at the caller's outlets, and pictures whose rights still run. */
+  /** Names for pickers: active colleagues at the caller's outlets, and pictures whose rights still run in this country. */
   choices: {
     roles: ['care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse', 'finance', 'safety', 'channels', 'buyer'], async run(c) {
       const places = c.places('care', 'adviser', 'manager', 'marketing', 'admin', 'owner', 'cashier', 'warehouse', 'finance', 'safety', 'channels', 'buyer'), [people, pictures] = await Promise.all([c.db.all("SELECT t.id,t.name FROM staff t WHERE t.entity=? AND t.state='active' AND (? IS NULL OR EXISTS(SELECT 1 FROM staff_grant g WHERE g.staff=t.id AND (g.location='*' OR g.location IN (SELECT value FROM json_each(?))))) ORDER BY t.name LIMIT 500", c.entity, places === null ? null : 'x', JSON.stringify(places ?? [])),
-        c.db.all("SELECT id,json_extract(data,'$.path') path,json_extract(data,'$.expires') expires FROM doc WHERE entity=? AND kind='media' AND state='approved' AND expires>? ORDER BY updated DESC LIMIT 500", c.entity, c.now)])
+        c.db.all("SELECT id,json_extract(data,'$.path') path,json_extract(data,'$.expires') expires FROM doc WHERE entity=? AND kind='media' AND state='approved' AND expires>? AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?) ORDER BY updated DESC LIMIT 500", c.entity, c.now, c.actor.market)])
       return { people, pictures }
     }
   },

@@ -10,6 +10,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A payment to a consignment supplier can't be dated in the future or in a closed month. Before, the request was only stopped after a second person had agreed, or not at all.
 - Goods past their expiry date can only be received as damaged.
 - A gift set can no longer be ordered from a supplier or received as goods. It is packed here from its parts.
+- A gift season is refused when its order cutoff is after the promised date or the event, or when gifts are promised after the event without saying that the date was moved.
+- A promise moved after a late approval has to be a day that is still ahead.
+- The picture of a gift season needs rights for that country until the event. A season whose picture no longer has them is marked.
+- A gift season can't name a product that doesn't exist.
+- Counting the audience of a campaign says so when only the first 2,000 people were counted.
 
 ## [0.33.0] - 2026-12-29
 
