@@ -3,12 +3,13 @@ import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, dateTime, dayAt, num } from '../../lib/format.ts'
+import { date, dateTime, dayAt, money, num, percent } from '../../lib/format.ts'
 import { has, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
 import { homeOf } from './homes.ts'
 import { Rated } from '../care/Rated.tsx'
+import { PromoLeaves } from '../products/PromoLeaves.tsx'
 import { Follow, Past, Returned, lastDay } from '../office/parts.tsx'
 import { Known, ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
@@ -18,7 +19,7 @@ import { Chips, channelPicks, skuName, useChoices } from '../parts/index.tsx'
 
 const kindName = (k: { kind: string; title: string }) => has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title
 /** What a row is about, in the first few meaningful fields. */
-const gist = (d: Row, picks: Picks, currency: string) => Object.entries(d.data as Row).filter(([, v]) => typeof v === 'string' && v && !/^\d{4}-\d\d-\d\d$/.test(v)).slice(0, 2).map(([k, v]) => show(k, v, picks, currency)).join(' · ').slice(0, 90) || d.id
+const gist = (d: Row, picks: Picks, currency: string) => d.kind === 'promotion' ? [d.data.type === 'percent' ? percent(d.data.value) : money(d.data.value, currency), d.data.code, date(d.data.starts) + ' – ' + date(d.data.expires)].filter(Boolean).join(' · ') : Object.entries(d.data as Row).filter(([, v]) => typeof v === 'string' && v && !/^\d{4}-\d\d-\d\d$/.test(v)).slice(0, 2).map(([k, v]) => show(k, v, picks, currency)).join(' · ').slice(0, 90) || d.id
 /** What waits for somebody stands above what is finished. */
 const order = ['open', 'review', 'pending', 'working', 'waiting', 'draft', 'suspended', 'approved'], rank = (s: string) => { const i = order.indexOf(s); return i < 0 ? order.length : i }
 /** A day of expiry that is near or past shows it. */
@@ -51,6 +52,7 @@ export function Records({ kind, subject = '', picks = {}, subjects, find, after,
 function One({ later, id, picks, subjects, writes, move, onEdit }: { later?: () => void; id: string; picks: Picks; subjects?: { value: string; label: string }[]; writes: (r: Row) => boolean; move: ReturnType<typeof useDo>; onEdit: (r: Row) => void }) {
   const d = useView('doc', { id }), [reason, setReason] = useState(''), { currency } = useMe()
   return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Returned r={r} writes={writes(r)} /><Facts items={[...(r.subject && (r.about || !/^dc_/.test(r.subject)) ? [[t('f.subject'), subjects?.find(o => o.value === r.subject)?.label ?? r.about ?? r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.data)] as [string, string])]} />{writes(r) && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}{r.live && <Section title={t('rc.live', { n: r.live.rev })}><p className="text-sm text-soft">{t('rc.live.what')}</p><Facts items={Object.entries(r.live.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.live.data)] as [string, string])} /></Section>}
+    {r.kind === 'promotion' && <PromoLeaves r={r} />}
     {r.next.length > 0 && <Section title={t('rc.to')}><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{move.error && <Outcome of={move} />}<div className="flex flex-wrap gap-2">{(r.next as string[]).map(to => <Button key={to} look={to === 'approved' ? 'primary' : 'plain'} need={[!reason.trim() && t('reason')]} busy={move.busy} onClick={() => move.run('doc.move', { id, rev: r.rev, to, reason })}>{has('to.' + to) ? t('to.' + to) : has('state.' + to) ? t('state.' + to) : to}</Button>)}{later && <Button look="quiet" disabled={move.busy} onClick={later}>{t('ap.skip')}</Button>}</div></Section>}
     <Past r={r} /></>}</Ready>
 }

@@ -56,5 +56,17 @@ export const words: Pack = {
   'lv.fees': ['sebelum biaya marketplace', 'sebelum yuran marketplace', 'before marketplace fees'],
   'lv.why.cost': ['Belum ada lot', 'Belum ada lot', 'No lot yet'],
   'lv.why.tax': ['Aturan pajak belum disetujui', 'Peraturan cukai belum diluluskan', 'No approved tax rule'],
-  'lv.over': ['Masih ada {n} harga lain.', 'Masih ada {n} harga lain.', '{n} more prices are not shown.']
+  'lv.over': ['Masih ada {n} harga lain.', 'Masih ada {n} harga lain.', '{n} more prices are not shown.'],
+  'pv.title': ['Sisa dengan promosi ini', 'Baki dengan promosi ini', 'What this promotion leaves'],
+  'pv.what': ['Setelah pajak dan biaya lot terbaru, dengan harga per {day}. Potongan nominal dihitung untuk belanja terkecil dari satu produk yang mendapat promosi.', 'Selepas cukai dan kos lot terbaharu, dengan harga pada {day}. Potongan amaun dikira untuk belian terkecil satu produk yang mendapat promosi.', 'After tax and the cost of the newest lot, with the prices of {day}. An amount off is worked out for the smallest basket of one product that gets it.'],
+  'pv.stack': ['Digabung dengan promosi lain, sisanya bisa lebih kecil.', 'Jika digabung dengan promosi lain, bakinya boleh lebih kecil.', 'Together with other promotions, less can be left.'],
+  'pv.funded': ['Penggantian dari mitra atau marketplace belum dihitung.', 'Bayaran balik daripada rakan atau marketplace belum dikira.', 'What the partner or marketplace pays back is not in it.'],
+  'pv.none': ['Tidak ada harga yang kena promosi ini.', 'Tiada harga yang terlibat dalam promosi ini.', 'This promotion lowers no price.'],
+  'pv.loses': ['Harga yang tidak menyisakan apa-apa karena promosi ini: {n} dari {of}', 'Harga yang tidak meninggalkan apa-apa kerana promosi ini: {n} daripada {of}', 'Prices that leave nothing because of this promotion: {n} of {of}'],
+  'pv.already': ['Harga yang tidak menyisakan apa-apa, juga tanpa promosi: {n}', 'Harga yang tidak meninggalkan apa-apa, juga tanpa promosi: {n}', 'Prices that leave nothing even without the promotion: {n}'],
+  'pv.fine': ['Setiap harga masih menyisakan uang.', 'Setiap harga masih meninggalkan baki.', 'Every price still leaves something.'],
+  'pv.fine.open': ['Setiap harga yang bisa dihitung masih menyisakan uang.', 'Setiap harga yang boleh dikira masih meninggalkan baki.', 'Every price that can be worked out still leaves something.'],
+  'pv.units': ['untuk {n} unit', 'untuk {n} unit', 'for {n} units'],
+  'pv.was': ['semula {n}', 'asal {n}', 'was {n}'],
+  'pv.now': ['Harga promosi', 'Harga promosi', 'Promotion price']
 }
