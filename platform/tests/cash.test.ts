@@ -5,7 +5,7 @@ import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { DAY, dayIn } from '../server/core.ts'
 import type { Row } from '../server/core.ts'
-import { toBill } from '../server/cash.ts'
+import { toBill, usualOf } from '../server/cash.ts'
 
 let t: Rig, n = 0
 type M = 'ID' | 'MY'
@@ -39,4 +39,22 @@ for (const m of ['ID', 'MY'] as M[]) test(`${m}: bills and promised goods by wee
   await t.do(m, 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference, amount: need, day: day(m) }] }); x = await see(m); assert.equal(x.unplaced.n - was.unplaced.n, 1); assert.equal(x.bank, was.bank)
   await t.do(m, 'finance', 'bank.book', { bank: (await t.db.one('SELECT id FROM bank_entry WHERE reference=?', reference))!.id, as: 'owner', note: 'Made-up money from the owner' }); x = await see(m); assert.equal(x.bank - was.bank, need); assert.equal(x.short, null); assert.equal(x.unplaced.n, was.unplaced.n)
   assert.deepEqual((await see(m, 'owner')).rows, x.rows); for (const who of ['manager', 'buyer', 'cashier', 'channels']) await refuses(see(m, who), 'FORBIDDEN')
+})
+
+test('usual costs are the average of the last full months, and only of months that the books hold', () => {
+  const r = (ym: string, account: string, n: number) => ({ ym, account, n }), today = '2027-02-10', rows = [r('2026-10', 'expense:rent', 999), r('2026-11', 'expense:rent', 3000), r('2026-12', 'expense:rent', 3000), r('2027-01', 'expense:rent', 3000), r('2027-01', 'expense:salary', 9000), r('2027-01', 'expense:petty', 500), r('2027-02', 'expense:rent', 7000)]
+  const x = usualOf(rows, '2026-01', today); assert.deepEqual(x.months, ['2026-11', '2026-12', '2027-01']); assert.deepEqual(x.costs, [{ id: 'expense:rent', by: [3000, 3000, 3000], month: 3000 }, { id: 'expense:salary', by: [0, 0, 9000], month: 3000 }]); assert.equal(x.month, 6000); assert.equal(x.ahead, Math.round(6000 * 12 * 56 / 365))
+  // The books began in January, so January alone is the average.
+  const y = usualOf(rows.filter(i => i.ym >= '2027-01'), '2027-01', today); assert.deepEqual(y.months, ['2027-01']); assert.equal(y.month, 12000)
+  for (const first of ['2027-02', null]) assert.deepEqual(usualOf([], first, today), { months: [], costs: [], month: 0, ahead: 0 })
+  // A cost that was taken back adds nothing to the bank.
+  assert.equal(usualOf([r('2027-01', 'expense:other', -400)], '2027-01', today).ahead, 0)
+})
+for (const m of ['ID', 'MY'] as M[]) test(`${m}: rent booked in the last full month stands beside the weeks, not in them`, async () => {
+  const was = await see(m), d = new Date(was.today.slice(0, 7) + '-01'); d.setUTCDate(0); const last = d.toISOString().slice(0, 10), at = (x: Row, id: string) => (x.usual.costs as Row[]).find(r => r.id === id)?.by.at(-1) ?? 0
+  const pay = async (amount: number, on: string) => { const reference = `USUAL-${m}-${++n}`; await t.do(m, 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference, amount: -amount, day: on }] }); await t.do(m, 'finance', 'bank.book', { bank: (await t.db.one('SELECT id FROM bank_entry WHERE reference=?', reference))!.id, as: 'rent', note: 'Made-up rent' }) }
+  await pay(90000, last); const x = await see(m), k = x.usual.months.length; assert.ok(k >= 1 && k <= 3); assert.equal(x.usual.months.at(-1), last.slice(0, 7)); assert.equal(at(x, 'expense:rent') - at(was, 'expense:rent'), 90000)
+  const rent = (x.usual.costs as Row[]).find(r => r.id === 'expense:rent')!; assert.equal(rent.month, Math.round(rent.by.reduce((a: number, i: number) => a + i, 0) / k)); assert.equal(x.usual.left, x.left - x.usual.ahead); assert.deepEqual(sums(x), sums(was)); assert.equal(x.out, was.out); assert.equal(x.bank, was.bank - 90000)
+  // Rent paid this month is gone from the bank and changes no average.
+  await pay(5000, was.today); const y = await see(m); assert.deepEqual(y.usual.costs, x.usual.costs); assert.equal(y.bank, x.bank - 5000)
 })

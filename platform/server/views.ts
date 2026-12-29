@@ -215,11 +215,11 @@ export const views: Record<string, View> = {
       const range = await c.db.all(`WITH free AS MATERIALIZED (SELECT sku,location,qty n FROM free_stock WHERE entity=?2),
         moving AS MATERIALIZED (SELECT y.sku,s.location,sum(s.qty) n FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id AND s.bucket='transit' JOIN lot y ON y.id=s.lot WHERE p.entity=?2 AND y.state='released' AND ${lasts('y')} GROUP BY 1,2),
         checking AS MATERIALIZED (SELECT y.sku,sum(s.qty) n FROM lot y INDEXED BY lot_quarantine CROSS JOIN stock s ON s.entity=y.entity AND s.lot=y.id AND s.bucket IN ('quarantine','transit') WHERE y.entity=?2 AND y.state='quarantine' AND ${lasts('y')} GROUP BY 1),
-        sold AS MATERIALIZED (SELECT x.sku,o.location,sum(x.fulfilled-x.returned) n FROM orders o CROSS JOIN order_line x ON x.order_id=o.id WHERE o.entity=?2 AND o.at>?1 AND x.discount=0 GROUP BY 1,2),
+        sold AS MATERIALIZED (SELECT x.sku,o.location,sum(CASE WHEN x.discount=0 THEN x.fulfilled-x.returned ELSE 0 END) n,sum(CASE WHEN x.discount=0 THEN 0 ELSE x.fulfilled-x.returned END) cut FROM orders o CROSS JOIN order_line x ON x.order_id=o.id WHERE o.entity=?2 AND o.at>?1 GROUP BY 1,2),
         poured AS MATERIALIZED (SELECT y.sku,m.from_loc location,sum(m.qty) n FROM movement m INDEXED BY movement_poured JOIN lot y ON y.id=m.lot WHERE m.entity=?2 AND m.at>?1 AND m.reason='refill' GROUP BY 1,2),
         due AS MATERIALIZED (SELECT i.sku,sum(i.ordered-i.received) n FROM po q CROSS JOIN po_line i ON i.po=q.id WHERE q.entity=?2 AND q.state='open' GROUP BY 1),
         missed AS MATERIALIZED (SELECT sku,location,sum(qty) n FROM wanted WHERE entity=?2 AND at>?1 GROUP BY 1,2)
-        SELECT k.id sku,COALESCE(w.n,0) asked,k.kind,k.code,k.volume_ul,c.name,${ground('c')},l.id location,l.name store,l.kind='warehouse' depot,COALESCE(f.n,0) free,COALESCE(m.n,0) transit,COALESCE(d.n,0)+COALESCE(z.n,0) demand,COALESCE(u.n,0)+COALESCE(q.n,0) incoming FROM sku k JOIN scent c ON c.id=k.scent JOIN location l ON l.entity=k.entity AND l.state='active'
+        SELECT k.id sku,COALESCE(w.n,0) asked,COALESCE(d.cut,0) cut,k.kind,k.code,k.volume_ul,c.name,${ground('c')},l.id location,l.name store,l.kind='warehouse' depot,COALESCE(f.n,0) free,COALESCE(m.n,0) transit,COALESCE(d.n,0)+COALESCE(z.n,0) demand,COALESCE(u.n,0)+COALESCE(q.n,0) incoming FROM sku k JOIN scent c ON c.id=k.scent JOIN location l ON l.entity=k.entity AND l.state='active'
         LEFT JOIN free f ON f.sku=k.id AND f.location=l.id LEFT JOIN moving m ON m.sku=k.id AND m.location=l.id LEFT JOIN sold d ON d.sku=k.id AND d.location=l.id LEFT JOIN poured z ON z.sku=k.id AND z.location=l.id LEFT JOIN due u ON u.sku=k.id LEFT JOIN checking q ON q.sku=k.id LEFT JOIN missed w ON w.sku=k.id AND w.location=l.id WHERE k.entity=?2 AND k.state='active' AND k.kind IN ('bottle','partner','vial','kit','packaging','refill') ORDER BY k.id,l.id LIMIT ${RANGE * 10}`, since, c.entity)
       // A purchase order names no store, so its units are shared out once, largest shortage first. They stay in that share while they wait for their check and while a warehouse keeps them, or the same units would be bought again.
       const reach = (n: number) => Math.ceil(n / 28 * (lead + 7)), sets = new Map<Row, number>(), out = new Map<Row, number>()
@@ -230,16 +230,16 @@ export const views: Record<string, View> = {
         for (const r of [...of].sort((a, b) => short(b) - short(a) || (a.location < b.location ? -1 : 1))) { const n = Math.min(short(r), left.get(r.sku)!); left.set(r.sku, left.get(r.sku)! - n); out.set(r, short(r) - n) }
       }
       // Nobody buys a set. The sets that a store will run short of are made there, so it needs their parts, the vials and the box.
-      const kits = range.filter(r => r.kind === 'kit' && (r.demand || r.asked)), rows = range.filter(r => r.kind !== 'kit'); share(range.filter(r => r.kind === 'kit'))
+      const kits = range.filter(r => r.kind === 'kit' && (r.demand || r.asked || r.cut)), rows = range.filter(r => r.kind !== 'kit'); share(range.filter(r => r.kind === 'kit'))
       if (kits.length) {
         const at = new Map(rows.map(r => [r.sku + r.location, r])), parts = await c.db.all('SELECT r.kit,r.component,r.units FROM recipe r WHERE r.entity=?1 AND r.kit IN (SELECT value FROM json_each(?2)) AND r.edition=(SELECT max(edition) FROM recipe q WHERE q.entity=r.entity AND q.kit=r.kit)', c.entity, JSON.stringify([...new Set(kits.map(r => r.sku))]))
         const own = new Map(rows.map(r => [r, r.demand as number]))
-        for (const k of kits) for (const x of parts) { const r = x.kit === k.sku && at.get(x.component + k.location); if (r) { sets.set(r, (sets.get(r) ?? 0) + out.get(k)! * x.units); own.set(r, own.get(r)! + k.demand * x.units); r.asked += k.asked * x.units } }
+        for (const k of kits) for (const x of parts) { const r = x.kit === k.sku && at.get(x.component + k.location); if (r) { sets.set(r, (sets.get(r) ?? 0) + out.get(k)! * x.units); own.set(r, own.get(r)! + k.demand * x.units); r.asked += k.asked * x.units; r.cut += k.cut * x.units } }
         share(rows); for (const [r, n] of own) r.demand = n
       } else share(rows)
       const mine = c.places('buyer', 'manager', 'owner', 'warehouse')
-      // Everything to buy is on the list. Of the rest only what customers asked for in vain and the fastest sellers, or a large range would send a phone a megabyte.
-      const seen = rows.filter(r => (r.demand || r.free || r.asked) && (!mine || mine.includes(r.location))), buy = seen.filter(r => out.get(r)), rest = seen.filter(r => !out.get(r)).sort((a, b) => b.asked - a.asked || b.demand - a.demand)
+      // Everything to buy is on the list. Units sold at a discount never change the suggestion, but they are shown, or a shelf that a promotion emptied would be missed. Of the rest only what customers asked for in vain and the fastest sellers, or a large range would send a phone a megabyte.
+      const seen = rows.filter(r => (r.demand || r.free || r.asked || r.cut) && (!mine || mine.includes(r.location))), buy = seen.filter(r => out.get(r)), rest = seen.filter(r => !out.get(r)).sort((a, b) => b.asked - a.asked || b.demand + b.cut - a.demand - a.cut)
       // What a warehouse has and a store it supplies will run short of within three weeks, the same sum as in the shipment form. Two stores can wait for the same units.
       const held = new Map(rows.map(r => [r.sku + r.location, r])), links = await c.db.all('SELECT store,warehouse FROM store_source WHERE entity=? ORDER BY store,warehouse', c.entity), send = links.filter(v => !mine || mine.includes(v.store) || mine.includes(v.warehouse)).map(v => {
         const lines = rows.filter(r => r.location === v.store).map(r => ({ sku: r.sku as string, units: Math.min(held.get(r.sku + v.warehouse)?.free ?? 0, Math.max(0, Math.ceil(r.demand / 28 * 21) - r.free - r.transit)) })).filter(l => l.units > 0)
