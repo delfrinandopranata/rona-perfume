@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- When a product runs short at the till, the line names the other stores that hold the rest, so the cashier can send the customer there.
+- A customer can share their saved scents as a link. Whoever opens it sees those scents side by side, and their own saved list changes only when they choose to save them. The link names the scents and nothing about the sender.
 - Managers see who has not finished practice for the role they hold, with those people first.
 
 ### Changed
@@ -17,6 +19,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - An operating routine can't be marked as done on a day that has not come. Before, that kept it off the late list.
 - Both notes of a practice shift are kept whole. Before, long ones were cut.
+- The short message after copying a link or keeping a key no longer offers the way to the bag. Only a message about the bag does.
 
 ## [0.35.0] - 2026-12-29
 

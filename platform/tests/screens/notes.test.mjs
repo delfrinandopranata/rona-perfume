@@ -28,6 +28,18 @@ test('a cashier notes what was asked for, takes it back, and the buyer reads it'
   const b = await person('buyer', '/staff/transfers?part=reorder', 1280), asked = async () => (await api(b, 'reorder')).items.filter(x => x.sku === sku.id).reduce((a, x) => a + x.asked, 0); assert.equal(await asked(), 2); await b.getByRole('columnheader', { name: 'Asked for, not here' }).waitFor(); await fits(b, 'buying-list')
   await button(p, 'Take the note back').click(); await p.getByText('Noted: 2 ×').waitFor({ state: 'detached' }); assert.equal(await asked(), 0); await p.context().close(); await b.context().close()
 })
+test('a short line sends the customer to the store that has the rest', async () => {
+  const send = (p, op, body) => p.evaluate(async ([op, body]) => { const r = await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(body) }), j = await r.json(); if (!r.ok) throw Error(op + ' ' + JSON.stringify(j)); return j }, [op, body])
+  const o = await person('owner', '/staff', 1280), places = (await api(o, 'organisation')).locations, of = n => places.find(l => l.name === n).id, depot = places.find(l => l.kind === 'warehouse').id; await send(o, 'location.source', { store: of('Seminyak'), warehouse: depot }); await o.context().close()
+  const w = await person('warehouse', '/staff', 1280), sku = (await api(w, 'catalogue?q=S02')).items.find(k => k.code === 'S02'), lot = (await api(w, 'lots')).items.find(l => l.sku === sku.id && l.state === 'released').id
+  for (const [from, to] of [[of('Senopati'), depot], [depot, of('Seminyak')]]) await send(w, 'transfer.receive', { id: (await send(w, 'transfer.send', { lot, from, to, qty: 4 })).id, received: 4 }); await w.context().close()
+  for (const [lang, width, words] of [['0', 390, 'Sisanya ada di: Seminyak'], ['1', 390, 'Selebihnya ada di: Seminyak'], ['2', 1280, 'The rest is in stock at: Seminyak']]) {
+    const p = await person('cashier', '/staff/till', width, 'ID', lang); if (!(await api(p, 'till')).shift) { const x = await api(p, 'till'); await send(p, 'shift.open', { till: x.tills[0].id, float: 0 }) }
+    const shift = (await api(p, 'till')).shift.id, free = (await api(p, 'price?lines=' + encodeURIComponent(JSON.stringify([{ sku: sku.id, qty: 1 }])))).lines[0].free
+    await p.evaluate(([k, v]) => sessionStorage.setItem(k, v), ['rona.basket.' + shift, JSON.stringify([{ sku: sku.id, qty: free + 3, name: 'Sela 30 ml' }])]); await p.reload(); await p.getByText(words, { exact: true }).waitFor(); await fits(p, `till-near-${lang}-${width}`)
+    if (lang === '2') { for (let i = 0; i < 3; i++) await p.getByRole('button', { name: 'One less Sela 30 ml' }).click(); await p.getByText(words).waitFor({ state: 'detached' }) } await p.context().close()
+  }
+})
 for (const [market, lang, width] of [['ID', '0', 390], ['MY', '1', 390], ['MY', '2', 1280]]) test(`${market} ${lang} ${width}: a target is set, followed and taken away`, async () => {
   const p = await person('owner', '/staff/performance', width, market, lang), names = [['Tetapkan target', 'Perlu'], ['Tetapkan sasaran', 'Perlu'], ['Set target', 'Needs']][lang], none = [/^Belum ada target\./, /^Belum ada sasaran\./, /^No target yet\./][lang]
   await p.getByText(none).first().waitFor(); const before = await p.getByText(none).count()

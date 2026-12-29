@@ -10,7 +10,7 @@ import { emptyBaskets, quoteChanges, setQty, stale } from '../web/src/shop/lib/b
 import * as device from '../web/src/shop/lib/device.ts'
 import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
-import { alternates, href, indexable, mend, parse } from '../web/src/shop/lib/route.ts'
+import { alternates, href, indexable, mend, parse, shared, sharing } from '../web/src/shop/lib/route.ts'
 import { near, sameSet, steps } from '../web/src/shop/lib/near.ts'
 import { closest, facets, fromQuery, noFilters, priced, search, shown, slips, toQuery } from '../web/src/shop/lib/search.ts'
 import type { Filters } from '../web/src/shop/lib/search.ts'
@@ -138,4 +138,9 @@ test('the first visit opens on the store that has stock', () => { assert.equal(b
 test('every customer phrase exists in three languages with the same blanks', () => {
   const holes = (x: string) => [...x.matchAll(/\{\w+\}/g)].map(m => m[0]).sort().join()
   for (const [k, v] of Object.entries(copy)) { assert.equal(v.length, 3, k); assert(v.every(x => x.trim()), k); assert(v.every(x => holes(x) === holes(v[0])), k); assert(!v.some(x => /—/.test(x)), k) }
+})
+
+test('a shared list reads back what was sent, and nothing else gets in', () => {
+  assert.deepEqual(shared(sharing(['pagi', 'sela'])), ['pagi', 'sela']); assert.deepEqual(shared('s=Pagi%2CSELA.'), ['pagi', 'sela']); assert.deepEqual(shared('s=pagi,pagi,<b>,' + 'x'.repeat(61)), ['pagi', 'b'])
+  assert.deepEqual(shared(''), []); assert.deepEqual(shared('size=vial'), []); assert.equal(shared('s=' + Array.from({ length: 50 }, (_, i) => 'a' + i).join()).length, 30); assert(!indexable(parse('/id/en/compare', 's=pagi')!))
 })

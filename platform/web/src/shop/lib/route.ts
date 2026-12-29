@@ -22,6 +22,9 @@ export function mend(path: string, fallback: { market: Market; lang: Lang }): st
 }
 export const href = (r: { market: Market; lang: Lang }, page: Page = '', slug = '', query = ''): string =>
   '/' + [r.market.toLowerCase(), codes[r.lang], page, slug].filter(Boolean).join('/') + (query ? '?' + query : '')
+/** The scents named in a shared address, as in ?s=pagi,sela. A message can put a full stop behind it. It holds product names only, nothing about who sent it. */
+export const shared = (query: string): string[] => [...new Set((new URLSearchParams(query).get('s') ?? '').toLowerCase().split(/[^a-z0-9-]+/).filter(x => /^[a-z0-9-]{1,60}$/.test(x)))].slice(0, 30)
+export const sharing = (slugs: string[]): string => 's=' + slugs.slice(0, 30).join(',')
 /** Other languages for the same country. Another country is a different offer, not a translation. */
 export const alternates = (r: Route) => ([0, 1, 2] as Lang[]).map(lang => ({ hreflang: `${codes[lang]}-${r.market}`, href: href({ market: r.market, lang }, r.page, r.slug) }))
 /** Pages with personal or passing content stay out of search engines. */
