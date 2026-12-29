@@ -7,6 +7,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - Payments ahead shows the usual running costs, such as rent and salaries, of the last three full months, about what they come to in the next eight weeks, and what is left in the bank after them.
+- Finance sees which products have a price but can't be sold because no tax rule covers their tax class, for example after a typing mistake. The tax rules page names them and says what to do.
 - Finance and owners see how many weeks the stock of each product lasts at the present pace, the money in goods beyond three months of sales, and which of those products are still on order.
 - Performance shows the stores side by side for the chosen days: sales and their change, the average order, units per order, returns, and for finance and owners what is left after tax and goods. The list downloads as a file.
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page.
