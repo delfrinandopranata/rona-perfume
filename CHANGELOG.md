@@ -4,12 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.35.0] - 2026-12-29
-
 ### Added
 
-- An owner or manager can set a sales target for each store and month. Performance shows how far the store is and what each remaining day has to bring.
-- When a customer wants more than the store has, the cashier can note it with one press at the till. "What to buy" shows how many units were asked for in vain in the last 28 days. Nothing about the customer is kept.
 - Managers see who has not finished practice for the role they hold, with those people first.
 
 ### Changed
@@ -21,6 +17,13 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - An operating routine can't be marked as done on a day that has not come. Before, that kept it off the late list.
 - Both notes of a practice shift are kept whole. Before, long ones were cut.
+
+## [0.35.0] - 2026-12-29
+
+### Added
+
+- An owner or manager can set a sales target for each store and month. Performance shows how far the store is and what each remaining day has to bring.
+- When a customer wants more than the store has, the cashier can note it with one press at the till. "What to buy" shows how many units were asked for in vain in the last 28 days. Nothing about the customer is kept.
 
 ## [0.34.0] - 2026-12-29
 
