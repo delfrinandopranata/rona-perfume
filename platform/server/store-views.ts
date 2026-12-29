@@ -1,6 +1,6 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
 import { throttle } from './auth.ts'
-import { DAY, RANGE, Fail, cut, dayIn, ground, many, unsettled } from './core.ts'
+import { DAY, RANGE, Fail, cut, dayIn, ground, localDay, many, need, unsettled } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
@@ -18,7 +18,7 @@ const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...r
 const chain: Role[] = ['owner', 'safety', 'studio']
 /** Where a batch may be followed: everywhere for those roles, else the person's own stores. For movements (m) and orders (o). */
 export const whereabouts = (c: Ctx) => ['m.from_loc', 'm.to_loc', 'o.location'].map(col => c.has(...chain) ? { sql: '(1=1 OR ?=0)', arg: '' } : within(c, ['manager', 'warehouse'], col))
-const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], shelfRoles: Role[] = ['manager', 'cashier', 'adviser', 'marketing', 'owner'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
+const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], shelfRoles: Role[] = ['manager', 'cashier', 'adviser', 'marketing', 'owner'], planners: Role[] = ['manager', 'marketing', 'owner', 'finance', 'buyer', 'channels'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
 /** What came for an order, and what went back to the supplier, at what each lot cost. Consigned goods are paid by settlement instead. */
 const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
@@ -60,19 +60,23 @@ export const storeViews: Record<string, View> = {
   /** What stands on the shelves of one store: every scent it can sell today, with the price of its till. `web` says that the shop shows the scent too, so a code on the card leads somewhere. */
   shelf: {
     roles: shelfRoles, async run(c, p) {
+      // A price to come is read by those who read the price list. A till shows today's.
+      const today = marketDay(c), asked = p.day && p.day !== today ? p.day : ''; if (asked) { need(c.has(...planners), 'FORBIDDEN', 403); need(/^\d{4}-\d\d-\d\d$/.test(asked) && Date.parse(asked) > Date.parse(today) && Date.parse(asked) <= Date.parse(today) + 84 * DAY, 'INPUT', 400, { field: 'day' }) }
       if (p.location) c.at(p.location, ...shelfRoles)
-      const at = within(c, shelfRoles, 'l.id'), stores = await c.db.all(`SELECT l.id,l.name FROM location l WHERE l.entity=? AND l.kind='store' AND l.state='active' AND ${at.sql} ORDER BY l.name,l.id`, c.entity, at.arg), store = stores.find(x => x.id === p.location) ?? stores[0]
-      if (!store) return { stores, store: null, currency: c.actor.currency, items: [] }
+      const at = within(c, shelfRoles, 'l.id'), stores = await c.db.all(`SELECT l.id,l.name,l.tz FROM location l WHERE l.entity=? AND l.kind='store' AND l.state='active' AND ${at.sql} ORDER BY l.name,l.id`, c.entity, at.arg), store = stores.find(x => x.id === p.location) ?? stores[0]
+      if (!store) return { stores, store: null, day: today, today, currency: c.actor.currency, items: [] }
+      // The last moment of that day on the store's clock. What differs from today needs a new card, and today what differs from a week ago.
+      const ends = asked ? [7, 8, 9].map(h => Date.parse(asked) + DAY - 1 - h * 3600000).find(x => localDay(store.tz, x) === asked && localDay(store.tz, x + 1) !== asked)! : c.now, before = asked ? c.now : c.now - 7 * DAY
       const may = (channel: string) => RELEASED.replaceAll('?1', 'k0.id').replaceAll('?3', `'${channel}'`)
       const rows = await c.db.all(`SELECT k0.id,k0.kind,k0.volume_ul,s0.id scent,s0.name,s0.slug,s0.concentration,h0.name house,${ground('s0')},(${may('web')}) web FROM sku k0 JOIN scent s0 ON s0.id=k0.scent JOIN house h0 ON h0.id=s0.house WHERE k0.entity=?2 AND k0.state='active' AND k0.kind IN ${sellable} AND ${freeUnits('?2', '?1', 'k0.id')}>0 AND (${may('pos')}) ORDER BY h0.kind,s0.name,k0.volume_ul LIMIT ${RANGE}`.replaceAll('?4', '?3').replaceAll('?5', '?4'), store.id, c.entity, c.actor.market, c.now)
       const [prices, copy] = await Promise.all([pricesFor(c.db, c.entity, rows.map(r => r.id)), c.db.all('SELECT scent,lang,opening,heart,drydown FROM scent_copy WHERE scent IN (SELECT value FROM json_each(?)) ORDER BY scent,lang', JSON.stringify([...new Set(rows.map(r => r.scent))]))]), of = new Map<string, Row[]>(), items = new Map<string, Row>()
       for (const x of prices) of.set(x.sku, [...of.get(x.sku) ?? [], x])
       for (const r of rows) {
-        const mine = of.get(r.id) ?? [], price = choosePrice(mine, r.id, store.id, 'pos', c.now); if (!price) continue
+        const mine = of.get(r.id) ?? [], price = choosePrice(mine, r.id, store.id, 'pos', ends); if (!price) continue
         const x = items.get(r.scent) ?? { id: r.scent, name: r.name, slug: r.slug, house: r.house, concentration: r.concentration, field: r.field, web: false, copy: copy.filter(y => y.scent === r.scent).map(({ scent, lang, ...y }) => y), sizes: [] }
-        x.sizes.push({ id: r.id, kind: r.kind, volume_ul: r.volume_ul, price: price.amount }); x.web ||= !!r.web && x.copy.length === 3 && !!choosePrice(mine, r.id, '*', 'web', c.now); items.set(r.scent, x)
+        x.sizes.push({ id: r.id, kind: r.kind, volume_ul: r.volume_ul, price: price.amount, changed: choosePrice(mine, r.id, store.id, 'pos', before)?.amount !== price.amount }); x.web ||= !!r.web && x.copy.length === 3 && !!choosePrice(mine, r.id, '*', 'web', c.now); items.set(r.scent, x)
       }
-      return { stores, store: store.id, currency: c.actor.currency, items: [...items.values()] }
+      return { stores, store: store.id, day: asked || today, today, currency: c.actor.currency, items: [...items.values()] }
     }
   },
   /** Every sellable variant with the prices in force or planned, without those that a later one replaced. What counts today comes first, then what is planned, soonest first. A variant with none is hidden from sale. */
