@@ -1,8 +1,8 @@
 // Customers, benefits, services and the audit seal.
-import { DAY, bool, dayIn, id, int, list, localDay, need, newId, oneOf, opt, s, seal, time, sha } from '../core.ts'
+import { DAY, bool, dayIn, id, int, list, localDay, mac, need, newId, oneOf, opt, plainContact, s, seal, time, sha } from '../core.ts'
 import { nextSeal } from '../archive.ts'
 import { define } from '../bus.ts'
-import type { Ctx } from '../bus.ts'
+import type { Ctx, Role } from '../bus.ts'
 import type { Row } from '../core.ts'
 import { fillable, receives } from '../today.ts'
 import { creditCode, memberOf, move, post } from '../books.ts'
@@ -16,10 +16,28 @@ const zone = { ID: 'Asia/Jakarta', MY: 'Asia/Kuala_Lumpur' }
 const awake = (tz: string, now: number) => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(now)); return h >= 9 && h < 20 }
 /** Whoever is put on a visit has to receive visitors in that store. */
 const host = (c: Ctx, i: Row) => c.db.must('OPERATOR', `SELECT 1 FROM staff WHERE id=?1 AND entity=?2 AND ${receives('?1', '?3')}`, i.operator, c.entity, i.location)
+/** Someone who works for one store only touches the customers it served. */
+async function servedHere(c: Ctx, customer: string, ...roles: Role[]) { const at = c.places(...roles); need(!at || await c.db.one('SELECT 1 FROM orders WHERE customer=? AND location IN (SELECT value FROM json_each(?)) LIMIT 1', customer, JSON.stringify(at)), 'LOCATION', 403) }
 /** A refill approval can end or be suspended after its times were opened. */
 const fits = (c: Ctx, slot: string) => c.guard('REFILL_NOT_APPROVED', `EXISTS(SELECT 1 FROM slot s WHERE s.id=? AND ${fillable})`, slot)
 define({
-  'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); const at = c.places('care', 'adviser', 'manager'); need(!at || await c.db.one('SELECT 1 FROM orders WHERE customer=? AND location IN (SELECT value FROM json_each(?)) LIMIT 1', i.id, JSON.stringify(at)), 'LOCATION', 403); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
+  'customer.verify': { roles: ['care', 'adviser', 'manager'], input: { id, evidence: s(200) }, async run(c, i) { await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); await servedHere(c, i.id, 'care', 'adviser', 'manager'); c.add('UPDATE customer SET verified=1 WHERE id=?', i.id) } },
+  // A typing mistake at checkout. The new contact is sealed like the first one, and is never shown or logged.
+  'customer.correct': {
+    roles: ['care', 'manager'], input: { id, name: opt(s(80)), contact: opt(s(120)), contact_kind: opt(oneOf('email', 'sms', 'whatsapp')), evidence: s(200) },
+    async run(c, i) {
+      const u = await c.db.must('CUSTOMER', "SELECT verified,contact_kind,lang FROM customer WHERE id=? AND entity=? AND state='active'", i.id, c.entity); await servedHere(c, i.id, 'care', 'manager')
+      need(u.verified, 'NOT_CHECKED'); need(i.name || i.contact, 'INPUT', 400, { field: 'contact' }); need(!i.contact === !i.contact_kind, 'CONTACT', 400)
+      c.guard('CUSTOMER', "EXISTS(SELECT 1 FROM customer WHERE id=? AND state='active')", i.id)
+      if (i.name) c.add('UPDATE customer SET name=? WHERE id=?', i.name, i.id)
+      if (!i.contact) return { id: i.id }
+      c.add('UPDATE customer SET contact_hash=?,contact_enc=?,contact_kind=? WHERE id=?', await mac(c.env, 'contact', c.entity + plainContact(i.contact_kind, i.contact)), await seal(c.env, 'contact', i.contact), i.contact_kind, i.id)
+      // A permission belongs to one channel, so the ones for the old channel end. The customer can allow the new one on their member page.
+      if (u.contact_kind && u.contact_kind !== i.contact_kind) c.add("INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?1,?2,q.purpose,q.channel,'withdrawn','correction',?3,CAST(?4 AS INTEGER) FROM (SELECT purpose,channel,state,max(seq) FROM consent WHERE customer=?2 AND channel=?5 AND purpose IN ('marketing','reminder') GROUP BY purpose,channel) q WHERE q.state='granted'", c.entity, i.id, u.lang, c.now, u.contact_kind)
+        .add("UPDATE wear_note SET remind_at=NULL WHERE customer=?1 AND COALESCE((SELECT state FROM consent WHERE customer=?1 AND purpose='reminder' AND channel=?2 ORDER BY seq DESC LIMIT 1),'')<>'granted'", i.id, i.contact_kind)
+      return { id: i.id }
+    }
+  },
   'customer.merge': {
     roles: ['care'], wide: 'asker', dual: () => ['care', 'manager'], input: { from: id, into: id, evidence: s(300) },
     async run(c, i) {
@@ -48,7 +66,7 @@ define({
       c.guard('CUSTOMER', `NOT EXISTS(SELECT 1 FROM customer WHERE entity=? AND merged_into IN ${group} AND state<>'erased' AND id NOT IN ${group})`, c.entity, ids, ids)
       for (const x of all) if (x.contact_hash) c.add('INSERT INTO suppression(entity,contact_hash,reason,at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING', c.entity, x.contact_hash, 'erased', c.now)
       // A parcel still to be sent needs its address, so it is sent or cancelled first.
-      c.guard('DELIVERY_OPEN', `NOT EXISTS(SELECT 1 FROM orders WHERE customer IN ${group} AND entity=? AND state='open' AND fulfil='delivery')`, ids, c.entity)
+      c.guard('DELIVERY_OPEN', `NOT EXISTS(SELECT 1 FROM orders WHERE customer IN ${group} AND entity=? AND state IN ('open','held') AND fulfil='delivery')`, ids, c.entity)
       c.add(`UPDATE orders SET gift=json_remove(gift,'$.name','$.to','$.recipient','$.message','$.address') WHERE customer IN ${group} AND entity=?`, ids, c.entity)
       c.add(`UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id IN ${group}`, ids)
       c.add(`INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,n.customer,n.purpose,n.channel,'withdrawn','erasure',x.lang,? FROM (SELECT DISTINCT customer,purpose,channel FROM consent WHERE customer IN ${group} AND purpose IN ('marketing','reminder','journal','attribution')) n JOIN customer x ON x.id=n.customer`, c.entity, c.now, ids)

@@ -31,6 +31,11 @@ export async function mac(env: Env, purpose: string, value: string) {
   const key = await crypto.subtle.importKey('raw', await derive(env, 'mac:' + purpose), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return hex(await crypto.subtle.sign('HMAC', key, text.encode(value)))
 }
+/** A contact as it is compared: an email in small letters, a phone number as digits. The same contact always gets the same mark. */
+export function plainContact(kind: string, contact: string) {
+  const norm = kind === 'email' ? contact.toLowerCase() : contact.replace(/[^\d+]/g, '')
+  need(kind === 'email' ? /^\S+@\S+\.\S+$/.test(norm) : norm.length >= 8, 'CONTACT', 400); return norm
+}
 export async function seal(env: Env, purpose: string, value: string) {
   const key = await crypto.subtle.importKey('raw', await derive(env, 'enc:' + purpose), 'AES-GCM', false, ['encrypt'])
   const iv = crypto.getRandomValues(new Uint8Array(12))

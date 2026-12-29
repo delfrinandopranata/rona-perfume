@@ -1,5 +1,5 @@
 // Customer-facing reads and commands. Nothing here trusts a client amount or reveals why an item is hidden.
-import { DAY, Db, Fail, canonical, dayIn, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha, bool, translate, unseal } from './core.ts'
+import { DAY, Db, Fail, canonical, dayIn, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, plainContact, s, seal, sha, bool, translate, unseal } from './core.ts'
 import type { Env, Row } from './core.ts'
 import { Ctx } from './bus.ts'
 import { currentMode, selling } from './usage.ts'
@@ -141,7 +141,7 @@ export async function submit(env: Env, raw: any, ip: string, now: number): Promi
     c.guard('CHECKOUT_PAUSED', open, q.entity); c.guard('QUOTE_EXPIRED', "EXISTS(SELECT 1 FROM quote WHERE id=? AND state='open')", q.id); c.add("UPDATE quote SET state='used' WHERE id=?", q.id)
     let customer: string | null = null
     if (i.contact) {
-      need(i.contact_kind, 'CONTACT', 400); const norm = i.contact_kind === 'email' ? i.contact.toLowerCase() : i.contact.replace(/[^\d+]/g, ''); need(i.contact_kind === 'email' ? /^\S+@\S+\.\S+$/.test(norm) : norm.length >= 8, 'CONTACT', 400)
+      need(i.contact_kind, 'CONTACT', 400); const norm = plainContact(i.contact_kind, i.contact)
       // Every checkout makes its own profile. A matching number is never enough to join someone else's history.
       customer = newId('cu'); c.add('INSERT INTO customer(id,entity,name,contact_hash,contact_enc,contact_kind,token_hash,lang,at) VALUES(?,?,?,?,?,?,?,?,?)', customer, q.entity, i.name, await mac(env, 'contact', q.entity + norm), await seal(env, 'contact', i.contact), i.contact_kind, lookup, i.lang, now)
       if (i.marketing) c.add("INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) VALUES(?,?,'marketing',?,'granted','2026-12',?,?)", q.entity, customer, i.contact_kind, i.lang, now)

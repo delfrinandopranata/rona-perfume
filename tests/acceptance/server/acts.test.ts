@@ -50,7 +50,7 @@ check('R006.3', 'orders, payments, returns and parcels of another store cannot b
     { op: 'order.cancel_units', input: { id: c.id, line: rf.id, qty: 1, reason: 'Fewer wanted' } },
     { op: 'order.cancel', input: { id: c.id, reason: 'Not wanted' } },
     { op: 'order.collect', input: { code: e.code } }, { op: 'order.collect', input: { order: g.id, exception: 'Phone broken' }, by: 'manager' },
-    { op: 'order.address', input: { order: y.o.id } }, { op: 'parcel.pack', input: { order: y.o.id, holds: [hd.id], lane: way, documents: 'Form 1' } }, { op: 'parcel.update', input: parcel },
+    { op: 'order.readdress', input: { order: y.o.id, address: 'Jalan Contoh 14, Jakarta', reason: 'Moved' } }, { op: 'order.address', input: { order: y.o.id } }, { op: 'parcel.pack', input: { order: y.o.id, holds: [hd.id], lane: way, documents: 'Form 1' } }, { op: 'parcel.update', input: parcel },
     { op: 'receipt.reprint', input: { id: s.id } }, /* rma.open is left out: goods may come back to any store. */
     { op: 'rma.receive', input: { id: q1.rma, lot: q1.lot, location: store, seal: 'sealed' } }, { op: 'rma.refuse', input: { id: q2.rma, reason: 'Too late' } }, { op: 'rma.close', input: { id: q3.rma, disposition: 'dispose', location: store, reason: 'Damaged box' } }])
   const { id: gone } = await parcel(); for (const to of ['accepted', 'claim']) await r.do(m, 'warehouse', 'parcel.update', { id: gone, to, evidence: 'Carrier' })
@@ -115,7 +115,7 @@ check('R006.3', 'a customer and a personal label of another store cannot be chan
   await hire(r, m, 'far-care', [['care', w.second!]]); await refused(r.view(m, 'far-care', 'customer', { id }), 'the profile itself is closed to the other store')
   const label = async (state: 'review' | 'approved' | 'printed') => { const d = await r.do(m, 'adviser', 'doc.save', { kind: 'personal', subject: 'p-' + state, data: { order: o.o.id, label: 'For Sari', covers_warning: false, customer_ok: true, reprints: 0, waste: 0 } }); for (const [who, to] of [['adviser', 'review'], ['manager', 'approved'], ['adviser', 'printed']]) { await r.do(m, who, 'doc.move', { id: d.id, rev: 1, to, reason: 'Ready' }); if (to === state) break } return d.id as string }
   const seen = await attempt(r, [
-    { op: 'customer.verify', input: { id, evidence: 'Called back' } }, { op: 'doc.move', input: { id: await label('review'), rev: 1, to: 'approved', reason: 'Checked' }, roles: ['manager', 'safety'], by: 'manager' },
+    { op: 'customer.verify', input: { id, evidence: 'Called back' } }, { op: 'customer.correct', input: { id, name: 'Dewi A', evidence: 'Called back' } }, { op: 'doc.move', input: { id: await label('review'), rev: 1, to: 'approved', reason: 'Checked' }, roles: ['manager', 'safety'], by: 'manager' },
     { op: 'doc.move', input: { id: await label('approved'), rev: 1, to: 'printed', reason: 'Print' }, roles: ['adviser', 'manager'], by: 'adviser' }, { op: 'label.reprint', input: { id: await label('printed'), rev: 1, wasted: 1, reason: 'Smudged' } },
     // Last, because it writes the papers of this customer anew.
     { op: 'customer.erase', input: { id, basis: 'Asked by phone' } }])
