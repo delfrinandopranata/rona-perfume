@@ -78,4 +78,16 @@ for (const [market, lang, width, show, says] of [['ID', '0', 390, 'Tampilkan pen
   await p.route('**/api/v1/staff/broughtback?*', q => q.fulfill({ json: { from: '2026-12-01', to: '2026-12-29', units: 412, back: 9, items: [row('a', 'Hujan Pertama', 'woody', 48, 6, 5), row('b', 'Melati Malam di Tepi Pantai Selatan', 'floral', 120, 3, 0)] } }))
   await button(p, show).click(); await p.getByText(says).waitFor(); await p.getByText(says).scrollIntoViewIfNeeded(); await fits(p, `back-${market}-${lang}-${width}`); await p.context().close()
 })
+for (const [market, lang, width, print] of [['ID', '0', 390, 'Cetak kartu'], ['MY', '1', 390, 'Cetak kad'], ['ID', '2', 1280, 'Print cards']]) test(`${market} ${lang} ${width}: shelf cards print alone, eight to a sheet`, async () => {
+  const p = await person('cashier', '/staff/shelf-cards', width, market, lang), all = p.locator('.shelf-card'); await all.first().waitFor(); const n = await all.count(); assert.ok(n > 1); await button(p, `${print} (${n})`).waitFor()
+  assert.ok(await all.locator('svg').count() > 0); await fits(p, `shelf-${market}-${lang}-${width}`)
+  await p.locator('main li input[type=checkbox]').first().uncheck(); await button(p, `${print} (${n - 1})`).waitFor(); await p.emulateMedia({ media: 'print' }); assert.equal(await p.locator('.shelf-card:visible').count(), n - 1)
+  assert.equal(await p.locator('nav:visible, button:visible, header:visible, h1:visible, select:visible, input:visible').count(), 0, 'only the cards print')
+  // Eight cards fill one sheet, the ninth starts another, and none spills over.
+  for (const [cards, sheets] of [[8, 1], [9, 2]]) {
+  await p.evaluate(cards => { const l = document.querySelector('.shelf-card').closest('ul'), one = [...l.children].find(x => !x.className.includes('no-print')); l.replaceChildren(...Array.from({ length: cards }, () => one.cloneNode(true))) }, cards)
+  await p.setViewportSize({ width: 718, height: 1000 }); assert.equal(await p.evaluate(() => [...document.querySelectorAll('.shelf-card')].filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).length), 0)
+  const pdf = await p.pdf({ preferCSSPageSize: true, ...(shots ? { path: `${shots}/shelf-${market}-${cards}.pdf` } : {}), printBackground: true }); assert.equal(pdf.toString('latin1').match(/\/Type \/Page\b/g).length, sheets, `${cards} cards`) }
+  await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))
