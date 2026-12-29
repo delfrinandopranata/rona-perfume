@@ -56,5 +56,5 @@ export const words: Pack = {
   'lv.fees': ['sebelum biaya marketplace', 'sebelum yuran marketplace', 'before marketplace fees'],
   'lv.why.cost': ['Belum ada lot', 'Belum ada lot', 'No lot yet'],
   'lv.why.tax': ['Aturan pajak belum disetujui', 'Peraturan cukai belum diluluskan', 'No approved tax rule'],
-  'lv.over': ['Masih ada {n} harga lain dengan sisa lebih besar.', 'Masih ada {n} harga lain dengan baki lebih besar.', '{n} more prices are not shown.']
+  'lv.over': ['Masih ada {n} harga lain.', 'Masih ada {n} harga lain.', '{n} more prices are not shown.']
 }
