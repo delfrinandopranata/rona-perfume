@@ -6,12 +6,25 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The start page and the visit schedule show refill times whose approval has ended or was stopped.
+
+### Fixed
+
+- The shop says that remaining points end too before a customer asks for erasure. A credit that was turned back into points no longer reads as cancelled after a return.
+- A refill time without a valid approval can no longer be booked, and the shop no longer offers a time whose adviser has left.
+- A tester can only be opened from a released lot within its date. Testers of stopped lots stand first in the list.
+- A refill no longer takes liquid that is past its date, and says when its lot can't be used. The list of liquids now has every usable lot, not only those among the newest 100 lots.
+- A guest who has already arrived is no longer told that the visit was cancelled when they cancel it.
+
+## [0.32.0] - 2026-12-29
+
+### Added
+
 - Trade units that came back or got lost on the way can be recorded. Their price leaves the invoice, the report and the tax, and sealed units wait in quarantine. Before, the customer kept owing them.
 - A trade customer who paid more than they took can get the rest back. A second person agrees, and the bank line settles it.
 - A credit made from points by mistake can be turned back into points while nobody has used it. Its code stops working at once.
 - A customer's profile lists the profiles merged into it and shows what was asked under them.
 - The membership page shows how much of the unused gift value is past its date.
-- The start page and the visit schedule show refill times whose approval has ended or was stopped.
 
 ### Fixed
 
@@ -21,11 +34,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A merge also moves points that the customer still owed back, and private notes where the other profile allows them.
 - A gift value can be paid back when everything bought with it was returned. Before, one purchase blocked this for good.
 - When points of more than 500 customers end on one day, all of them end that day.
-- The shop says that remaining points end too before a customer asks for erasure. A credit that was turned back into points no longer reads as cancelled after a return.
-- A refill time without a valid approval can no longer be booked, and the shop no longer offers a time whose adviser has left.
-- A tester can only be opened from a released lot within its date. Testers of stopped lots stand first in the list.
-- A refill no longer takes liquid that is past its date, and says when its lot can't be used. The list of liquids now has every usable lot, not only those among the newest 100 lots.
-- A guest who has already arrived is no longer told that the visit was cancelled when they cancel it.
 
 ## [0.31.0] - 2026-12-28
 
