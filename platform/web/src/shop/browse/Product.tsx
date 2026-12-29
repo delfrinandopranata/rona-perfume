@@ -5,6 +5,7 @@ import { remembers } from '../../lib/storage.ts'
 import { Button, Facts, cn } from '../../ui/index.tsx'
 import { useField, useShop } from '../context.tsx'
 import { isKey, s } from '../lang.ts'
+import { Ask } from './Ask.tsx'
 import { ReviewList } from './ReviewList.tsx'
 import { isSet, level, placeOf } from '../lib/catalogue.ts'
 import { addSeen, loadSeen } from '../lib/device.ts'
@@ -69,6 +70,7 @@ function Page({ scent }: { scent: Scent }) {
       {scent.claims.length > 0 && <Section title={s('claims')}><ul className="grid gap-1">{scent.claims.map((c, i) => <li key={i}>{c[l]}</li>)}</ul></Section>}
       <Section title={s('reviews')}><ReviewList slug={scent.slug} /></Section>
     </div>
+    {remembers && <Ask key={scent.slug} scent={scent} />}
     {close.length > 0 && <section className="grid gap-6 pt-16 lg:pt-24"><h2 id="near" tabIndex={-1} className={`scroll-mt-6 ${sub}`}>{isSet(scent) ? s('inside') : s('near_t', { x: scent.name })}</h2>
       {/* A partner's page shows no Rona bottle or ground, so there the scents are drops in a list. */}
       {scent.own ? <ul className={cn('gap-x-3 gap-y-8 sm:gap-x-6', whole ? 'flex flex-wrap gap-x-2 *:min-w-min *:flex-[1_0_30%] tight:*:basis-full' : 'grid grid-cols-2 *:min-w-0 tight:grid-cols-1 md:grid-cols-3')}>{close.map(x => <li key={x.slug} className="grid content-start gap-2"><Poster scent={x} heading="h3" className="aspect-[4/5]" /><p className="text-sm">{how(x)}</p><p className="flex flex-wrap items-baseline justify-between gap-x-3"><span className="text-sm text-soft">{kindName(x.items[0]!)}</span><b className="tabular-nums">{money(x.items[0]!.price, currency)}</b></p></li>)}</ul>

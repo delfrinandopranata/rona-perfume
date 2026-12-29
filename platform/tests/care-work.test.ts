@@ -66,3 +66,13 @@ test('R090 an answer from the store stands in the shop, for the holder of the ke
     await t.do(m, 'care', 'customer.erase', { id: customer, basis: 'Request' }); assert.equal(await seen(b.secret), null); assert(!/30 ml\.|lighter/.test(JSON.stringify([await t.db.all("SELECT data FROM doc WHERE kind='care'"), await t.db.all('SELECT data FROM doc_rev WHERE id=?', d.id)])))
   }
 })
+test('R090 a ready answer comes in the language of the customer, once a second person approved it', async () => {
+  for (const m of markets) {
+    const w = t.w[m], b = await t.web(m, [{ sku: w.sku.S01, qty: 1 }], {}, { name: 'Dewi', contact: m + 'ready@example.com', contact_kind: 'email' }); await pub.profile(t.env, { secret: b.secret, action: 'ask', topic: 'order', note: 'When?' }, t.now)
+    const customer = (await t.db.one('SELECT customer FROM orders WHERE id=?', b.o.id))!.customer, ask = (await t.db.one("SELECT id FROM doc WHERE kind='care' AND json_extract(data,'$.customer')=?", customer))!.id, see = async (who = 'care') => t.view(m, who, 'ready', { id: ask }) as Promise<Row>
+    const data = { name: 'Pickup time', text_id: 'Siap hari ini.', text_ms: 'Sedia hari ini.', text_en: 'Ready today.' }, save = (x: Row = {}) => t.do(m, 'care', 'doc.save', { kind: 'ready', subject: '', data: { ...data, ...x } })
+    await refuses(save({ text_en: 'It cures headaches' }), 'CLAIM_REFUSED'); const d = await save(), move = (who: string, rev: number, to: string) => t.do(m, who, 'doc.move', { id: d.id, rev, to, reason: 'Read' }); await move('care', 1, 'review'); assert.deepEqual((await see()).items, []); await refuses(move('care', 1, 'approved'), 'SELF_APPROVAL'); await move('manager', 1, 'approved')
+    for (const [i, words] of [data.text_id, data.text_ms, data.text_en].entries()) { await t.db.batch([t.db.q('UPDATE customer SET lang=? WHERE id=?', i, customer)]); const x = await see(); assert.deepEqual([x.lang, x.items.map((r: Row) => [r.name, r.text])], [i, [['Pickup time', words]]]) }
+    await refuses(see('cashier'), 'FORBIDDEN'); await refuses(t.view(m === 'ID' ? 'MY' : 'ID', 'care', 'ready', { id: ask }), 'DOC'); await move('manager', 1, 'suspended'); assert.deepEqual((await see()).items, [])
+  }
+})

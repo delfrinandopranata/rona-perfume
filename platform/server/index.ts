@@ -86,6 +86,7 @@ export async function handle(req: Request, env: Env, now = Date.now(), later: (p
     if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') { const out = await pub.submit(env, b, ip, now); later(tell(env, now, out.id)); return reply(out) } if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now)); if (act === 'readdress') return reply(await pub.readdress(env, b, ip, now))
     if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b, now)) }
     if (act === 'review') return reply(await pub.review(env, b, ip, now))
+    if (act === 'ask') return reply(await pub.ask(env, b, ip, now)); if (act === 'asked') return reply(await pub.answers(env, b, ip, now)); if (act === 'unask') return reply(await pub.unask(env, b, ip, now))
     if (act === 'return') return reply(await pub.askReturn(env, b, ip, now)); if (act === 'unreturn') return reply(await pub.unaskReturn(env, b, ip, now))
     if (act === 'book') return reply(await pub.book(env, b, ip, now)); if (act === 'rebook') return reply(await pub.rebook(env, b, ip, now)); if (act === 'unbook') return reply(await pub.unbook(env, b)); if (act === 'profile') { await auth.throttle(new Db(env.DB), 'profile:' + ip, 60, 600000, now); return reply(await pub.profile(env, b, now)) }
     throw new Fail('NOT_FOUND', 404)

@@ -7,12 +7,13 @@ import { useField, useShop } from '../context.tsx'
 import { s } from '../lang.ts'
 import { findItem, isSet, placeOf } from '../lib/catalogue.ts'
 import { usable } from '../lib/credit.ts'
-import { loadTold, nthOf } from '../lib/device.ts'
+import { shop, useLoad } from '../../lib/api.ts'
+import { loadAsks, loadTold, nthOf } from '../lib/device.ts'
 import { useHeld } from '../lib/held.ts'
 import { zone } from '../lib/money.ts'
 import { facets } from '../lib/search.ts'
 import { statusOf } from '../lib/status.ts'
-import type { Scent } from '../lib/types.ts'
+import type { Question, Scent } from '../lib/types.ts'
 import { AddButton, Seasons, Stock, kindName, title as big, useWide } from '../parts.tsx'
 import { Bottle, Spot, Word, fieldOf, onField, onFieldPlain, useOpened } from '../stage.tsx'
 
@@ -55,6 +56,9 @@ const Foot = ({ title, text, href, go }: { title: string; text: string; href: st
 /** An unread answer of the store comes first. Whoever left to pay or comes back to collect finds the order again, after that a size that is back, and then the credit it earned. Only what is on this device leads here. */
 function Waiting() {
   const { to, market, currency, scents, wait, store, cat } = useShop(), held = useHeld(), told = loadTold(localStorage), news = held.find(x => x.answered && !told.includes(x.answered)), o = held.find(x => ['open', 'held'].includes(x.state)), back = o ? [] : wait.flatMap(k => { const i = findItem(scents, k), at = i && placeOf(i, store); return at ? [{ i: i!, at }] : [] }), c = o || back.length ? null : usable(held)
+  // A question about a perfume leads back to its page.
+  const asks = loadAsks(localStorage).filter(a => a.market === market), said = useLoad<(Question | null)[]>(async () => asks.length ? (await shop.post('asked', { secrets: asks.map(a => a.key) }) as { items: (Question | null)[] }).items : [], [asks.map(a => a.key).join()]), heard = asks.flatMap((a, i) => { const at = said.data?.[i]?.answered; return at && !told.includes(at) ? scents.filter(x => x.slug === a.slug) : [] })[0]
+  if (heard) return <Foot title={s('q_new')} text={s('qa_about', { x: heard.name })} href={to('scent', heard.slug, 'ask')} go={s('q_read')} />
   if (news) return <Foot title={s('q_new')} text={`${s('or_wait')} ${news.number}`} href={to('member', '', nthOf(news.nth))} go={s('q_read')} />
   if (back[0]) return <Foot title={s('wait_back', { x: `${back[0].i.name}, ${kindName(back[0].i)}` })} text={`${s('wait_at', { x: cat.stores.find(x => x.id === back[0]!.at)?.name ?? '' })}${back.length > 1 ? ` ${s('wait_more', { n: back.length - 1 })}` : ''}`} href={to('scent', back[0].i.slug)} go={s('wait_see')} />
   if (!o && !c) return null
