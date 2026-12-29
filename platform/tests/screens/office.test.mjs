@@ -212,6 +212,8 @@ test('a sign-in that runs out covers the page and gives the half-filled form bac
   const code = (secret, shift) => totp(secret, Math.floor(Date.now() / 30000) + shift), o = await person('owner', '/staff/people', 390), { invite } = await send(o, 'staff/do/staff.invite', { handle: 'timo', name: 'Timo Out', grants: ['finance'] }), { secret } = await send(o, 'enrol', { invite }), { key } = await send(o, 'enrol', { invite, code: await code(secret, -1) }); await o.context().close()
   const enter = async (p, shift) => { await p.getByLabel('Username').fill('timo'); await p.getByLabel('Access key').fill(key); await p.getByLabel('Authenticator code').fill(await code(secret, shift)); await button(p, 'Sign in').click() }
   const f = await person('finance', '/staff/records/tax', 390), d = f.locator('dialog[open]').filter({ hasText: 'Tax class' }), door = f.getByRole('dialog', { name: 'Sign in again to go on' })
+  // The page reads its lists twice as it opens. One that comes after the sign-in has ended would open the door before Save is pressed.
+  await f.waitForLoadState('networkidle')
   // Someone else signs in: nothing of the first person's work is left, and nothing was sent.
   await button(f, 'New record').click(); await taxRule(d, 'left'); await f.context().clearCookies(); await button(d, 'Save').click(); await door.waitFor(); await wide(f)
   assert.ok(await f.evaluate(() => { const r = document.querySelector('dialog[aria-label]').getBoundingClientRect(); return r.width === innerWidth && r.height === innerHeight && !document.elementFromPoint(20, innerHeight - 5).closest('form')?.textContent.includes('Tax class') }), 'the page behind is covered')
@@ -219,7 +221,7 @@ test('a sign-in that runs out covers the page and gives the half-filled form bac
   await f.keyboard.press('Escape'); await f.keyboard.press('Escape'); await f.waitForTimeout(200); assert.ok(await door.isVisible(), 'Escape does not open the page')
   await enter(f, 0); await f.waitForURL(u => u.pathname === '/staff'); await f.getByText('Timo Out').first().waitFor({ state: 'attached' }); assert.equal(await f.locator('dialog[open]').count(), 0)
   // The same person signs in: the form is as it was, and the change goes out once by itself.
-  await f.goto(base + '/staff/records/tax'); let sent = 0; f.on('response', r => { if (r.url().includes('doc.save') && r.ok()) sent++ }); await button(f, 'New record').click(); await taxRule(d, 'kept'); await f.context().clearCookies(); await button(d, 'Save').click(); await door.waitFor()
+  await f.goto(base + '/staff/records/tax', { waitUntil: 'networkidle' }); let sent = 0; f.on('response', r => { if (r.url().includes('doc.save') && r.ok()) sent++ }); await button(f, 'New record').click(); await taxRule(d, 'kept'); await f.context().clearCookies(); await button(d, 'Save').click(); await door.waitFor()
   await enter(f, 1); await door.waitFor({ state: 'detached' }); await gone(f); await f.locator('main tbody').getByText('kept').first().waitFor(); assert.equal(sent, 1); await f.context().close()
 })
 test('a page is covered when another person signs in in a second tab, and nothing is done in their name', async () => {

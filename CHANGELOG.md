@@ -7,17 +7,25 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - Payments ahead shows the usual running costs, such as rent and salaries, of the last three full months, about what they come to in the next eight weeks, and what is left in the bank after them.
+- The shop has a help page: how an order arrives, with the price and the days of each approved delivery, the stores, orders and returns, and the common questions that belong to every perfume.
+- Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page. An answered question becomes one with a tap, with its words filled in.
+- Performance shows what became of the orders of the web shop, by store and by pickup or delivery: how many were paid and how soon, and how many ran out or were cancelled before payment, with the amount.
 - Finance sees which products have a price but can't be sold because no tax rule covers their tax class, for example after a typing mistake. The tax rules page names them and says what to do.
 - Finance and owners see how many weeks the stock of each product lasts at the present pace, the money in goods beyond three months of sales, and which of those products are still on order.
 - Performance shows the stores side by side for the chosen days: sales and their change, the average order, units per order, returns, and for finance and owners what is left after tax and goods. The list downloads as a file.
 - Care and managers write common questions with their answers in three languages. Once a second person approves one, it shows on the page of its perfume, or on every perfume page.
+- Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
+
+## [0.50.0] - 2026-12-29
+
+### Added
+
 - Finance and owners see in an opened promotion what it leaves of each price after tax and cost, and which prices fall under cost, before they approve it.
 - Care keeps ready answers in three languages, approved by a second person. In the reply to a customer one tap fills in the text in the language that the customer chose in the shop.
 - A visitor can ask a store about a perfume before buying, without a name, a contact or an order, and read or delete the answer on the same page of the same device. The home page says when it is there.
 - An owner or manager can leave a short note for the people of a store, or for everyone. It stands on the start page until its last day.
 - Buyers, finance and owners see what each price in force leaves after tax and cost, the smallest first, and which prices leave nothing.
 - Managers, finance and owners see which goods nobody has counted for 30, 60 or 90 days, and how exact the counts of each store were.
-- Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
 
 ### Fixed
 

@@ -12,7 +12,7 @@ export function Speed({ from, to }: { from: string; to: string }) {
   return <Section title={t('sp.title')}><p className="max-w-prose text-sm text-soft">{t('sp.what')}</p>{open ? <List from={from} to={to} /> : <Button look="plain" className="justify-self-start" onClick={() => set(true)}>{t('sp.show')}</Button>}</Section>
 }
 /** Hours up to two days, then whole days. */
-const wait = (h: number | null) => h === null ? '–' : h < 1 ? t('sp.under') : h < 48 ? t('sp.hours', { n: num(h) }) : t('sp.days', { n: num(Math.floor(h / 24)) })
+export const wait = (h: number | null) => h === null ? '–' : h < 1 ? t('sp.under') : h < 48 ? t('sp.hours', { n: num(h) }) : t('sp.days', { n: num(Math.floor(h / 24)) })
 function List({ from, to }: { from: string; to: string }) {
   const d = useView('speed', { from, to })
   return <Ready of={d}>{x => { const all = x.total as Row | null

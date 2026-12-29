@@ -2,7 +2,7 @@ import type { Lang, Market } from './types.ts'
 
 /** /my/en/scent/pagi. Country and language are independent parts of the address. */
 export interface Route { market: Market; lang: Lang; page: Page; slug: string; query: string }
-export const pages = ['', 'collection', 'scent', 'finder', 'compare', 'sets', 'bag', 'checkout', 'order', 'member', 'journal', 'gift', 'visit'] as const
+export const pages = ['', 'collection', 'scent', 'finder', 'compare', 'sets', 'bag', 'checkout', 'order', 'member', 'journal', 'gift', 'visit', 'help'] as const
 export type Page = (typeof pages)[number]
 export const codes = ['id', 'ms', 'en'] as const
 
@@ -28,4 +28,4 @@ export const sharing = (slugs: string[]): string => 's=' + slugs.slice(0, 30).jo
 /** Other languages for the same country. Another country is a different offer, not a translation. */
 export const alternates = (r: Route) => ([0, 1, 2] as Lang[]).map(lang => ({ hreflang: `${codes[lang]}-${r.market}`, href: href({ market: r.market, lang }, r.page, r.slug) }))
 /** Pages with personal or passing content stay out of search engines. */
-export const indexable = (r: Route): boolean => ['', 'collection', 'scent', 'journal', 'sets'].includes(r.page) && !r.query
+export const indexable = (r: Route): boolean => ['', 'collection', 'scent', 'journal', 'sets', 'help'].includes(r.page) && !r.query
