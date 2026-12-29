@@ -180,4 +180,11 @@ for (const [market, lang, width, title, past] of [['ID', '0', 390, 'Sulit habis'
   await p.route('**/api/v1/staff/outlast*', q => q.fulfill({ json: { currency: market === 'ID' ? 'IDR' : 'MYR', units: 71, value: 71 * big, over: 0, items: [one(1, 6, 6, -4, 2), one(2, 40, 25, 60, 8), one(3, 90, 40, 200, 0, { ownership: 'consignment', value: 0 })] } }))
   await p.getByRole('link', { name: title, exact: true }).click(); await p.getByText(past, { exact: true }).waitFor(); await fits(p, `outlast-${market}-${lang}-${width}`); await p.context().close()
 })
+for (const [market, lang, width, says] of [['ID', '0', 390, 'Baca lagi sebelum mengemas.'], ['MY', '1', 1280, 'Baca semula sebelum membungkus.'], ['ID', '2', 390, 'Read it again before packing.']]) test(`${market} ${lang} ${width}: a delivery address that changed`, async () => {
+  // An order of the seed, answered as a delivery whose address changed. Who may change it is tested in correct.test.ts.
+  const p = await person('manager', '/staff/orders', width, market, lang), id = (await api(p, 'orders')).items[0].id; let parcels = []
+  await p.route('**/api/v1/staff/order?*', async q => { const r = await q.fetch(); await q.fulfill({ response: r, json: { ...await r.json(), state: 'open', fulfil: 'delivery', addressed: true, address_moved: Date.now(), parcels } }) })
+  await p.goto(base + '/staff/orders/' + id); await p.getByText(says).waitFor(); await fits(p, `moved-${market}-${lang}-${width}`)
+  parcels = [{ id: 'p', order_id: id, state: 'labelled', tracking: 'T1', at: Date.now(), evidence: {} }]; await p.reload(); await p.getByText('T1').first().waitFor(); assert.equal(await p.getByText(says).count(), 0); await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))
