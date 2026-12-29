@@ -21,6 +21,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- What to buy lists the box of a gift set that sells, next to its vials. Before, the boxes ran out without a word and no set could be put together. Vials and boxes are now named as such in the list and in the suggested order.
 - The example site opens new times for a store visit by itself when none are left. Its only one had passed, so nobody could try the booking. A site with real data never does this.
 
 ## [0.48.0] - 2026-12-29
