@@ -361,6 +361,18 @@ export const storeViews: Record<string, View> = {
       return { currency: c.actor.currency, days, items, total: Object.fromEntries(['shifts', 'over', 'over_sum', 'short', 'short_sum'].map(k => [k, sum(k)])) }
     }
   },
+  /** What one closed shift took, paid back and moved, up to the cash that should have been in the drawer. An open shift has no slip, so nobody counts towards a known figure. */
+  slip: {
+    roles: shiftRoles, async run(c, p) {
+      const f = within(c, shiftRoles, 's.location'), s = await c.db.must('SHIFT', `SELECT s.id,s.day,s.state,s.float_amount,s.counted,s.expected,s.note,s.opened,s.closed,t.name till,l.name store,l.tz,e.name seller,p.name cashier,CASE WHEN s.closer<>s.staff THEN (SELECT name FROM staff WHERE id=s.closer) END closer
+        FROM shift s JOIN till t ON t.id=s.till JOIN location l ON l.id=s.location JOIN entity e ON e.id=s.entity JOIN staff p ON p.id=s.staff WHERE s.id=? AND s.entity=? AND s.state<>'open' AND ${f.sql}`, p.id, c.entity, f.arg)
+      const [took, back, moves] = await Promise.all([
+        c.db.all("SELECT kind,order_id IS NULL gift,count(*) n,sum(amount) amount FROM tender INDEXED BY tender_shift WHERE shift=? AND state='confirmed' GROUP BY 1,2 ORDER BY kind='cash' DESC,1,2", s.id),
+        c.db.all("SELECT t.kind,count(*) n,sum(r.amount) amount FROM refund r JOIN tender t ON t.id=r.tender WHERE r.shift=? AND r.state='confirmed' GROUP BY 1 ORDER BY t.kind='cash' DESC,1", s.id),
+        c.db.all('SELECT id,kind,amount,reason,at FROM cash_move INDEXED BY cash_move_shift WHERE shift=? ORDER BY at,id', s.id)])
+      return { ...s, currency: c.actor.currency, receipts: (await c.db.one("SELECT count(DISTINCT order_id) n FROM tender INDEXED BY tender_shift WHERE shift=? AND state='confirmed'", s.id))!.n, took, back, moves: moves.filter(m => m.kind !== 'late_adjust'), later: moves.filter(m => m.kind === 'late_adjust') }
+    }
+  },
   shifts: {
     roles: shiftRoles, async run(c, p) {
       // Unsealed shifts are always here. Of the sealed ones the newest come first, and older ones on request.
