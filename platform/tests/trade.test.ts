@@ -114,6 +114,8 @@ test('R108.1 a store with a running quote does not close, and goods that come ba
     const shut = () => t.do(m, 'owner', 'location.close', { id: at, reason: 'Lease ends' }); assert.deepEqual((await t.view(m, 'owner', 'closing', { id: at })).items, [{ what: 'quote', n: 1 }]); assert.equal(await code(shut()), 'PLACE_BUSY'); await t.do(m, 'buyer', 'doc.move', { id: d.quote, rev: 1, to: 'closed', reason: 'All sent' }); await shut()
     const come = (o: Row) => t.do(m, 'goods', 'trade.return', { parcel, qty: 1, goods: 'sealed', note: 'Refused', ...o }), there = async (l: string) => (await t.db.one("SELECT sum(qty) n FROM stock WHERE lot=? AND location=? AND bucket='quarantine'", lot, l))!.n ?? 0
     assert.equal(await code(come({})), 'LOCATION'); await come({ location: w.store }); assert.deepEqual([await there(at), await there(w.store)], [0, 1]); assert.equal(await code(come({ goods: 'lost' })), 'done'); assert.equal((await d.see()).account.owed, 4 * unit(m)); assert.deepEqual(await disagree(t, m), [])
+    // A business buyer's lost parcel and an opened bottle stand among the losses, each under its own cause.
+    await come({ goods: 'opened' }); assert.deepEqual(((await t.view(m, 'owner', 'losses')).items as Row[]).filter(r => r.lot === lot).map(r => [r.cause, r.qty, r.location]).sort(), [['back', 1, at], ['parcel', 1, at]])
   }
 })
 /** Another lot of the same scent, checked and for sale. */

@@ -89,6 +89,7 @@ test('R091 a recall reaches samples given away and returns still open, and the s
   assert.deepEqual(v.items.filter((x: any) => x.kind === 'contact' && /^(refill|trade):/.test(x.target)).map((x: any) => x.target).sort(), ['refill:job-1', 'trade:tp_test'])
   assert.equal(await t.qty(id, 'recall'), 3)
   await t.dual('ID', 'warehouse', 'safety', 'stock.move', { lot: id, location: w.store, from: 'recall', to: 'disposed', qty: 3, reason: 'Destroyed with witness' })
+  assert.deepEqual((await t.view('ID', 'warehouse', 'losses')).items.filter((x: any) => x.lot === id).map((x: any) => [x.cause, x.qty, x.reason]), [['recall', 3, 'Destroyed with witness']])
   assert.equal(await t.qty(id, 'recall'), 0)
 })
 
