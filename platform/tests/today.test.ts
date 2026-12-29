@@ -66,7 +66,7 @@ test('every role in both markets gets a list, and every link opens for the role 
   const t = await open(), web = import.meta.dirname + '/../web/src/staff/', routes: any[] = []
   for (const a of readdirSync(web, { withFileTypes: true })) if (a.isDirectory()) try { routes.push(...(await import(web + a.name + '/routes.ts')).routes) } catch (e: any) { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e }
   assert(routes.length > 30)
-  const acts: Record<string, string> = { recall: 'recall.resolve', oversell: 'oversell.resolve', held: 'order.unhold', pick: 'pick.confirm', pack: 'parcel.pack', parcel: 'parcel.update', till: 'shift.close', left: 'shift.close', taxstop: 'doc.move', payment: 'tender.match', refund: 'refund.confirm', payback: 'refund.confirm', visit: 'booking.attend', host: 'slot.save', unfit: 'slot.drop', refill: 'refill.finish', label: 'label.reprint', rma: 'rma.receive', inspect: 'rma.close', arrive: 'lot.receive', overdue: 'po.save', bill: 'po.invoice_fix', goback: 'stock.move', transfer: 'transfer.receive', lot: 'lot.release', count: 'count.approve', tester: 'tester.close', shift: 'shift.approve', bank: 'variance.explain', match: 'bank.match', shop: 'connection.retry', trade: 'trade.dispatch', setup: 'location.save' }
+  const acts: Record<string, string> = { recall: 'recall.resolve', oversell: 'oversell.resolve', held: 'order.unhold', pick: 'pick.confirm', pack: 'parcel.pack', parcel: 'parcel.update', till: 'shift.close', left: 'shift.close', taxstop: 'doc.move', taxnone: 'doc.save', payment: 'tender.match', refund: 'refund.confirm', payback: 'refund.confirm', visit: 'booking.attend', host: 'slot.save', unfit: 'slot.drop', refill: 'refill.finish', label: 'label.reprint', rma: 'rma.receive', inspect: 'rma.close', arrive: 'lot.receive', overdue: 'po.save', bill: 'po.invoice_fix', goback: 'stock.move', transfer: 'transfer.receive', lot: 'lot.release', count: 'count.approve', tester: 'tester.close', shift: 'shift.approve', bank: 'variance.explain', match: 'bank.match', shop: 'connection.retry', trade: 'trade.dispatch', setup: 'location.save' }
   for (const j of jobs) {
     const r = routes.find(r => r.path === j.href.split('?')[0].replace(/records\/.*/, 'records/:kind')); assert(r, j.href); if (r.roles) assert.deepEqual(j.who.filter(x => !r.roles.includes(x)), [], j.id + ' leads to a closed screen')
     if (['approval', 'refused', 'renew'].includes(j.id)) continue
@@ -79,7 +79,7 @@ test('the start page reads open work through indexes, not whole tables', async (
   try {
     for (const j of jobs) if (j.from) {
       const plan = await t.db.all(`EXPLAIN QUERY PLAN SELECT count(*) n FROM ${j.from}${j.from.includes('?8') ? '' : ' AND ?8 IS NOT NULL'}`, t.w.ID.entity, t.now, 'p', 's', 'n', '2026-12-10', null, '[]')
-      const scans = plan.map(x => x.detail as string).filter(d => /^SCAN/.test(d) && !/VIRTUAL TABLE|CONSTANT ROW|\bq\b/.test(d)); assert.deepEqual(scans.filter(d => !/^SCAN (r|p)\b.*/.test(d) || !['recall', 'arrive', 'overdue'].includes(j.id)), [], j.id)
+      const scans = plan.map(x => x.detail as string).filter(d => /^SCAN/.test(d) && !/VIRTUAL TABLE|CONSTANT ROW|\bq\b/.test(d)); assert.deepEqual(scans.filter(d => !(j.id === 'taxnone' && d === 'SCAN c') /* the list of tax classes it just made, not a table */).filter(d => !/^SCAN (r|p)\b.*/.test(d) || !['recall', 'arrive', 'overdue'].includes(j.id)), [], j.id)
     }
   } finally { await t.close() }
 })
