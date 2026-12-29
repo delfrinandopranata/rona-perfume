@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-29
+
 ### Added
 
 - A customer can take a return request back while the store has not started on it, and ask again later. A request about a skin reaction stays with the store.
