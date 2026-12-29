@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-29
+
 ### Added
 
 - Customers can filter the collection by daytime or evening.
