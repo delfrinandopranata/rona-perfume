@@ -101,4 +101,11 @@ for (const [market, lang, width, print] of [['ID', '0', 390, 'Cetak kartu'], ['M
   const pdf = await p.pdf({ preferCSSPageSize: true, ...(shots ? { path: `${shots}/shelf-${market}-${cards}.pdf` } : {}), printBackground: true }); assert.equal(pdf.toString('latin1').match(/\/Type \/Page\b/g).length, sheets, `${cards} cards`) }
   await p.context().close()
 })
+for (const [market, lang, width, only, print] of [['ID', '0', 390, 'Pilih yang harganya berubah', 'Cetak kartu (1)'], ['MY', '1', 390, 'Pilih yang harganya berubah', 'Cetak kad (1)'], ['ID', '2', 1280, 'Choose changed prices', 'Print cards (1)']]) test(`${market} ${lang} ${width}: shelf cards for a day to come, only the new prices`, async () => {
+  // One price is changed in the answer, as the seed has none to come. What the server says is tested in shelf-cards.test.ts.
+  const p = await person('manager', '/staff/shelf-cards', width, market, lang), asked = []; await p.locator('.shelf-card').first().waitFor()
+  await p.route('**/api/v1/staff/shelf?*', async q => { const day = new URL(q.request().url()).searchParams.get('day'), r = await q.fetch(), x = await r.json(); if (day) { asked.push(day); x.items[0].sizes[0].changed = true } await q.fulfill({ response: r, json: x }) })
+  assert.equal(await button(p, only).count(), 0); const day = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10); await p.locator('input[type=date]').fill(day); await button(p, only).click(); assert.equal(asked.at(-1), day); await button(p, print).waitFor(); assert.equal(await p.locator('.shelf-card').count(), 1)
+  await fits(p, `shelfday-${market}-${lang}-${width}`); await p.context().close(); const c = await person('cashier', '/staff/shelf-cards', width, market, lang); await c.locator('.shelf-card').first().waitFor(); assert.equal(await c.locator('input[type=date]').count(), 0); await c.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))
