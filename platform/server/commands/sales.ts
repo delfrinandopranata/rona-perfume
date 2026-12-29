@@ -3,7 +3,7 @@ import { DAY, bool, day, id, int, list, localDay, mac, need, newId, obj, oneOf, 
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
-import { priceQuote } from '../policy.ts'
+import { priceQuote, promoCounts } from '../policy.ts'
 import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { handled, leftOpen } from '../today.ts'
@@ -116,7 +116,7 @@ define({
   'basket.drop': { roles: ['cashier', 'manager'], input: { id }, async run(c, i) { await c.db.must('BASKET', "SELECT 1 FROM basket b JOIN shift s ON s.id=b.shift WHERE b.id=? AND b.entity=? AND s.staff=? AND s.state='open'", i.id, c.entity, c.actor.staff); c.add('DELETE FROM basket WHERE id=? AND entity=?', i.id, c.entity) } },
   'pos.sale': {
     roles: ['cashier', 'manager'],
-    input: { shift: id, lines: basketLines, expect: int(), discount: opt(int(), 0), reason: opt(s(), ''), tenders: list(obj({ kind: oneOf('cash', 'transfer', 'qris', 'duitnow', 'gift_value'), amount: int(1), reference: opt(s(80, 4)), code: opt(s(40, 8)) }), 5), credit: opt(s(40)), customer: opt(id), exchange: opt(id) },
+    input: { shift: id, lines: basketLines, expect: int(), discount: opt(int(), 0), reason: opt(s(), ''), tenders: list(obj({ kind: oneOf('cash', 'transfer', 'qris', 'duitnow', 'gift_value'), amount: int(1), reference: opt(s(80, 4)), code: opt(s(40, 8)) }), 5), credit: opt(s(40)), promo: opt(s(40)), customer: opt(id), exchange: opt(id) },
     // An input that waits for approval is stored as typed, and a gift code is worth money, so the two never mix.
     dual: async (c, i) => { const ask = i.discount && !c.near((await c.db.one('SELECT location FROM shift WHERE id=? AND entity=?', i.shift, c.entity))?.location, 'manager', 'owner'); need(!ask || !i.tenders.some((t: Row) => t.code), 'GIFT_DISCOUNT'); return ask ? ['manager', 'owner'] : null },
     async run(c, i) {
@@ -126,7 +126,8 @@ define({
       if (i.customer) await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity)
       const benefit = i.credit ? await c.db.must('CREDIT', "SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", c.entity, await sha(i.credit.trim().toUpperCase()), c.now) : null
       const d = await c.day(sh.location)
-      const q = await priceQuote(c.db, { entity: c.entity, market: c.actor.market, currency: c.actor.currency, location: sh.location, channel: 'pos', lines: i.lines as any, benefit, counterDiscount: i.discount, now: c.now, day: d })
+      const q = await priceQuote(c.db, { entity: c.entity, market: c.actor.market, currency: c.actor.currency, location: sh.location, channel: 'pos', lines: i.lines as any, benefit, promo: i.promo, counterDiscount: i.discount, now: c.now, day: d })
+      if (i.promo) await promoCounts(c.db, c.entity, i.promo, q.lines)
       need(q.total === i.expect, 'PRICE_CHANGED', 409, { total: q.total }); need(i.tenders.reduce((a: number, t: Row) => a + t.amount, 0) === q.total, 'TENDER_TOTAL', 400)
       const placed = await placeOrder(c, { channel: 'pos', origin: 'pos', location: sh.location, fulfil: 'counter', lines: q.lines, total: q.total, tax: q.tax, fee: 0, pay: 'paid', slice: 'pos', benefit, customer: i.customer, exchangeOf: i.exchange })
       for (const t of i.tenders) await (t.code ? spend(c, placed, t, d, sh.id) : tender(c, placed, t, 'confirmed', d, sh.id))

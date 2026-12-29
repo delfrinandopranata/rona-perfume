@@ -2,10 +2,13 @@
 import { Db, DAY, Fail, bp, need } from './core.ts'
 import type { Row, Stmt } from './core.ts'
 
+/** A set holds what is in it, so it stops with a vial of its newest recipe that is on hold. */
+const partHeld = (entity: string, kit: string, channel: string) => `EXISTS(SELECT 1 FROM held_scope s CROSS JOIN recipe r CROSS JOIN sku p ON p.id=r.component CROSS JOIN scent q ON q.id=p.scent WHERE s.entity=${entity} AND s.channel IN ('*',${channel}) AND r.entity=${entity} AND r.kit=${kit} AND r.edition=(SELECT max(edition) FROM recipe WHERE entity=${entity} AND kit=${kit}) AND ((s.scope='sku' AND s.target=p.id) OR (s.scope='house' AND s.target=q.house)))`
 /** Params: sku, entity, channel, market, now */
 export const RELEASED = `EXISTS(SELECT 1 FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house JOIN entity e ON e.id=k.entity
  WHERE k.id=?1 AND k.entity=?2 AND e.market=?4 AND e.state='active' AND k.state='active' AND k.kind IN ('bottle','partner','vial','kit') AND c.state='published'
  AND NOT EXISTS(SELECT 1 FROM held_scope s WHERE s.entity=k.entity AND s.channel IN ('*',?3) AND ((s.scope='sku' AND s.target=k.id) OR (s.scope='house' AND s.target=h.id) OR (s.scope='channel' AND s.target=?3) OR (s.scope='capability' AND s.target='sales')))
+ AND (k.kind<>'kit' OR NOT ${partHeld('k.entity', 'k.id', '?3')})
  AND EXISTS(SELECT 1 FROM doc d WHERE d.entity=k.entity AND d.subject=k.id AND d.kind='dossier.'||?4 AND d.state='approved' AND d.expires>?5)
  AND (h.kind='own' OR EXISTS(SELECT 1 FROM doc d WHERE d.entity=k.entity AND d.subject=h.id AND d.kind='supplier' AND d.state='approved' AND d.expires>?5
   AND EXISTS(SELECT 1 FROM json_each(d.data,'$.markets') WHERE value=?4) AND EXISTS(SELECT 1 FROM json_each(d.data,'$.channels') WHERE value IN ('*',?3)))))`
@@ -18,15 +21,19 @@ export async function released(db: Db, sku: string, entity: string, channel: str
 /** Plain reasons for staff. Customers only ever see "not available". */
 export async function releaseReasons(db: Db, sku: string, entity: string, channel: string, market: string, now: number) {
   const k = await db.must('SKU', 'SELECT k.*,c.state cs,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, entity)
+  // An older paper that was replaced says nothing about a product that may be sold.
+  if (await released(db, sku, entity, channel, market, now)) return []
+  const newest = ' ORDER BY (state=\'approved\' AND expires>?) DESC,state=\'retired\',updated DESC LIMIT 1'
   const out: string[] = []
   if (!['bottle', 'partner', 'vial', 'kit'].includes(k.kind)) out.push('KIND_NOT_SELLABLE')
   if (k.state !== 'active') out.push('SKU_RETIRED')
   if (k.cs !== 'published') out.push('SCENT_NOT_PUBLISHED')
   for (const h of await db.all('SELECT scope,target FROM held_scope WHERE entity=? AND channel IN (\'*\',?)', entity, channel)) if (h.target === sku || h.target === k.house || (h.scope === 'channel' && h.target === channel) || (h.scope === 'capability' && h.target === 'sales')) out.push('HELD_' + h.scope.toUpperCase())
-  const d = await db.one("SELECT state,expires FROM doc WHERE entity=? AND subject=? AND kind=?", entity, sku, 'dossier.' + market)
+  if (k.kind === 'kit' && (await db.one(`SELECT ${partHeld('?1', '?2', '?3')} held`, entity, sku, channel))!.held) out.push('HELD_PART')
+  const d = await db.one("SELECT state,expires FROM doc WHERE entity=? AND subject=? AND kind=?" + newest, entity, sku, 'dossier.' + market, now)
   if (!d) out.push('DOSSIER_MISSING'); else if (d.state !== 'approved') out.push('DOSSIER_' + d.state.toUpperCase()); else if (d.expires <= now) out.push('DOSSIER_EXPIRED')
   if (k.hk === 'partner') {
-    const p = await db.one("SELECT state,expires,data FROM doc WHERE entity=? AND subject=? AND kind='supplier'", entity, k.house), j = p && JSON.parse(p.data)
+    const p = await db.one("SELECT state,expires,data FROM doc WHERE entity=? AND subject=? AND kind='supplier'" + newest, entity, k.house, now), j = p && JSON.parse(p.data)
     if (!p || p.state !== 'approved' || p.expires <= now) out.push('SUPPLIER_RIGHTS')
     else if (!j.markets.includes(market)) out.push('SUPPLIER_TERRITORY')
     else if (!j.channels.includes('*') && !j.channels.includes(channel)) out.push('SUPPLIER_CHANNEL')
@@ -72,13 +79,18 @@ export function applyPromotions(lines: { sku: string; gross: number }[], promos:
   }
   return { left, parts }
 }
+/** A typed code that changes nothing must be said, not swallowed. */
+export async function promoCounts(db: Db, entity: string, code: string, lines: QuoteLine[]) {
+  const mine = (await db.all("SELECT id FROM doc WHERE entity=? AND kind='promotion' AND state='approved' AND upper(json_extract(data,'$.code'))=?", entity, code.trim().toUpperCase())).map(x => x.id)
+  need(lines.some(l => l.parts.some(p => mine.includes(p.id))), 'PROMO')
+}
 export async function priceQuote(db: Db, q: QuoteIn) {
   need(q.lines.length && q.lines.length <= 30 && new Set(q.lines.map(l => l.sku)).size === q.lines.length, 'BASKET', 400)
   const ids = q.lines.map(l => l.sku), js = JSON.stringify(ids)
   const [skus, prices, taxes, promos] = await Promise.all([
     db.all('SELECT k.*,c.name,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.entity=?1 AND k.id IN (SELECT value FROM json_each(?2))', q.entity, js),
     pricesFor(db, q.entity, ids),
-    db.all("SELECT id,state,subject,data,rev FROM doc WHERE entity=? AND kind='tax' AND state NOT IN ('retired','rejected')", q.entity),
+    db.all("SELECT id,state,subject,data,rev FROM doc WHERE entity=? AND kind='tax' AND state NOT IN ('retired','rejected') ORDER BY updated DESC", q.entity),
     db.all("SELECT id,data FROM doc WHERE entity=? AND kind='promotion' AND state='approved'", q.entity)])
   const base = [...q.lines].sort((a, b) => a.sku < b.sku ? -1 : 1).map(l => {
     const k = skus.find(x => x.id === l.sku); need(k, 'ITEM', 404)
@@ -100,7 +112,7 @@ export async function priceQuote(db: Db, q: QuoteIn) {
   }
   const lines: QuoteLine[] = base.map(l => {
     const mine = taxes.map(t => ({ ...t, d: JSON.parse(t.data) }) as Row).filter(t => t.d.tax_class === l.tax_class && t.d.starts <= q.day)
-    const rule = mine.filter(t => t.state === 'approved').sort((a, b) => a.d.starts < b.d.starts ? 1 : -1)[0]
+    const rule = mine.filter(t => t.state === 'approved').sort((a, b) => a.d.starts < b.d.starts ? 1 : a.d.starts > b.d.starts ? -1 : 0)[0]
     if (!rule || mine.some(t => t.state !== 'approved')) throw new Fail('TAX_REVIEW', 409, { sku: l.sku })
     const paid = left.get(l.sku)!, rate = rule.d.rate_bp
     const tax = rule.d.inclusive ? paid - Math.floor((paid * 10000 + (10000 + rate) / 2) / (10000 + rate)) : bp(paid, rate)
