@@ -45,6 +45,24 @@ test('delivery appears only with an approved carrier, needs an address and charg
   assert.equal(o.fulfil, 'delivery'); assert.equal(o.fee, 18000); assert(!o.gift.includes('Example street'), 'the address is stored sealed'); assert.deepEqual(wrong, []); await ctx.close()
 })
 
+// Alone, because the missing file is missing for every visitor of this test site.
+test('R013 a page that opens before its own files are there tries again by itself', { skip }, async () => {
+  const html = await (await fetch(`${x.base}/id/en/scent/pagi`)).text(), entry = /<script type="module"[^>]* src="([^"]+)"/.exec(html)![1]!, sheet = /<link rel="stylesheet"[^>]* href="([^"]+)"/.exec(html)![1]!, code = [...html.matchAll(/rel="modulepreload"[^>]* href="([^"]+)"/g)].map(m => m[1]!).find(f => /shell/.test(f))!; assert(code, 'the shop has its own file')
+  for (const [file, at] of [[entry, '/id/en/scent/pagi'], [code, '/my/ms/collection'], [sheet, '/id/id']] as const) {
+    const { ctx, page } = await visit(390); x.late.set(file, 0)
+    try { await page.goto(x.base + at); await until(page, "sessionStorage.getItem('rona.again') === '1'"); assert(x.late.get(file)! > 0) } finally { x.late.delete(file) }
+    await ready(page); await until(page, "!sessionStorage.getItem('rona.again')"); assert(await page.evaluate("[...document.querySelectorAll('link[rel=stylesheet]')].every(l => l.sheet.cssRules.length)")); await ctx.close()
+  }
+  // Files that never come end the tries, so no page opens again for ever.
+  for (const file of [entry, sheet]) {
+    const { ctx, page } = await visit(390); x.late.set(file, 0); let opened = 0; page.on('framenavigated', () => opened++)
+    try {
+      await page.goto(`${x.base}/id/en`); await until(page, "sessionStorage.getItem('rona.again') === '2'"); assert.equal(opened, 2, 'it counts on'); await page.evaluate("sessionStorage.setItem('rona.again', '5')"); await page.waitForTimeout(3600); assert.equal(opened, 3)
+      await page.waitForTimeout(2500); assert.equal(opened, 3, 'the last try'); assert.equal(await page.evaluate("sessionStorage.getItem('rona.again')"), '5')
+    } finally { x.late.delete(file); await ctx.close() }
+  }
+})
+
 // Alone, because the refusal holds for every visitor of this test site.
 test('R014 a returning visitor sees the shop\'s own message when the host refuses', { skip }, async () => {
   const { ctx, page } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); await until(page, '!!navigator.serviceWorker.controller')

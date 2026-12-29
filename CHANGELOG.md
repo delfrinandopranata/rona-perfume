@@ -14,6 +14,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- A visitor who opens the site in the first moments after a release no longer stays on an empty page. A file that is not there yet answers 404 and is never kept, and the page tries again by itself.
 - "Order again" in the shop keeps a larger number that is already in the bag, names products that are no longer sold, and can be undone. Before, it lowered the number and left those products out without a word.
 - An approved creator agreement stays in force while someone writes a new version, and its page shows both. Before, every edit asked for the creator's content to be taken down.
 - Rights to a picture or a creator's content that run out while a new version is being written now open a takedown request. So does a picture that is turned down or given up after an edit. Before, nobody was told.

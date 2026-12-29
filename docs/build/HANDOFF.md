@@ -270,6 +270,10 @@ The shop opens again at once. Everyone signs in afresh with the access key and c
 - Accounts are not tied to the address. `owner.ts` uses the address of the last deployment. What a browser holds is tied to it: people sign in again, turn on order notices again and add Rona to the Home Screen again.
 - Marketplace apps name the callback and push address exactly. None is registered yet, so register them with the new address (docs/commerce/SELLER_ACCESS.md).
 
+### Files that are not there yet
+
+For up to a minute after a release, a server can send the new page before it has the new files. `not_found_handling` is `none`, so a missing file reaches the Worker, which answers 404 with `no-store` (`page` in `platform/server/head.ts`). With the single-page setting the missing script arrived as a page, and browsers kept it for a year. The price is one Worker request for each direct opening of a bag, checkout, order or staff address. `platform/web/public/assets/early.js` fetches the files again and opens the page anew, five times at most.
+
 ## Publishing from Cloudflare
 
 Chosen by the owner on 2026-12-29. It works once the owner has done steps 1 and 2 in the dashboard. `npm run platform:deploy` can run on Cloudflare's own build machine (Workers Builds), so no personal computer is needed. The Free plan includes [3,000 build minutes a month](https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/).

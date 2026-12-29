@@ -59,16 +59,22 @@ async function sitemap(env: Env, origin: string, now: number, list: (market: str
   }
   return out.join('\n') + '\n'
 }
-/** Answers a page address. Null for anything else. */
+/** A name that only a file can have. */
+const fileName = /^\/(app|assets)\/|^\/[^/]+\.\w+$/
+/** Answers a page address, and says so when a file is not there. Null for the API. */
 export async function page(req: Request, env: Env, now: number, list: (market: string) => Promise<string>): Promise<Response | null> {
-  const url = new URL(req.url), path = url.pathname; if (path.startsWith('/api/') || !workerFirst(path) || !['GET', 'HEAD'].includes(req.method)) return null
+  const url = new URL(req.url), path = url.pathname; if (path.startsWith('/api/') || !['GET', 'HEAD'].includes(req.method)) return null
   const origin = env.ORIGIN ?? url.origin, synthetic = env.PROFILE !== 'live', say = (body: string, status: number, type: string, extra: Record<string, string> = {}) => new Response(req.method === 'HEAD' ? null : body, { status, headers: { ...secure, 'content-type': type + '; charset=utf-8', 'cache-control': 'public, max-age=0, must-revalidate', ...(synthetic ? { 'x-robots-tag': 'noindex, nofollow' } : {}), ...extra } })
+  // Right after a release one server can already send the new page while another does not have its files yet. That answer must not stay in a browser, where files under /app/ are kept for a year.
+  if (!workerFirst(path) && fileName.test(path)) return say('', 404, 'text/plain', { 'cache-control': 'no-store' })
   // Example pages may be read, because only then a search engine sees that they are not to be listed.
   if (path === '/robots.txt') return say(`User-agent: *\nAllow: /api/v1/shop/\nDisallow: /api/\nDisallow: /staff\n${synthetic ? '' : `Sitemap: ${origin}/sitemap.txt\n`}`, 200, 'text/plain')
   // Search engines ask for this name by themselves.
   if (path === '/sitemap.xml') return synthetic ? say('', 404, 'text/plain') : say('', 301, 'text/plain', { location: origin + '/sitemap.txt' })
   if (path === '/sitemap.txt') return synthetic ? say('', 404, 'text/plain') : say(await sitemap(env, origin, now, list), 200, 'text/plain', { 'cache-control': 'public, max-age=3600' })
   const file = await env.ASSETS!.fetch(new Request(url.origin + '/')), html = await file.text(); if (!file.ok) return new Response(html, { status: file.status, headers: secure })
+  // The bag, the checkout and the staff side need no words for a preview.
+  if (!workerFirst(path)) return say(html, 200, 'text/html')
   // `/my` names no language, so it stays as it is and the browser picks one. A preview shows the page in the country's own language.
   const bare = /^\/(id|my)$/.exec(path)?.[1], route = bare ? parse(`/${bare}/${bare === 'my' ? 'ms' : 'id'}`) : parse(path)
   // A link copied together with the full stop of its sentence, or in capitals, goes to the page it means.
