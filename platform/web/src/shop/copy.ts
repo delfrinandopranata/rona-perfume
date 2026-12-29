@@ -119,7 +119,7 @@ export const copy = {
   e_REVIEW_CLAIM: ['Ulasan tidak boleh menyebut manfaat kesehatan atau lama ketahanan dalam jam. Ceritakan aromanya.', 'Ulasan tidak boleh menyebut manfaat kesihatan atau ketahanan dalam jam. Ceritakan haruman itu.', 'A review cannot state health benefits or hours of wear. Tell us about the scent.'],
   e_NOT_BOUGHT: ['Ulasan hanya untuk aroma yang sudah kamu terima dari pesanan ini.', 'Ulasan hanya untuk haruman yang telah anda terima daripada pesanan ini.', 'You can review only a scent you received from this order.'],
   e_SLOT_FULL: ['Waktu ini baru saja penuh. Pilih waktu lain.', 'Masa ini baru sahaja penuh. Pilih masa lain.', 'That time has just filled up. Choose another.'],
-  e_SLOT: ['Waktu ini sudah lewat. Pilih waktu lain.', 'Masa ini telah berlalu. Pilih masa lain.', 'That time has passed. Choose another.'],
+  e_SLOT: ['Waktu ini tidak tersedia lagi. Pilih waktu lain.', 'Masa ini tidak lagi tersedia. Pilih masa lain.', 'That time is no longer available. Choose another.'],
   e_BOOKING: ['Tidak ada kunjungan dengan kunci ini.', 'Tiada lawatan dengan kunci ini.', 'No visit matches this key.'],
   own_set: ['Set pilihanmu: {x}', 'Set pilihan anda: {x}', 'Your own set: {x}'],
   sets_add3: ['Tambah set ini ke tas', 'Tambah set ini ke beg', 'Add this set to the bag'],
