@@ -9,6 +9,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Performance shows when each store is busiest: till receipts by day of the week and hour, over the last eight weeks.
 - "What to buy" first names the stores that will run short of goods the warehouse still has. One press opens the shipment with the quantities filled in.
 - A scent page shows the other scents that the customer opened in this visit. The list stays in that browser tab and goes when it closes.
+- The Consignment page lists the supplier's goods that are still here, where they are and the last day to send them back. Store managers and the warehouse see on the start page when that day is less than two weeks away.
+- Finance opens a settlement with a supplier, or what is owed now, and sees which bottles it pays for. The list downloads as a file for the supplier and names no customer.
+- Goods that arrived before their consignment terms were approved can be given those terms. Units sold until then stay owed as they were booked.
 - A refill record can name the order of the bottle's owner. When the liquid is recalled, the recall shows the bottle, the store and the day, with a link to that order.
 
 ### Fixed
