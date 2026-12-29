@@ -8,5 +8,6 @@ export const routes: Route[] = [
   { path: '/staff/development', nav: { group: 'products', label: 'nav.development', order: 20 }, roles: ['studio', 'owner', 'safety', 'finance'], load: () => import('./Development.tsx') },
   { path: '/staff/partners', nav: { group: 'products', label: 'nav.partners', order: 30 }, roles: ['buyer', 'finance', 'manager', 'warehouse', 'owner'], load: () => import('./Partners.tsx') },
   { path: '/staff/market-files', nav: { group: 'products', label: 'nav.marketfiles', order: 40 }, roles: ['safety', 'studio', 'buyer', 'owner', 'manager', 'marketing'], load: () => import('./MarketFiles.tsx') },
-  { path: '/staff/prices', nav: { group: 'products', label: 'nav.prices', order: 50 }, roles: ['finance', 'owner', 'manager', 'marketing', 'buyer', 'channels'], load: () => import('./Prices.tsx') }
+  { path: '/staff/prices', nav: { group: 'products', label: 'nav.prices', order: 50 }, roles: ['finance', 'owner', 'manager', 'marketing', 'buyer', 'channels'], load: () => import('./Prices.tsx') },
+  { path: '/staff/shelf-cards', nav: { group: 'products', label: 'nav.shelf', order: 60 }, roles: ['manager', 'cashier', 'adviser', 'marketing', 'owner'], load: () => import('./ShelfCards.tsx') }
 ]
