@@ -9,7 +9,7 @@ before(async () => { x = await site() }); after(() => x?.close())
 type Row = Record<string, any>
 const dialog = (p: any) => p.locator('dialog[open]').first(), pause = (ms: number) => new Promise(r => setTimeout(r, ms))
 const view = (p: any, path: string): Promise<Row> => p.evaluate(async (u: string) => (await fetch('/api/v1/staff/' + u)).json(), path)
-async function act(p: any, op: string, input: Row) { const a = await p.evaluate(async ([op, input]: any) => (await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) })).json(), [op, input]); assert.ok(!a.error && !a.code, op + ' ' + JSON.stringify(a)); return a as Row }
+async function act(p: any, op: string, input: Row) { const a = await p.evaluate(async ([op, input]: any) => { const r = await fetch('/api/v1/staff/do/' + op, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) }), got = await r.json(); return r.ok ? got : { error: got } }, [op, input]); assert.ok(!a.error && !a.code, op + ' ' + JSON.stringify(a)); return a as Row }
 /** The page with these shortages. Orders, suppliers and products are the server's own. */
 async function buy(p: any, rows: [Row, string, number][]) {
   await p.route('**/api/v1/staff/reorder**', async (r: any) => r.fulfill({ json: { basis: '', items: rows.map(([k, location, suggest]) => ({ sku: k.id, code: k.code, volume_ul: k.volume_ul, name: k.name, field: 'house', location, store: location, free: 0, transit: 0, demand: 9, incoming: 0, suggest })) } }))

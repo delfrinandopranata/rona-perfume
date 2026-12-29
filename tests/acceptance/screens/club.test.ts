@@ -8,7 +8,7 @@ let x: Site
 before(async () => { x = await site() }); after(() => x?.close())
 type Row = Record<string, any>
 const dialog = (p: any) => p.locator('dialog[open]').first(), view = (p: any, path: string): Promise<Row> => p.evaluate(async (u: string) => (await fetch('/api/v1/staff/' + u)).json(), path)
-const post = async (p: any, path: string, input: Row): Promise<Row> => { const a = await p.evaluate(async ([path, input]: any) => (await fetch('/api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) })).json(), [path, input]); assert.ok(!a.error, path + ' ' + JSON.stringify(a.error)); return a }
+const post = async (p: any, path: string, input: Row): Promise<Row> => { const a = await p.evaluate(async ([path, input]: any) => { const r = await fetch('/api/v1/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify(input) }), got = await r.json(); return r.ok ? got : { error: got } }, [path, input]); assert.ok(!a.error, path + ' ' + JSON.stringify(a.error)); return a }
 const act = (p: any, op: string, input: Row) => post(p, 'staff/do/' + op, input)
 
 for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`[R051.2 R093.1] ${market}: a credit goes back into points, and a joined profile brings its points and requests`, async () => {
