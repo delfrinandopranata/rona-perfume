@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Buyers, finance and owners see which products got dearer or cheaper to buy in the last 12 months, what the change has cost since, and how much of the selling price the cost takes now.
 - Finance and owners see what has to be paid in the next eight weeks, week by week: supplier bills and ordered goods, against the money in the bank, with a warning when it runs short. Future sales are not guessed.
 - Finance and owners open a statement of account for a trade customer: goods sent, goods back, payments and the balance after each, for chosen days. It prints for the customer and downloads as a file.
 - Finance sees two weeks ahead that a tax rule without approval will stop sales, and a red notice while they stand still. Editing the rule in force says first that saving stops sales.
