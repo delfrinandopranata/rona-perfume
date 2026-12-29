@@ -216,6 +216,7 @@ define({
       const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403); need(!k.wide || c.wide(...k.write), 'COMPANY_ONLY', 403)
       const data = obj(k.fields)(i.data, 'data') as Row, here = async (d: Row) => { const at = await homeOf(c, i.kind, d); if (at !== undefined) c.at(at, ...k.write) }; await here(data)
       if (i.kind === 'trade_quote') data.artwork_ok = '' // Only trade.accept records what the buyer signed.
+      if (data.receipt) data.receipt = data.receipt.trim().toUpperCase()
       const expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
       const p = k.check?.(data, k.first); need(!p, p!, 409)
@@ -224,6 +225,7 @@ define({
       if (i.kind === 'campaign' && data.promotion) await c.db.must('PROMOTION', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='promotion'", data.promotion, c.entity)
       if (i.kind === 'season' && data.sku) await skuOf(c, data.sku)
       if (i.kind === 'care') await careOk(c, data)
+      if (i.kind === 'refill_job' && data.receipt) await c.db.must('ORDER', 'SELECT 1 FROM orders WHERE entity=? AND number=?', c.entity, data.receipt)
       if (i.kind === 'training') need(data.staff === c.actor.staff, 'OWN_PRACTICE', 403)
       if (i.kind === 'routine') need(!data.last_done || data.last_done <= dayIn(c.actor.market, c.now), 'NOT_YET')
       if (i.kind === 'gate' || i.kind === 'refill') need(data.market === c.actor.market, 'MARKET')
