@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Buyers, finance, managers, owners and the warehouse see which lots will not sell out before they get too close to their expiry date, with the units and the cost at stake.
 - A customer can send their bag as a link. Whoever opens it sees the products at today's prices and stock, and adds them to their own bag with one press.
 - Performance shows the discounts given: by promotion, at the till and as discovery kit credit, with the sales they came with, who paid for them, and the share of the full price in each store.
 - Buyers, managers, owners, finance and the warehouse see which units were lost in the last 30, 60 or 90 days and why: never found, damaged, expired, recalled, returned or lost on the way. Units that are missing now stand above them.
@@ -14,6 +15,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- "Order again" in the shop keeps a larger number that is already in the bag, names products that are no longer sold, and can be undone. Before, it lowered the number and left those products out without a word.
 - An approved creator agreement stays in force while someone writes a new version, and its page shows both. Before, every edit asked for the creator's content to be taken down.
 - Rights to a picture or a creator's content that run out while a new version is being written now open a takedown request. So does a picture that is turned down or given up after an edit. Before, nobody was told.
 - A customer's request to erase their data stays open until the data is gone or the customer takes it back. Before, staff could close it with the data still there.

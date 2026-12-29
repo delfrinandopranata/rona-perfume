@@ -48,6 +48,24 @@ export const storeViews: Record<string, View> = {
       return { days, over: Math.max(0, items.length - 300), items: items.slice(0, 300) }
     }
   },
+  /** Lots that will not sell out in time: a unit leaves the shelf 30 days before it expires, and the one that expires first is sold first. The pace is that of all stores and channels together over the last 90 days, less for goods that are newer. */
+  outlast: {
+    wide: true, roles: lossRoles, async run(c) {
+      const since = c.now - 90 * DAY, cost = c.has(...costRoles)
+      const rows = await c.db.all(`SELECT l.id lot,l.code lot_code,l.sku,l.expiry,l.ownership,l.unit_cost,k.kind,k.volume_ul,z.name,${ground('z')},sum(s.qty) units,json_group_array(json_object('name',p.name,'units',s.qty)) places FROM location p CROSS JOIN stock s INDEXED BY stock_place ON s.entity=p.entity AND s.location=p.id AND s.bucket='available' AND s.qty>0 JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent z ON z.id=k.scent WHERE p.entity=?1 AND l.state='released' AND l.expiry<?2 AND k.kind IN ${sellable} GROUP BY l.id ORDER BY l.expiry,l.id LIMIT ${RANGE}`, c.entity, c.now + 365 * DAY)
+      const mine = JSON.stringify([...new Set(rows.map(r => r.sku))]), [sales, first] = rows.length ? await Promise.all([
+        // A vial also leaves inside a set, so the sets that were sold count for their parts.
+        c.db.all(`WITH sold AS MATERIALIZED (SELECT x.sku,sum(x.fulfilled-x.returned) n FROM orders o INDEXED BY orders_recent CROSS JOIN order_line x ON x.order_id=o.id WHERE o.entity=?1 AND o.at>?2 AND x.fulfilled>0 GROUP BY 1)
+          SELECT sku,sum(n) n FROM (SELECT sku,n FROM sold UNION ALL SELECT r.component,w.n*r.units FROM sold w JOIN recipe r ON r.entity=?1 AND r.kit=w.sku AND r.edition=(SELECT max(edition) FROM recipe q WHERE q.entity=r.entity AND q.kit=r.kit)) WHERE sku IN (SELECT value FROM json_each(?3)) GROUP BY 1`, c.entity, since, mine),
+        c.db.all('SELECT sku,min(received_at) at FROM lot WHERE entity=?1 AND sku IN (SELECT value FROM json_each(?2)) GROUP BY sku', c.entity, mine)]) : [[], []]
+      const pace = new Map(first.map(f => [f.sku, Math.max(0, sales.find(x => x.sku === f.sku)?.n ?? 0) / Math.min(90, Math.max(14, (c.now - f.at) / DAY))])), gone = new Map<string, number>()
+      const items = rows.map(({ unit_cost, places, ...r }): Row => {
+        const until = r.expiry - 30 * DAY, day = pace.get(r.sku) ?? 0, used = gone.get(r.sku) ?? 0, sells = Math.min(r.units, Math.max(0, Math.floor(day * Math.max(0, until - c.now) / DAY) - used)), left = r.units - sells
+        gone.set(r.sku, used + sells); return { ...r, places: JSON.parse(places), until, month: Math.round(day * 30), left, ...(cost ? { value: r.ownership === 'consignment' ? 0 : left * unit_cost } : {}) }
+      }).filter(r => r.left > 0)
+      return { currency: c.actor.currency, units: items.reduce((a, r) => a + r.left, 0), ...(cost ? { value: items.reduce((a, r) => a + r.value, 0) } : {}), over: Math.max(0, items.length - 300), items: items.slice(0, 300) }
+    }
+  },
   /** Units that left stock without a sale in the last 30, 60 or 90 days, with the cause, and units that are missing now. Longer ago is not offered, because old movements can lie in the archive. A receipt that was typed wrong is no loss. */
   losses: {
     roles: lossRoles, async run(c, p) {
