@@ -8,6 +8,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - An owner or manager can set a sales target for each store and month. Performance shows how far the store is and what each remaining day has to bring.
 - When a customer wants more than the store has, the cashier can note it with one press at the till. "What to buy" shows how many units were asked for in vain in the last 28 days. Nothing about the customer is kept.
+- A customer can share their saved scents as a link. Whoever opens it sees those scents side by side, and their own saved list changes only when they choose to save them. The link names the scents and nothing about the sender.
+
+### Fixed
+
+- The short message after copying a link or keeping a key no longer offers the way to the bag. Only a message about the bag does.
 
 ## [0.34.0] - 2026-12-29
 

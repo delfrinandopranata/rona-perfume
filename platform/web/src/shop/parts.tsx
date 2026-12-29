@@ -44,14 +44,14 @@ export function Stock({ item }: { item: Item }) {
 }
 export function AddButton({ item, label, className }: { item: Item; label?: ReactNode; className?: string }) {
   const { bags, market, setQty, store, say, cat } = useShop(), have = bags[market].find(l => l.sku === item.id)?.qty ?? 0, name = `${item.name}, ${kindName(item)}`
-  return <Button className={className} disabled={level(item, store) === 'none' || have >= 9 || !cat.checkout} aria-label={`${typeof label === 'string' ? label : s('add')}: ${name}`} onClick={() => { setQty(item.id, have + 1); say(s('added', { x: name })) }}>{label ?? s('add')}</Button>
+  return <Button className={className} disabled={level(item, store) === 'none' || have >= 9 || !cat.checkout} aria-label={`${typeof label === 'string' ? label : s('add')}: ${name}`} onClick={() => { setQty(item.id, have + 1); say(s('added', { x: name }), 'bag') }}>{label ?? s('add')}</Button>
 }
 /** Puts loose vials in the bag. Three of them are packed as the customer's own set. */
 export function useVials() {
   const { bags, market, setQty, sets, setSets, say } = useShop()
   return (vials: Item[]) => {
     const names = vials.map(v => v.name).join(', '); for (const id of new Set(vials.map(v => v.id))) setQty(id, (bags[market].find(l => l.sku === id)?.qty ?? 0) + vials.filter(v => v.id === id).length)
-    if (vials.length === 3) setSets([...sets, vials.map(v => v.id)]); say(s('added', { x: vials.length === 3 ? s('own_set', { x: names }) : names }))
+    if (vials.length === 3) setSets([...sets, vials.map(v => v.id)]); say(s('added', { x: vials.length === 3 ? s('own_set', { x: names }) : names }), 'bag')
   }
 }
 /** Nobody should pay more for the same three vials, or miss the credit, because they picked them one by one. */
@@ -82,7 +82,7 @@ export function Instead({ line, withdrawn, quiet }: { line: Line; withdrawn?: bo
   const sizes = i ? scents.find(x => x.slug === i.slug)!.items.filter(x => x.id !== i.id && level(x, store) !== 'none' && have(x.id) + line.qty <= maxQty) : []
   // The pressed button goes away with the fault, so the summary or the page takes the focus.
   const done = () => (document.getElementById('sum') ?? document.getElementById('main'))?.focus()
-  const act = <div className="flex flex-wrap gap-2">{sizes.map(x => <Button key={x.id} look="plain" onClick={() => { setQty(line.sku, 0); setQty(x.id, have(x.id) + line.qty); say(s('swapped', { x: name, y: kindName(x) })); done() }}>{s('swap', { x: kindName(x), y: money(x.price * line.qty, currency) })}</Button>)}
+  const act = <div className="flex flex-wrap gap-2">{sizes.map(x => <Button key={x.id} look="plain" onClick={() => { setQty(line.sku, 0); setQty(x.id, have(x.id) + line.qty); say(s('swapped', { x: name, y: kindName(x) }), 'bag'); done() }}>{s('swap', { x: kindName(x), y: money(x.price * line.qty, currency) })}</Button>)}
     {!quiet && <>{!withdrawn && line.qty > 1 && <Button look="plain" onClick={() => { setQty(line.sku, line.qty - 1); done() }}>{s('fewer', { n: line.qty - 1 })}</Button>}{!withdrawn && <Elsewhere skus={bags[market].map(l => l.sku)} />}<Button look="plain" onClick={() => { setQty(line.sku, 0); done() }}>{s('take_out', { x: name })}</Button></>}</div>
   return quiet ? sizes.length > 0 && act : <Notice tone="bad" title={withdrawn ? s('out_gone', { x: name }) : s('out_t', { x: name, y: storeName })}><div className="grid gap-3"><p>{s('out_b')}</p>{act}</div></Notice>
 }
@@ -101,6 +101,11 @@ export const title = 'font-display text-5xl leading-[.92] tracking-tight break-w
 export const sub = 'font-display text-3xl leading-none text-wine sm:text-4xl'
 export const Section = ({ title: name, children }: { title: ReactNode; children: ReactNode }) => <section className="grid min-w-0 content-start gap-4 border-t border-line pt-6"><h2 className={sub}>{name}</h2>{children}</section>
 export const Head = ({ title: name, lead, children }: { title: ReactNode; lead?: ReactNode; children?: ReactNode }) => <header className="grid gap-4 pt-10 pb-8 lg:pt-14 lg:pb-10"><h1 className={cn(title, 'min-w-0 max-w-4xl text-wine')}>{name}</h1>{lead && <p className="max-w-[58ch] text-lg text-soft">{lead}</p>}{children}</header>
+/** The phone's own sheet where there is one, otherwise the clipboard. */
+export async function send(what: ShareData, text: string, done: () => void, fail: () => void) {
+  if (navigator.share) try { return await navigator.share(what) } catch (e) { if ((e as Error).name === 'AbortError') return }
+  navigator.clipboard?.writeText(text).then(done, fail) ?? fail()
+}
 export function Copy({ text, label }: { text: string; label: string }) {
   const [done, set] = useState(false)
   return <Button look="plain" size="sm" className="min-h-11" aria-label={`${s('copy')}: ${label}`} onClick={() => { navigator.clipboard?.writeText(text).then(() => set(true)).catch(() => {}) }}><span aria-live="polite">{s(done ? 'copied' : 'copy')}</span></Button>

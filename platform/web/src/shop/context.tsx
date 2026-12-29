@@ -15,7 +15,8 @@ export interface Shop {
   /** The server refused this product here: none of it is left (`all`), or fewer than were asked for. */
   refuse: (sku: string, store: string, all: boolean) => void
   store: string; storeName: string; setStore: (id: string) => void
-  bags: Baskets; setQty: (sku: string, qty: number) => void; clearBag: () => void; sets: string[][]; setSets: (sets: string[][]) => void; say: (text: string, act?: Act) => void
+  bags: Baskets; setQty: (sku: string, qty: number) => void; clearBag: () => void; sets: string[][]; setSets: (sets: string[][]) => void; /** `bag` offers the way to the bag, for a message about what is in it. */
+  say: (text: string, act?: Act | 'bag') => void
   /** What was typed at checkout. It lives in memory only, so going back to the bag loses nothing and a closed page keeps nothing. */
   draft: { current: Record<string, any> }
   list: string[]; toggle: (slug: string) => void
