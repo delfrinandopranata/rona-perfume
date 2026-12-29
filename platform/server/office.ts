@@ -480,6 +480,20 @@ export const office: Record<string, View> = {
       return { days, more: rows.length > most, total: sum(read), stores: by('place', r => ({ name: r.store })), topics: by('topic', () => ({})) }
     }
   },
+  /** What visitors ask about each perfume before they buy, beside the common questions that already answer it. */
+  wondered: {
+    roles: carers, async run(c, p) {
+      const days = [30, 60, 90].includes(+(p.days ?? 90)) ? +(p.days ?? 90) : 90, f = within(c, carers, "json_extract(d.data,'$.location')"), since = c.now - days * DAY, most = 2000
+      const rows = await c.db.all(`SELECT * FROM (SELECT d.state,json_extract(d.data,'$.note') words,r.at asked,json_extract(r.data,'$.scent') scent,EXISTS(SELECT 1 FROM doc_rev WHERE id=d.id AND note='answered') told
+        FROM doc d INDEXED BY doc_kind CROSS JOIN doc_rev r ON r.id=d.id AND r.rev=1 WHERE d.entity=? AND d.kind='care' AND d.id>='dq_' AND d.id<'dq\`' AND r.at>? AND ${f.sql}) q WHERE NOT (q.told=0 AND q.state='closed' AND q.words='-') ORDER BY q.asked DESC LIMIT ${most + 1}`, c.entity, since, ...f.args)
+      // Before the perfume was kept with the question, only its name in front of the words said which one it was.
+      const read = rows.slice(0, most), before = (r: Row) => r.words.includes(': ') ? r.words.split(': ')[0] as string : '', of = (r: Row) => scents.find(x => r.scent ? x.id === r.scent : x.name === before(r))
+      const scents = await c.db.all("SELECT s.id,s.name,h.name house,(SELECT count(*) FROM doc WHERE entity=s.entity AND kind='common' AND state='approved' AND subject=s.id) live,(SELECT count(*) FROM doc WHERE entity=s.entity AND kind='common' AND state IN ('draft','review') AND subject=s.id) coming FROM scent s JOIN house h ON h.id=s.house WHERE s.entity=? AND (s.id IN (SELECT value FROM json_each(?)) OR s.name IN (SELECT value FROM json_each(?)))", c.entity, JSON.stringify([...new Set(read.flatMap(r => r.scent ?? []))]), JSON.stringify([...new Set(read.filter(r => !r.scent).map(before))])), found = new Map<string, Row[]>()
+      for (const r of read) { const x = of(r); if (x) found.set(x.id, [...(found.get(x.id) ?? []), r]) }
+      const items = scents.filter(x => found.has(x.id)).map(x => { const all = found.get(x.id)!; return { ...x, asked: all.length, waiting: all.filter(r => !r.told && r.state !== 'closed').length, latest: all.filter(r => r.words !== '-').slice(0, 3).map(r => r.words.startsWith(x.name + ': ') ? r.words.slice(x.name.length + 2) : r.words) } as Row })
+      items.sort((a, b) => b.asked - a.asked || (a.name < b.name ? -1 : 1)); return { days, more: rows.length > most || items.length > 100, items: items.slice(0, 100) }
+    }
+  },
   /** Codes that point at two things, waiting for a person to pick one. */
   aliases: {
     roles: ['buyer', 'studio', 'manager', 'warehouse', 'channels', 'owner'], run: async (c, p) => cut(await c.db.all(`SELECT a.id,a.kind,a.value,a.target,COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=a.target),(SELECT 'Lot '||code FROM lot WHERE id=a.target),(SELECT name FROM house WHERE id=a.target),a.target) label FROM alias a WHERE a.entity=? AND a.state='review' ORDER BY a.kind,a.value,a.id LIMIT ${many(p, 100) + 1}`, c.entity), many(p, 100))

@@ -222,9 +222,9 @@ export async function ask(env: Env, raw: any, ip: string, now: number) {
   const i = obj({ market: oneOf('ID', 'MY'), location: id, slug: id, note: s(500, 3), lang: oneOf(0, 1, 2), secret: s(100, 40) })(raw, ''), db = new Db(env.DB), key = await questionId(i.secret); await throttle(db, 'ask:' + await mac(env, 'ip', ip), 10, 600000, now)
   if (await db.one('SELECT 1 FROM doc WHERE id=?', key)) return { state: 'open', replay: true }
   const e = await company(db, i.market); await selling(env, now, e.id); need(!/@|(?:\d[\s-]?){8,}|https?:|www\./i.test(i.note), 'ASK_CONTACT', 400)
-  const at = await db.must('LOCATION', "SELECT id FROM location WHERE id=? AND entity=? AND kind='store' AND state='active'", i.location, e.id), x = await db.must('SCENT', "SELECT name FROM scent WHERE slug=? AND entity=? AND state='published'", i.slug, e.id)
-  // The language stands in the first line of history, because staff neither read nor change it.
-  await db.batch(askCare(db, e.id, { topic: 'Customer: product', location: at.id, note: `${x.name}: ${i.note}`, due: dayIn(i.market, now + 2 * DAY) }, now, key, { lang: i.lang })); return { state: 'open' }
+  const at = await db.must('LOCATION', "SELECT id FROM location WHERE id=? AND entity=? AND kind='store' AND state='active'", i.location, e.id), x = await db.must('SCENT', "SELECT id,name FROM scent WHERE slug=? AND entity=? AND state='published'", i.slug, e.id)
+  // The language and the perfume stand in the first line of history, because staff neither read nor change it.
+  await db.batch(askCare(db, e.id, { topic: 'Customer: product', location: at.id, note: `${x.name}: ${i.note}`, due: dayIn(i.market, now + 2 * DAY) }, now, key, { lang: i.lang, scent: x.id })); return { state: 'open' }
 }
 /** The questions behind the keys of one device, in the same order. One that is gone is null. */
 export async function answers(env: Env, raw: any, ip: string, now: number) {
