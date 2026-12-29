@@ -102,16 +102,16 @@ export const jobs: Job[] = [
   { id: 'issue', href: '/staff/operations', who: ['manager', 'finance', 'warehouse', 'channels', 'buyer', 'safety', 'owner', 'admin'], from: `doc d WHERE d.entity=?1 AND d.kind='issue' AND d.state<>'closed' AND (${mine}=?5 OR ${unheld('issue')})`, late: past },
   { id: 'routine', href: '/staff/operations?tab=routines', who: ['manager', 'channels', 'finance', 'admin', 'owner'], from: "doc d WHERE d.entity=?1 AND d.kind='routine' AND d.state<>'closed' AND COALESCE(julianday(?6)-julianday(json_extract(d.data,'$.last_done'))>CASE json_extract(d.data,'$.cadence') WHEN 'daily' THEN 1 WHEN 'weekly' THEN 7 ELSE 31 END,1)", late: '1' }
 ]
+/** Kinds written out in the statement. They come from the code, and a list handed over as a value would count one more read for every kind. */
+const named = (list: string[]) => list.map(k => `'${k}'`).join(',')
 /** `requests` are those this person may decide or made. A no, or no answer in time, is news for a day. */
 export async function todo(c: Ctx, requests: Row[]): Promise<Task[]> {
   const today = dayIn(c.actor.market, c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
   const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), writes = Object.entries(kinds).filter(([, k]) => k.flow.review?.includes('draft') && c.has(...k.write)).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
-  // The kinds are names from kinds.ts. Written into the query they cost nothing, while a list to unpack counts as one read for each.
-  const among = (list: string[]) => `(${list.map(k => `'${k}'`).join()})`
   const res = await c.db.batch([
-    c.db.q(`SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN ${among(reviews)} AND state='review' AND editor<>?2 GROUP BY kind`, c.entity, c.actor.person),
+    c.db.q(`SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (${named(reviews)}) AND state='review' AND editor<>?2 GROUP BY kind`, c.entity, c.actor.person),
     // A draft that came back waits until it is sent again. A no or a stop is news for a week.
-    c.db.q(`SELECT d.kind,count(*) n,min(h.at) since FROM doc d JOIN doc_rev h ON h.id=d.id AND h.rev=d.rev AND h.state=d.state WHERE d.entity=?1 AND d.kind IN ${among(writes)} AND d.state IN ('draft','rejected','suspended') AND d.editor=?2 AND h.person<>?2 AND h.at=d.updated AND (d.state='draft' OR h.at>?3) GROUP BY d.kind`, c.entity, c.actor.person, c.now - 7 * DAY),
+    c.db.q(`SELECT d.kind,count(*) n,min(h.at) since FROM doc d JOIN doc_rev h ON h.id=d.id AND h.rev=d.rev AND h.state=d.state WHERE d.entity=?1 AND d.kind IN (${named(writes)}) AND d.state IN ('draft','rejected','suspended') AND d.editor=?2 AND h.person<>?2 AND h.at=d.updated AND (d.state='draft' OR h.at>?3) GROUP BY d.kind`, c.entity, c.actor.person, c.now - 7 * DAY),
     ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since${j.id === 'pick' ? `,max(${j.since}) newest` : ''} FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])
   const [papers, returned, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
   const asked = requests.filter(a => a.can), refused = requests.filter(a => a.mine && ['rejected', 'expired'].includes(a.state)).map(a => a.answer?.at ?? a.expires).filter(at => at > c.now - DAY)
