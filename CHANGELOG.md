@@ -12,6 +12,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Finance opens a settlement with a supplier, or what is owed now, and sees which bottles it pays for. The list downloads as a file for the supplier and names no customer.
 - Goods that arrived before their consignment terms were approved can be given those terms. Units sold until then stay owed as they were booked.
 
+### Fixed
+
+- Receiving returned goods knows the store of the sale, also when the form is opened before the list of places has loaded. Before, the goods could not be booked in until a store was chosen.
+
 ## [0.37.0] - 2026-12-29
 
 ### Added
