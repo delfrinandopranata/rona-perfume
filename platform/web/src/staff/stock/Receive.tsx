@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, num } from '../../lib/format.ts'
+import { date, dayAt, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Fold, MoneyInput } from '../../ui/form.tsx'
 import { Button, Facts, Field, Input, Notice, Page, Ready, Select, Textarea, problem, thumb } from '../../ui/index.tsx'
@@ -27,8 +27,10 @@ export default function Receive() {
   // A scan leaves only the deliveries that wait for that product. A chosen one always stays in view.
   const near = orders.filter(o => o === po || fits.includes(o)), listed = near.length ? near : orders, cards = all ? listed : listed.slice(0, 5), stray = !!(po && v.sku && !line), names = new Map(((buy.data?.suppliers ?? []) as Row[]).map(s => [s.id, s.name as string]))
   const none = !po && (v.po === '' || !fits.length), choose = (o: Row | null) => set(s => ({ ...s, po: o?.id ?? '', sku: !o || due(o).some(l => l.sku === s.sku) ? s.sku : '' }))
-  const good = /^\d+$/.test(v.good) ? +v.good : NaN, damaged = /^\d+$/.test(v.damaged) ? +v.damaged : NaN, units = good + damaged, rest = line ? line.ordered - line.received - (damaged || 0) : 0, over = line && units > line.ordered - line.received, f = (k: keyof typeof blank) => ({ value: (v[k] ?? '') as string, onChange: (e: { target: { value: string } }) => set({ ...v, [k]: e.target.value }) })
-  const ready = here && skuId && !stray && (po || none) && v.code.trim() && units > 0 && !over && ownership && (po || v.unit_cost !== null) && (ownership !== 'consignment' || po || v.supplier)
+  const good = /^\d+$/.test(v.good) ? +v.good : NaN, damaged = /^\d+$/.test(v.damaged) ? +v.damaged : NaN, units = good + damaged, rest = line ? line.ordered - line.received - (damaged || 0) : 0, over = line && units > line.ordered - line.received, late = good > 0 && !!v.expiry && v.expiry < dayAt(), f = (k: keyof typeof blank) => ({ value: (v[k] ?? '') as string, onChange: (e: { target: { value: string } }) => set({ ...v, [k]: e.target.value }) })
+  // Goods past their date are counted as damaged, so that field comes into view.
+  useEffect(() => { if (late) setUnfold(true) }, [late])
+  const ready = here && skuId && !stray && (po || none) && v.code.trim() && units > 0 && !over && !late && ownership && (po || v.unit_cost !== null) && (ownership !== 'consignment' || po || v.supplier)
   return <Page title={t('nav.receive')} lead={t('rv.lead')}>
     {last && <Notice tone={last.review ? 'warn' : 'good'} title={t('rv.done', { n: num(last.total), lot: last.code })}>{last.review && <p>{t('rv.repeat')}</p>}<To href={'/staff/lots/' + last.id}>{t('rv.next')}</To></Notice>}
     {note}<Ready of={buy} empty={() => pick.ready && (!pick.location.length ? <Begin step="place" /> : !pick.items.length && <Begin step="goods" />)}>{() => <form noValidate className="grid gap-5" onSubmit={e => { e.preventDefault(); if (ready) act.run('lot.receive', { location: here, sku: skuId, code: v.code.trim(), ownership, good, damaged, ...(v.expiry ? { expiry: v.expiry } : {}), ...(v.note.trim() ? { note: v.note } : {}), ...(po ? { po: po.id } : { unit_cost: v.unit_cost, ...(v.supplier ? { supplier: v.supplier } : {}) }) }) }}>
@@ -39,12 +41,12 @@ export default function Receive() {
         {listed.length > cards.length && <Button look="plain" className="justify-self-start" onClick={() => setAll(true)}>{t('rv.all', { n: num(listed.length) })}</Button>}
         <label className={card}><input type="radio" name="po" className="size-5 shrink-0 accent-wine" checked={none} onChange={() => choose(null)} /><b>{t('rv.nopo')}</b></label></fieldset>
       {stray && <Notice tone="bad" action={<Button look="plain" size="sm" onClick={() => set(s => ({ ...s, sku: '' }))}>{t('remove')}</Button>}>{t('rv.stray', { name: sku ? skuName(sku) : '', po: po!.number })}</Notice>}
-      {po ? open.length > 1 && <Chips name="sku" label={t('f.sku')} value={skuId} onChange={sku => set(s => ({ ...s, sku }))} of={open.map(l => ({ value: l.sku, label: `${skuName(l)} · ${l.code}` }))} /> : none && <Field label={t('f.sku')}><Select {...f('sku')} value={skuId}><option value="">{t('choose')}</option>{pick.sku().map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></Field>}
+      {po ? open.length > 1 && <Chips name="sku" label={t('f.sku')} value={skuId} onChange={sku => set(s => ({ ...s, sku }))} of={open.map(l => ({ value: l.sku, label: `${skuName(l)} · ${l.code}` }))} /> : none && <Field label={t('f.sku')}><Select {...f('sku')} value={skuId}><option value="">{t('choose')}</option>{pick.goods.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</Select></Field>}
       {sku && !own && <Chips name="ownership" label={t('f.ownership')} hint={ownership === 'consignment' ? t('rv.owner') : undefined} value={ownership} onChange={ownership => set(s => ({ ...s, ownership }))} of={['purchased', 'consignment'].map(o => ({ value: o, label: t('v.ownership.' + o) }))} />}
       <div className="grid items-start gap-4 sm:grid-cols-2">{none && ownership === 'consignment' && <Field label={t('kind.supplier')}><Select {...f('supplier')}><option value="">{t('choose')}</option>{((buy.data?.suppliers ?? []) as Row[]).filter(s => s.state === 'approved').map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</Select></Field>}
         {none && <Field label={t('f.unit_cost')}><MoneyInput key={`${last?.id}-${turn}`} currency={me.currency} value={v.unit_cost} onChange={n => set(s => ({ ...s, unit_cost: n }))} /></Field>}
         <Field label={t('f.lot')} hint={t('rv.lot')}><Input autoCapitalize="characters" autoComplete="off" maxLength={64} {...f('code')} /></Field>
-        <Field label={t('f.expiry')} optional><Input type="date" {...f('expiry')} /></Field>
+        <Field label={t('f.expiry')} optional error={late ? t('err.LOT_EXPIRED') : undefined}><Input type="date" {...f('expiry')} /></Field>
         <div className="grid gap-3"><Field label={t('rv.good')} error={over ? t('rv.over', { n: num(line.ordered - line.received) }) : undefined}><Input inputMode="numeric" {...f('good')} /></Field>{rest > 0 && v.good === '' && <Button look="plain" className="justify-self-start" onClick={() => set({ ...v, good: String(rest) })}>{t('tr.all', { n: num(rest) })}</Button>}</div></div>
       <div><Fold key={`${last?.id}-${turn}`} label={t('rv.odd')} open={unfold}><Field label={t('rv.damaged')} hint={t('rv.damaged.what')}><Input inputMode="numeric" {...f('damaged')} /></Field><Field label={t('f.note')} optional><Textarea maxLength={300} {...f('note')} /></Field></Fold></div>
       {units > 0 && <Facts items={[[t('rv.total'), num(units)], [t('bucket.quarantine'), num(good)], [t('bucket.damaged'), num(damaged)], ...(line ? [[t('pt.due'), num(line.ordered - line.received - units)] as [string, string]] : [])]} />}

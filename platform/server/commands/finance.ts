@@ -1,5 +1,5 @@
 // Books: controlled adjustments, month close and tax document results.
-import { varianceMonth } from './shared.ts'
+import { openDay, varianceMonth } from './shared.ts'
 import { Fail, bool, day, dayIn, id, int, list, need, newId, obj, oneOf, opt, s, sha, unsettled } from '../core.ts'
 import type { Db, Row } from '../core.ts'
 import { define } from '../bus.ts'
@@ -29,7 +29,7 @@ async function closable(c: Ctx, i: Row) {
 async function adjustable(c: Ctx, i: Row) {
   need(i.lines.every((l: Row) => l.amount !== 0) && i.lines.reduce((a: number, l: Row) => a + l.amount, 0) === 0, 'UNBALANCED')
   const known = await accountsOf(c.db, c.entity); for (const l of i.lines) need(known.includes(l.account), 'ACCOUNT', 409, { account: l.account })
-  need(i.day <= marketDay(c), 'FUTURE_DAY'); need(!(await c.db.one("SELECT 1 FROM period WHERE entity=? AND ym=? AND state='closed'", c.entity, i.day.slice(0, 7))), 'PERIOD_CLOSED')
+  await openDay(c, i.day)
   if (i.original_ym) need(isMonth(i.original_ym) && i.original_ym <= i.day.slice(0, 7), 'INPUT', 400, { field: 'original_ym' })
 }
 /** Where a bank line belongs that is no buyer's payment and no payout. `cash` is money carried between the safe and the bank. */

@@ -13,6 +13,8 @@ import { emptied } from '../today.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
 const skuOf = (c: Ctx, sku: string) => c.db.must('SKU', 'SELECT k.*,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, c.entity)
+/** Goods whose last day is over can only come in as damaged. */
+const past = (c: Ctx, expiry?: string) => !!expiry && isoToMs(expiry) + DAY <= c.now
 export const lotOf = (c: Ctx, lot: string) => c.db.must('LOT', 'SELECT * FROM lot WHERE id=? AND entity=?', lot, c.entity)
 const isoToMs = (d: string) => Date.parse(d + 'T00:00:00Z')
 
@@ -257,7 +259,7 @@ define({
       need(JSON.parse(d.data).markets.includes(c.actor.market), 'SUPPLIER_TERRITORY')
       const skus = i.lines.map((l: Row) => l.sku), lines = JSON.stringify(i.lines)
       need(new Set(skus).size === skus.length, 'DUPLICATE_LINE', 400)
-      need((await c.db.one('SELECT count(*) n FROM sku WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(skus)))!.n === skus.length, 'SKU', 404)
+      const known = (await c.db.one("SELECT count(*) n,COALESCE(sum(kind='kit'),0) kits FROM sku WHERE entity=? AND id IN (SELECT value FROM json_each(?))", c.entity, JSON.stringify(skus)))!; need(known.n === skus.length, 'SKU', 404); need(!known.kits, 'KIT_PACKED')
       for (const l of i.lines) {
         need(l.ordered >= l.min_units, 'BELOW_MINIMUM', 409, { sku: l.sku, min: l.min_units })
         need(!l.schedule.length || l.schedule.reduce((a: number, x: Row) => a + x.units, 0) === l.ordered, 'SCHEDULE', 409, { sku: l.sku })
@@ -310,7 +312,9 @@ define({
     roles: ['finance'], wide: true, input: { id, amount: int(), due: opt(day), reason: s() },
     async run(c, i) {
       const b = await c.db.must('BILL', 'SELECT id,po,amount,paid FROM supplier_invoice WHERE id=? AND entity=?', i.id, c.entity); need(!b.paid, 'BILL_PAID'); c.object = b.id
-      c.guard('BILL_PAID', 'EXISTS(SELECT 1 FROM supplier_invoice WHERE id=? AND paid IS NULL)', b.id); const credit = b.amount < 0; if (credit) c.guard('CREDIT_OVER', 'COALESCE((SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND po=? AND id<>?),0)>=?', c.entity, b.po, b.id, i.amount)
+      c.guard('BILL_PAID', 'EXISTS(SELECT 1 FROM supplier_invoice WHERE id=? AND paid IS NULL)', b.id); const credit = b.amount < 0
+      // The credit notes of an order never come to more than its bills, whichever of the two is changed.
+      if (credit || i.amount < b.amount) c.guard('CREDIT_OVER', 'COALESCE((SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND po=? AND id<>?),0)>=?', c.entity, b.po, b.id, credit ? i.amount : -i.amount)
       c.add('UPDATE supplier_invoice SET amount=?,due=? WHERE id=?', credit ? -i.amount : i.amount, credit ? null : i.due ?? null, b.id)
     }
   },
@@ -318,7 +322,7 @@ define({
     roles: ['warehouse', 'manager'], place: i => i.location,
     input: { location: id, sku: id, code: s(64), po: opt(id), ownership: oneOf('own', 'purchased', 'consignment'), supplier: opt(id), unit_cost: opt(int()), expiry: opt(day), good: int(0, 1000000), damaged: int(0, 1000000), note: opt(s(300), '') },
     async run(c, i) {
-      const k = await skuOf(c, i.sku), total = i.good + i.damaged; need(total > 0, 'QUANTITY', 400); await c.location(i.location)
+      const k = await skuOf(c, i.sku), total = i.good + i.damaged; need(total > 0, 'QUANTITY', 400); await c.location(i.location); need(k.kind !== 'kit', 'KIT_PACKED'); need(!i.good || !past(c, i.expiry), 'LOT_EXPIRED')
       need((k.hk === 'own') === (i.ownership === 'own'), 'OWNERSHIP')
       let cost = i.unit_cost ?? 0, supplier = i.supplier ?? ''
       if (i.po) {
@@ -352,9 +356,9 @@ define({
     input: { location: id, po: id, ownership: opt(oneOf('purchased', 'consignment')), rows: list(obj({ sku: id, code: s(64), expiry: opt(day), good: int(0, 1000000), damaged: opt(int(0, 1000000), 0) }), 300, 1) },
     async run(c, i) {
       await c.location(i.location); const p = await c.db.must('PO', "SELECT id,supplier FROM po WHERE id=? AND entity=? AND state='open'", i.po, c.entity)
-      const lines = new Map((await c.db.all('SELECT l.sku,l.unit_cost,l.ordered-l.received due,h.kind hk FROM po_line l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE l.po=?', p.id)).map(l => [l.sku as string, l])), sum = new Map<string, number>()
+      const lines = new Map((await c.db.all('SELECT l.sku,l.unit_cost,l.ordered-l.received due,k.kind,h.kind hk FROM po_line l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE l.po=?', p.id)).map(l => [l.sku as string, l])), sum = new Map<string, number>()
       need(new Set(i.rows.map((x: Row) => x.sku + ' ' + x.code)).size === i.rows.length, 'TWICE')
-      for (const x of i.rows) { need(lines.has(x.sku), 'PO', 409, { sku: x.sku }); need(x.good + x.damaged > 0, 'QUANTITY', 400); sum.set(x.sku, (sum.get(x.sku) ?? 0) + x.good + x.damaged) }
+      for (const x of i.rows) { need(lines.has(x.sku), 'PO', 409, { sku: x.sku }); need(x.good + x.damaged > 0, 'QUANTITY', 400); need(lines.get(x.sku)!.kind !== 'kit', 'KIT_PACKED'); need(!x.good || !past(c, x.expiry), 'LOT_EXPIRED'); sum.set(x.sku, (sum.get(x.sku) ?? 0) + x.good + x.damaged) }
       for (const [sku, n] of sum) need(n <= lines.get(sku)!.due, 'OVER_ORDER', 409, { sku })
       need(i.ownership || i.rows.every((x: Row) => lines.get(x.sku)!.hk === 'own'), 'OWNERSHIP')
       const lots = i.rows.map((x: Row) => { const l = lines.get(x.sku)!, total = x.good + x.damaged; return { ...x, id: newId('lt'), journal: newId('j'), own: l.hk === 'own' ? 'own' : i.ownership, cost: l.unit_cost, worth: l.unit_cost * total, expiry: x.expiry ? isoToMs(x.expiry) : null } }), body = JSON.stringify(lots), lent = lots.some((x: Row) => x.own === 'consignment')

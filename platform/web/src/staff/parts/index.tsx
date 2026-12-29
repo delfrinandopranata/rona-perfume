@@ -94,6 +94,8 @@ export function useChoices() {
   return {
     classes: [...new Set(items.map(k => k.tax_class as string).filter(Boolean))].sort(),
     ready: !!c.data && !!o.data, items, places, tills: (o.data?.tills ?? []) as Row[], houses: (c.data?.houses ?? []) as Row[], scents: (c.data?.scents ?? []) as Row[], sku,
+    /** What can be bought. A gift set is packed here from its parts. */
+    goods: sku('bottle', 'partner', 'vial', 'tester', 'refill', 'packaging'),
     /** Where stock at one place may go: a store only takes from the places it lists as its source. */
     targets: (from: string) => places.filter(l => l.id !== from && l.state === 'active' && (l.kind !== 'store' || String(l.sources ?? '').split(',').includes(from))).map(l => ({ value: l.id as string, label: l.name as string })),
     /** Every place, also one that closed, for lists that look back. */
