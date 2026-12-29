@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-29
+
 ### Added
 
 - Care and managers can correct a customer's name and contact after an identity check, and the address of a delivery until its parcel is packed.
