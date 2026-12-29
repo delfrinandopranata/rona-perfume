@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A customer can save a reminder of a sample set credit in their calendar, a week before it ends. The code is not in it.
 - A suggested order says how many of its units already lie in another store that has too many.
 - Staff can take in part of a return: one bottle of two, or bottles of two lots one lot at a time. What did not come keeps waiting. Before, such a return could not be received at all.
 - A customer can change the time of a store visit with their visit key. The old time stays theirs until the new one is booked, and the key stays the same.

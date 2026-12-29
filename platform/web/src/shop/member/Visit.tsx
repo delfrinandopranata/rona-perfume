@@ -9,7 +9,7 @@ import { isSet } from '../lib/catalogue.ts'
 import { calendar } from '../lib/calendar.ts'
 import * as device from '../lib/device.ts'
 import type { Slot, Visit as Booked } from '../lib/types.ts'
-import { Copy, Faults, Section, Wait, sub, useWide } from '../parts.tsx'
+import { Copy, Faults, Section, Wait, saveCalendar, sub, useWide } from '../parts.tsx'
 import { Band, Bottle } from '../stage.tsx'
 import { remembers } from '../../lib/storage.ts'
 
@@ -58,7 +58,7 @@ function Card({ secret, times, onChange }: { secret: string; times: Slot[]; onCh
     setBusy(true); setFault(''); try { const x = await shop.post('rebook', { secret, slot: next }) as Booked; setOwn(x.starts); setChange(false); got.reload(); tell(s('vi_gone', { y: when(x) })) } catch (e) { setFault(explain(asError(e))); setNext(''); got.reload() } finally { setBusy(false); onChange() }
   }
   async function cancel() { setBusy(true); setError(''); try { await shop.post('unbook', { secret }); got.reload(); onChange() } catch (e) { setError(explain(asError(e))) } finally { setBusy(false); setAsk(false) } }
-  function note() { const u = URL.createObjectURL(new Blob([calendar({ starts: v!.starts, title: `RONA, ${s(`vi_${v!.service}`)}`, store: `RONA ${v!.store}`, about: s('vi_cal_b') }, Date.now())], { type: 'text/calendar;charset=utf-8' })), a = document.createElement('a'); a.href = u; a.download = 'rona-visit.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 1000) }
+  function note() { saveCalendar(calendar({ starts: v!.starts, title: `RONA, ${s(`vi_${v!.service}`)}`, store: `RONA ${v!.store}`, about: s('vi_cal_b') }, Date.now()), 'rona-visit.ics') }
   if (!v) return got.error ? <Notice tone="bad">{explain(got.error)}</Notice> : <p role="status" className="min-h-64">{s('loading')}</p>
   const off = v.state === 'cancelled'
   return <article className="grid max-w-3xl bg-wash sm:grid-cols-[14rem_minmax(0,1fr)]"><div data-field={off ? 'house' : 'mixed'} className={cn('grid content-center gap-1 bg-(--field) p-5 text-(--on) sm:p-6', off && 'border border-line')}><p className="text-lg">{day(v.starts, v.tz)}</p><p className={cn('font-display text-6xl leading-none text-(--word)', off && 'line-through decoration-2')}>{hour(v.starts, v.tz)}</p><p className="font-bold">{v.store}</p></div>

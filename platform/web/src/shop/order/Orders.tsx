@@ -13,11 +13,12 @@ import type { Held } from '../lib/device.ts'
 import { isSet } from '../lib/catalogue.ts'
 import { near } from '../lib/near.ts'
 import { zone } from '../lib/money.ts'
+import { remindOn, reminder } from '../lib/calendar.ts'
 import { usable } from '../lib/credit.ts'
 import { statusOf } from '../lib/status.ts'
 import type { Credit, Order, Scent } from '../lib/types.ts'
 import { ReturnForm } from './ReturnForm.tsx'
-import { AddButton, Copy, Head, Section, Wait, kindName, send, sub, useTake } from '../parts.tsx'
+import { AddButton, Copy, Head, Section, Wait, kindName, saveCalendar, send, sub, useTake } from '../parts.tsx'
 import { Band, Thumb, card, onField, onFieldPlain } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
 import { remembers } from '../../lib/storage.ts'
@@ -40,7 +41,8 @@ export function Forget() {
   return <div className="grid w-full gap-3 border-t border-current/20 pt-6"><Button look="plain" className="justify-self-start" onClick={() => setAsk(true)}>{s('forget')}</Button><Dialog open={ask} onClose={() => setAsk(false)} title={s('forget')}><p>{s('forget_b')}</p><div className="flex flex-wrap gap-3"><Button look="danger" onClick={() => { forgetAll(); setAsk(false); say(s('forgot')) }}>{s('forget')}</Button><Button look="plain" onClick={() => setAsk(false)}>{s('cancel_no')}</Button></div></Dialog></div>
 }
 export function Credits({ items, currency, tz }: { items: Credit[]; currency: string; tz: string }) {
-  return <ul className="grid gap-3">{items.map((c, i) => <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1"><b className="text-lg tabular-nums">{money(c.value, currency)}</b><span className="text-sm">{s(`c_${c.state}`, { x: date(c.expires, tz) })}</span>{c.code && <span className="flex items-center gap-2"><code className="font-sans font-bold tracking-wider break-all">{c.code}</code><Copy text={c.code} label={s('credit_code')} /></span>}</li>)}</ul>
+  const now = Date.now(), note = (c: Credit, day: string) => saveCalendar(reminder({ day, id: `credit-${c.expires}-${c.value}`, title: s('cr_cal_t', { x: money(c.value, currency), y: date(c.expires, tz) }), about: s('cr_cal_b') }, now), 'rona-credit.ics')
+  return <ul className="grid gap-3">{items.map((c, i) => { const day = c.state === 'granted' && c.code ? remindOn(c.expires, tz, now) : null; return <li key={i} className="flex flex-wrap items-center gap-x-4 gap-y-1"><b className="text-lg tabular-nums">{money(c.value, currency)}</b><span className="text-sm">{s(`c_${c.state}`, { x: date(c.expires, tz) })}</span>{c.code && <span className="flex items-center gap-2"><code className="font-sans font-bold tracking-wider break-all">{c.code}</code><Copy text={c.code} label={s('credit_code')} /></span>}{day && <Button look="plain" size="sm" className="min-h-11" onClick={() => note(c, day)}>{s('cr_cal')}</Button>}</li> })}</ul>
 }
 export function Orders() {
   const { keys, market } = useShop(), [pick, setPick] = useState(''), key = keys.find(k => k.key === pick)?.key ?? keys.find(k => k.market === market)?.key ?? keys[0]?.key ?? ''
