@@ -398,6 +398,14 @@ export const office: Record<string, View> = {
       return { holds, history, skus, houses, channels: ['pos', 'web', 'trade', ...channels.map(x => x.origin)] }
     }
   },
+  /** What buyers think of each perfume. A refused or unread review counts too, so the store sees more than the shop shows. What a customer took back is gone. */
+  rated: {
+    roles: ['care', 'marketing', 'manager'], async run(c) {
+      const rows = await c.db.all(`SELECT s.id,s.name,s.house,count(*) n,avg(q.rating) average,sum(q.rating<=2) low,sum(q.state='review') waiting,sum(q.state='rejected') refused,sum(q.state='approved') shown,avg(CASE WHEN q.state='approved' THEN q.rating END) public
+        FROM (SELECT d.subject,d.state,d.data->>'rating' rating FROM doc d INDEXED BY doc_kind WHERE d.entity=? AND d.kind='review' AND d.state IN ('review','approved','rejected')) q JOIN scent s ON s.id=q.subject GROUP BY s.id ORDER BY average,n DESC,s.name LIMIT 201`, c.entity), one = (x: number | null) => x === null ? null : Math.round(x * 10) / 10
+      return { more: rows.length > 200, items: rows.slice(0, 200).map(r => ({ ...r, average: one(r.average), public: one(r.public) })) }
+    }
+  },
   /** Codes that point at two things, waiting for a person to pick one. */
   aliases: {
     roles: ['buyer', 'studio', 'manager', 'warehouse', 'channels', 'owner'], run: async (c, p) => cut(await c.db.all(`SELECT a.id,a.kind,a.value,a.target,COALESCE((SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=a.target),(SELECT 'Lot '||code FROM lot WHERE id=a.target),(SELECT name FROM house WHERE id=a.target),a.target) label FROM alias a WHERE a.entity=? AND a.state='review' ORDER BY a.kind,a.value,a.id LIMIT ${many(p, 100) + 1}`, c.entity), many(p, 100))

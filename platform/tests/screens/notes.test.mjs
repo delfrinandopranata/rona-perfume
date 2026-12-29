@@ -197,4 +197,10 @@ for (const [market, lang, width, says] of [['ID', '0', 390, 'Baca lagi sebelum m
   await p.goto(base + '/staff/orders/' + id); await p.getByText(says).waitFor(); await fits(p, `moved-${market}-${lang}-${width}`)
   parcels = [{ id: 'p', order_id: id, state: 'labelled', tracking: 'T1', at: Date.now(), evidence: {} }]; await p.reload(); await p.getByText('T1').first().waitFor(); assert.equal(await p.getByText(says).count(), 0); await p.context().close()
 })
+for (const [market, lang, width, title, low] of [['ID', '0', 390, 'Penilaian per parfum', 'Nilai 1 atau 2'], ['MY', '1', 390, 'Penilaian setiap minyak wangi', 'Nilai 1 atau 2'], ['ID', '2', 1280, 'Ratings by perfume', 'Gave 1 or 2']]) test(`${market} ${lang} ${width}: ratings by perfume`, async () => {
+  // The answer is made up, so that every number shows. What the server says is tested in rated.test.ts.
+  const p = await person('manager', '/staff', width, market, lang), one = (id, name, n, average, low, waiting, refused, open) => ({ id, name, house: 'h', n, average, low, waiting, refused, shown: n - waiting - refused, public: open })
+  await p.route('**/api/v1/staff/rated', q => q.fulfill({ json: { more: false, items: [one('a', 'Senja di Atas Kota', 14, 2.6, 7, 3, 2, 3.4), one('b', 'Pagi', 128, 4.3, 6, 0, 1, 4.4), one('c', 'Sela', 1, 5, 0, 1, 0, null)] } }))
+  await p.goto(base + '/staff/records/review'); const table = p.getByRole('table', { name: title }); await table.waitFor(); assert.ok(await table.getByText(low).count()); await fits(p, `rated-${market}-${lang}-${width}`); await p.context().close()
+})
 test('no script error', () => assert.deepEqual(trouble, []))
