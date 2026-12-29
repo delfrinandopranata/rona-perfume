@@ -5,7 +5,7 @@ import { Button, Facts, cn } from '../../ui/index.tsx'
 import { useField, useShop } from '../context.tsx'
 import { isKey, s } from '../lang.ts'
 import { ReviewList } from './ReviewList.tsx'
-import { isSet, level } from '../lib/catalogue.ts'
+import { isSet, level, placeOf } from '../lib/catalogue.ts'
 import { addSeen, loadSeen } from '../lib/device.ts'
 import { near, steps } from '../lib/near.ts'
 import { strength } from '../lib/search.ts'
@@ -27,11 +27,14 @@ function Scale({ name, from, to, n }: { name?: string; from: string; to: string;
     <span aria-hidden className="relative mx-2 block h-px bg-edge">{[0, 1, 2, 3, 4].map(i => <span key={i} className={cn('absolute top-1/2 -translate-1/2 rounded-full', i === n - 1 ? 'size-5 border border-edge bg-(--field)' : 'size-1.5 bg-edge')} style={{ left: `${i * 25}%` }} />)}</span><span className="sr-only">{name ?? to}: {s('scale_n', { n })}</span></li>
 }
 function Page({ scent }: { scent: Scent }) {
-  const { scents, route, store, currency, list, toggle, to, say } = useShop(), [pick, setPick] = useState(''), [past, setPast] = useState(false), buy = useRef<HTMLDivElement>(null)
+  const { scents, route, store, currency, list, toggle, wait, watch, to, say } = useShop(), [pick, setPick] = useState(''), [past, setPast] = useState(false), buy = useRef<HTMLDivElement>(null)
   const l = route.lang, copy = scent.copy[l]!, item = scent.items.find(i => i.id === pick) ?? (route.query === 'size=vial' ? scent.items.find(i => i.kind === 'vial' && level(i, store) !== 'none') : undefined) ?? scent.items.find(i => level(i, store) !== 'none') ?? scent.items[0]!, on = list.includes(scent.slug), occ = 'occ_' + scent.occasion, field = fieldOf(scent), small = item.kind === 'vial', wide = useWide(), close = near(scents, scent, wide || !scent.own ? 3 : 2), whole = isSet(scent) && close.length > 2, opened = useOpened()
   useField(field)
   const before = useMemo(() => loadSeen(sessionStorage).filter(x => x !== scent.slug), [scent.slug]), seen = before.flatMap(x => scents.find(y => y.slug === x) ?? []).slice(0, 4)
   useEffect(() => addSeen(sessionStorage, scent.slug), [scent.slug])
+  // Whoever waited for a size opens on it, and the shop has then kept its word.
+  const back = scent.items.find(i => wait.includes(i.id) && placeOf(i, store)); useEffect(() => { if (back) { setPick(back.id); watch(back.id, false) } }, [back?.id])
+  const gone = !placeOf(item, store), waits = wait.includes(item.id)
   const how = (x: Scent) => [s(`fam_${x.family}`), ...(isSet(scent) ? [] : steps(scent, x).slice(0, 2).map(k => s(`near_${k}`)))].join(', ')
   // The address names the product and nothing about the visitor.
   const share = () => { const url = location.origin + to('scent', scent.slug); return send({ title: `${scent.name}, ${scent.house}`, url }, url, () => say(s('share_done')), () => say(s('share_fail'))) }
@@ -48,7 +51,7 @@ function Page({ scent }: { scent: Scent }) {
       <form data-field="paper" className="grid content-start gap-x-10 gap-y-4 bg-(--field) p-4 pt-6 text-(--on) sm:px-8 md:max-lg:grid-cols-2 lg:self-center lg:rounded-lg lg:p-6" onSubmit={e => e.preventDefault()}>
         <div className="grid content-start gap-4"><div className="grid gap-2"><p className="flex flex-wrap items-baseline justify-between gap-x-4"><span className="font-bold">{scent.house}. <span className="font-normal text-soft">{s(scent.own ? 'own' : 'partner')}</span></span><b data-price className="text-xl tabular-nums">{money(item.price, currency)}</b></p><p className="text-lg">{copy.story}</p></div>
         {scent.items.length < 2 ? <p className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-line pt-4"><b>{kindName(item)}</b><PerMl item={item} /></p> : <fieldset className="grid gap-2"><legend className="pb-2 font-bold">{s('formats')}</legend>{scent.items.map(i => <label key={i.id} className="flex min-h-14 cursor-pointer items-center gap-3 tight:flex-wrap rounded-md border border-edge bg-surface px-3 py-2 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine"><input type="radio" name="format" className="size-5 accent-wine" checked={i.id === item.id} onChange={() => setPick(i.id)} /><span className="min-w-0 flex-1 tight:basis-3/4"><span className="block font-bold">{kindName(i)}</span><PerMl item={i} /></span><b className="tabular-nums">{money(i.price, currency)}</b></label>)}</fieldset>}</div>
-        <div className="grid content-start gap-4"><StorePick quiet /><div aria-live="polite" className="grid gap-2"><Stock item={item} /><Elsewhere skus={[item.id]} />{close.length > 0 && scent.items.every(i => i.stock.every(x => x.level === 'none')) && <Button look="plain" className="justify-self-start" onClick={() => { const e = document.getElementById('near')!; e.focus({ preventScroll: true }); e.scrollIntoView() }}>{s('see_near')}</Button>}</div>
+        <div className="grid content-start gap-4"><StorePick quiet /><div aria-live="polite" className="grid gap-2"><Stock item={item} /><Elsewhere skus={[item.id]} />{gone && <><Button look="plain" className="justify-self-start" aria-pressed={waits} onClick={() => watch(item.id, !waits)}>{s(waits ? 'wait_on' : 'wait_add')}</Button><p className="text-sm text-soft">{s('wait_b')}</p></>}{close.length > 0 && scent.items.every(i => i.stock.every(x => x.level === 'none')) && <Button look="plain" className="justify-self-start" onClick={() => { const e = document.getElementById('near')!; e.focus({ preventScroll: true }); e.scrollIntoView() }}>{s('see_near')}</Button>}</div>
         <Seasons skus={[item.id]} /><div ref={buy} className="grid"><AddButton item={item} className="min-h-13 text-base" /></div><div className="flex flex-wrap gap-2">{!isSet(scent) && <Button look="plain" className="flex-auto" aria-pressed={on} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'shortlist_add')}</Button>}<Button look="plain" className="flex-auto" onClick={share}>{s('share')}</Button></div>{on && <Link href={to('compare')} className="inline-flex min-h-11 items-center justify-self-center font-bold text-wine underline underline-offset-4">{s('cmp_go', { n: list.length })}</Link>}
         {isSet(scent) && <Link href={to('sets')} className="inline-flex min-h-11 items-center text-sm font-bold text-wine underline underline-offset-4">{s('credit_t')}</Link>}</div>
       </form>
