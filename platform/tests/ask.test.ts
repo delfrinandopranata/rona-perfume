@@ -43,3 +43,16 @@ for (const m of ['ID', 'MY'] as const) test(`[R090] ${m}: a common question show
   const help = async (at: string) => (await pub.help(t.env, at)).items.map(x => x.question[2]); assert.deepEqual([await help(m), await help(other)], [['For every perfume?'], []])
   await move('manager', one.id, 'suspended'); assert.deepEqual(await see(), ['For every perfume?']); await move('manager', all.id, 'retired'); assert.deepEqual(await see(), [])
 })
+
+for (const m of ['ID', 'MY'] as const) test(`[R090] ${m}: care sees what visitors ask about each perfume, and which one still lacks a common question`, async () => {
+  const see = async (q: Row = {}, who = 'care') => (await t.view(m, who, 'wondered', q)).items as Row[], of = async (slug: string, q: Row = {}, who = 'care') => (await see(q, who)).find(r => r.slug === slug || r.name.toLowerCase() === slug), was = t.now, base = (await of('sela'))?.asked ?? 0
+  const gone = key(), first = key(); await ask(m, { slug: 'sela', secret: first, note: 'Sweet: or not?' }); t.now += 1; await ask(m, { slug: 'sela', note: 'For the office?' }); t.now += 1; await ask(m, { slug: 'sela', secret: gone, note: 'Never mind' })
+  try {
+    let x = (await of('sela'))!; assert.equal(x.house, 'Rona'); assert.deepEqual([x.asked, x.waiting, x.live, x.coming, x.latest.slice(0, 3)], [base + 3, base + 3, 0, 0, ['Never mind', 'For the office?', 'Sweet: or not?']])
+    // A question that was taken back does not count. An answered one still does once its words are gone.
+    await pub.unask(t.env, { secret: gone }, ip(), t.now); await t.do(m, 'care', 'care.answer', { id: (await rowOf(m, 'Sela: Sweet: or not?')).id, answer: 'A little.', close: true }); await pub.unask(t.env, { secret: first }, ip(), t.now); x = (await of('sela'))!
+    assert.deepEqual([x.asked, x.waiting, x.latest], [base + 2, base + 1, ['For the office?']]); const d = await rowOf(m, 'Sela: For the office?'); await t.db.batch([t.db.q("UPDATE doc_rev SET data=json_remove(data,'$.scent') WHERE id=?", d.id)]); assert.equal((await of('sela'))!.asked, base + 2, 'a question from before is known by the name in front')
+    const y = await t.do(m, 'care', 'doc.save', { kind: 'common', subject: x.id, data: { question_id: 'Kantor?', question_ms: 'Pejabat?', question_en: 'Office?', answer_id: 'Bisa.', answer_ms: 'Boleh.', answer_en: 'Yes.' } }); assert.deepEqual([(await of('sela'))!.live, (await of('sela'))!.coming], [0, 1]); assert(y)
+    t.now = was + 40 * DAY; assert.equal(await of('sela', { days: '30' }), undefined); assert.equal((await of('sela', { days: '60' }))!.asked, base + 2); await refuses(see({}, 'cashier'), 'FORBIDDEN')
+  } finally { t.now = was }
+})
