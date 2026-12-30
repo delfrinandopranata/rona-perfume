@@ -178,4 +178,6 @@ test('a line moves between the bag and later, adds up to nine and never pushes a
   const full = Array.from({ length: maxLines }, (_, i) => ({ sku: 'x' + i, qty: 1 })), a = [{ sku: 'a', qty: 6 }]
   assert.deepEqual(shift(a, [], 'a'), { from: 0, to: 6 }); assert.deepEqual(shift(a, [{ sku: 'a', qty: 5 }], 'a'), { from: 0, to: 9 }); assert.equal(shift(a, full, 'a'), null); assert.deepEqual(shift([{ sku: 'x1', qty: 2 }], full, 'x1'), { from: 0, to: 3 }); assert.equal(shift(a, [], 'b'), null)
   const s = memory({ 'rona.later.v1': JSON.stringify({ ID: [{ sku: 'a', qty: 2 }, { sku: 'a', qty: 1 }, { sku: 'b', qty: 99 }], MY: 'x' }) }); assert.deepEqual(device.loadLater(s), { ID: [{ sku: 'a', qty: 2 }], MY: [] }); device.forget(s); assert.deepEqual(device.loadLater(s), { ID: [], MY: [] })
+  // The price goes with the product, and junk is no price.
+  device.saveWas(s, { a: 100, b: 200 }, { ID: [{ sku: 'a', qty: 1 }], MY: [] }); assert.deepEqual(device.loadWas(s), { a: 100 }); assert.deepEqual(device.loadWas(memory({ 'rona.was.v1': '{"a":-1,"b":"9","c":1.5,"d":7}' })), { d: 7 }); assert.deepEqual(device.loadWas(memory({ 'rona.was.v1': '[1]' })), {})
 })
