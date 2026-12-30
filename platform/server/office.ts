@@ -83,7 +83,7 @@ async function named(c: Ctx, typed: string) {
 const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHERE ${['orders', 'shift', 'stock_count', 'tester', 'slot', 'trade_parcel'].map(x => `EXISTS(SELECT 1 FROM ${x} x WHERE x.id=a.object AND x.location=q.v)`).join(' OR ')} OR ${['rma', 'parcel', 'tender', 'refund'].map(x => `EXISTS(SELECT 1 FROM ${x} x JOIN orders o ON o.id=x.order_id WHERE x.id=a.object AND o.location=q.v)`).join(' OR ')} OR EXISTS(SELECT 1 FROM transfer x WHERE x.id=a.object AND q.v IN (x.from_loc,x.to_loc)) OR EXISTS(SELECT 1 FROM doc x WHERE x.id=a.object AND json_extract(x.data,'$.location')=q.v))`
 /** The parts of the business by which the audit trail is narrowed, and the acts that belong to each. */
 export const auditAreas: Record<string, string[]> = {
-  sell: ['chore', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
+  sell: ['chore', 'door', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
   products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
   finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['note', 'staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
 }
@@ -481,6 +481,20 @@ export const office: Record<string, View> = {
         return { asked: recent.length, answered: took.length, quick: took.filter(x => x <= DAY).length, silent: recent.filter(r => !r.told && r.state === 'closed').length, usual: !took.length ? null : took.length % 2 ? took[half]! : Math.round((took[half - 1]! + took[half]!) / 2), waiting: open.length, oldest: known.length ? c.now - Math.min(...known) : null }
       }, by = (key: string, more: (r: Row) => Row) => [...new Set(read.map(r => r[key] as string))].map(id => { const all = read.filter(r => r[key] === id); return { id, ...more(all[0]!), ...sum(all) } }).sort((a, b) => b.waiting - a.waiting || b.asked - a.asked || (a.id < b.id ? -1 : 1))
       return { days, more: rows.length > most, total: sum(read), stores: by('place', r => ({ name: r.store })), topics: by('topic', () => ({})) }
+    }
+  },
+  /** What visitors ask about each perfume before they buy, beside the common questions that already answer it. */
+  wondered: {
+    roles: carers, async run(c, p) {
+      const days = [30, 60, 90].includes(+(p.days ?? 90)) ? +(p.days ?? 90) : 90, f = within(c, carers, "json_extract(d.data,'$.location')"), since = c.now - days * DAY, most = 2000
+      const rows = await c.db.all(`SELECT * FROM (SELECT d.state,json_extract(d.data,'$.note') words,r.at asked,json_extract(r.data,'$.scent') scent,EXISTS(SELECT 1 FROM doc_rev WHERE id=d.id AND note='answered') told
+        FROM doc d INDEXED BY doc_kind CROSS JOIN doc_rev r ON r.id=d.id AND r.rev=1 WHERE d.entity=? AND d.kind='care' AND d.id>='dq_' AND d.id<'dq\`' AND r.at>? AND ${f.sql}) q WHERE NOT (q.told=0 AND q.state='closed' AND q.words='-') ORDER BY q.asked DESC LIMIT ${most + 1}`, c.entity, since, ...f.args)
+      // Before the perfume was kept with the question, only its name in front of the words said which one it was.
+      const read = rows.slice(0, most), before = (r: Row) => r.words.includes(': ') ? r.words.split(': ')[0] as string : '', of = (r: Row) => scents.find(x => r.scent ? x.id === r.scent : x.name === before(r))
+      const scents = await c.db.all("SELECT s.id,s.name,h.name house,(SELECT count(*) FROM doc WHERE entity=s.entity AND kind='common' AND state='approved' AND subject=s.id) live,(SELECT count(*) FROM doc WHERE entity=s.entity AND kind='common' AND state IN ('draft','review') AND subject=s.id) coming FROM scent s JOIN house h ON h.id=s.house WHERE s.entity=? AND (s.id IN (SELECT value FROM json_each(?)) OR s.name IN (SELECT value FROM json_each(?)))", c.entity, JSON.stringify([...new Set(read.flatMap(r => r.scent ?? []))]), JSON.stringify([...new Set(read.filter(r => !r.scent).map(before))])), found = new Map<string, Row[]>()
+      for (const r of read) { const x = of(r); if (x) found.set(x.id, [...(found.get(x.id) ?? []), r]) }
+      const items = scents.filter(x => found.has(x.id)).map(x => { const all = found.get(x.id)!; return { ...x, asked: all.length, waiting: all.filter(r => !r.told && r.state !== 'closed').length, latest: all.filter(r => r.words !== '-').slice(0, 3).map(r => r.words.startsWith(x.name + ': ') ? r.words.slice(x.name.length + 2) : r.words) } as Row })
+      items.sort((a, b) => b.asked - a.asked || (a.name < b.name ? -1 : 1)); return { days, more: rows.length > most || items.length > 100, items: items.slice(0, 100) }
     }
   },
   /** Codes that point at two things, waiting for a person to pick one. */
