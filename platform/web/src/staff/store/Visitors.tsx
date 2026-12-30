@@ -1,13 +1,13 @@
 // People who walk into the store, one tap each. Whoever leads the store sees how many of them bought something.
 import { Minus, Plus } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, held, newKey, staff, useView } from '../../lib/api.ts'
+import { ApiError, held, newKey, staff } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Button, Notice, Page, Ready, Section, Table, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
-import { Places } from '../parts/index.tsx'
+import { useStore } from './here.tsx'
 
 const HOUR = 3600000, nowHour = () => Math.floor(Date.now() / HOUR)
 /** Taps that were not sent yet, by the hour in which they were made. They wait on this device, two days at most. */
@@ -18,12 +18,10 @@ const queueOf = (store: string): Queue => { try { const v = JSON.parse(localStor
 const clock = (h: number) => String(h).padStart(2, '0') + ':00'
 
 export default function Visitors() {
-  useLang(); const [at, set] = useState(() => localStorage.getItem('rona.place') ?? ''), [lost, setLost] = useState(false), d = useView('footfall', { at: lost ? '' : at }, 300)
-  // The store that this device remembers may be one the person does not work in.
-  if (d.error?.code === 'LOCATION' && at && !lost) setLost(true)
+  useLang(); const { d, choose } = useStore('footfall', 300)
   return <Page title={t('nav.visitors')} lead={t('vc.lead')}><Ready of={d}>{x => { const places = x.places as Row[]
     if (!places.length) return <Notice>{t('ck.nowhere')}</Notice>
-    return <>{places.length > 1 && <Places of={places.map(l => ({ value: l.id, label: l.name }))} value={x.at} onChange={v => { if (v) { localStorage.setItem('rona.place', v); setLost(false); set(v) } }} />}
+    return <>{choose(x)}
       <Door key={x.at} x={x} done={d.reload} />{x.leading && <Bought x={x} />}</> }}</Ready></Page>
 }
 /** Taps are sent together once nobody has tapped for a moment. A batch on its way keeps its key on this device until the server has answered, also over a reload, and the server records a key once. So a lost answer neither loses people nor counts them twice. */

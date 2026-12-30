@@ -18,6 +18,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Performance shows the stores side by side for the chosen days: sales and their change, the average order, units per order, returns, and for finance and owners what is left after tax and goods. The list downloads as a file.
 - Every closed till shift has a slip to print: the money received by kind, what was paid back, cash moved in and out, and how the expected cash adds up beside the count.
 - The team counts the people who walk into a store with one tap each. Owners and managers see for each day and hour of the last four weeks how many of them bought something.
+- The team writes down what customers left in a store and where it is kept, finds it when somebody asks, and marks how it ended.
 
 ### Fixed
 
