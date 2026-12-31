@@ -490,18 +490,18 @@ export const storeViews: Record<string, View> = {
   discovery: {
     roles: sampleRoles, async run(c) {
       const f = within(c, sampleRoles, 'n.id'), money = c.has(...costRoles), since = new Date(c.now - 28 * DAY).toISOString().slice(0, 10)
-      const t = within(c, sampleRoles, 'x.location')
+      const t = within(c, sampleRoles, 'x.location'), /** A sample without a store is from before and can't be placed, so only who sees every store sees it. */ g = within(c, sampleRoles, 'e.location')
       const [kits, parts, places, free, given, testers] = await Promise.all([
         c.db.all("SELECT k.id,k.code,s.name FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind='kit' AND k.state='active' ORDER BY k.code LIMIT 60", c.entity),
         c.db.all(`SELECT r.kit,r.edition,r.component,r.units,k.code,s.name,${ground('s')} FROM recipe r JOIN sku k ON k.id=r.component JOIN scent s ON s.id=k.scent WHERE r.entity=?1 AND r.edition=(SELECT max(edition) FROM recipe q WHERE q.entity=r.entity AND q.kit=r.kit) ORDER BY k.code`, c.entity),
         c.db.all(`SELECT n.id,n.name FROM location n WHERE n.entity=? AND n.state='active' AND ${f.sql} ORDER BY n.name`, c.entity, f.arg),
         c.db.all("SELECT s.location,l.sku,sum(s.qty) qty FROM sku k CROSS JOIN lot l ON l.entity=k.entity AND l.sku=k.id AND l.state='released' AND (l.expiry IS NULL OR l.expiry>unixepoch()*1000+2592000000) CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id AND s.bucket='available' WHERE k.entity=? AND k.kind IN ('vial','packaging') GROUP BY 1,2", c.entity),
-        c.db.all('SELECT e.day,e.campaign,k.code,s.name,count(*) units,sum(e.cost) cost FROM sample_event e JOIN lot l ON l.id=e.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE e.entity=? AND e.day>=? GROUP BY e.day,e.campaign,k.id ORDER BY e.day DESC LIMIT 100', c.entity, since),
+        c.db.all(`SELECT e.day,e.location,e.campaign,k.code,s.name,count(*) units,sum(e.cost) cost FROM sample_event e JOIN lot l ON l.id=e.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE e.entity=? AND e.day>=? AND ${g.sql} GROUP BY e.day,e.location,e.campaign,k.id ORDER BY e.day DESC,e.location,k.code LIMIT 301`, c.entity, since, g.arg),
         c.db.all(`SELECT x.id,x.lot,x.location,x.opened,x.check_at,l.state,l.code lot_code,s.name,${ground('s')} FROM tester x JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE x.entity=? AND x.state='open' AND ${t.sql} ORDER BY l.state<>'released' DESC,x.check_at LIMIT 100`, c.entity, t.arg)])
       return {
         testers, places, vials: await c.db.all(`SELECT k.id,k.code,k.kind,s.name,${ground('s')} FROM sku k JOIN scent s ON s.id=k.scent WHERE k.entity=? AND k.kind IN ('vial','packaging') AND k.state='active' ORDER BY k.code`, c.entity),
         kits: kits.map((k): Row => { const need = parts.filter(x => x.kit === k.id); return { ...k, recipe: need, edition: need[0]?.edition ?? null, possible: places.map(n => ({ location: n.id, name: n.name, units: need.length ? Math.min(...need.map(x => Math.floor((free.find(q => q.location === n.id && q.sku === x.component)?.qty ?? 0) / x.units))) : 0 })) } }),
-        given: given.map(({ cost, ...g }) => ({ ...g, ...(money ? { cost } : {}) }))
+        given_more: given.length > 300, given: given.slice(0, 300).map(({ cost, ...g }) => ({ ...g, ...(money ? { cost } : {}) }))
       }
     }
   },
