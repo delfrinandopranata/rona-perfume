@@ -41,10 +41,10 @@ function Give({ x, done }: { x: Row; done: () => void }) {
   useEffect(() => watchDraft(chosen, () => { const left = picked(); tick(was => { for (const k of Object.keys(was)) if (!left[k]) queueMicrotask(() => latest.current(k)); return left }) }), [])
   useEffect(() => { const all = slots.current; return () => { for (const s of all.values()) release(s.key) } }, [])
   const send = async () => {
-    setBusy(true); setOf({ error: null, result: null }); let error: ApiError | null = null, result: Row | null = null; const now = ref || visitor(), subject = order.trim() || now; if (!ref) set(v => ({ ...v, ref: now }))
+    setBusy(true); setOf({ error: null, result: null }); let error: ApiError | null = null, result: Row | null = null; const now = ref || visitor(); if (!ref) set(v => ({ ...v, ref: now }))
     for (const sku of on) {
-      const body = { location: here, sku, ref: subject, subject, ...(campaign.trim() ? { campaign: campaign.trim() } : {}) }, sig = JSON.stringify(body), slot = slots.current.get(sig) ?? { key: newKey() }; slots.current.set(sig, slot)
-      try { result = await commit('sample.give', body, slot, { about: `${subject}:${sku}`, draft: { store: chosen, field: sku }, same: true }); slots.current.delete(sig); gave(sku); if (result.pending) break } catch (e) {
+      const body = { location: here, sku, ref: now, subject: now, ...(order.trim() ? { order: order.trim() } : {}), ...(campaign.trim() ? { campaign: campaign.trim() } : {}) }, sig = JSON.stringify(body), slot = slots.current.get(sig) ?? { key: newKey() }; slots.current.set(sig, slot)
+      try { result = await commit('sample.give', body, slot, { about: `${now}:${sku}`, draft: { store: chosen, field: sku }, same: true }); slots.current.delete(sig); gave(sku); if (result.pending) break } catch (e) {
         error = e instanceof ApiError ? e : new ApiError('UNAVAILABLE')
         if (error.code === 'UNSURE') { const key = slot.key; hold(key, s => { release(key); slots.current.delete(sig); if (s.state === 'saved') { drop(key); done(); setOf({ error: null, result: {} }) } else setOf({ error: new ApiError('NOT_SAVED'), result: null }) }) }
         break
@@ -52,10 +52,11 @@ function Give({ x, done }: { x: Row; done: () => void }) {
     }
     setOf({ error, result }); setBusy(false); if (result) done()
   }
+  const lost = of.error?.code === 'ORDER'
   return <form className="grid max-w-lg gap-4" onSubmit={e => { e.preventDefault(); if (here && on.length && !busy) send() }}>
     {places.length > 1 && <Field label={t('f.location')}><Select value={here} onChange={e => setPlace(e.target.value)}><option value="">{t('choose')}</option>{places.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}</Select></Field>}
     <fieldset><legend className="text-sm font-bold">{t('ds.vial')}</legend><p className="text-sm text-soft">{t('ds.give.what')}</p><ul className="mt-2 grid gap-2">{vials.map(k => <li key={k.id}><label className="flex min-h-14 items-center gap-3 rounded-md border border-line bg-surface px-3 has-checked:border-wine has-checked:bg-wash has-disabled:bg-paper"><input type="checkbox" className="size-5 shrink-0 accent-wine" disabled={busy || given.includes(k.id)} checked={on.includes(k.id) || given.includes(k.id)} onChange={e => { setOf({ error: null, result: null }); choose(e.target.checked ? { ...ticks, [k.id]: 'x' } : Object.fromEntries(Object.entries(ticks).filter(([s]) => s !== k.id))) }} /><Dyed field={k.field} className="flex-1 font-bold">{k.name} · {k.code}</Dyed>{given.includes(k.id) && <Badge tone="good">{t('ds.sofar')}</Badge>}</label></li>)}</ul></fieldset>
     <Outcome of={of} done={t('ds.gave')} />
     <div className="flex flex-wrap gap-3"><Button type="submit" busy={busy} disabled={!here || !on.length}>{on.length > 1 ? t('ds.givemany', { n: num(on.length) }) : t('ds.give')}</Button>{given.length > 0 && <Button look="plain" onClick={() => { setOf({ error: null, result: null }); choose({}); clear(); if (campaign) set(v => ({ ...v, campaign })) }}>{t('ds.nextvisitor')}</Button>}</div>
-    <details className="border-t border-line pt-2"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-wine">{t('ds.link')}</summary><div className="grid gap-4 pt-2"><Field label={t('ds.order')} optional hint={t('ds.order.what')}><Input maxLength={60} disabled={given.length > 0} value={order} onChange={e => set(v => ({ ...v, ref: v.ref || visitor(), order: e.target.value }))} /></Field><Field label={t('f.campaign')} optional><Input maxLength={80} value={campaign} onChange={e => set(v => ({ ...v, ref: v.ref || visitor(), campaign: e.target.value }))} /></Field></div></details></form>
+    <details open={lost || undefined} className="border-t border-line pt-2"><summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-wine">{t('ds.link')}</summary><div className="grid gap-4 pt-2"><Field label={t('ds.order')} optional hint={t('ds.order.what')} error={lost && t('err.ORDER')}><Input maxLength={60} disabled={given.length > 0} value={order} onChange={e => set(v => ({ ...v, ref: v.ref || visitor(), order: e.target.value }))} /></Field><Field label={t('f.campaign')} optional><Input maxLength={80} value={campaign} onChange={e => set(v => ({ ...v, ref: v.ref || visitor(), campaign: e.target.value }))} /></Field></div></details></form>
 }

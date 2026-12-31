@@ -10,6 +10,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Whoever leads a store gives a task for one day to everybody or to one person. It stands on their start page until somebody ticks it off.
 - A customer tells the store with one tap that they have sent the money, and how. Payments lists those orders, the first to lose its stock on top, so somebody looks at the bank in time. The order stays unpaid until the money is seen.
 
+### Fixed
+
+- A sample given with an order now belongs to that order: a wrong order number is refused beside its field, a recall of the vial leads to the order, and the margin report counts what the same customer buys later as bought after a sample.
+- After the number of days set for personal data, the text on personal labels of finished orders is removed too. The change log no longer records what a label says, or the words and answers of a care request.
+
 ## [0.63.0] - 2026-12-31
 
 ### Added
@@ -25,7 +30,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
-- After the number of days set for personal data, the text on personal labels of finished orders is removed too. The change log no longer records what a label says, or the words and answers of a care request.
 - Lists of records show what tells two of a kind apart, such as the number on a bottle to refill or a tax rate with its first day. Questions, claims and articles appear in the language of the reader.
 - A refill record names the store that has the bottle. Other stores no longer see it or have it on their list of work, and it is finished in that same store.
 
