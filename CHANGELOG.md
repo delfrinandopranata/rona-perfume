@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The team writes down what customers left in a store and where it is kept, finds it when somebody asks, and marks how it ended.
 - A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since, and the front page names a lower price once.
 - A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since.
 - The search of the collection understands what somebody does not want, as in "floral without jasmine" or "not too strong". It says what it left out, and that this goes by the description, not by the ingredients.

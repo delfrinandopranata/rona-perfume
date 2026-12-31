@@ -10,6 +10,7 @@ import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads } from './commands/chores.ts'
+import { KEEP } from './commands/found.ts'
 import { HOUR, doors } from './commands/footfall.ts'
 
 type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -108,6 +109,12 @@ export const storeViews: Record<string, View> = {
       c.db.all('SELECT k.day,k.chore,k.at,s.name FROM chore_tick k JOIN staff s ON s.id=k.staff WHERE k.entity=? AND k.location=? AND k.day>=?', c.entity, on.id, leading ? first : today)])
     const did = new Map(ticks.map(k => [k.day + k.chore, k])), past = !leading ? [] : Array.from({ length: LOOK }, (_, n) => before(today, n + 1)).flatMap(day => { const due = all.filter(h => h.since <= day && (!h.ended || h.ended > day)), left = due.filter(h => !did.has(day + h.id)); return due.length ? [{ day, due: due.length, left: left.map(h => ({ part: h.part, task: h.task })) }] : [] })
     return { at: on.id, tz: on.tz, day: today, leading, places: places.map(({ id, name }) => ({ id, name })), items: all.filter(h => !h.ended).map(h => { const k = did.get(today + h.id); return { id: h.id, part: h.part, task: h.task, done: k ? { at: k.at, by: k.name } : null } }), past }
+  } },
+  /** What customers left in one store: everything still there, and what left it in the last 90 days. */
+  found: { roles: crew, async run(c, p) {
+    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [], items: [] }
+    return { at: on.id, tz: on.tz, places: places.map(({ id, name }) => ({ id, name })), items: await c.db.all('SELECT f.id,f.thing,f.kept,f.at,s.name by,f.ended,f.ended_at,e.name ended_by FROM found_item f INDEXED BY found_item_place JOIN staff s ON s.id=f.staff LEFT JOIN staff e ON e.id=f.ended_by WHERE f.entity=?1 AND f.location=?2 AND (f.ended_at IS NULL OR f.ended_at>=?3) ORDER BY COALESCE(f.ended_at,f.at) DESC,f.id LIMIT 400', c.entity, on.id, c.now - KEEP) }
   } },
   /** Visitors of one store today, and for those who lead it how many bought in the last four weeks. Receipts count only in hours in which visitors were counted, so a morning without a count does not make the share look better. */
   footfall: { roles: doors, async run(c, p) {
