@@ -7,6 +7,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - A customer can say that an answer helped, which finishes the question. An answered question about a perfume leaves the work list, is no longer counted as late, and closes by itself after seven days without a reply.
+- A buyer can tick in a review when they wear the perfume: at work, on days off, in the evening or on special occasions. The page of the perfume adds it up, and each review shows it.
 - A trade quote shows buyers, finance and owners what each line leaves after tax and the cost of the goods, and how far it is below the store price, before it is approved.
 - Managers see what an hour of work sells in their store: till sales for each hour worked, by week and by day of the week. Days on which somebody's hours are missing are left out.
 - The number of units on hold opens a list: every unit that is here but not for sale, what it waits for, what to do with it and since when.
