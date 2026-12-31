@@ -2,6 +2,7 @@
 import { bool, day, dayIn, id, localDay, need, newId, s } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
+import type { Row } from '../core.ts'
 import { before, crew, leads } from './chores.ts'
 
 /** How far ahead a store can plan, and how long a day that is over stays, in days. */
@@ -16,6 +17,10 @@ export const away = (staff: string, day: string) => `EXISTS(SELECT 1 FROM day_of
 /** The first of these stores (a list as JSON, or nothing for all) in which this person (staff) works. */
 export const workplace = (staff: string, stores: string) => `(SELECT g.location FROM staff_grant g WHERE g.staff=${staff} AND g.role IN (${roles}) AND (${stores} IS NULL OR g.location IN (SELECT value FROM json_each(${stores}))) LIMIT 1)`
 const half = /^([01]\d|2[0-3]):[03]0$/
+/** The hours (r) that are not over yet, with the store's own day. */
+const hours = async (c: Ctx, n: string) => { const x = await c.db.must('ROSTER_GONE', 'SELECT r.location,r.staff,r.day,r.begins,r.until,r.taker,l.tz FROM roster r JOIN location l ON l.id=r.location WHERE r.id=? AND r.entity=?', n, c.entity); need(x.day >= localDay(x.tz, c.now), 'ROSTER_OVER'); return x }
+/** Nobody works twice at once or on a day off, also not on hours they take over. */
+const free = (c: Ctx, staff: string, x: Row) => c.guard('ROSTER_TWICE', 'NOT EXISTS(SELECT 1 FROM roster WHERE staff=? AND day=? AND begins<? AND until>?)', staff, x.day, x.until, x.begins).guard('ROSTER_OFF', `NOT ${away('?1', '?2')}`, staff, x.day)
 const tidy = (c: Ctx, location: string, today: string) => c.add('DELETE FROM roster WHERE entity=? AND location=? AND day<?', c.entity, location, before(today, KEEP))
 
 define({
@@ -23,13 +28,29 @@ define({
     const l = await c.location(i.location), today = localDay(l.tz, c.now), n = newId('rs')
     need(half.test(i.begins) && (half.test(i.until) || i.until === '24:00') && i.until > i.begins, 'ROSTER_HOURS'); need(i.day >= today && i.day <= before(today, -AHEAD), 'ROSTER_DAY')
     need(await c.db.one(`SELECT 1 FROM staff x WHERE x.id=?1 AND x.entity=?2 AND ${works('x.id', '?3')}`, i.staff, c.entity, l.id), 'ROSTER_STAFF')
-    c.guard('ROSTER_TWICE', 'NOT EXISTS(SELECT 1 FROM roster WHERE staff=? AND day=? AND begins<? AND until>?)', i.staff, i.day, i.until, i.begins).guard('ROSTER_OFF', `NOT ${away('?1', '?2')}`, i.staff, i.day); tidy(c, l.id, today)
+    free(c, i.staff, i); tidy(c, l.id, today)
     c.object = n; c.add('INSERT INTO roster(id,entity,location,staff,day,begins,until,planned_by,at) VALUES(?,?,?,?,?,?,?,?,?)', n, c.entity, l.id, i.staff, i.day, i.begins, i.until, c.actor.staff, c.now); return { id: n }
   } },
   /** A day that is over stays as it was planned. */
   'roster.drop': { roles: leads, input: { id }, async run(c, i) {
-    const x = await c.db.must('ROSTER_GONE', 'SELECT r.location,r.day,l.tz FROM roster r JOIN location l ON l.id=r.location WHERE r.id=? AND r.entity=?', i.id, c.entity); c.at(x.location, ...leads); need(x.day >= localDay(x.tz, c.now), 'ROSTER_OVER')
+    const x = await hours(c, i.id); c.at(x.location, ...leads)
     c.add('DELETE FROM roster WHERE id=?', i.id)
+  } },
+  /** Somebody offers their own hours, or keeps them after all. Until a lead agrees to somebody else, the hours stay theirs. */
+  'roster.offer': { roles: crew, input: { id, offer: bool }, async run(c, i) {
+    const x = await hours(c, i.id); need(x.staff === c.actor.staff, 'ROSTER_GONE'); c.guard('ROSTER_GONE', 'EXISTS(SELECT 1 FROM roster WHERE id=? AND staff=?)', i.id, c.actor.staff)
+    if (i.offer) c.add('UPDATE roster SET offered_at=? WHERE id=? AND offered_at IS NULL', c.now, i.id); else c.add('UPDATE roster SET offered_at=NULL,taker=NULL,taken_at=NULL WHERE id=?', i.id)
+  } },
+  /** The first colleague who takes the hours has them reserved until a lead answers. */
+  'roster.take': { roles: crew, input: { id, take: bool }, async run(c, i) {
+    const x = await hours(c, i.id); c.at(x.location, ...crew); need(x.staff !== c.actor.staff, 'ROSTER_OWN')
+    if (!i.take) { c.guard('ROSTER_TAKEN', 'EXISTS(SELECT 1 FROM roster WHERE id=? AND taker=?)', i.id, c.actor.staff).add('UPDATE roster SET taker=NULL,taken_at=NULL WHERE id=?', i.id); return }
+    free(c, c.actor.staff, x); c.guard('ROSTER_TAKEN', 'EXISTS(SELECT 1 FROM roster WHERE id=? AND offered_at IS NOT NULL AND taker IS NULL)', i.id).add('UPDATE roster SET taker=?,taken_at=? WHERE id=?', c.actor.staff, c.now, i.id)
+  } },
+  /** A yes moves the hours to the colleague. A no leaves them on offer. The two people themselves don't decide it. */
+  'roster.pass': { roles: leads, input: { id, taker: id, grant: bool }, async run(c, i) {
+    const x = await hours(c, i.id); c.at(x.location, ...leads); need(x.taker === i.taker, 'ROSTER_TAKEN'); need(![x.staff, x.taker].includes(c.actor.staff), 'ROSTER_SELF'); c.guard('ROSTER_TAKEN', 'EXISTS(SELECT 1 FROM roster WHERE id=? AND staff=? AND taker=?)', i.id, x.staff, x.taker)
+    if (i.grant) { free(c, x.taker, x).guard('ROSTER_STAFF', works('?1', '?2'), x.taker, x.location); c.add('UPDATE roster SET staff=taker,planned_by=?,at=?,offered_at=NULL,taker=NULL,taken_at=NULL WHERE id=?', c.actor.staff, c.now, i.id) } else c.add('UPDATE roster SET taker=NULL,taken_at=NULL WHERE id=?', i.id)
   } },
   /** Plans a week like the one before it. Days that are over, days off, people who no longer work there and hours that somebody already has are left out. */
   'roster.copy': { roles: leads, input: { location: id, week: day }, place: i => i.location, async run(c, i) {

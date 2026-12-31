@@ -2,15 +2,16 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import type { Row } from '../../lib/api.ts'
-import { date, num, weekday } from '../../lib/format.ts'
+import { date, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
-import { Button, Notice, Page, Ready, Section, Table } from '../../ui/index.tsx'
+import { Badge, Button, Notice, Page, Ready, Section, Table } from '../../ui/index.tsx'
 import { Act, ref, text } from '../parts/index.tsx'
+import { named } from './days.ts'
 import { useStore } from './here.tsx'
 import { Asks, MyOff } from './Off.tsx'
+import { Offer, Offers, Own } from './Offers.tsx'
 
 const plus = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10)
-const named = (day: string) => `${weekday((new Date(day).getUTCDay() + 6) % 7, true)}, ${date(day)}`
 const halves = Array.from({ length: 49 }, (_, n) => String(n >> 1).padStart(2, '0') + (n % 2 ? ':30' : ':00')), pick = (of: string[]) => of.map(v => ({ value: v, label: v }))
 const long = (r: Row) => { const [a, b] = [r.begins, r.until].map((v: string) => +v.slice(0, 2) + +v.slice(3) / 60); return b - a }
 
@@ -19,14 +20,15 @@ export default function Roster() {
   return <Page title={t('nav.roster')} lead={t('dy.lead')}><Ready of={d}>{x => { const items = x.items as Row[], mine = x.mine as Row[], many = x.places.length > 1
     if (!x.places.length) return <Notice>{t('ck.nowhere')}</Notice>
     const people = [...new Map(items.map(r => [r.staff, r.name])).entries()].map(([staff, name]) => { const own = items.filter(r => r.staff === staff); return { staff, name, days: new Set(own.map(r => r.day)).size, hours: own.reduce((a, r) => a + long(r), 0) } })
-    return <><Section title={t('dy.mine')}>{mine.length ? <ul className="grid gap-1">{mine.map(r => <li key={r.id} className="flex flex-wrap gap-x-3"><span className="font-bold">{named(r.day)}</span><span>{r.begins}–{r.until}</span>{many && <span className="text-soft">{r.place}</span>}</li>)}</ul> : <p className="text-soft">{t('dy.mine.none')}</p>}</Section>
+    return <><Section title={t('dy.mine')}>{mine.length ? <Own rows={mine} many={many} done={d.reload} /> : <p className="text-soft">{t('dy.mine.none')}</p>}</Section>
       <MyOff rows={x.off as Row[]} done={d.reload} />
       {choose(x)}
+      {x.offers.length > 0 && <Offers rows={x.offers as Row[]} where={x.at} done={d.reload} />}
       {x.leading && x.asks.length > 0 && <Asks rows={x.asks as Row[]} where={x.at} done={d.reload} />}
       <div className="flex flex-wrap items-center gap-2"><Button size="sm" look="plain" onClick={() => setWeek(plus(x.week, -7))}><ChevronLeft aria-hidden className="size-4" />{t('dy.prev')}</Button><Button size="sm" look="plain" onClick={() => setWeek(plus(x.week, 7))}>{t('dy.next')}<ChevronRight aria-hidden className="size-4" /></Button></div>
       <Section title={t('dy.week', { a: date(x.week), b: date(plus(x.week, 6)) })}><ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{Array.from({ length: 7 }, (_, n) => plus(x.week, n)).map(day => { const due = items.filter(r => r.day === day), plan = x.leading && day >= x.day, off = ((x.away ?? []) as Row[]).filter(r => r.first <= day && r.last >= day)
         return <li key={day} className="grid gap-2 px-4 py-3 sm:grid-cols-[13rem_minmax(0,1fr)_auto] sm:items-start"><h3 className="font-bold sm:py-2">{named(day)}</h3>
-          <div className="grid min-w-0">{due.length ? <ul className="grid">{due.map(r => <li key={r.id} className="flex min-h-11 flex-wrap items-center gap-x-3"><span className="flex min-w-0 flex-1 flex-wrap gap-x-3"><span className="whitespace-nowrap tabular-nums">{r.begins}–{r.until}</span><span className="min-w-0 break-words">{r.name}</span></span>
+          <div className="grid min-w-0">{due.length ? <ul className="grid">{due.map(r => <li key={r.id} className="flex min-h-11 flex-wrap items-center gap-x-3"><span className="flex min-w-0 flex-1 flex-wrap gap-x-3"><span className="whitespace-nowrap tabular-nums">{r.begins}–{r.until}</span><span className="min-w-0 break-words">{r.name}</span>{!!r.offered && <Badge tone="warn">{t('dy.offered')}</Badge>}</span>{!!r.own && day >= x.day && !mine.some(m => m.id === r.id) && <Offer r={r} done={d.reload} />}
             {plan && <Act op="roster.drop" where={x.at} size="sm" look="quiet" label={<>{t('remove')}<span className="sr-only">: {r.name}, {r.begins}</span></>} title={t('dy.drop')} submit={t('dy.drop')} about={<p className="font-bold break-words">{r.name}, {named(day)}, {r.begins}–{r.until}</p>} fixed={{ id: r.id }} done={d.reload} />}</li>)}</ul> : <p className="text-soft sm:py-2">{t('dy.nobody')}</p>}{off.length > 0 && <p className="text-sm break-words text-soft">{t('do.away', { names: off.map(r => r.name).join(', ') })}</p>}</div>
           {plan && <div><Act op="roster.add" where={x.at} size="sm" label={<>{t('dy.add')}<span className="sr-only">: {named(day)}</span></>} title={t('dy.add')} submit={t('dy.add')} about={<p className="font-bold">{named(day)}</p>} shapes={{ staff: ref(), begins: text(5), until: text(5) }} picks={{ staff: (x.people as Row[]).map(p => ({ value: p.id, label: p.name })), begins: pick(halves.slice(0, -1)), until: pick(halves.slice(1)) }} fixed={{ location: x.at, day }} done={d.reload} /></div>}</li> })}</ul></Section>
       {x.leading && plus(x.week, 6) >= x.day && <div><Act op="roster.copy" where={x.at} label={t('dy.copy')} submit={t('dy.copy')} about={t('dy.copy.what')} fixed={{ location: x.at, week: x.week }} done={d.reload} /></div>}
