@@ -12,6 +12,7 @@ import { useMe } from '../me.ts'
 import { Act, Flow, Focus, Scent, Split, key, lastDay, one, text, whole } from '../office/parts.tsx'
 import { QuoteForm } from './QuoteForm.tsx'
 import { QuoteLeaves } from './QuoteLeaves.tsx'
+import { QuoteStock } from './QuoteStock.tsx'
 
 export default function Quote({ params }: { params: Params }) {
   useLang(); const me = useMe(), d = useView('trade', { quote: params.id }, 60), places = useView('organisation'), locations = (places.data?.locations ?? []) as Row[], placeName = (id: string) => locations.find(l => l.id === id)?.name ?? '–'
@@ -32,6 +33,7 @@ export default function Quote({ params }: { params: Params }) {
         {['draft', 'review', 'approved'].includes(q.state) && rich && <EditQuote id={q.id} skus={skus} accounts={x.accounts} locations={locations} after={d.reload} />}
       </div>
       <Section title={t('f.lines')}><Table caption={t('f.lines')} rows={q.lines as Row[]} id={l => l.sku} cols={[{ head: t('f.sku'), cell: l => <Scent field={l.field}>{l.label}</Scent> }, ...(rich ? [{ head: t('tr.unit'), num: true, cell: (l: Row) => <>{money(l.unit, me.currency)}{(l.tiers as Row[]).map(x => <span key={x.from} className="block text-sm text-soft">{t('tr.tier.row', { n: num(x.from), price: money(x.unit, me.currency) })}</span>)}</> }] : []), { head: t('tr.quoted'), num: true, cell: l => num(l.qty) }, { head: t('state.held'), num: true, cell: l => num(l.held) }, { head: t('state.reserved'), num: true, cell: l => num(l.reserved) }, { head: t('state.sent'), num: true, cell: l => num(l.sent) }, { head: t('tr.left'), num: true, cell: l => <b>{num(l.qty - l.held - l.reserved - l.sent)}</b> }]} />{live && <p className="text-sm text-soft">{t('tr.left.sum', { n: num(left) })}</p>}</Section>
+      <QuoteStock id={q.id} state={q.state} gone={q.expired} turn={`${q.rev}|${q.state}|${left}|${x.parcels.map((p: Row) => p.state).join()}`} place={placeName(q.location)} />
       <QuoteLeaves id={q.id} state={q.state} rev={q.rev} />
       {x.parcels.length > 0 && <Section title={t('tr.parcels')}><Parcels rows={x.parcels} places={locations} after={d.reload} /></Section>}</Split>
     </Page> }}</Ready>
