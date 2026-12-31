@@ -14,6 +14,9 @@ import { KEEP as FIXED } from './commands/faults.ts'
 import { KEEP } from './commands/found.ts'
 import { monday, works } from './commands/roster.ts'
 import { HOUR, doors } from './commands/footfall.ts'
+import { SLIP, askers, choosers } from './commands/wishes.ts'
+/** How far back the count of a wish goes. */
+const WISHED = 90 * DAY
 
 type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 const all: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -145,6 +148,16 @@ export const storeViews: Record<string, View> = {
       leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last,f.at,(SELECT count(*) FROM roster r WHERE r.staff=f.staff AND r.day>=f.first AND r.day<=f.last) planned FROM day_off f INDEXED BY day_off_open JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.state='pending' AND f.staff<>?3 AND ${works('f.staff', '?2')} ORDER BY f.first,f.at LIMIT 100`, c.entity, on.id, c.actor.staff) : [],
       leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last FROM day_off f INDEXED BY day_off_last JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.last>=?3 AND f.first<=?4 AND f.state='approved' AND ${works('f.staff', '?2')} ORDER BY s.name,f.id`, c.entity, on.id, first, last) : []])
     return { at: on.id, day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, off, people, asks, away }
+  } },
+  /** What customers asked for in vain, most asked first, counted over 90 days in every store of the company. Only whoever chooses the range sees in which stores. A person who works in no store can read it and count nothing. */
+  wishes: { roles: [...askers, 'buyer'], async run(c, p) {
+    const at = within(c, askers, 'id'), choosing = c.wide(...choosers), places = c.has(...askers) ? await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND kind='store' AND ${at.sql} ORDER BY name,id`, c.entity, at.arg) : [], on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    const [all, asks, mine] = await Promise.all([
+      c.db.all('SELECT w.id,w.thing,w.at,w.answer,w.said,w.answered_at,s.name answered_by FROM wish w LEFT JOIN staff s ON s.id=w.answered_by WHERE w.entity=?', c.entity),
+      c.db.all('SELECT a.wish,l.name,count(*) n,max(a.at) last FROM wish_ask a INDEXED BY wish_ask_at JOIN location l ON l.id=a.location AND l.entity=a.entity WHERE a.entity=? AND a.at>? GROUP BY a.wish,a.location ORDER BY n DESC,l.name', c.entity, c.now - WISHED),
+      c.db.all('SELECT DISTINCT wish FROM wish_ask INDEXED BY wish_ask_at WHERE entity=? AND at>? AND staff=?', c.entity, c.now - SLIP, c.actor.staff)])
+    const by = new Map<string, Row[]>(); for (const a of asks) by.set(a.wish, [...by.get(a.wish) ?? [], a]); const slip = new Set(mine.map(m => m.wish))
+    return { at: on?.id, choosing, places, items: all.map((w): Row => { const of = by.get(w.id) ?? []; return { ...w, n: of.reduce((s, a) => s + a.n, 0), last: Math.max(0, ...of.map(a => a.last)) || null, back: slip.has(w.id), ...(choosing ? { stores: of.map(({ name, n }) => ({ name, n })) } : {}) } }).sort((a, b) => b.n - a.n || (b.last ?? 0) - (a.last ?? 0) || (a.thing < b.thing ? -1 : 1)) }
   } },
   /** Visitors of one store today, and for those who lead it how many bought in the last four weeks. Receipts count only in hours in which visitors were counted, so a morning without a count does not make the share look better. */
   footfall: { roles: doors, async run(c, p) {
