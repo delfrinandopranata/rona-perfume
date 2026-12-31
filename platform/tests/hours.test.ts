@@ -33,3 +33,8 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: a store says when it is open`
 test('a manager sets the hours of their own store only', async () => {
   const w = t.w.ID; w.who.apart = await staff(t.env, w.entity, 'id.apart', [['manager', w.second!]], t.now); await refuses(t.do('ID', 'apart', 'hours.week', { location: w.store, week: all('10:00-22:00') }), 'LOCATION'); await refuses(t.view('ID', 'apart', 'hours', { at: w.store }), 'LOCATION'); await t.do('ID', 'apart', 'hours.week', { location: w.second, week: all('09:00-24:00') })
 })
+for (const m of ['ID', 'MY'] as const) test(`${m}: a store says where it is`, async () => {
+  const w = t.w[m], put = (input: Row, who = 'manager') => t.do(m, who, 'hours.place', { location: w.store, ...input }), sold = async () => ((await catalogue(t.env, m, t.now)).stores as Row[]).find(s => s.id === w.store)!.place
+  assert.equal(await sold(), undefined); await put({ street: 'Jalan Contoh 1', near: 'Level 2', phone: '+62 21-123 4567' }); assert.deepEqual(await sold(), { street: 'Jalan Contoh 1', near: 'Level 2', phone: '+62 21-123 4567' }); await put({ street: 'Jalan Contoh 2' }); assert.deepEqual(await sold(), { street: 'Jalan Contoh 2', near: null, phone: null }); assert.equal((await t.view(m, 'cashier', 'hours', { at: w.store })).place.street, 'Jalan Contoh 2')
+  for (const phone of ['12345', 'call us', '+62 21 x', '-- -- --']) await refuses(put({ street: 'x', phone }), 'PLACE_PHONE'); await refuses(put({ street: 'x', near: 'Our scent heals' }), 'CLAIM_REFUSED'); await refuses(put({ street: ' ' }), 'INPUT'); await refuses(put({ street: 'x' }, 'cashier'), 'FORBIDDEN'); await refuses(t.do(m, 'owner', 'hours.place', { location: t.w[m === 'ID' ? 'MY' : 'ID'].store, street: 'x' }), 'LOCATION')
+})
