@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- A personal label that is still a draft stands on the start page of the store, as late once everything else of the order is ready. Packers are no longer sent to an order that waits for its label.
 - An order can't be packed or handed over while its personal label is not printed. It goes on once the label is printed or put away, also when many orders are packed at once.
 - A sample keeps the store that gave it away. A store sees only its own samples in the history, whoever looks after several sees which one, and a recall names it.
 
