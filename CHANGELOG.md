@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Whoever sent a request for a second person can take it back under Approvals while nobody has answered it. The same thing can't be asked for twice while the first request waits, so nobody can agree to it twice.
 - A guest who books a store visit can name up to three scents they want to smell, also straight from the page of a scent, and change them until the visit begins. The adviser sees them on the schedule, with those that have no tester in that store.
 - Profit by month opens one month on one page, to print: its result beside the month before and the same month a year ago, the money and stock at its end, where customers bought, and which products sold most or fell most.
 - Staff: each store keeps the numbers it calls for help, such as a technician or the building's guard. The whole team can call them with one tap.
