@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { money } from '../lib/format.ts'
+import { money, num } from '../lib/format.ts'
 import { Link } from '../lib/router.tsx'
 import { Button, cn } from '../ui/index.tsx'
 import { useShop } from './context.tsx'
@@ -25,6 +25,7 @@ export function ScentTile({ scent, item, eager, note, heading = 'h2' }: { scent:
     <Vial scent={scent} lang={route.lang} />
     <div className="mt-auto grid gap-2">
       <p className="text-sm text-soft">{scent.house}, {s(`fam_${scent.family}`).toLowerCase()}, {s(`int_${strength(scent.intensity)}`).toLowerCase()}</p>
+      {scent.rated && <p data-rated className="text-sm">{s('reviews_sum', { x: num(scent.rated.average), n: scent.rated.n })}</p>}
       <p className="flex flex-wrap items-baseline justify-between gap-x-3"><span>{kindName(main)}</span><b className="text-xl tabular-nums">{money(main.price, currency)}</b></p>
       <p className="flex min-h-[1lh] flex-wrap max-sm:empty:hidden items-baseline justify-between gap-x-3 text-sm text-soft">{vial && vial !== main && <><span>{kindName(vial)}</span><span className="tabular-nums">{money(vial.price, currency)}</span></>}</p>
       <Stock item={main} /><div className="flex flex-wrap gap-2"><AddButton item={main} className="flex-auto" />{!isSet(scent) && <Button look="plain" aria-pressed={on} aria-label={`${s(on ? 'shortlist_on' : 'nav_compare')}: ${scent.name}`} onClick={() => toggle(scent.slug)}>{s(on ? 'shortlist_on' : 'nav_compare')}</Button>}</div>
