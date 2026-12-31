@@ -1,6 +1,6 @@
 // How the team does a job, step by step. An owner or manager writes it, and everybody who works there reads it.
 import { id, int, need, newId, opt, s } from '../core.ts'
-import { define } from '../bus.ts'
+import { define, roles } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { leads } from './chores.ts'
 
@@ -21,5 +21,10 @@ define({
     await find(c, i.id); c.guard('GUIDE_CHANGED', 'EXISTS(SELECT 1 FROM guide WHERE id=? AND rev=?)', i.id, i.rev)
     c.add('UPDATE guide SET title=?,steps=?,rev=rev+1,staff=?,at=? WHERE id=?', i.title, tidy(i.steps), c.actor.staff, c.now, i.id)
   } },
-  'guide.drop': { roles: leads, input: { id }, async run(c, i) { await find(c, i.id); c.guard('GUIDE_GONE', 'EXISTS(SELECT 1 FROM guide WHERE id=?)', i.id).add('DELETE FROM guide WHERE id=?', i.id) } }
+  'guide.drop': { roles: leads, input: { id }, async run(c, i) { await find(c, i.id); c.guard('GUIDE_GONE', 'EXISTS(SELECT 1 FROM guide WHERE id=?)', i.id).add('DELETE FROM guide_known WHERE guide=?', i.id).add('DELETE FROM guide WHERE id=?', i.id) } },
+  /** Everybody says it for themselves, about the version they had open. A later change asks them to look again. */
+  'guide.know': { roles, input: { id, rev: int(1) }, async run(c, i) {
+    const x = await c.db.must('GUIDE_GONE', 'SELECT location FROM guide WHERE id=? AND entity=?', i.id, c.entity); if (x.location) c.at(x.location, ...roles); c.object = i.id
+    c.guard('GUIDE_CHANGED', 'EXISTS(SELECT 1 FROM guide WHERE id=? AND rev=?)', i.id, i.rev).add('INSERT INTO guide_known(guide,staff,rev,at) VALUES(?,?,?,?) ON CONFLICT(guide,staff) DO UPDATE SET rev=excluded.rev,at=excluded.at', i.id, c.actor.staff, i.rev, c.now)
+  } }
 })
