@@ -27,6 +27,7 @@ import { payCost } from './pay-cost.ts'
 import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
+import { monthPage } from './month-page.ts'
 import { quoteFate } from './quote-fate.ts'
 import { quoteLeaves } from './quote-leaves.ts'
 import { quoteStock } from './quote-stock.ts'
@@ -373,6 +374,8 @@ export const office: Record<string, View> = {
   reaction: { roles: ['safety'], run: reaction },
   /** What each month left over, from the books. */
   profit: { wide: true, roles: ['finance', 'owner'], run: profit },
+  /** One month on one page, to print. */
+  monthpage: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPage(c, p, tradeSales) },
   /** Goods that nobody has counted for a while, in the places this person reads. A counter does not see this list, because counts stay blind. */
   uncounted: { roles: counters, run: (c, p) => uncounted(c, p, within(c, counters, 'n.id')) },
   /** What became of the discovery sets: a bottle, an open credit or nothing. */
