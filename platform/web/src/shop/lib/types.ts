@@ -13,6 +13,7 @@ export interface Item {
   id: string; code: string; kind: Kind; ml: number; edition: string; name: string; slug: string; family: Family; concentration: string
   intensity: number; brightness: number; warmth: number; perfumer: string; occasion: string; house: string; own: boolean
   price: number; stock: { store: string; level: Level }[]; copy: NoteCopy[]; claims: Text[]; media: { path: string; alt: Text } | null
+  /** What buyers gave the perfume, from the reviews that show. Absent without any. */ rated?: { average: number; n: number }
 }
 /** Days are "2026-12-28". Without `sku` it is about everything in the shop. The notes are one sentence in each of the three languages. */
 export interface Season { event: string; sku: string | null; cutoff: string; promise: string; notes: string[] }

@@ -190,6 +190,19 @@ for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1
   await rig.db.batch([rig.db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) SELECT id||'x',entity,kind,subject,state,rev,live_rev,json_set(data,'$.rating',2,'$.text','Too quiet for me.'),expires,editor,reviewer,updated FROM doc WHERE id=?", d.id)]); await page.reload(); const spread = page.locator('[data-spread] li'); await spread.first().waitFor(); const gave = (await spread.allTextContents()).map(x => Number(x.at(-1))), low = gave[3]!; assert(low > 0); assert.deepEqual([gave[0], gave[2], gave[4]], [0, 0, 0]); assert([low, low + 1].includes(gave[1]!), 'both Malaysian runs may write here, and the other one can be between its two reviews'); await page.locator('[data-spread]').scrollIntoViewIfNeeded(); await sound(page, at('product-spread'))
   assert.deepEqual(wrong, []); await ctx.close()
 })
+for (const [code, l, width] of [['id/id', 0, 390], ['my/ms', 1, 320], ['my/en', 2, 1440]] as const) test(`ratings stand in the collection and the comparison, and the list sorts by them: ${code} at ${width}`, { skip }, async () => {
+  const { ctx, page, wrong } = await visit(width), s = say(l), at = (k: string) => `${code}-${k}@${width}`, gave: Record<string, { average: number; n: number }> = { sela: { average: 4.3, n: 128 }, bara: { average: 4.8, n: 9 } }; let on = false
+  await page.route('**/shop/catalogue*', async q => { const r = await q.fetch(), c: any = await r.json(); for (const i of c.items) { delete i.rated; if (on && gave[i.slug]) i.rated = gave[i.slug] } await q.fulfill({ response: r, json: c }) })
+  // Without a review there is nothing to sort by.
+  await page.goto(`${x.base}/${code}/collection`); await ready(page); await page.locator('[data-scent]').first().waitFor(); assert.equal(await page.locator('[data-rated]').count(), 0); assert.equal(await page.locator('option[value=rated]').count(), 0)
+  on = true; await page.goto(`${x.base}/${code}/collection`); await ready(page); await page.locator('[data-scent=sela] [data-rated]').waitFor(); assert.equal(await page.locator('[data-rated]').count(), 2)
+  const text = (n: string, k: string) => s('reviews_sum', { x: l === 0 ? k.replace('.', ',') : k, n }); assert.equal(await page.locator('[data-scent=sela] [data-rated]').textContent(), text('128', '4.3'))
+  if (width < 768) await page.getByRole('button', { name: s('filters') }).click(); await page.getByLabel(s('sort'), { exact: true }).selectOption('rated'); await until(page, "document.querySelector('[data-scent]').dataset.scent === 'bara'"); assert.equal(await page.locator('[data-scent]').nth(1).getAttribute('data-scent'), 'sela'); assert.equal(new URL(page.url()).searchParams.get('sort'), 'rated')
+  await page.locator('[data-scent=bara]').scrollIntoViewIfNeeded(); await sound(page, at('rated-list'))
+  for (const n of ['bara', 'pagi']) await page.locator(`[data-scent=${n}]`).getByRole('button', { name: s('nav_compare') }).click()
+  await page.goto(`${x.base}/${code}/compare`); const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: s('reviews'), exact: true }) }); await row.waitFor(); assert.deepEqual((await row.getByRole('cell').allTextContents()).sort(), [text('9', '4.8'), s('unrated')].sort()); await row.scrollIntoViewIfNeeded(); await sound(page, at('rated-compare'))
+  assert.deepEqual(wrong, []); await ctx.close()
+})
 for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 390], ['MY', 'my/en', 2, 1440]] as const) test(`all reviews of a perfume can be read, and one rating at a time: ${code} at ${width}`, { skip }, async () => {
   const { ctx, page, wrong } = await visit(width), s = say(l), e = x.rig.w[m].entity, scent = (await x.rig.db.one("SELECT id FROM scent WHERE entity=? AND slug='sela'", e))!.id, at = (k: string) => `${code}-${k}@${width}`
   await x.rig.db.batch(Array.from({ length: 27 }, (_, i) => x.rig.db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'review',?,'approved',1,1,?,NULL,'customer',NULL,?) ON CONFLICT DO NOTHING", `rv_many_${m}_${i}`, e, scent, JSON.stringify({ rating: i < 3 ? 2 : 5, text: `Example review ${i}.`, lang: 2, order: 'o' }), 1000000000000 + i * 86400000)))
@@ -537,7 +550,10 @@ test('the finder, filters and dialogs work from the keyboard, and losing the net
 })
 })
 for (const [l, where, width] of [[0, 'id/id', 390], [1, 'my/ms', 390], [2, 'id/en', 768], [2, 'id/en', 1024], [1, 'my/ms', 1280], [0, 'id/id', 1280]] as const) test(`the collection by occasion, ${where} at ${width}`, { skip }, async () => {
-  const { ctx, page, wrong } = await visit(width), s = say(l); await page.goto(`${x.base}/${where}/collection`); await ready(page); const found = page.locator('main p[role=status]').first(), all = await found.innerText()
+  const { ctx, page, wrong } = await visit(width), s = say(l)
+  // With a review there is one more way to sort, and it has to fit too.
+  await page.route('**/shop/catalogue*', async q => { const r = await q.fetch(), c: any = await r.json(); c.items[0].rated = { average: 4.5, n: 2 }; await q.fulfill({ response: r, json: c }) })
+  await page.goto(`${x.base}/${where}/collection`); await ready(page); await page.locator('option[value=rated]').waitFor({ state: 'attached' }); const found = page.locator('main p[role=status]').first(), all = await found.innerText()
   if (width < 768) await page.getByRole('button', { name: s('filters') }).click()
   // A brand can have a name of any length. Every other choice is read in full.
   await page.getByLabel(s('occasion'), { exact: true }).selectOption({ label: s('occ_evening') }); await page.waitForURL('**/collection?occasion=evening'); const off = page.getByRole('button', { name: s('drop', { x: s('occ_evening') }) }); await off.waitFor()

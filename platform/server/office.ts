@@ -16,6 +16,7 @@ import { fresh } from './fresh.ts'
 import { stores } from './stores.ts'
 import { cover } from './cover.ts'
 import { earns } from './earns.ts'
+import { restock } from './restock.ts'
 import { uncounted } from './uncounted.ts'
 import { unpaid } from './unpaid.ts'
 import { kept } from './kept.ts'
@@ -363,6 +364,8 @@ export const office: Record<string, View> = {
   uncounted: { roles: counters, run: (c, p) => uncounted(c, p, within(c, counters, 'n.id')) },
   /** What became of the discovery sets: a bottle, an open credit or nothing. */
   sets: { wide: true, roles: ['manager', 'buyer', 'studio', 'finance', 'owner'], run: sets },
+  /** What buying the reorder list would cost, by supplier. */
+  restock: { wide: true, roles: ['finance', 'owner'], run: restock },
   /** What has to be paid in the next eight weeks, against the money in the bank. */
   cash: { wide: true, roles: ['finance', 'owner'], run: cash },
   /** What each trade customer bought, and who buys less than before. */
