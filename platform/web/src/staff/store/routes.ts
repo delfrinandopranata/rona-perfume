@@ -10,6 +10,7 @@ export const routes: Route[] = [
   { path: '/staff/dispatch', nav: { group: 'sell', label: 'nav.dispatch', order: 30 }, roles: ['warehouse', 'manager', 'cashier', 'adviser'], load: () => import('./Dispatch.tsx') },
   { path: '/staff/checklist', nav: { group: 'sell', label: 'nav.checklist', order: 40 }, roles: ['owner', 'manager', 'cashier', 'adviser', 'warehouse'], load: () => import('./Checklist.tsx') },
   { path: '/staff/visitors', nav: { group: 'sell', label: 'nav.visitors', order: 50 }, roles: ['owner', 'manager', 'cashier', 'adviser'], load: () => import('./Visitors.tsx') },
+  { path: '/staff/roster', nav: { group: 'sell', label: 'nav.roster', order: 45 }, roles: ['owner', 'manager', 'cashier', 'adviser', 'warehouse'], load: () => import('./Roster.tsx') },
   { path: '/staff/payments', nav: { group: 'finance', label: 'nav.payments', order: 10 }, roles: ['finance', 'owner', 'manager'], load: () => import('./Payments.tsx') },
   { path: '/staff/shifts', nav: { group: 'finance', label: 'nav.shifts', order: 20 }, roles: ['manager', 'finance', 'owner'], load: () => import('./Shifts.tsx') },
   { path: '/staff/shifts/:id', roles: ['manager', 'finance', 'owner'], load: () => import('./Slip.tsx') }
