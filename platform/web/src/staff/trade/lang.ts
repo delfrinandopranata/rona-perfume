@@ -120,6 +120,7 @@ export const words: Pack = {
   'tz.day': ['Hari pengiriman', 'Hari penghantaran', 'Day of delivery'],
   'tz.day.row': ['{day}: {n} unit', '{day}: {n} unit', '{day}: {n} units'],
   'tz.none': ['Belum ada barang yang dikirim.', 'Belum ada barang yang dihantar.', 'Nothing has been sent yet.'],
+  'tz.old': ['{n} unit dikirim sudah lama. Harinya ada di arsip dan tidak bisa dicetak lagi.', '{n} unit dihantar sudah lama. Harinya ada dalam arkib dan tidak dapat dicetak lagi.', '{n} units left long ago. Their days are in the archive and can no longer be printed.'],
   'tz.goods': ['Barang yang dikirim', 'Barang yang dihantar', 'Goods sent'],
   'tz.progress': ['Seluruh pesanan', 'Keseluruhan pesanan', 'The whole order'],
   'tz.progress.what': ['Keadaan pada saat dicetak.', 'Keadaan semasa dicetak.', 'As it stands at the time of printing.'],
