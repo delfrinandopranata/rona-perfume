@@ -4,6 +4,8 @@ import { useKept } from './router.tsx'
 
 export type Row = Record<string, any>
 export class ApiError extends Error { code: string; status: number; detail: Row; constructor(code: string, status = 0, detail: Row = {}) { super(code); this.code = code; this.status = status; this.detail = detail } }
+/** Sounds in the window when a change now waits for a second person, so a page that lists such changes reads them again. */
+export const ASKED = 'rona:asked'
 /** Set by the staff shell. `signIn` resolves true once the same person has signed in again. `stepUp` resolves true once a fresh authenticator code was accepted. `changed` runs after a saved command. */
 export const hooks = { /** The staff shell turns this on: a screen that got no answer asks again by itself. */ again: false, stepUp: async () => false as boolean, signIn: async () => false as boolean, changed: () => {} }
 /** Whose page this is, by staff id. Another person may have signed in on this device in a second tab: the server then refuses what this page asks, instead of doing it in their name. `staff/me` alone asks who is signed in now. */
@@ -33,7 +35,7 @@ export const staff = {
   view: (name: string, q?: Record<string, string | number | undefined>) => held(() => get('staff/' + name, q)),
   /** Run a command. A retry of the same intent must pass the same key. `{ pending }` means another person has to approve. */
   async do(op: string, input: Row = {}, key = newKey()): Promise<Row> {
-    const send = async () => { const r = await held(() => post('staff/do/' + op, input, { 'idempotency-key': key })); hooks.changed(); return r }
+    const send = async () => { const r = await held(() => post('staff/do/' + op, input, { 'idempotency-key': key })); hooks.changed(); if (r?.pending) dispatchEvent(new Event(ASKED)); return r }
     try { return await send() } catch (e) { if (e instanceof ApiError && e.code === 'STEP_UP' && await hooks.stepUp()) return send(); throw e }
   }
 }

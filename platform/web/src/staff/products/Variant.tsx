@@ -10,6 +10,7 @@ import { Badge, Facts, Field, Notice, Page, Ready, Section, Select, State, Table
 import { Known } from '../../ui/form.tsx'
 import { skuShapes, toSku } from './Fragrances.tsx'
 import { Records } from '../core/Records.tsx'
+import { Asking } from '../core/Asking.tsx'
 import { useMe } from '../me.ts'
 import type { Me } from '../me.ts'
 import { Act, Parts, Row2, To, channel, channelIds, channelPicks, dayOf, group, list, one, partOf, ref, skuName, text, timeOf, useChoices, whole, why } from '../parts/index.tsx'
@@ -18,6 +19,7 @@ export { channel, channelIds, channelPicks }
 export default function Variant({ params }: { params: Params }) {
   useLang(); const me = useMe(), part = partOf(useUrl()), [where, setWhere] = useState('web'), d = useView('sku', { id: params.id, channel: where }), pick = useChoices(), base = '/staff/variants/' + params.id, dossier = 'dossier.' + me.market, reads = (k: string) => me.kinds.some(x => x.kind === k)
   return <Ready of={d}>{x => { const dup = (x.aliases as Row[]).filter(a => a.state === 'review'); return <Page title={skuName(x)} lead={<>{x.house} · {x.code} · <To href={'/staff/fragrances/' + x.scent}>{x.name}</To></>} action={<Row2><Act op="switch.set" label={t('sku.hold')} look="danger" shapes={{ channel: ref(true), reason: text(), review_day: dayOf(true) }} picks={{ channel: channelPicks(me.market) }} fixed={{ scope: 'sku', target: x.id, state: 'held' }} warn={t('sku.hold.what')} done={d.reload} /><Act op="switch.set" label={t('sku.open')} shapes={{ channel: ref(true), reason: text(), evidence: text(200, true) }} picks={{ channel: channelPicks(me.market) }} fixed={{ scope: 'sku', target: x.id, state: 'open' }} about={t('sku.open.what')} done={d.reload} /></Row2>}>
+    <Asking of={x.id} />
     <Parts base={base} on={part} label={x.code} items={[{ id: '', label: t('sku.sale') }, { id: 'prices', label: t('nav.prices') }, { id: 'codes', label: t('sku.codes'), n: dup.length }, ...(x.kind === 'kit' ? [{ id: 'recipe', label: t('sku.recipe') }] : []), ...(reads(dossier) ? [{ id: 'dossier', label: t('kind.' + dossier) }] : []), ...(reads('bom') && x.house_kind === 'own' ? [{ id: 'bom', label: t('kind.bom') }] : [])]} />
     {part === '' && <><Field label={t('sku.where')} className="max-w-xs"><Select value={where} onChange={e => setWhere(e.target.value)}>{channelIds(me.market).map(c => <option key={c} value={c}>{channel(c)}</option>)}</Select></Field>
       {x.blockers.length ? <Notice tone="bad" title={t('sku.blocked', { where: channel(where) })}><ul className="list-disc pl-5">{(x.blockers as string[]).map(b => <li key={b}>{t('block.' + b, { tax: x.tax_class })}</li>)}</ul></Notice> : <Notice tone="good">{t('sku.ok', { where: channel(where) })}</Notice>}
