@@ -69,7 +69,7 @@ export async function build(env: Env, m: string, now: number) {
     db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.tax_class,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
     pricesFor(db, e.id, ok),
     shelves(db, e.id),
-    db.all("SELECT id,name,tz FROM location WHERE entity=? AND kind='store' AND state='active' ORDER BY name", e.id),
+    db.all("SELECT l.id,l.name,l.tz,p.street,p.near,p.phone FROM location l LEFT JOIN store_place p ON p.entity=l.entity AND p.location=l.id WHERE l.entity=? AND l.kind='store' AND l.state='active' ORDER BY l.name", e.id),
     db.all('SELECT t.* FROM scent_copy t WHERE t.scent IN (SELECT scent FROM sku WHERE id IN (SELECT value FROM json_each(?)))', js),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web')) ORDER BY updated DESC", e.id, now, e.market),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='claim' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3)", e.id, now, e.market),
@@ -99,7 +99,7 @@ export async function build(env: Env, m: string, now: number) {
   // What a customer may know of a gift season. Its picture, packing capacity and fallback stay with staff, and so does a plan for a product that is not sold yet.
   const gifts = seasons.map(x => JSON.parse(x.data) as Row).filter(j => (!j.sku || listed.has(j.sku)) && !claimProblem(j.event)).map(j => ({ event: j.event, sku: j.sku ?? null, cutoff: j.cutoff, promise: j.promise, notes: promises(j).map(x => claimProblem(x) ? '' : x) }))
   return { built, entity: e.id as string, page: {
-    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !paused && !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores: stores.map(x => { const today = localDay(x.tz, now), h = hoursOf(open.filter(o => o.location === x.id), today), soon = localDay(x.tz, now + 28 * DAY); return h ? { ...x, hours: { week: h.week, days: h.days.filter(d => d.day <= soon) } } : x }),
+    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !paused && !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores: stores.map(({ street, near, phone, ...l }): Row => { const x: Row = street ? { ...l, place: { street, near, phone } } : l, today = localDay(x.tz, now), h = hoursOf(open.filter(o => o.location === x.id), today), soon = localDay(x.tz, now + 28 * DAY); return h ? { ...x, hours: { week: h.week, days: h.days.filter(d => d.day <= soon) } } : x }),
     // Checkout shows these before the first price. The quote decides what the bag may really use.
     lanes: lanes.map(l => ({ ...laneCard(l), max_ml: l.max_ml, max_units: l.max_units })),
     items: shown, seasons: gifts

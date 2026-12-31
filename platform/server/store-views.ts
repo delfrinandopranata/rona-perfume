@@ -141,7 +141,7 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [] }
     const lead = c.places(...leads), today = localDay(on.tz, c.now)
-    return { at: on.id, day: today, store: on.kind === 'store', leading: lead === null || lead.includes(on.id), places: places.map(({ id, name }) => ({ id, name })), hours: hoursOf(await c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id), today) }
+    return { at: on.id, day: today, store: on.kind === 'store', leading: lead === null || lead.includes(on.id), places: places.map(({ id, name }) => ({ id, name })), hours: hoursOf(await c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id), today), place: await c.db.one('SELECT street,near,phone FROM store_place WHERE entity=? AND location=?', c.entity, on.id) }
   } },
   /** Who works in one store in one week, and when this person works next in any store. Those who lead the store also get the people they can plan, who asks for days off and who is away. Days off are nobody else's business. */
   roster: { roles: crew, async run(c, p) {
