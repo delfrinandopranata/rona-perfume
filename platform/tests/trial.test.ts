@@ -20,6 +20,6 @@ test('R007 the trial of a request that works changes no table, and the same key 
   await t.do('ID', 'safety', 'approval.decide', { id: a.pending, accept: true, reason: 'Seen' }); assert.equal(await t.qty(lot, 'recall'), n - 1)
 })
 test('R007 what changes between the question and the answer still stops the second person', async () => {
-  const w = t.w.ID, lot = w.lot.S01!; await t.do('ID', 'safety', 'recall.open', { lot, reason: 'Leak' }); const n = (await t.db.one("SELECT qty FROM stock WHERE lot=? AND location=? AND bucket='recall'", lot, w.store))!.qty, all = () => t.do('ID', 'warehouse', 'stock.move', { lot, location: w.store, from: 'recall', to: 'disposed', qty: n, reason: 'Destroyed' })
-  const a = await all(), b = await all(); await t.do('ID', 'safety', 'approval.decide', { id: a.pending, accept: true, reason: 'Seen' }); await refuses(t.do('ID', 'safety', 'approval.decide', { id: b.pending, accept: true, reason: 'Seen' }), 'STOCK')
+  const w = t.w.ID, lot = w.lot.S01!; await t.do('ID', 'safety', 'recall.open', { lot, reason: 'Leak' }); const n = (await t.db.one("SELECT qty FROM stock WHERE lot=? AND location=? AND bucket='recall'", lot, w.store))!.qty, all = (qty = n) => t.do('ID', 'warehouse', 'stock.move', { lot, location: w.store, from: 'recall', to: 'disposed', qty, reason: 'Destroyed' })
+  const a = await all(), b = await all(1); await t.do('ID', 'safety', 'approval.decide', { id: a.pending, accept: true, reason: 'Seen' }); await refuses(t.do('ID', 'safety', 'approval.decide', { id: b.pending, accept: true, reason: 'Seen' }), 'STOCK')
 })
