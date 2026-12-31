@@ -4,6 +4,7 @@ import { DAY, dayIn } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
+import { workplace } from './commands/roster.ts'
 
 export interface Task { id: string; n: number; /** How many of them are past their time. */ late: number; /** When the oldest one began. */ since: number | null; /** When the newest order to pack came in, so a store can be told. */ newest?: number; href: string; kind?: string }
 interface Job {
@@ -90,6 +91,7 @@ export const jobs: Job[] = [
   { id: 'tester', href: '/staff/discovery?part=testers', who: ['manager', 'adviser'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND (x.check_at<?2 OR (SELECT state FROM lot l WHERE l.id=x.lot)<>'released')", late: '1' },
   // Something broken waits for a manager until its repair is arranged, and again once the agreed day has passed.
   { id: 'fault', href: '/staff/checklist?part=faults', who: ['manager', 'owner'], place: 'x.location', from: 'fault x INDEXED BY fault_open WHERE x.entity=?1 AND x.fixed_at IS NULL AND (x.repair IS NULL OR x.ready<?6)', late: 'x.stops=1 OR x.ready<?6', since: 'x.at' },
+  { id: 'dayoff', href: '/staff/roster', who: ['manager', 'owner'], place: workplace('x.staff', '?7'), from: "day_off x INDEXED BY day_off_open WHERE x.entity=?1 AND x.state='pending' AND x.staff<>?4", late: "x.first<=date(?6,'+7 days')", since: 'x.at' },
   { id: 'supplies', href: '/staff/checklist?part=supplies', who: ['manager', 'owner'], place: 'x.location', from: "store_supply x INDEXED BY store_supply_short WHERE x.entity=?1 AND x.level<>'enough' AND x.ordered_at IS NULL", late: "x.level='out'", since: 'x.at' },
   { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND NOT ${handled('?3')}`, since: 's.closed' },
   { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },
