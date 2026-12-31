@@ -27,14 +27,14 @@ export interface Quote {
 }
 export type ContactKind = 'email' | 'whatsapp' | 'sms'
 export interface Credit { value: number; state: 'granted' | 'redeemed' | 'void' | 'expired'; expires: number; code: string | null }
-export interface Review { state: 'review' | 'approved' | 'rejected' | 'retired'; rating: number; text: string; /** What the store wrote under it. */ answer?: string }
+export interface Review { state: 'review' | 'approved' | 'rejected' | 'retired'; rating: number; text: string; /** What the store wrote under it, and when that was approved. */ answer?: string; answered?: number }
 export interface Reviews { /** Common questions with their answers, each in the three languages. */ common: { question: string[]; answer: string[] }[]; count: number; average: number | null; spread: number[]; items: { rating: number; text: string; lang: Lang; at: number; answer?: string }[] }
 export interface Slot { id: string; service: 'consultation' | 'refill'; starts: number; langs: string; store: string; tz: string; free: number }
 export interface Visit { state: 'confirmed' | 'cancelled' | 'attended'; service: Slot['service']; starts: number; store: string; tz: string; market: Market }
 /** A question from the page of a perfume. */
 export interface Question { state: 'open' | 'working' | 'waiting' | 'closed'; note: string; answer: string; answered: number | null }
 /** `day` is when it was paid back. While it is on its way there is none. */
-export interface Refund { amount: number; day: string | null }
+export interface Refund { amount: number; day: string | null; /** When it was asked for. The device remembers it as told by this. */ at: number }
 export interface Order {
   sets: string[][]; gift: { recipient: string; wrap: boolean } | null; gift_code: string | null; gift_address: 'waiting' | 'given' | null; movable: boolean
   number: string; market: Market; seller: string; store: string; state: 'open' | 'held' | 'cancelled' | 'expired' | 'done'

@@ -46,14 +46,14 @@ async function shopPage(env: Env, m: string, now: number) {
   const db = new Db(env.DB), kept = await db.one("SELECT entity,body,at,built FROM shop_page WHERE market=? AND body<>'' AND at BETWEEN ? AND ?", m, now - 3600000, now)
   const say = (body: string, open: boolean) => `{"checkout":${open},` + body.slice(1)
   const open = async (entity: string) => !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, entity))
-  if (kept && kept.at >= now - 600000) return say(kept.body, await open(kept.entity))
+  const was = kept?.built ? JSON.parse(kept.built) as pub.Built : null; if (kept && kept.at >= now - 600000) return say(kept.body, !was?.paused && await open(kept.entity))
   const shut = await pub.closed(env, m, now); if (shut) return JSON.stringify(shut)
   // An older version of the Worker keeps a list without saying how it was made. Its time then does not match.
-  const was = kept?.built ? JSON.parse(kept.built) as pub.Built : null, next = was?.at === kept?.at && was ? await pub.restock(env, kept!.entity, kept!.body, was, now) : null
+  const next = was?.at === kept?.at && was ? await pub.restock(env, kept!.entity, kept!.body, was, now) : null
   const made = next ? { ...next, entity: kept!.entity as string } : await pub.build(env, m, now), { checkout, ...page } = made.page, body = JSON.stringify(page)
   // A change made while this was being read has marked the copy with a later time, and then this one is not kept.
   if (new TextEncoder().encode(body).length < 1900000) await db.batch([db.q('INSERT INTO shop_page(market,entity,at,body,built) VALUES(?,?,?,?,?) ON CONFLICT(market) DO UPDATE SET entity=excluded.entity,at=excluded.at,body=excluded.body,built=excluded.built WHERE excluded.at>shop_page.at', m, made.entity, now, body, JSON.stringify(made.built))])
-  return say(body, checkout ?? await open(made.entity))
+  return say(body, checkout ?? (!made.built.paused && await open(made.entity)))
 }
 /** Commands that change what the shop lists. After one of them the next visitor gets a new copy. */
 const relists = /^(price|doc|sku|scent|house|recipe|switch|recall|lot|location|setting|allocation|approval|entity|shop|onboard)\./

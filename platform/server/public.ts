@@ -47,7 +47,7 @@ const levels = (units: Row[]) => units.map(x => ({ store: x.location, level: x.q
 const outward = async (db: Db, entity: string, now: number) => (await db.all("SELECT id,data FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' ORDER BY id", entity, now)).map(x => ({ id: x.id, ...JSON.parse(x.data) })).filter(l => l.accepted)
 const laneCard = (l: Row) => ({ id: l.id, carrier: l.carrier, service: l.service, fee: l.fee, days: l.promise_days })
 /** How a kept product list was made: read in full at `full`, right until `until` apart from stock, and with every stock movement up to `seq`. `at` is the time of the list it belongs to. */
-export interface Built { at: number; full: number; until: number; seq: number }
+export interface Built { at: number; full: number; until: number; seq: number; /** Tax stops the whole range, so nothing can be ordered. */ paused?: boolean }
 /** One hour, or less when a price, an approval, a batch date or a planned stop takes effect sooner. */
 const FULL = 3600000, MOVES = 1000
 export async function catalogue(env: Env, m: string, now: number) { return (await build(env, m, now)).page }
@@ -64,8 +64,8 @@ export async function restock(env: Env, entity: string, body: string, was: Built
 export async function build(env: Env, m: string, now: number) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market')), seq = (await db.one('SELECT max(seq) n FROM movement'))!.n as number ?? 0
   const ok = (await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id as string), js = JSON.stringify(ok)
-  const [items, prices, { units, ends }, stores, copy, media, claims, lanes, planned, seasons] = await Promise.all([
-    db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
+  const [items, prices, { units, ends }, stores, copy, media, claims, lanes, planned, seasons, taxes] = await Promise.all([
+    db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.tax_class,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
     pricesFor(db, e.id, ok),
     shelves(db, e.id),
     db.all("SELECT id,name,tz FROM location WHERE entity=? AND kind='store' AND state='active' ORDER BY name", e.id),
@@ -74,10 +74,13 @@ export async function build(env: Env, m: string, now: number) {
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='claim' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3)", e.id, now, e.market),
     outward(db, e.id, now),
     db.one("SELECT (SELECT min(expires) FROM doc WHERE entity=?1 AND kind IN ('dossier.'||?2,'supplier','media','claim','lane') AND state='approved' AND expires>?3) doc,(SELECT min(starts) FROM launch_switch WHERE entity=?1 AND starts>?3) stop", e.id, e.market, now),
-    db.all("SELECT id,data FROM doc WHERE entity=? AND kind='season' AND state='approved' AND json_extract(data,'$.promise')>=? ORDER BY json_extract(data,'$.cutoff'),id LIMIT 10", e.id, dayIn(e.market, now))])
-  const until = Math.min(now + FULL, ...[...prices.flatMap(x => [x.starts, x.ends]), planned!.doc, planned!.stop, ...ends].filter(x => x > now)), built: Built = { at: now, full: now, until, seq }
+    db.all("SELECT id,data FROM doc WHERE entity=? AND kind='season' AND state='approved' AND json_extract(data,'$.promise')>=? ORDER BY json_extract(data,'$.cutoff'),id LIMIT 10", e.id, dayIn(e.market, now)),
+    db.all("SELECT json_extract(data,'$.tax_class') k,json_extract(data,'$.starts') starts,state FROM doc WHERE entity=? AND kind='tax' AND state NOT IN ('retired','rejected')", e.id)])
+  // A class sells by an approved rule, and stops while a rule that has started waits: the same as in a quote.
+  const today = dayIn(e.market, now), begun = taxes.filter(x => x.starts <= today), waits = new Set(begun.filter(x => x.state !== 'approved').map(x => x.k)), taxed = new Set(begun.filter(x => !waits.has(x.k)).map(x => x.k)), turns = taxes.filter(x => x.starts > today).map(x => Date.parse(`${x.starts}T00:00:00+0${e.market === 'ID' ? 7 : 8}:00`))
+  const until = Math.min(now + FULL, ...[...prices.flatMap(x => [x.starts, x.ends]), planned!.doc, planned!.stop, ...ends, ...turns].filter(x => x > now)), built: Built = { at: now, full: now, until, seq }
   const priced = by(prices, 'sku'), shelf = by(units, 'sku'), pictures = by(media, 'subject'), texts = by(copy, 'scent'), claimed = by(claims, 'subject')
-  const shown = items.flatMap(k => {
+  const ready = items.flatMap(k => {
     const p = choosePrice(priced(k.id), k.id, '*', 'web', now); if (!p) return []
     const pic = pictures(k.scent)[0], text = texts(k.scent).toSorted((a, b) => a.lang - b.lang)
     if (text.length !== 3) return []
@@ -87,11 +90,12 @@ export async function build(env: Env, m: string, now: number) {
       copy: text.map(x => ({ opening: x.opening, heart: x.heart, drydown: x.drydown, story: x.story, warning: x.warning, synonyms: x.synonyms })), claims: claimed(k.scent).map(x => { const j = JSON.parse(x.data); return [j.text_id, j.text_ms, j.text_en] }),
       media: pic ? (({ path, alt_id, alt_ms, alt_en }) => ({ path, alt: [alt_id, alt_ms, alt_en] }))(JSON.parse(pic.data)) : null
     }]
-  }), listed = new Set(shown.map(x => x.id))
+  // One product without a rule leaves the shop, or it would hold up a whole bag at checkout. When nothing is left, the shop stays as it is and ordering is paused.
+  }), free = new Set(items.filter(k => taxed.has(k.tax_class)).map(k => k.id)), some = ready.filter(x => free.has(x.id)), paused = ready.length > 0 && !some.length, shown = paused ? ready : some, listed = new Set(shown.map(x => x.id)); if (paused) built.paused = true
   // What a customer may know of a gift season. Its picture, packing capacity and fallback stay with staff, and so does a plan for a product that is not sold yet.
   const gifts = seasons.map(x => JSON.parse(x.data) as Row).filter(j => (!j.sku || listed.has(j.sku)) && !claimProblem(j.event)).map(j => ({ event: j.event, sku: j.sku ?? null, cutoff: j.cutoff, promise: j.promise, notes: promises(j).map(x => claimProblem(x) ? '' : x) }))
   return { built, entity: e.id as string, page: {
-    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores,
+    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !paused && !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores,
     // Checkout shows these before the first price. The quote decides what the bag may really use.
     lanes: lanes.map(l => ({ ...laneCard(l), max_ml: l.max_ml, max_units: l.max_units })),
     items: shown, seasons: gifts
@@ -165,7 +169,7 @@ export async function submit(env: Env, raw: any, ip: string, now: number): Promi
 }
 /** Each return with the money that went back for it, and money that went back without one, as after a cancelled order. */
 function moneyBack(back: Row[], money: Row[]) {
-  const paid = (rma: string | null) => money.filter(m => rma ? m.rma === rma : !back.some(r => r.id === m.rma)).map(m => ({ amount: m.amount as number, day: m.state === 'confirmed' ? m.day as string : null }))
+  const paid = (rma: string | null) => money.filter(m => rma ? m.rma === rma : !back.some(r => r.id === m.rma)).map(m => ({ amount: m.amount as number, day: m.state === 'confirmed' ? m.day as string : null, at: m.at as number }))
   return { returns: back.map(r => ({ name: JSON.parse(r.snapshot).name as string, ml: r.volume_ul / 1000, qty: r.qty as number, state: r.state === 'requested' ? 'waiting' : r.state === 'refused' ? 'refused' : r.disposition === 'lost' ? 'lost' : 'received', due: r.state === 'requested' ? r.due as number : null, refunds: paid(r.id) })), refunds: paid(null) }
 }
 /** The approved answer of the store to review `d`. */
@@ -179,10 +183,10 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
   const g = JSON.parse(o.gift ?? '{}')
   const [lines, credits, parcels, pays, back, money] = await Promise.all([db.all(`SELECT l.sku,l.qty,l.cancelled,l.fulfilled,l.returned,l.net,l.unit,l.snapshot,k.volume_ul,c.slug,c.id scent,${received} received FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? ORDER BY l.id`, o.id), db.all("SELECT * FROM benefit WHERE source_order=?", o.id), db.all('SELECT state,tracking FROM parcel WHERE order_id=?', o.id), db.all('SELECT kind,label,reference FROM merchant WHERE entity=? AND state=\'active\' AND kind<>\'cash\'', o.entity),
     // What staff wrote about a return stays with them. A refund that failed is tried again, so it is not shown.
-    db.all('SELECT r.id,r.line,r.qty,r.state,r.disposition,r.due,l.snapshot,k.volume_ul FROM order_line l JOIN rma r ON r.line=l.id JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY r.at,r.id', o.id), db.all("SELECT rma,amount,state,day FROM refund WHERE order_id=? AND state<>'failed' ORDER BY at,id", o.id)])
+    db.all('SELECT r.id,r.line,r.qty,r.state,r.disposition,r.due,l.snapshot,k.volume_ul FROM order_line l JOIN rma r ON r.line=l.id JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY r.at,r.id', o.id), db.all("SELECT rma,amount,state,day,at FROM refund WHERE order_id=? AND state<>'failed' ORDER BY at,id", o.id)])
   const asks = (await db.all(`SELECT state,updated at,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map(x => ({ state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note), answer: x.answer }))
-  const mine = await db.all(`SELECT d.subject,d.state,d.data,${answer} FROM doc d WHERE d.entity=? AND d.kind='review' AND d.id IN (SELECT value FROM json_each(?))`, o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))
-  const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text, ...(x.state === 'approved' && x.answer ? { answer: x.answer } : {}) } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
+  const mine = await db.all(`SELECT d.subject,d.state,d.data,${answer},(SELECT updated FROM doc WHERE id='ra_'||d.id) told FROM doc d WHERE d.entity=? AND d.kind='review' AND d.id IN (SELECT value FROM json_each(?))`, o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))
+  const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text, ...(x.state === 'approved' && x.answer ? { answer: x.answer, answered: x.told } : {}) } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
   return { sets: ((g.sets ?? []) as string[][]).map(x => x.map(called)), gift: g.message || g.recipient || g.wrap ? { recipient: g.recipient ?? '', wrap: !!g.wrap } : null,
     // The sender learns that an address arrived, never what it is.
     gift_code: g.ask_address && o.state === 'open' ? await giftCode(env, o) : null, gift_address: g.ask_address ? (g.address ? 'given' : 'waiting') : null, movable: o.state === 'open' && o.fulfil === 'delivery' && !g.ask_address && !parcels.some(p => p.state !== 'cancelled'),

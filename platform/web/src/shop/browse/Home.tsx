@@ -13,7 +13,7 @@ import { loadAsks, loadLow, loadTold, nthOf } from '../lib/device.ts'
 import { useHeld } from '../lib/held.ts'
 import { zone } from '../lib/money.ts'
 import { facets } from '../lib/search.ts'
-import { statusOf } from '../lib/status.ts'
+import { paidBack, reviewsAnswered, statusOf } from '../lib/status.ts'
 import type { Question, Scent } from '../lib/types.ts'
 import { AddButton, Seasons, Stock, kindName, title as big, useWide } from '../parts.tsx'
 import { Bottle, Spot, Word, fieldOf, onField, onFieldPlain, useOpened } from '../stage.tsx'
@@ -54,13 +54,16 @@ function Stage({ own }: { own: Scent[] }) {
 /** The bar takes its place at the end of the page, so nothing above it moves. */
 const Foot = ({ title, text, href, go }: { title: string; text: string; href: string; go: string }) => <div data-buy className="bleed bottom-0 z-[5] -mb-20 border-t border-line bg-paper tall:sticky"><div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-4 px-4 py-2 tight:flex-wrap sm:px-8">
   <p className="min-w-0 text-sm"><b className="block text-base">{title}</b>{text}</p><Button asChild className="shrink-0"><Link href={href}>{go}</Link></Button></div></div>
-/** An unread answer of the store comes first. Whoever left to pay or comes back to collect finds the order again, after that a size that is back, a saved product that costs less now, and then the credit it earned. Only what is on this device leads here. */
+/** An unread answer of the store comes first, then money that was paid back and an answer to a review, each until its order was opened. Whoever left to pay or comes back to collect finds the order again, after that a size that is back, a saved product that costs less now, and then the credit it earned. Only what is on this device leads here. */
 function Waiting() {
   const { to, market, currency, scents, wait, later, was, store, cat } = useShop(), held = useHeld(), told = loadTold(localStorage), news = held.find(x => x.answered && !told.includes(x.answered)), o = held.find(x => ['open', 'held'].includes(x.state)), back = o ? [] : wait.flatMap(k => { const i = findItem(scents, k), at = i && placeOf(i, store); return at ? [{ i: i!, at }] : [] }), low = o || back.length ? [] : cheaper(scents, later, was, loadLow(localStorage)).filter(x => placeOf(x.item, store)), c = o || back.length || low.length ? null : usable(held)
   // A question about a perfume leads back to its page.
   const asks = loadAsks(localStorage).filter(a => a.market === market), said = useLoad<(Question | null)[]>(async () => asks.length ? (await shop.post('asked', { secrets: asks.map(a => a.key) }) as { items: (Question | null)[] }).items : [], [asks.map(a => a.key).join()]), heard = asks.flatMap((a, i) => { const at = said.data?.[i]?.answered; return at && !told.includes(at) ? scents.filter(x => x.slug === a.slug) : [] })[0]
   if (heard) return <Foot title={s('q_new')} text={s('qa_about', { x: heard.name })} href={to('scent', heard.slug, 'ask')} go={s('q_read')} />
   if (news) return <Foot title={s('q_new')} text={`${s('or_wait')} ${news.number}`} href={to('member', '', nthOf(news.nth))} go={s('q_read')} />
+  const paid = held.flatMap(h => paidBack(h).filter(r => !told.includes(r.at)).map(r => ({ h, r })))[0], spoke = held.find(h => reviewsAnswered(h).some(at => !told.includes(at)))
+  if (paid) return <Foot title={s('bk_new', { x: money(paid.r.amount, paid.h.currency) })} text={`${s('or_wait')} ${paid.h.number}, ${date(paid.r.day!)}`} href={to('order', '', nthOf(paid.h.nth))} go={s('la_see')} />
+  if (spoke) return <Foot title={s('rv_new')} text={`${s('or_wait')} ${spoke.number}`} href={to('order', '', nthOf(spoke.nth))} go={s('q_read')} />
   if (back[0]) return <Foot title={s('wait_back', { x: `${back[0].i.name}, ${kindName(back[0].i)}` })} text={`${s('wait_at', { x: cat.stores.find(x => x.id === back[0]!.at)?.name ?? '' })}${back.length > 1 ? ` ${s('wait_more', { n: back.length - 1 })}` : ''}`} href={to('scent', back[0].i.slug)} go={s('wait_see')} />
   if (low[0]) return <Foot title={s('la_low', { x: `${low[0].item.name}, ${kindName(low[0].item)}`, y: money(low[0].by, currency) })} text={`${s('la_low_b')}${low.length > 1 ? ` ${s('la_low_n', { n: low.length - 1 })}` : ''}`} href={to('bag')} go={s('la_see')} />
   if (!o && !c) return null
