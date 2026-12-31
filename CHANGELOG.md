@@ -12,6 +12,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- A sample keeps the store that gave it away. A store sees only its own samples in the history, whoever looks after several sees which one, and a recall names it.
 - A recall says that units wait for approval to be destroyed, also when they are of another lot, such as a set that holds the recalled one.
 - A sample given with an order now belongs to that order: a wrong order number is refused beside its field, a recall of the vial leads to the order, and the margin report counts what the same customer buys later as bought after a sample.
 - After the number of days set for personal data, the text on personal labels of finished orders is removed too. The change log no longer records what a label says, or the words and answers of a care request.
