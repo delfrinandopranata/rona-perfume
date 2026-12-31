@@ -8,7 +8,7 @@ import { corrections, failed, moved, promises, kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
 import { pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
-import { filingOk, quoteOk, openIssue, unusedSku } from './shared.ts'
+import { filingOk, quoteOk, openIssue, taxWord, unusedSku } from './shared.ts'
 import { emptied } from '../today.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -193,6 +193,7 @@ define({
       const h = await c.db.must('SCENT', 'SELECT h.kind FROM scent s JOIN house h ON h.id=s.house WHERE s.id=? AND s.entity=?', i.scent, c.entity)
       need((i.kind === 'partner') === (h.kind === 'partner') || i.kind === 'tester', 'KIND_HOUSE')
       if (i.tester_of) await skuOf(c, i.tester_of)
+      i.tax_class = await taxWord(c, i.tax_class)
       if (i.id) {
         // Once goods, orders or an approved file stand on a product, it stays what it is.
         const was = await skuOf(c, i.id); need(i.tester_of !== i.id, 'KIND'); c.detail = { was: Object.fromEntries(['scent', 'code', 'kind', 'volume_ul', 'edition', 'tax_class', 'tester_of'].map(f => [f, was[f]])) }
@@ -231,6 +232,7 @@ define({
       const here = async (d: Row) => { const at = await homeOf(c, i.kind, d); if (at !== undefined) c.at(at, ...k.write) }; await here(data)
       if (i.kind === 'trade_quote') data.artwork_ok = '' // Only trade.accept records what the buyer signed.
       if (data.receipt) data.receipt = data.receipt.trim().toUpperCase()
+      if (i.kind === 'tax') data.tax_class = await taxWord(c, data.tax_class, i.id ?? '')
       const expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
       const p = k.check?.(data, k.first); need(!p, p!, 409)

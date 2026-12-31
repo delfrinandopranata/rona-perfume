@@ -92,6 +92,9 @@ export function useChoices() {
   const c = useView('catalogue'), o = useView('organisation'), items: Row[] = c.data?.items ?? [], places: Row[] = o.data?.locations ?? []
   const sku = (...kinds: string[]) => items.filter(k => k.state === 'active' && (!kinds.length || kinds.includes(k.kind))).map(k => ({ value: k.id as string, label: `${skuName(k)} · ${k.code}` }))
   return {
+    /** What a product may be: classes that have a tax rule. Before the first rule, those in use. */
+    taxed: (c.data?.taxed?.length ? c.data.taxed : [...new Set(items.map(k => k.tax_class))].filter(Boolean).sort()) as string[],
+    /** The classes products have, also those that still need a rule. */
     classes: [...new Set(items.map(k => k.tax_class as string).filter(Boolean))].sort(),
     ready: !!c.data && !!o.data, items, places, tills: (o.data?.tills ?? []) as Row[], houses: (c.data?.houses ?? []) as Row[], scents: (c.data?.scents ?? []) as Row[], sku,
     /** What can be bought. A gift set is packed here from its parts. */
