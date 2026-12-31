@@ -21,6 +21,6 @@ test('[R003.1] a manager sees the limits but not the old records', async () => {
 })
 test('[R014.1] the bookkeeping download holds every line of the month that was chosen', async () => {
   const p = await x.staff('finance', 'ID', '/staff/audit', small); await setLang(p, 2); await p.reload(); await p.getByLabel('Month').waitFor(); assert.deepEqual(await sound(p, 'download'), [])
-  const month = await p.getByLabel('Month').inputValue(); const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download journal' }).click()]), text = await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8')
+  /* On the first day of a month the example shop has no lines in it yet, so the month of yesterday is chosen. */ const month = new Date(Date.now() - 86400000 + 7 * 3600000).toISOString().slice(0, 7); await p.getByLabel('Month').selectOption(month); const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Download journal' }).click()]), text = await (await import('node:fs/promises')).readFile((await file.path())!, 'utf8')
   assert.equal(file.suggestedFilename(), `rona-ID-journal-${month}.csv`); const sum = text.split('\r\n').slice(1).reduce((a, l) => a + Number(l.split('","')[4].replaceAll('"', '')), 0); assert(text.split('\r\n').length > 4); assert.equal(sum, 0)
 })

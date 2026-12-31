@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, dateTime, dayAt, money, num, percent } from '../../lib/format.ts'
-import { has, t, useLang } from '../../lib/lang.ts'
+import { has, lang, langs, t, useLang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
 import { homeOf } from './homes.ts'
@@ -20,8 +20,17 @@ import { useMe } from '../me.ts'
 import { Chips, channelPicks, skuName, useChoices } from '../parts/index.tsx'
 
 const kindName = (k: { kind: string; title: string }) => has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title
-/** What a row is about, in the first few meaningful fields. */
-const gist = (d: Row, picks: Picks, currency: string) => d.kind === 'promotion' ? [d.data.type === 'percent' ? percent(d.data.value) : money(d.data.value, currency), d.data.code, date(d.data.starts) + ' – ' + date(d.data.expires)].filter(Boolean).join(' · ') : Object.entries(d.data as Row).filter(([k, v]) => !(k === (d.kind === 'reply' ? 'review' : d.kind === 'review' ? 'order' : '')) && typeof v === 'string' && v && !/^\d{4}-\d\d-\d\d$/.test(v)).slice(0, 2).map(([k, v]) => show(k, v, picks, currency)).join(' · ').slice(0, 90) || d.id
+/** The fields that tell two records of a kind apart. A name that ends in _ is a text kept in three languages, shown in the reader's. */
+const tells: Record<string, string[]> = {
+  tax: ['tax_class', 'label', 'rate_bp', 'starts'], refill_job: ['sku', 'bottle_lot', 'receipt'], lane: ['carrier', 'service', 'direction', 'to'], contract: ['provider', 'market', 'version'], gate: ['scope', 'market', 'revision'],
+  claim: ['type', 'text_'], common: ['question_'], ready: ['name', 'text_'], article: ['title_', 'type'], creator: ['creator', 'affiliate', 'starts'], campaign: ['audience', 'channel', 'starts'], filing: ['template', 'buyer_name', 'month', 'tax_code'], authenticity: ['packaging', 'lot_evidence', 'provenance']
+}
+/** What a row is about: the fields that tell it from the others, or else the first few with a text. */
+const gist = (d: Row, picks: Picks, currency: string) => {
+  if (d.kind === 'promotion') return [d.data.type === 'percent' ? percent(d.data.value) : money(d.data.value, currency), d.data.code, date(d.data.starts) + ' – ' + date(d.data.expires)].filter(Boolean).join(' · ')
+  const own = (tells[d.kind] ?? []).map((k): [string, unknown] => [k, k.endsWith('_') ? d.data[k + langs[lang()].code] : d.data[k]]).filter(([, v]) => v != null && v !== ''), first = own.length ? own : Object.entries(d.data as Row).filter(([k, v]) => !(k === (d.kind === 'reply' ? 'review' : d.kind === 'review' ? 'order' : '')) && typeof v === 'string' && v && !/^\d{4}-\d\d-\d\d$/.test(v)).slice(0, 2)
+  return first.map(([k, v]) => show(k, v, picks, currency)).join(' · ').slice(0, 90) || d.id
+}
 /** What waits for somebody stands above what is finished. */
 const order = ['open', 'review', 'pending', 'working', 'waiting', 'draft', 'suspended', 'approved'], rank = (s: string) => { const i = order.indexOf(s); return i < 0 ? order.length : i }
 /** A day of expiry that is near or past shows it. */
