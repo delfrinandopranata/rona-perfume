@@ -7,13 +7,15 @@ import { t } from '../../lib/lang.ts'
 import { Badge, Notice, Ready, problem } from '../../ui/index.tsx'
 import { Act, Chips, text } from '../parts/index.tsx'
 import { useStore } from './here.tsx'
+import { Needs } from './Needs.tsx'
 
 export function Supplies() {
   const { d, choose } = useStore('supplies')
   return <Ready of={d}>{x => { const items = x.items as Row[]
     if (!x.places.length) return <Notice>{t('ck.nowhere')}</Notice>
     return <>{choose(x)}{items.length ? <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{items.map(i => <Item key={i.id} i={i} x={x} done={d.reload} />)}</ul> : <Notice>{t('us.none')}{!x.leading && ' ' + t('us.none.crew')}</Notice>}
-      {x.leading && <div><Act op="supplies.add" where={x.at} label={t('us.add')} submit={t('us.add')} about={t('us.add.what')} shapes={{ thing: text(80) }} fixed={{ location: x.at }} done={d.reload} /></div>}</> }}</Ready>
+      {x.leading && <div><Act op="supplies.add" where={x.at} label={t('us.add')} submit={t('us.add')} about={t('us.add.what')} shapes={{ thing: text(80) }} fixed={{ location: x.at }} done={d.reload} /></div>}
+      {x.many && <Needs done={d.reload} />}</> }}</Ready>
 }
 /** The button shows the new answer at once and goes back when the server refuses it. */
 function Item({ i, x, done }: { i: Row; x: Row; done: () => void }) {

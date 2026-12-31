@@ -179,7 +179,14 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz,(SELECT count(*) FROM store_supply u INDEXED BY store_supply_place WHERE u.entity=l.entity AND u.location=l.id AND u.level<>'enough' AND u.ordered_at IS NULL) n FROM location l WHERE l.entity=? AND l.state='active' AND ${at.sql} ORDER BY l.kind<>'store',l.name,l.id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [] }
     const lead = c.places(...leads)
-    return { at: on.id, tz: on.tz, leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: await c.db.all("SELECT u.id,u.thing,u.level,u.at,s.name by,u.ordered_at,o.name ordered_by FROM store_supply u INDEXED BY store_supply_place JOIN staff s ON s.id=u.staff LEFT JOIN staff o ON o.id=u.ordered_by WHERE u.entity=? AND u.location=? ORDER BY CASE u.level WHEN 'out' THEN 0 WHEN 'low' THEN 1 ELSE 2 END,u.thing,u.id", c.entity, on.id) }
+    return { at: on.id, tz: on.tz, leading: lead === null || lead.includes(on.id), many: places.filter(l => lead === null || lead.includes(l.id)).length > 1, places: places.map(({ id, name, n }) => ({ id, name, n })), items: await c.db.all("SELECT u.id,u.thing,u.level,u.at,s.name by,u.ordered_at,o.name ordered_by FROM store_supply u INDEXED BY store_supply_place JOIN staff s ON s.id=u.staff LEFT JOIN staff o ON o.id=u.ordered_by WHERE u.entity=? AND u.location=? ORDER BY CASE u.level WHEN 'out' THEN 0 WHEN 'low' THEN 1 ELSE 2 END,u.thing,u.id", c.entity, on.id) }
+  } },
+  /** What every store of a lead is short of, the same thing in one row. Stores write their lists themselves, so only the case of the letters and the spaces are overlooked. */
+  needs: { roles: leads, async run(c) {
+    const at = within(c, leads, 'l.id'), rows = await c.db.all(`SELECT u.id,u.thing,u.level,u.ordered_at,l.name store FROM location l CROSS JOIN store_supply u INDEXED BY store_supply_place ON u.entity=l.entity AND u.location=l.id WHERE l.entity=? AND l.state='active' AND ${at.sql} AND u.level<>'enough' ORDER BY u.thing COLLATE NOCASE,l.name,u.id`, c.entity, at.arg), of = new Map<string, Row>()
+    for (const { thing, ...r } of rows) { const k = thing.trim().replace(/\s+/g, ' ').toLowerCase(), g = of.get(k) ?? { thing, stores: [] }; g.stores.push(r); of.set(k, g) }
+    const items = [...of.values()], left = (g: Row) => g.stores.filter((r: Row) => !r.ordered_at), rank = (g: Row) => !left(g).length ? 2 : left(g).some((r: Row) => r.level === 'out') ? 0 : 1
+    return { items: items.sort((a, b) => rank(a) - rank(b)) }
   } },
   /** When one store is open: its usual week and the days ahead that differ. */
   hours: { roles: crew, async run(c, p) {
