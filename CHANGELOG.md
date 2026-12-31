@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A reported reaction shows safety where its lot stands: how many units are still on sale, alone or in sets, how many other reports name the same lot, and the way to put it on hold.
 - Stores note which scents customers ask for that Rona does not sell, with one tap for each further person. The buyer sees how often and where, and the answer shows in every store.
 - The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too. The front page says once when money was paid back, and when the store answered the customer's review.
 - Everybody can ask for days off in the work plan, without a reason, and reads the answer there. A manager of their store says yes or no, sees who is off each day, and can't plan somebody on a day off.
