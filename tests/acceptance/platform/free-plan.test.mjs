@@ -35,9 +35,11 @@ test('spending policy is zero and live calls are off', () => {
 test('production source calls no unclassified host', () => {
   // Official seller API hosts may appear as adapter definitions. Any other host needs a decision first.
   const approved = [/(^|\.)shopeemobile\.com$/, /(^|\.)shopee\.(com|sg|co\.id|com\.my)$/, /(^|\.)lazada\.(com|co\.id|com\.my)$/, /(^|\.)tiktokshop\.com$/, /(^|\.)tiktokglobalshop\.com$/, /(^|\.)tiktok-shops\.com$/, /(^|\.)blibli\.com$/, /(^|\.)tokopedia\.(com|net)$/, /(^|\.)w3\.org$/, /(^|\.)schema\.org$/, /(^|\.)(example|invalid|test|localhost)(\.com)?$/, /^127\.0\.0\.1$/]
+  // Decided: the way to a store is a link that the visitor taps. Rona itself loads nothing from there, and it costs nothing. Only this link, only in this file.
+  const links = {'platform/web/src/shop/parts.tsx': 'href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.street)}`} target="_blank" rel="noreferrer"'}
   const unknown = new Set()
   for (const f of files('src', 'web', 'app', 'packages', 'platform/server', 'platform/web').filter(f => /\.(m?[jt]sx?|html|css)$/.test(f) && !/\.test\./.test(f))) {
-    for (const [, host] of read(f).matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)) if (!approved.some(re => re.test(host))) unknown.add(`${f}: ${host}`)
+    for (const [, host] of read(f).replace(links[f] ?? '', '').matchAll(/https?:\/\/([A-Za-z0-9.-]+)/g)) if (!approved.some(re => re.test(host))) unknown.add(`${f}: ${host}`)
   }
   assert.deepEqual([...unknown], [])
 })
