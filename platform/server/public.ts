@@ -275,12 +275,19 @@ export async function askReturn(env: Env, raw: any, ip: string, now: number) {
 const commonOf = async (db: Db, entity: string, slug = '') => (await db.all("SELECT d.data FROM doc d INDEXED BY doc_kind WHERE d.entity=?1 AND d.kind='common' AND d.state='approved' AND (d.subject='' OR d.subject=(SELECT id FROM scent WHERE entity=?1 AND state='published' AND slug=?2)) ORDER BY d.subject='',d.updated,d.id LIMIT ?3", entity, slug, slug ? 12 : 40)).map(x => { const j = JSON.parse(x.data); return { question: [j.question_id, j.question_ms, j.question_en], answer: [j.answer_id, j.answer_ms, j.answer_en] } })
 /** The common questions for the help page. */
 export async function help(env: Env, m: string) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await commonOf(db, e.id) } }
+const ofScent = "FROM doc d JOIN scent c ON c.id=d.subject WHERE d.entity=? AND d.kind='review' AND d.state='approved' AND c.entity=d.entity AND c.state='published' AND c.slug=?"
+/** Twenty reviews, the newest first, from a place in the list on. */
+const written = async (db: Db, entity: string, slug: string, from = 0, rating = 0) => (await db.all(`SELECT d.data,d.updated,${answer} ${ofScent} AND (?3=0 OR json_extract(d.data,'$.rating')=?3) ORDER BY d.updated DESC,d.id LIMIT 20 OFFSET ?4`.replace('entity=?', 'entity=?1').replace('slug=?', 'slug=?2'), entity, slug, rating, from)).map(x => { const d = JSON.parse(x.data); return { rating: d.rating, text: d.text, lang: d.lang, at: x.updated, ...(x.answer ? { answer: x.answer } : {}) } })
+/** Older reviews, or those with one rating. */
+export async function moreReviews(env: Env, m: string, q: Row) {
+  const i = obj({ slug: id, from: int(0, 2000), rating: opt(int(0, 5), 0) })({ slug: q.slug, from: Number(q.from), rating: Number(q.rating ?? 0) }, ''), db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await written(db, e.id, i.slug, i.from, i.rating) }
+}
 /** What buyers wrote about a perfume and the common questions about it. Those that belong to every perfume come last. */
 export async function reviews(env: Env, m: string, slug: string) {
-  const db = new Db(env.DB), e = await seller(db, market(m, 'market')), of = "FROM doc d JOIN scent c ON c.id=d.subject WHERE d.entity=? AND d.kind='review' AND d.state='approved' AND c.entity=d.entity AND c.state='published' AND c.slug=?", a = [e.id, id(slug, 'slug')]
+  const db = new Db(env.DB), e = await seller(db, market(m, 'market')), a = [e.id, id(slug, 'slug')]
   const common = await commonOf(db, e.id, a[1]!)
-  const sum = (await db.one(`SELECT count(*) n,avg(json_extract(d.data,'$.rating')) average,${[1, 2, 3, 4, 5].map(n => `sum(json_extract(d.data,'$.rating')=${n}) n${n}`)} ${of}`, ...a))!
-  return { common, count: sum.n, average: sum.n ? Math.round(sum.average * 10) / 10 : null, /** How many gave 1, 2, 3, 4 and 5. */ spread: [1, 2, 3, 4, 5].map(n => (sum['n' + n] ?? 0) as number), items: (await db.all(`SELECT d.data,d.updated,${answer} ${of} ORDER BY d.updated DESC LIMIT 20`, ...a)).map(x => { const d = JSON.parse(x.data); return { rating: d.rating, text: d.text, lang: d.lang, at: x.updated, ...(x.answer ? { answer: x.answer } : {}) } }) }
+  const sum = (await db.one(`SELECT count(*) n,avg(json_extract(d.data,'$.rating')) average,${[1, 2, 3, 4, 5].map(n => `sum(json_extract(d.data,'$.rating')=${n}) n${n}`)} ${ofScent}`, ...a))!
+  return { common, count: sum.n, average: sum.n ? Math.round(sum.average * 10) / 10 : null, /** How many gave 1, 2, 3, 4 and 5. */ spread: [1, 2, 3, 4, 5].map(n => (sum['n' + n] ?? 0) as number), items: await written(db, e.id, a[1]!) }
 }
 /** Oldest points go first. Runs once a day for a seller that set `points_days`; without that setting points never expire. */
 export async function expirePoints(db: Db, now: number) {
