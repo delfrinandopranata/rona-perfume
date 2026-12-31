@@ -248,6 +248,14 @@ define({
       c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='attended')", i.id).add('UPDATE booking SET tried=? WHERE id=?', JSON.stringify(scents), i.id)
     }
   },
+  /** Whether the visit ended in a purchase. It names no receipt, so nobody can read what a guest bought. Without an answer the note is taken back. */
+  'booking.bought': {
+    roles: ['adviser', 'manager'], input: { id, bought: opt(bool) },
+    async run(c, i) {
+      const b = await c.db.must('BOOKING', "SELECT s.location,b.bought FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='attended'", i.id, c.entity); c.at(b.location, 'adviser', 'manager'); c.detail = { was: { bought: b.bought === null ? null : !!b.bought } }
+      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='attended')", i.id).add('UPDATE booking SET bought=CAST(? AS INTEGER) WHERE id=?', i.bought === undefined ? null : i.bought ? 1 : 0, i.id)
+    }
+  },
   /** For a guest who stayed away once the visit has begun. The place is free again. `undo` takes it back while the place is still free. */
   'booking.missed': {
     roles: ['adviser', 'manager'], input: { id, undo: opt(bool, false) },
@@ -291,7 +299,7 @@ define({
   'refill.finish': {
     roles: ['adviser', 'manager'], input: { job: id, rev: int(), location: id, pass: bool, reason: s() }, place: i => i.location,
     async run(c, i) {
-      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='refill_job' AND state IN ('open','working')", i.job, c.entity); need(d.rev === i.rev, 'STALE'); const j = JSON.parse(d.data), k = await c.db.must('SKU', "SELECT * FROM sku WHERE id=? AND entity=? AND kind='bottle'", j.sku, c.entity)
+      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='refill_job' AND state IN ('open','working')", i.job, c.entity); need(d.rev === i.rev, 'STALE'); const j = JSON.parse(d.data); need(!j.location || j.location === i.location, 'REFILL_STORE'); const k = await c.db.must('SKU', "SELECT * FROM sku WHERE id=? AND entity=? AND kind='bottle'", j.sku, c.entity)
       need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND subject=? AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, k.id, c.now, i.location, c.actor.market), 'REFILL_NOT_APPROVED')
       need(j.bottle_brand === 'own' && j.condition === 'good' && j.owner_confirmed && j.bottle_ml * 1000 === k.volume_ul, 'BOTTLE_NOT_ELIGIBLE', 409, { offer: k.id })
       const l = await lotOf(c, j.source_lot), sk = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=?', l.sku); need(sk.kind === 'refill' && sk.scent === k.scent, 'SOURCE_MISMATCH'); need(l.state === 'released', 'LOT_HELD'); need(!l.expiry || l.expiry > c.now, 'LIFE_DATE'); need(i.pass && j.inspection === 'pass', 'INSPECTION')

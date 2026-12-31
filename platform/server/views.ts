@@ -43,7 +43,7 @@ export function shapeDoc(c: Ctx, d: Row) {
   const k = kinds[d.kind], j = JSON.parse(d.data)
   if (k.hide && !c.has(...k.hide.unless)) for (const f of k.hide.fields) delete j[f]
   if (d.kind === 'article') { [j.correction_id, j.correction_ms, j.correction_en] = corrections(j); delete j.correction }
-  return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => { const who = k.reviewed.includes(to) ? k.review : [...k.write, ...k.review]; return k.wide ? c.wide(...who) : 'location' in k.fields ? c.near(j.location, ...who) : c.has(...who) }).filter(to => !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
+  return { ...d, data: j, next: (k.flow[d.state] ?? []).filter(to => { const who = k.reviewed.includes(to) ? k.review : [...k.write, ...k.review]; return k.wide ? c.wide(...who) : 'location' in k.fields && (j.location || !k.loose) ? c.near(j.location, ...who) : c.has(...who) }).filter(to => !(k.reviewed.includes(to) && d.editor === c.actor.person)) }
 }
 /** The lot, product, house or fragrance that a record is about, by the name people use. */
 const aboutDoc = "COALESCE((SELECT code FROM lot WHERE id=doc.subject AND entity=doc.entity),(SELECT s.name||' · '||k.code FROM sku k JOIN scent s ON s.id=k.scent WHERE k.id=doc.subject AND k.entity=doc.entity),(SELECT name FROM scent WHERE id=doc.subject),(SELECT name FROM house WHERE id=doc.subject),(SELECT json_extract(x.data,'$.legal_name') FROM doc x WHERE x.id=doc.subject AND x.entity=doc.entity AND x.kind='supplier'))"
@@ -80,7 +80,7 @@ const canRead = (c: Ctx, kind: string) => { const who = readers(kind); return ki
 const bosses: Role[] = ['manager', 'admin', 'owner'], worksAt = (staff: string, at: string) => `EXISTS(SELECT 1 FROM staff_grant w WHERE w.staff=${staff} AND (w.location='*' OR w.location IN (SELECT value FROM json_each(${at}))))`
 /** Practice is a person's own. Managers read that of the people in their stores. */
 const practised = (c: Ctx) => { const who = "json_extract(data,'$.staff')", at = c.places(...bosses); return !c.has(...bosses) ? { sql: who + '=?', arg: c.actor.staff } : at === null ? { sql: "?=''", arg: '' } : { sql: worksAt(who, '?'), arg: JSON.stringify(at) } }
-const placed = (c: Ctx, kind: string) => kind === 'training' ? practised(c) : kind === 'personal' ? scoped(c, readers(kind), "(SELECT location FROM orders WHERE id=json_extract(data,'$.order'))") : 'location' in kinds[kind].fields ? scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
+const placed = (c: Ctx, kind: string) => kind === 'training' ? practised(c) : kind === 'personal' ? scoped(c, readers(kind), "(SELECT location FROM orders WHERE id=json_extract(data,'$.order'))") : 'location' in kinds[kind].fields ? kinds[kind].loose ? scoped(c, readers(kind), "COALESCE(json_extract(data,'$.location'),'')='' OR json_extract(data,'$.location')") : scoped(c, readers(kind), "json_extract(data,'$.location')") : { sql: '?=\'\'', arg: '' }
 
 /** What an open request can still come to: `gone` when whoever asked lost the access to it, `nobody` when no other person can answer it. The same rules as approval.decide, so the screen says it before a press is refused. */
 async function outlook(c: Ctx, rows: Row[]): Promise<Row[]> {
@@ -138,7 +138,7 @@ async function clockOf(c: Ctx) {
 }
 export const views: Record<string, View> = {
   ...storeViews,
-  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, tz: await clockOf(c), currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, push: await pushState(c), ...reach(c), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, locked: v.locked, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write), ...('location' in v.fields && c.has(...v.write) && !c.wide(...v.write) ? { at: c.places(...v.write)! } : {}) })) }) },
+  me: { roles: all, run: async c => ({ name: c.actor.name, entity: c.entity, entityName: (await c.db.one('SELECT name FROM entity WHERE id=?', c.entity))!.name, market: c.actor.market, tz: await clockOf(c), currency: c.actor.currency, grants: c.actor.grants, stepUp: c.actor.stepUp, person: c.actor.person, staff: c.actor.staff, lang: c.actor.lang, push: await pushState(c), ...reach(c), kinds: Object.entries(kinds).filter(([k]) => canRead(c, k)).map(([k, v]) => ({ kind: k, title: v.title, module: v.module, fields: shapeOf(v.fields), subject: v.subject, first: v.first, locked: v.locked, canWrite: v.wide ? c.wide(...v.write) : c.has(...v.write), ...('location' in v.fields && c.has(...v.write) && !c.wide(...v.write) ? { at: c.places(...v.write)! } : {}), ...(v.loose ? { loose: true } : {}) })) }) },
   console: {
     roles: all, async run(c) {
       const f = scoped(c, all, 'o.location'), g = scoped(c, all, 'l.id')
@@ -345,7 +345,7 @@ export const views: Record<string, View> = {
       // Naming both services lets the index find the times. Without it every visit ever held would be read.
       const where = `s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>=?2 AND s.starts<?3 AND (?4='' OR s.location=?4) AND (${f.sql.replace('?', '?5')}) AND (s.starts>=?6 OR EXISTS(SELECT 1 FROM booking b WHERE b.slot=s.id AND b.state='confirmed'))`, args = [c.entity, from, to, p.at ?? '', f.arg, whole]
       const [slots, guests] = await Promise.all([c.db.all(`SELECT s.*,l.name store,l.tz,(SELECT name FROM staff w WHERE w.id=s.operator) host,s.state='open' AND s.starts>?7 AND NOT ${receives('s.operator', 's.location')} unheld,s.state='open' AND s.starts>?7 AND NOT ${fillable} unfit FROM slot s INDEXED BY slot_time CROSS JOIN location l ON l.id=s.location WHERE ${where} AND (s.state='open' OR EXISTS(SELECT 1 FROM booking b WHERE b.slot=s.id)) ORDER BY s.starts LIMIT 1000`, ...args, c.now),
-        c.db.all(`SELECT b.id,b.slot,b.name,b.party,b.smell,b.tried,CASE WHEN b.missed=1 THEN 'missed' ELSE b.state END state,s.starts FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE ${where} ORDER BY s.starts,b.at LIMIT 401`, ...args)])
+        c.db.all(`SELECT b.id,b.slot,b.name,b.party,b.smell,b.tried,b.bought,CASE WHEN b.missed=1 THEN 'missed' ELSE b.state END state,s.starts FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE ${where} ORDER BY s.starts,b.at LIMIT 401`, ...args)])
       const end = Math.min(guests.length > 400 ? guests[400]!.starts : Infinity, slots.length === 1000 ? slots[999]!.starts : Infinity)
       const shown = slots.filter(s => s.starts < end), away = await idle(c, shown.filter(s => s.state === 'open' && s.starts > c.now && !s.unheld))
       const come = guests.filter(b => b.starts < end), ask = [...new Set(come.flatMap(b => [...JSON.parse(b.smell), ...JSON.parse(b.tried)] as string[]))], place = new Map(shown.map(s => [s.id, s.location]))

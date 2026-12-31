@@ -281,8 +281,8 @@ test('a refill needs both approvals, is entered in millilitres and uses up its l
   await move(m, /review/i); const s = await as('safety', '/staff/visits?part=approvals'); await move(s, /approve/i)
   const p = await as('adviser', '/staff/visits?part=refills', 'ID', 375); await button(p, 'New record').click()
   await fill(dialog(p), { SKU: 'Pagi 30 ml · S01', 'Bottle brand': 'Rona', 'Bottle size': '30', 'Bottle condition': 'Good', 'Refill lot': 1, 'Number on the bottle': 'OLD-1', 'Measured fill': '29,8', Lost: '0.4', Inspection: 'Passed' }); await dialog(p).getByLabel('Owner agreed').check(); await button(dialog(p), 'Save').click()
-  await button(p, 'Finish refill').click(); await fill(dialog(p), { Location: 'Senopati', Reason: 'Inspected' }); await dialog(p).getByRole('checkbox').check(); await dialog(p).locator('button[type=submit]').click(); await p.waitForTimeout(800)
-  const job = (await api(p, 'docs?kind=refill_job')).items[0]; assert.equal(job.state, 'ready'); assert.equal(job.data.measured_ul, 29800); assert.equal(job.data.loss_ul, 400)
+  await button(p, 'Finish refill').click(); await see(dialog(p), 'Finish refill: Senopati'); await fill(dialog(p), { Reason: 'Inspected' }); await dialog(p).getByRole('checkbox').check(); await dialog(p).locator('button[type=submit]').click(); await p.waitForTimeout(800)
+  const job = (await api(p, 'docs?kind=refill_job')).items[0]; assert.equal(job.state, 'ready'); assert.equal(job.data.location, store, 'the store of who wrote it'); assert.equal(job.data.measured_ul, 29800); assert.equal(job.data.loss_ul, 400)
   const left = (await api(await as('warehouse', '/staff'), 'lot?id=' + lot.id)).stock.find(x => x.bucket === 'available').qty; assert.equal(left, 469, '30.2 ml measured and lost takes 31 ml')
 })
 test('an adviser finds, opens and closes a tester on a phone', async () => {
