@@ -311,5 +311,12 @@ export const words: Pack = {
   'bg.ends': ['Mulai {month}: tanpa anggaran', 'Mulai {month}: tanpa belanjawan', 'From {month}: no budget'],
   'bg.set': ['Tetapkan', 'Tetapkan', 'Set'],
   'bg.for': ['Anggaran untuk {cost}', 'Belanjawan untuk {cost}', 'Budget for {cost}'],
-  'bg.zero': ['Per bulan. Isi 0 untuk menghentikan anggaran.', 'Sebulan. Isi 0 untuk menamatkan belanjawan.', 'For each month. Enter 0 to end the budget.']
+  'bg.zero': ['Per bulan. Isi 0 untuk menghentikan anggaran.', 'Sebulan. Isi 0 untuk menamatkan belanjawan.', 'For each month. Enter 0 to end the budget.'],
+  'uc.title': ['Biaya yang perlu dilihat, {month}', 'Kos yang perlu dilihat, {month}', 'Costs to look at, {month}'],
+  'uc.what': ['Setelah bulan ditutup, hasilnya tetap. Biaya yang memang tidak ada bulan ini tidak perlu diapa-apakan.', 'Selepas bulan ditutup, hasilnya tetap. Kos yang memang tiada bulan ini tidak perlu dibuat apa-apa.', 'Once the month is closed, its result is fixed. A cost that really did not come this month needs nothing.'],
+  'uc.none': ['Biasanya sekitar {usual} sebulan, tetapi belum ada yang dibukukan.', 'Biasanya sekitar {usual} sebulan, tetapi belum ada yang direkodkan.', 'Usually about {usual} a month, but nothing is booked.'],
+  'uc.plan': ['Anggarannya {plan}, tetapi belum ada yang dibukukan.', 'Belanjawannya {plan}, tetapi belum ada yang direkodkan.', 'Its budget is {plan}, but nothing is booked.'],
+  'uc.much': ['Dibukukan {booked}, padahal biasanya sekitar {usual}. Mungkin tercatat dua kali.', 'Direkodkan {booked}, sedangkan biasanya sekitar {usual}. Mungkin direkodkan dua kali.', '{booked} is booked, and it is usually about {usual}. It may be booked twice.'],
+  'uc.bank': ['Lihat mutasi bank', 'Lihat transaksi bank', 'See the bank lines'],
+  'uc.entries': ['Lihat catatannya', 'Lihat rekodnya', 'See the entries']
 }

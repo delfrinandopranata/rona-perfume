@@ -6,6 +6,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A guest can book a store visit for up to four people and then sees only times with enough places. The schedule says how many come, and every person counts as one place.
+- Before a month closes, its page names usual or budgeted running costs that are not booked in it, such as rent, and those that look booked twice.
+- Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
 - Staff: when a scent is sold out, or a guest wants something like it, "Similar scents" shows the closest ones in stock in the store, how they differ and whether a tester is open. The till leads there when there is not enough of a product.
 - People say which guides they know. A changed guide asks them again, and whoever leads sees who can do the job and who can't yet.
 - Finance and owners set a monthly budget for each running cost, such as rent, salaries or marketing, and see what is spent, what is left and what is over, for the month and the year so far.
@@ -17,7 +20,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - The pages of a product, a lot and a recall say which changes to them wait for a second person, who asked and until when. Amounts stay on the page of approvals.
 - Staff: a task on the daily checklist can point to a guide, which opens from the task.
 - Each supplier has an account: its bills, credit notes and payments for chosen days, with the balance after each, what is overdue and which bills one transfer paid. It prints, and saves as a file to compare with the supplier's own list.
-- Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
 - The checklist shows whoever leads the store which tasks are often left, and a store can take over the list of another.
 
 ## [0.60.0] - 2026-12-31
