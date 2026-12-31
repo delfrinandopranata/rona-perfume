@@ -19,6 +19,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - The pages of a product, a lot and a recall say which changes to them wait for a second person, who asked and until when. Amounts stay on the page of approvals.
 - Staff: a task on the daily checklist can point to a guide, which opens from the task.
 - Each supplier has an account: its bills, credit notes and payments for chosen days, with the balance after each, what is overdue and which bills one transfer paid. It prints, and saves as a file to compare with the supplier's own list.
+- Suppliers and partners shows what went back to each supplier in twelve months: units, share of what came, value and reasons. Each time has a note to print that goes with the goods, with lots and room for two signatures.
 
 ## [0.60.0] - 2026-12-31
 
