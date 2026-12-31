@@ -29,6 +29,7 @@ import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { budget } from './budget.ts'
+import { sentRoles, tradeSent } from './trade-sent.ts'
 import { stockThen } from './stock-then.ts'
 import { onTheRoad, roadNote, roadRoles } from './on-the-road.ts'
 import { backNote, backRoles, sentBack } from './sent-back.ts'
@@ -106,7 +107,7 @@ async function named(c: Ctx, typed: string) {
 const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHERE ${['orders', 'shift', 'stock_count', 'tester', 'slot', 'trade_parcel'].map(x => `EXISTS(SELECT 1 FROM ${x} x WHERE x.id=a.object AND x.location=q.v)`).join(' OR ')} OR ${['rma', 'parcel', 'tender', 'refund'].map(x => `EXISTS(SELECT 1 FROM ${x} x JOIN orders o ON o.id=x.order_id WHERE x.id=a.object AND o.location=q.v)`).join(' OR ')} OR EXISTS(SELECT 1 FROM transfer x WHERE x.id=a.object AND q.v IN (x.from_loc,x.to_loc)) OR EXISTS(SELECT 1 FROM doc x WHERE x.id=a.object AND json_extract(x.data,'$.location')=q.v))`
 /** The parts of the business by which the audit trail is narrowed, and the acts that belong to each. */
 export const auditAreas: Record<string, string[]> = {
-  sell: ['attend', 'chore', 'dayoff', 'door', 'fault', 'found', 'helper', 'hours', 'inspect', 'queue', 'roster', 'supplies', 'wish', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
+  sell: ['attend', 'chore', 'dayoff', 'door', 'errand', 'fault', 'found', 'helper', 'hours', 'inspect', 'queue', 'roster', 'supplies', 'wish', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
   products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'review', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
   finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'budget', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['note', 'guide', 'staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
 }
@@ -409,6 +410,7 @@ export const office: Record<string, View> = {
   cash: { wide: true, roles: ['finance', 'owner'], run: cash },
   /** What each trade customer bought, and who buys less than before. */
   'trade.leaves': { wide: true, roles: ['finance', 'owner', 'buyer'], run: quoteLeaves },
+  'trade.sent': { roles: sentRoles, run: tradeSent },
   stockthen: { wide: true, roles: ['finance', 'owner'], run: stockThen },
   onroad: { roles: roadRoles, run: onTheRoad },
   'onroad.note': { roles: roadRoles, run: roadNote },
