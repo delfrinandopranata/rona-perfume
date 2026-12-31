@@ -6,6 +6,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A reported reaction shows safety where its lot stands: how many units are still on sale, alone or in sets, how many other reports name the same lot, and the way to put it on hold.
+- Somebody who can't work their planned hours can offer them to the colleagues of the store. One of them takes the hours, and they change hands once a manager agrees.
+- Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
 - A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order.
 - Stores note which scents customers ask for that Rona does not sell, with one tap for each further person. The buyer sees how often and where, and the answer shows in every store.
 - The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too. The front page says once when money was paid back, and when the store answered the customer's review.
@@ -18,7 +21,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - The team says with one tap whether the bags, paper and other supplies of a store are enough, run low or are gone, and a manager marks what is ordered. The start page of managers and owners names the supplies to order and the broken things without a repair.
 - Marketplace payouts show what each marketplace keeps of the sales over six months: commission, service, affiliates and shipping, by shop and by month, and whose share went up. The list downloads as a file.
 - The team reports what is broken in a store and whether it stops sales. A manager notes who repairs it and by when, and the list shows what is past its date and what was repaired in the last 12 months.
-- Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
 - Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
 
 ### Fixed

@@ -11,6 +11,7 @@ import { homeOf } from './homes.ts'
 import { Rated } from '../care/Rated.tsx'
 import { Reply, Under } from '../care/Reply.tsx'
 import { PromoLeaves } from '../products/PromoLeaves.tsx'
+import { Reported } from '../service/Reported.tsx'
 import { Follow, Past, Returned, lastDay } from '../office/parts.tsx'
 import { Known, ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks } from '../../ui/form.tsx'
@@ -49,7 +50,7 @@ export function Records({ kind, subject = '', picks = {}, subjects, find, after,
 function One({ later, id, picks, subjects, writes, move, onEdit }: { later?: () => void; id: string; picks: Picks; subjects?: { value: string; label: string }[]; writes: (r: Row) => boolean; move: ReturnType<typeof useDo>; onEdit: (r: Row) => void }) {
   const d = useView('doc', { id }), [reason, setReason] = useState(''), { currency } = useMe()
   return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Returned r={r} writes={writes(r)} /><Facts items={[...(r.subject && (r.about || !/^dc_/.test(r.subject)) ? [[t('f.subject'), subjects?.find(o => o.value === r.subject)?.label ?? r.about ?? r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).filter(([k]) => r.kind !== 'reply' || k !== 'review').map(([k, v]) => [r.kind === 'reply' && k === 'text' ? t('rl.title') : fieldName(k), r.kind === 'review' && k === 'lang' ? t('ry.l' + v) : show(k, v, picks, currency, r.data)] as [string, string])]} />{writes(r) && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}{r.live && <Section title={t('rc.live', { n: r.live.rev })}><p className="text-sm text-soft">{t('rc.live.what')}</p><Facts items={Object.entries(r.live.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.live.data)] as [string, string])} /></Section>}
-    {r.kind === 'promotion' && <PromoLeaves r={r} />}{r.kind === 'review' && <Reply r={r} />}{r.kind === 'reply' && <Under r={r} />}
+    {r.kind === 'promotion' && <PromoLeaves r={r} />}{r.kind === 'adverse' && <Reported key={r.rev} r={r} />}{r.kind === 'review' && <Reply r={r} />}{r.kind === 'reply' && <Under r={r} />}
     {r.next.length > 0 && <Section title={t('rc.to')}><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{move.error && <Outcome of={move} />}<div className="flex flex-wrap gap-2">{(r.next as string[]).map(to => <Button key={to} look={to === 'approved' ? 'primary' : 'plain'} need={[!reason.trim() && t('reason')]} busy={move.busy} onClick={() => move.run('doc.move', { id, rev: r.rev, to, reason })}>{has('to.' + to) ? t('to.' + to) : has('state.' + to) ? t('state.' + to) : to}</Button>)}{later && <Button look="quiet" disabled={move.busy} onClick={later}>{t('ap.skip')}</Button>}</div></Section>}
     <Past r={r} /></>}</Ready>
 }
