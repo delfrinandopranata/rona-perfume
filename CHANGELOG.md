@@ -10,6 +10,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Suppliers and partners shows what went back to each supplier in twelve months: units, share of what came, value and reasons. Each time has a note to print that goes with the goods, with lots and room for two signatures.
 - A guest can change how many people come to a booked visit, from the page of the visit or by asking the store. The time and the visit key stay the same, and nobody gets more places than are free.
 - Whoever leads several stores sees on one list which bags, paper and other supplies they are short of, and marks one order for all of them.
+- A customer can change the card and wrapping of a gift, or make an order a gift after all, until it is prepared. The order page tells the store when that happened.
 - The checklist shows whoever leads the store which tasks are often left, and a store can take over the list of another.
 - A guest can book a store visit for up to four people and then sees only times with enough places. The schedule says how many come, and every person counts as one place.
 - Before a month closes, its page names usual or budgeted running costs that are not booked in it, such as rent, and those that look booked twice.
