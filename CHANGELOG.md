@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-31
+
 ### Added
 
 - The collection and the comparison show what buyers gave each perfume and how many reviewed it, and the collection can be sorted by rating.
