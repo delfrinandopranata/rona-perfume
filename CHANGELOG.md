@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-31
+
 ### Added
 
 - A busy store gives guests a number and calls the next one, without writing down names. Whoever leads the store sees how long guests waited and how many left.
