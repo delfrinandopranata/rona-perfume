@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-31
+
 ### Added
 
 - Staff: when a scent is sold out, or a guest wants something like it, "Similar scents" shows the closest ones in stock in the store, how they differ and whether a tester is open. The till leads there when there is not enough of a product.
