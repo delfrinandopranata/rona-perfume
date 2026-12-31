@@ -77,7 +77,7 @@ export async function run(env: Env, actor: Actor, op: string, raw: any, key: str
   const again = async (e: unknown) => { const won = e instanceof Fail ? await prior() : null; if (won) return won; throw e }
   if (cmd.dual && !approval) try {
     const approvers = await cmd.dual(c, input)
-    if (approvers) { await trial(new Ctx(env, actor, now), cmd, input); return await ask(c, op, input, digest, key, approvers, scope) }
+    if (approvers) { await fresh(c, op, input); await trial(new Ctx(env, actor, now), cmd, input); return await ask(c, op, input, digest, key, approvers, scope) }
   } catch (e) { return again(e) }
   let result: Row
   try { result = (await cmd.run(c, input)) ?? {} } catch (e) { return again(e) }
@@ -100,6 +100,14 @@ export async function settle(env: Env, actor: Actor, op: unknown, key: unknown, 
   return row.digest === stopped ? { saved: false } : { saved: true, result: JSON.parse(row.result) }
 }
 
+/** What somebody wrote to explain a change. Other words for it do not make it another change. */
+const wordy = ['reason', 'evidence', 'preventive', 'note'], bare = (i: Row) => canonical(Object.fromEntries(Object.entries(i).filter(([k]) => !wordy.includes(k))))
+/** The same thing is not asked for again while it waits, or two people could agree to it twice. */
+async function fresh(c: Ctx, op: string, input: Row) {
+  const same = bare(input), open = await c.db.all("SELECT input FROM approval WHERE entity=? AND state='pending' AND op=? AND object=? AND expires>?", c.entity, op, String(input.id ?? ''), c.now)
+  need(!open.some(x => bare(JSON.parse(x.input)) === same), 'ASKED')
+}
+
 /** Ends every trial. Nobody reads it, so it has no words. */
 const over = 'TRIAL'
 /** Runs a change up to its last line and takes all of it back. A change that can't work is refused to the person who asks, before a second one spends time on it. It is checked again when that person agrees. */
@@ -112,6 +120,7 @@ async function ask(c: Ctx, op: string, input: Row, digest: string, key: string, 
   const id = newId('ap'), result = { pending: id, approvers }
   const place = await registry[op].place?.(input, c)
   await c.db.batch([
+    c.db.guard('ASKED', "NOT EXISTS(SELECT 1 FROM approval WHERE entity=? AND state='pending' AND digest=? AND expires>?)", c.entity, digest, c.now),
     c.db.q("INSERT INTO approval(id,entity,op,object,digest,input,summary,requester,requester_staff,state,created,expires) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)", id, c.entity, op, String(input.id ?? ''), digest, JSON.stringify(input),
       JSON.stringify({ approvers, place, input: redact(input) }), c.actor.person, c.actor.staff, c.now, c.now + 3 * 86400000),
     c.db.q('INSERT INTO idem(scope,op,k,digest,result,at) VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), c.now),
@@ -122,6 +131,15 @@ async function ask(c: Ctx, op: string, input: Row, digest: string, key: string, 
 
 const s200: Check = (v, p) => { if (typeof v !== 'string' || !v.trim() || v.length > 300) throw new Fail('INPUT', 400, { field: p }); return v.trim() }
 define({
+  /** Whoever asked takes the request back. It is kept as refused with no approver, because nobody answered it. */
+  'approval.withdraw': {
+    roles, input: { id: s200 },
+    async run(c, i) {
+      const a = await c.db.must('APPROVAL', 'SELECT * FROM approval WHERE id=? AND entity=?', i.id, c.entity)
+      need(a.requester === c.actor.person, 'NOT_YOURS', 403); need(a.state === 'pending' && a.expires > c.now, 'APPROVAL_CLOSED'); c.object = c.correlation = a.id
+      c.guard('APPROVAL_CLOSED', "EXISTS(SELECT 1 FROM approval WHERE id=? AND state='pending')", a.id).add("UPDATE approval SET state='rejected' WHERE id=?", a.id); return { id: a.id, state: 'withdrawn' }
+    }
+  },
   'approval.decide': {
     roles: ['owner', 'admin', 'manager', 'finance', 'safety', 'buyer', 'studio', 'channels'], step: true,
     input: { id: s200, accept: (v, p) => { if (typeof v !== 'boolean') throw new Fail('INPUT', 400, { field: p }); return v }, reason: s200 },

@@ -136,3 +136,15 @@ test('R101 a guest names up to three scents to smell, changes them with the key,
     for (let i = 0; i < 21; i++) await code(put([], 'y'.repeat(40), ip + '.7')); assert.equal(await code(put([], 'y'.repeat(40), ip + '.7')), 'SLOW_DOWN')
   }
 })
+test('R101 what a guest smelled is noted after the visit, and the guest reads it with the key', async () => {
+  for (const m of markets) {
+    const w = t.w[m], was = t.now, secret = (m + 't').repeat(20), ip = '8.10.' + (m === 'ID' ? 1 : 2) + '.1', wait = HOUR + 420000, s = await slot(m, t.now + wait), mine = (await t.db.all("SELECT id,slug FROM scent WHERE entity=? AND state='published' ORDER BY name LIMIT 9", w.entity)), read = () => pub.book(t.env, { secret }, ip, t.now) as Promise<Row>
+    await pub.book(t.env, { slot: s, name: 'Web guest', secret, smell: [mine[0]!.slug] }, ip, t.now); const seen = async () => ((await t.view(m, 'adviser', 'visits')).bookings as Row[]).find(x => x.slot === s)!, id = (await seen()).id as string, note = (scents: string[], who = 'adviser') => t.do(m, who, 'booking.tried', { id, scents })
+    try {
+      assert.equal(await code(note([mine[1]!.id])), 'BOOKING', 'the guest is not here yet'); t.now += wait; await t.do(m, 'adviser', 'booking.attend', { id }); assert.deepEqual((await read()).tried, [], 'a wish is not a note')
+      await note([mine[2]!.id, mine[1]!.id, mine[2]!.id]); assert.deepEqual(((await read()).tried as Row[]).map(x => x.slug), [mine[2]!.slug, mine[1]!.slug]); assert.deepEqual((await seen()).tried.map((x: Row) => x.id), [mine[2]!.id, mine[1]!.id])
+      const other = (await t.db.one('SELECT id FROM scent WHERE entity<>? LIMIT 1', w.entity))!.id; assert.equal(await code(note([other])), 'SCENT'); assert.notEqual(await code(note(Array(9).fill(mine[0]!.id))), 'done'); assert.equal(await code(note([], 'finance')), 'FORBIDDEN'); assert.equal((await read()).tried.length, 2, 'a refused note changes nothing')
+      await t.do(m, 'adviser', 'booking.attend', { id, undo: true }); assert.deepEqual((await read()).tried, [], 'not a visit that was held'); await t.do(m, 'adviser', 'booking.attend', { id }); assert.equal((await read()).tried.length, 2); await note([]); assert.deepEqual((await read()).tried, [])
+    } finally { t.now = was }
+  }
+})

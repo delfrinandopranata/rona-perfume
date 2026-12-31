@@ -176,6 +176,16 @@ export const storeViews: Record<string, View> = {
     const hours = hoursOf(open, first), booked = await guests(c, asks, on.tz)
     return { at: on.id, store: on.kind === 'store', day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), name: on.name, items, mine: mine.map(({ tz, ...r }) => ({ ...r, starts: Date.parse(`${r.day}T${r.begins}Z`) - aheadOf(c, tz) * 1000, ends: Date.parse(`${r.day}T${r.until}Z`) - aheadOf(c, tz) * 1000 })), offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks: asks.map(({ staff, ...a }) => ({ ...a, guests: booked.get(a.id) ?? 0 })), away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
   } },
+  /** This person's own working day for the start page: whether they are at work, what is planned for today and with whom, or else when they work next. */
+  myday: { roles: crew, async run(c) {
+    const day = localDay('UTC', c.now), [now, mine] = await Promise.all([
+      c.db.one('SELECT a.id,a.came,l.name place,l.tz FROM attendance a INDEXED BY attendance_staff JOIN location l ON l.id=a.location WHERE a.staff=? AND a.came>? AND a.left_at IS NULL', c.actor.staff, c.now - LONGEST),
+      c.db.all("SELECT r.location,l.name place,l.tz,r.day,r.begins,r.until FROM roster r INDEXED BY roster_staff JOIN location l ON l.id=r.location AND l.state='active' WHERE r.staff=? AND r.day>=? AND r.day<=? ORDER BY r.day,r.begins LIMIT 60", c.actor.staff, before(day, 1), before(day, -14))])
+    // Each store has its own clock, so what is still ahead is decided there.
+    const ahead = mine.map((r): Row => { const at = new Date(c.now + aheadOf(c, r.tz) * 1000).toISOString(); return { ...r, today: r.day === at.slice(0, 10), over: r.day < at.slice(0, 10) || r.day === at.slice(0, 10) && r.until <= at.slice(11, 16) } }).filter(r => !r.over), first = ahead[0]
+    const same = first?.today ? await c.db.all('SELECT DISTINCT s.name FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=? AND r.location=? AND r.day=? AND r.staff<>? AND r.begins<? AND r.until>? ORDER BY s.name', c.entity, first.location, first.day, c.actor.staff, first.until, first.begins) : []
+    return { now, next: first ? { location: first.location, place: first.place, day: first.day, begins: first.begins, until: first.until, today: first.today, beside: same.map(s => s.name) } : null }
+  } },
   /** Who worked in one store in one week, beside the plan. Everybody sees their own hours, and those who lead the store see everybody's and the starts that nobody stopped. */
   attendance: { roles: crew, async run(c, p) {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
