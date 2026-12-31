@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-31
+
 ### Added
 
 - Managers and owners read one day of a store on one page: sales beside the week before, visitors, hours worked, tills, tasks left undone, what is broken and what customers asked for in vain. It prints on one or two sheets.
