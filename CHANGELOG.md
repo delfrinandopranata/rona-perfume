@@ -4,14 +4,22 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.62.0] - 2026-12-31
-
 ### Added
 
 - A customer can change the card and wrapping of a gift, or make an order a gift after all, until it is prepared. The order page tells the store when that happened.
 - Owners and managers check a store point by point. What needs work is written down and shown again at the next check.
 - Transfers and counts shows how long goods travel between stores and the warehouse, which shipments take longer than usual, and which units were missing on arrival.
 - After a store visit the adviser notes with one tap whether it ended in a purchase. Performance shows the share for each store. No receipt is linked to the guest.
+
+### Fixed
+
+- Lists of records show what tells two of a kind apart, such as the number on a bottle to refill or a tax rate with its first day. Questions, claims and articles appear in the language of the reader.
+- A refill record names the store that has the bottle. Other stores no longer see it or have it on their list of work, and it is finished in that same store.
+
+## [0.62.0] - 2026-12-31
+
+### Added
+
 - Suppliers and partners shows what went back to each supplier in twelve months: units, share of what came, value and reasons. Each time has a note to print that goes with the goods, with lots and room for two signatures.
 - A guest can change how many people come to a booked visit, from the page of the visit or by asking the store. The time and the visit key stay the same, and nobody gets more places than are free.
 - Whoever leads several stores sees on one list which bags, paper and other supplies they are short of, and marks one order for all of them.
@@ -19,11 +27,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A guest can book a store visit for up to four people and then sees only times with enough places. The schedule says how many come, and every person counts as one place.
 - Before a month closes, its page names usual or budgeted running costs that are not booked in it, such as rent, and those that look booked twice.
 - Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
-
-### Fixed
-
-- Lists of records show what tells two of a kind apart, such as the number on a bottle to refill or a tax rate with its first day. Questions, claims and articles appear in the language of the reader.
-- A refill record names the store that has the bottle. Other stores no longer see it or have it on their list of work, and it is finished in that same store.
 
 ## [0.61.0] - 2026-12-31
 
