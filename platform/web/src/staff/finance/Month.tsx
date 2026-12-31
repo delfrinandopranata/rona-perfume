@@ -8,6 +8,7 @@ import { Focus } from '../office/parts.tsx'
 import { monthName } from './accounts.ts'
 import { Mark, itemText, placeOf, useRoad } from './Path.tsx'
 import type { Item, Road, Step } from './Path.tsx'
+import { UsualCosts } from './UsualCosts.tsx'
 
 export default function Month() {
   useLang(); const me = useMe(), ym = new URLSearchParams(useUrl().split('?')[1]).get('ym') ?? undefined, d = useRoad(ym)
@@ -18,6 +19,7 @@ export default function Month() {
     return <>
       <Focus label={monthName(r.ym)} value={left ? t(left === 1 ? 'mo.left.1' : 'mo.left', { n: num(left) }) : t(next ? 'mo.quiet' : 'mo.finished')} note={next ? <>{t(next.state === 'wait' ? 'mo.waiting' : 'mo.next')}: {t('mo.' + next.id)}. {next.items[0] && itemText(next.items[0], me.market)}</> : t('mo.finished.note')} />
       {now.length > 0 && <Section title={t('mo.todo')}><ol className="grid max-w-3xl">{now.map(row)}</ol></Section>}
+      {!r.running && !r.closed && <UsualCosts ym={r.ym} />}
       {after.length > 0 && <Section title={t('mo.after')}><ol className="grid max-w-3xl">{after.map(s => <li key={s.id} className="flex min-h-11 items-center gap-3 border-b border-line py-2 last:border-0"><Mark n={r.steps.indexOf(s) + 1} state={s.state} /><span className="flex min-w-0 flex-1 flex-wrap justify-between gap-x-4"><b>{t('mo.' + s.id)}</b><span className="text-sm text-soft">{s.items.map(i => itemText(i, me.market)).join(' ')}</span></span></li>)}</ol></Section>}
       {done.length > 0 && <Section title={t('mo.ready')}><ol className="flex flex-wrap gap-x-6 gap-y-1">{done.map(s => <li key={s.id}><Link href={placeOf(s.id, r.ym)} className="flex min-h-11 items-center gap-2 hover:underline"><Mark n={0} state="done" />{t('mo.' + s.id)}</Link></li>)}</ol></Section>}</>
   }}</Ready></Page>
