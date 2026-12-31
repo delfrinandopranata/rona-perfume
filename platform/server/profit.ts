@@ -9,6 +9,8 @@ const GROUPS: Record<string, Group> = { revenue: 'sales', 'revenue:trade': 'sale
 const BALANCE = /^(cash|safe|bank|inventory|tax_payable|tax_withheld|deposits|unallocated|suspense|owner_funds|marketplace_reserve|benefit_liability|gift_liability|opening_balance|payable|receivable|clearing)(:|$)/
 /** Where an account counts. An account that nobody sorted is a running cost, so it can't slip out of the result unseen. */
 export const groupOf = (account: string): Group | null => GROUPS[account] ?? (account.startsWith('fees:') ? 'fees' : BALANCE.test(account) ? null : 'running')
+/** A budget is for costs that somebody decides on. Marketplace fees follow the sales, and a till that does not add up is no plan. */
+export const budgeted = (account: string) => groupOf(account) === 'running' && account !== 'cash_variance'
 const MONTHS = 12, FULL = 3
 /** The sales that a month needs before anything is left, at the running costs and the margin of the last full months. Costs here stand below zero, as in the result. */
 export function evenOf(months: Row[]) {
