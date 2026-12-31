@@ -6,6 +6,7 @@ import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
 import { awaits } from './sent.ts'
+import { unasked } from './owing.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
 import { workplace, works } from './commands/roster.ts'
 
@@ -77,6 +78,8 @@ export const jobs: Job[] = [
   // The stock of such an order is let go at its time, so the money has to be looked for before.
   { id: 'sent', href: '/staff/payments', who: ['finance', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${awaits('o')} AND json_extract(o.gift,'$.sent.at') IS NOT NULL`, late: `o.expires<?2+${DAY / 6}`, since: "json_extract(o.gift,'$.sent.at')" },
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
+  // Money of a cancelled order or a return that nobody has asked a refund for. Without this it shows on that order alone.
+  { id: 'unasked', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_owing WHERE o.entity=?1 AND o.owing>0 AND ${unasked('?2')}>0`, since: 'o.owing_at' },
   // Cash leaves a drawer, so only people with a till can pay it out.
   { id: 'payback', href: '/staff/till', who: ['cashier', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>?2-${unanswered} AND s.starts<=?2+${DAY / 2}`, late: 's.starts<?2-3600000' },

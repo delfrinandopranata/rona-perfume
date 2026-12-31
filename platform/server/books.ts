@@ -1,4 +1,5 @@
 // Stock and money postings shared by every sales path.
+import { owing } from './owing.ts'
 import { bp, need, newId, sha, mac, DAY, localDay } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
@@ -147,7 +148,7 @@ export async function cancelUnits(c: Ctx, o: Row, line: string, qty: number) {
   if (lines.every(x => !x.fulfilled) && lines.reduce((a, x) => a + x.qty - x.cancelled, 0) === qty) { await closeOrder(c, o, 'cancelled', 'cancel'); return 'cancelled' }
   await release(c, o, new Map([[line, qty]]), 'cancel units')
   const after = lines.map(x => x.id === line ? { ...x, cancelled: x.cancelled + qty } : x), finished = after.every(x => x.fulfilled + x.cancelled === x.qty)
-  bump(c, o, finished ? { state: 'done' } : {})
+  bump(c, o, finished ? { state: 'done' } : {}); owing(c, o.id)
   if (finished) { post(c, await c.day(o.location), 'finish:' + o.id, 'Delivery charge earned', [['deposits', o.fee], ['shipping_income', -o.fee]]); await earn(c, o, after) }
   return finished ? 'done' : o.state as string
 }
@@ -202,7 +203,7 @@ export async function closeOrder(c: Ctx, o: Row, state: 'cancelled' | 'expired',
   const lines = await c.db.all('SELECT * FROM order_line WHERE order_id=?', o.id)
   need(lines.every(l => l.fulfilled === 0), 'ALREADY_HANDED_OVER')
   await release(c, o, new Map(lines.filter(l => l.qty > l.cancelled).map(l => [l.id, l.qty - l.cancelled])), reason)
-  bump(c, o, { state })
+  bump(c, o, { state }); if (o.pay !== 'unpaid') owing(c, o.id)
   for (const b of await c.db.all("SELECT * FROM benefit WHERE used_order=? AND state='redeemed'", o.id)) {
     c.add("UPDATE benefit SET state=?,used_order=NULL WHERE id=?", b.expires > c.now ? 'granted' : 'expired', b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, b.expires > c.now ? 'reissued' : 'expired', o.id, c.now)
   }
