@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Profit by month opens one month on one page, to print: its result beside the month before and the same month a year ago, the money and stock at its end, where customers bought, and which products sold most or fell most.
 - Staff: each store keeps the numbers it calls for help, such as a technician or the building's guard. The whole team can call them with one tap.
 - Staff: whoever writes a team note can ask everybody to confirm that they read it. The writer sees how many have, and who has not.
 - Trade says what became of the quotes of twelve months: how many each buyer accepted and how fast, which wait for an answer, which ran out, and how far below the store price they were.
