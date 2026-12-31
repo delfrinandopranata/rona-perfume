@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A credit made from points is offered at checkout with one tap, and on the front page of the shop. It also works on a bottle of a partner brand.
+
 ## [0.66.0] - 2026-12-31
 
 ### Added
 
-- A credit made from points is offered at checkout with one tap, and on the front page of the shop. It also works on a bottle of a partner brand.
 - Customers turn their points into a shopping credit themselves, on the membership page of the shop. The page says how many points are missing, and shows the code at once.
 
 ### Fixed
