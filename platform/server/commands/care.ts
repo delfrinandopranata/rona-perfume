@@ -264,8 +264,17 @@ define({
     async run(c, i) {
       const b = await c.db.must('BOOKING', "SELECT b.slot,b.party,s.location,s.service FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager', 'care'); need(b.slot !== i.slot, 'BOOKING_SAME')
       const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND service=? AND state='open' AND starts>?", i.slot, c.entity, b.service, c.now - 3600000); c.at(x.location, 'adviser', 'manager', 'care'); fits(c, i.slot); c.detail = { was: { slot: b.slot } }
-      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND slot=? AND state='confirmed')", i.id, b.slot).guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked+?<=capacity)", i.slot, b.party)
+      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND slot=? AND party=CAST(? AS INTEGER) AND state='confirmed')", i.id, b.slot, b.party).guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked+?<=capacity)", i.slot, b.party)
       c.add('UPDATE booking SET slot=? WHERE id=?', i.slot, i.id).add('UPDATE slot SET booked=booked-CAST(? AS INTEGER) WHERE id=?', b.party, b.slot).add('UPDATE slot SET booked=booked+CAST(? AS INTEGER) WHERE id=?', b.party, i.slot); return { id: i.id }
+    }
+  },
+  /** For a guest who brings more or fewer people than were booked. More people need free places at the same time. */
+  'booking.party': {
+    roles: ['adviser', 'manager', 'care'], input: { id, party: int(1, 4) },
+    async run(c, i) {
+      const b = await c.db.must('BOOKING', "SELECT b.slot,b.party,s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity), more = i.party - b.party; c.at(b.location, 'adviser', 'manager', 'care'); need(more, 'PARTY_SAME'); c.detail = { was: { party: b.party } }
+      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND slot=? AND party=CAST(? AS INTEGER) AND state='confirmed')", i.id, b.slot, b.party); if (more > 0) c.guard('PARTY_ROOM', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked+?<=capacity)", b.slot, more)
+      c.add('UPDATE booking SET party=CAST(? AS INTEGER) WHERE id=?', i.party, i.id).add('UPDATE slot SET booked=booked+CAST(? AS INTEGER) WHERE id=?', more, b.slot); return { id: i.id }
     }
   },
   /** For a guest who calls or writes to the store. The place is free again at once. */

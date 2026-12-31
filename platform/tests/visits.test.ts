@@ -174,3 +174,19 @@ test('R101 a party takes a place for each person, whoever books, moves, misses o
     } finally { t.now = was }
   }
 })
+test('R101 a guest or the store changes how many people come while the visit is ahead', async () => {
+  for (const m of markets) {
+    const was = t.now, s = await slot(m, t.now + 9 * DAY + 3 * HOUR, { capacity: 5 }), other = await slot(m, t.now + 9 * DAY + 6 * HOUR, { capacity: 5 }), ip = '8.13.' + (m === 'ID' ? 1 : 2) + '.', key = (n: number) => (m + 'resize' + n).repeat(8), booked = async (id: string) => (await taken(id)).booked as number, held = async (id: string) => (await t.db.one("SELECT coalesce(sum(party),0) n FROM booking WHERE slot=? AND state='confirmed'", id))!.n as number
+    const web = (k: number, party: number, at = s) => pub.book(t.env, { slot: at, name: 'Guest', secret: key(k), party }, ip + 1, t.now) as Promise<Row>, change = (k: number, party: number) => pub.party(t.env, { secret: key(k), party }, ip + 2, t.now) as Promise<Row>
+    try {
+      const first = await web(1, 2), id = (await t.db.one('SELECT id FROM booking WHERE slot=?', s))!.id as string; assert.deepEqual([first.party, first.room], [2, 3]); const more = await change(1, 4); assert.deepEqual([more.party, more.room, more.starts], [4, 1, first.starts]); assert.equal(await booked(s), 4); assert.equal((await change(1, 4)).party, 4, 'the same number again changes nothing'); assert.equal(await booked(s), 4)
+      await web(2, 1); assert.equal(await code(change(2, 2)), 'PARTY_ROOM'); assert.equal((await change(1, 1)).room, 3); assert.equal(await booked(s), 2); assert.equal((await t.db.one('SELECT typeof(booked) x FROM slot WHERE id=?', s))!.x, 'integer'); for (const bad of [0, 5, 1.5]) assert.equal(await code(change(1, bad)), 'INPUT'); assert.equal(await code(pub.party(t.env, { secret: 'nobody'.repeat(8), party: 2 }, ip + 3, t.now)), 'BOOKING')
+      const set = (party: number, who = 'care') => t.do(m, who, 'booking.party', { id, party })
+      await set(3); assert.equal(await booked(s), 4); assert.equal(await code(set(3)), 'PARTY_SAME'); await t.do(m, 'manager', 'booking.make', { slot: s, name: 'One more' }); assert.equal(await code(set(4, 'adviser')), 'PARTY_ROOM'); assert.equal(await code(set(1, 'finance')), 'FORBIDDEN'); await hire(m, 'faraway', [['manager', t.w[m].warehouse]]); assert.equal(await code(set(1, 'faraway')), 'LOCATION'); await set(1, 'manager'); assert.equal(await booked(s), 3)
+      // Two people act at once: whatever wins, a time never counts other than who is booked on it.
+      await Promise.all([code(set(3)), code(change(1, 2)), code(pub.rebook(t.env, { secret: key(1), slot: other }, ip + 4, t.now)), code(t.do(m, 'manager', 'booking.move', { id, slot: other }))]); for (const x of [s, other]) assert.equal(await booked(x), await held(x), 'places and people agree')
+      await pub.unbook(t.env, { secret: key(1) }); assert.equal(await code(change(1, 2)), 'VISIT_OVER'); assert.equal(await code(set(2)), 'BOOKING'); for (const x of [s, other]) assert.equal(await booked(x), await held(x))
+      t.now += 9 * DAY + 3 * HOUR + 60000; assert.equal(await code(change(2, 1)), 'VISIT_OVER', 'it has begun')
+    } finally { t.now = was }
+  }
+})
