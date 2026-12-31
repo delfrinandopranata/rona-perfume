@@ -132,11 +132,12 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [], others: [], past: [] }
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = before(today, LOOK)
-    const [all, ticks] = await Promise.all([
-      c.db.all('SELECT id,part,task,since,ended,days FROM chore INDEXED BY chore_place WHERE entity=? AND location=? AND (ended IS NULL OR ended>?) ORDER BY at,id', c.entity, on.id, first),
-      c.db.all('SELECT k.day,k.chore,k.at,s.name FROM chore_tick k JOIN staff s ON s.id=k.staff WHERE k.entity=? AND k.location=? AND k.day>=?', c.entity, on.id, leading ? first : today)])
+    const [all, ticks, guides] = await Promise.all([
+      c.db.all('SELECT id,part,task,since,ended,days,(SELECT g.id FROM guide g WHERE g.id=chore.guide) guide FROM chore INDEXED BY chore_place WHERE entity=? AND location=? AND (ended IS NULL OR ended>?) ORDER BY at,id', c.entity, on.id, first),
+      c.db.all('SELECT k.day,k.chore,k.at,s.name FROM chore_tick k JOIN staff s ON s.id=k.staff WHERE k.entity=? AND k.location=? AND k.day>=?', c.entity, on.id, leading ? first : today),
+      leading ? c.db.all('SELECT id,title FROM guide INDEXED BY guide_place WHERE entity=? AND (location IS NULL OR location=?) ORDER BY title COLLATE NOCASE,id', c.entity, on.id) : []])
     const did = new Map(ticks.map(k => [k.day + k.chore, k])), past = !leading ? [] : Array.from({ length: LOOK }, (_, n) => before(today, n + 1)).flatMap(day => { const due = all.filter(h => h.since <= day && (!h.ended || h.ended > day) && dueOn(h.days, day)), left = due.filter(h => !did.has(day + h.id)); return due.length ? [{ day, due: due.length, left: left.map(h => ({ part: h.part, task: h.task })) }] : [] })
-    return { at: on.id, tz: on.tz, day: today, leading, places: places.map(({ id, name }) => ({ id, name })), any: all.some(h => !h.ended), others: leading ? all.filter(h => !h.ended && !dueOn(h.days, today)).map(({ id, part, task, days }) => ({ id, part, task, days })) : [], items: all.filter(h => !h.ended && dueOn(h.days, today)).map(h => { const k = did.get(today + h.id); return { id: h.id, part: h.part, task: h.task, days: h.days, done: k ? { at: k.at, by: k.name } : null } }), past }
+    return { at: on.id, tz: on.tz, day: today, leading, places: places.map(({ id, name }) => ({ id, name })), any: all.some(h => !h.ended), others: leading ? all.filter(h => !h.ended && !dueOn(h.days, today)).map(({ id, part, task, days, guide }) => ({ id, part, task, days, guide })) : [], guides, items: all.filter(h => !h.ended && dueOn(h.days, today)).map(h => { const k = did.get(today + h.id); return { id: h.id, part: h.part, task: h.task, days: h.days, guide: h.guide, done: k ? { at: k.at, by: k.name } : null } }), past }
   } },
   /** What customers left in one store: everything still there, and what left it in the last 90 days. */
   found: { roles: crew, async run(c, p) {
