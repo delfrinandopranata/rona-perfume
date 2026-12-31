@@ -19,6 +19,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - After a store visit the adviser notes which scents the guest smelled. A guest who booked online finds them on the page of their visit, with a way to each scent and a comparison.
 - Staff: the start page shows your own working day: when and where you work and with whom, with one button to start and stop.
 - An approved trade quote can be printed or saved as a PDF for its buyer, with prices, terms and a place to sign, and without anything internal.
+- Finance and owners set a monthly budget for each running cost, such as rent, salaries or marketing, and see what is spent, what is left and what is over, for the month and the year so far.
 
 ## [0.59.0] - 2026-12-31
 
