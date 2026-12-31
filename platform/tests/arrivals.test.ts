@@ -39,7 +39,7 @@ test('R037 a vial date put right to an earlier day also shortens its sets, and a
   const m = 'MY', { kit, vials } = await setOf(m), was = (await lotRow(kit)).expiry, soon = iso(t.now + 40 * DAY), fix = (id: string, expiry: string) => t.do(m, 'warehouse', 'lot.correct', { id, expiry, reason: 'Read on the box' })
   const ask = await fix(vials[0], soon); await t.do(m, 'safety', 'approval.decide', { id: ask.pending, accept: true, reason: 'Seen' })
   assert(was > Date.parse(soon)); assert.equal((await lotRow(kit)).expiry, Date.parse(soon))
-  const longer = await fix(kit, iso(t.now + 200 * DAY)); await refuses(t.do(m, 'safety', 'approval.decide', { id: longer.pending, accept: true, reason: 'Seen' }), 'PART_EXPIRY')
+  await refuses(fix(kit, iso(t.now + 200 * DAY)), 'PART_EXPIRY')
 })
 
 test('R033 units typed too many on receipt are taken out again, with the order, the stock value and the debt', async () => {
