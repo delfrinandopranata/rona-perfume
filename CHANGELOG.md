@@ -6,15 +6,27 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- People say when they start and stop work, next to the work plan. A manager sees the hours of each person beside the planned ones, writes down what was forgotten and can download the week. A correction shows who made it and keeps the times before it. The start page tells a manager about work that nobody stopped.
+- Partners has a sales report for each partner brand, to print or send to its owner: units sold by month and store, brought back and in stock, without costs or prices.
+- A customer with a paid order to collect can say which day they will come, from the days on which the store is open. The store reads the day on the order and in its list of orders, and sees who did not come.
+- A recall says where its units are now, how many were destroyed or sent back since it began, and warns before it is closed while some are still held.
 - What prices leave works out the price each product needs on a marketplace to leave as much as in the own shop.
 - Each store has an address, directions and a phone number that its manager writes. A customer reads them, with a link to the map, on the help page, at checkout, with an order to collect and with a store visit, and the calendar entry of a visit names the address.
+
+### Fixed
+
+- A lot that a running recall already covers can't be recalled a second time, which put every customer on two lists.
+
+## [0.55.0] - 2026-12-31
+
+### Added
+
 - The collection and the comparison show what buyers gave each perfume and how many reviewed it, and the collection can be sorted by rating.
 - Payments ahead works out what it would cost to buy everything on What to buy, by supplier, and what then stays in the bank.
 - Each store has opening hours for the week and for single days, such as a holiday. The shop shows them on its help page and at checkout, and an order is never ready for collection on a day the store is closed. The work plan shows a manager the open hours in which nobody works.
 - Performance says why products came back: how many for each reason, for each product as well, and how many were exchanged. A reason that somebody typed is counted and never shown.
 - Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
 - A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order. At the counter the cashier sees it when the goods come back, and the till starts the exchange with that product.
-- People say when they start and stop work, next to the work plan. A manager sees the hours of each person beside the planned ones, writes down what was forgotten and can download the week. A correction shows who made it and keeps the times before it. The start page tells a manager about work that nobody stopped.
 
 ### Fixed
 

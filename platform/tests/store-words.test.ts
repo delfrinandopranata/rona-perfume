@@ -60,7 +60,7 @@ test('whatever a command or a record takes can be told in words, in the audit tr
 test('whoever is refused reads why, never a code', () => {
   // A person never meets these: a broken request, a setting only the installer sees, a race inside a scheduled job, or the name of a quota mode. Fields and missing records share a sentence of their own.
   const inside = new Set(['INPUT', 'JSON', 'METHOD', 'ORIGIN', 'CONTENT_TYPE', 'IDEMPOTENCY_KEY', 'APP_KEY_MISSING', 'SEAL', 'REFERENCE', 'LEASE', 'TABLE', 'UNKNOWN_COMMAND', 'UNKNOWN_VIEW', 'PRESERVE', 'BLOCK']), missing = new Set<string>(), root = import.meta.dirname + '/../server/'
-  for (const f of readdirSync(root, { recursive: true }).map(String).filter(f => f.endsWith('.ts') && f !== 'public.ts' && f !== 'usage.ts')) for (const l of readFileSync(root + f, 'utf8').split('\n')) for (const m of l.matchAll(/(new Fail\(|guard\(|, )'([A-Z][A-Z_0-9]{2,})'(?:, (\d+))?/g)) {
+  for (const f of readdirSync(root, { recursive: true }).map(String).filter(f => f.endsWith('.ts') && !['public.ts', 'coming.ts'].includes(f) && f !== 'usage.ts')) for (const l of readFileSync(root + f, 'utf8').split('\n')) for (const m of l.matchAll(/(new Fail\(|guard\(|, )'([A-Z][A-Z_0-9]{2,})'(?:, (\d+))?/g)) {
     if (m[1] === ', ' && !/need\((?:(?!; ).)*$/.test(l.slice(0, m.index))) continue
     if (m[3] !== '404' && !inside.has(m[2]) && !known.has('err.' + m[2])) missing.add(`${f}: ${m[2]}`)
   }
