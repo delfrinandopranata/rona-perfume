@@ -16,6 +16,7 @@ import { stores } from './stores.ts'
 import { cover } from './cover.ts'
 import { uncounted } from './uncounted.ts'
 import { unpaid } from './unpaid.ts'
+import { kept } from './kept.ts'
 import { leaves } from './leaves.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { owed, statement } from './owed.ts'
@@ -332,6 +333,8 @@ export const office: Record<string, View> = {
   },
   /** How long the stock lasts at the present pace, and the money beyond three months of sales. */
   cover: { wide: true, roles: ['finance', 'owner'], run: cover },
+  /** What each marketplace keeps of the sales, from its payout statements. */
+  kept: { wide: true, roles: ['finance', 'owner', 'channels'], run: kept },
   /** Who still has to pay the company, by age, and what it still has to pay its suppliers, by day. */
   owed: { wide: true, roles: ['finance', 'owner'], run: owed },
   /** Which products got dearer or cheaper to buy. */
