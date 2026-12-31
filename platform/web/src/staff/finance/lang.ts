@@ -318,5 +318,19 @@ export const words: Pack = {
   'uc.plan': ['Anggarannya {plan}, tetapi belum ada yang dibukukan.', 'Belanjawannya {plan}, tetapi belum ada yang direkodkan.', 'Its budget is {plan}, but nothing is booked.'],
   'uc.much': ['Dibukukan {booked}, padahal biasanya sekitar {usual}. Mungkin tercatat dua kali.', 'Direkodkan {booked}, sedangkan biasanya sekitar {usual}. Mungkin direkodkan dua kali.', '{booked} is booked, and it is usually about {usual}. It may be booked twice.'],
   'uc.bank': ['Lihat mutasi bank', 'Lihat transaksi bank', 'See the bank lines'],
-  'uc.entries': ['Lihat catatannya', 'Lihat rekodnya', 'See the entries']
+  'uc.entries': ['Lihat catatannya', 'Lihat rekodnya', 'See the entries'],
+  'sz.title': ['Stok pada akhir bulan', 'Stok pada akhir bulan', 'Stock at a month end'],
+  'sz.what': ['Stok seperti pada akhir bulan yang sudah lewat, di samping pembukuan. Berguna untuk akuntan.', 'Stok seperti pada akhir bulan yang sudah lepas, di sebelah buku akaun. Berguna untuk akauntan.', 'The stock as it stood when a past month ended, beside the books. For your accountant.'],
+  'sz.show': ['Tampilkan', 'Tunjukkan', 'Show'],
+  'sz.month': ['Akhir bulan', 'Akhir bulan', 'End of'],
+  'sz.value': ['Nilai menurut biaya', 'Nilai mengikut kos', 'Value at cost'],
+  'sz.books': ['Menurut pembukuan', 'Mengikut buku akaun', 'In the books'],
+  'sz.waiting': ['Barang kembali, belum diperiksa', 'Barang dipulangkan, belum diperiksa', 'Returned, not inspected'],
+  'sz.waiting.what': ['Pembukuan mencatatnya setelah diperiksa.', 'Buku akaun merekodkannya selepas diperiksa.', 'The books count these once they are inspected.'],
+  'sz.theirs': ['Milik pemasok', 'Milik pembekal', 'Owned by suppliers'],
+  'sz.even': ['Cocok dengan pembukuan.', 'Sepadan dengan buku akaun.', 'It matches the books.'],
+  'sz.off': ['Berbeda {n} dari pembukuan. Penyebabnya bisa biaya yang diperbaiki setelah bulan itu, atau pergerakan pada bulan tertutup yang dibukukan kemudian.', 'Berbeza {n} daripada buku akaun. Puncanya mungkin kos yang dibetulkan selepas bulan itu, atau pergerakan dalam bulan tertutup yang dibukukan kemudian.', 'It differs from the books by {n}. A cost that was corrected after that month can cause this, or a move in a closed month that was booked later.'],
+  'sz.away': ['Pergerakan sejak bulan itu sudah dipindahkan ke arsip, jadi stoknya tidak bisa dihitung lagi.', 'Pergerakan sejak bulan itu sudah dipindahkan ke arkib, jadi stoknya tidak dapat dikira lagi.', 'The moves since that month are in the archive, so its stock can no longer be worked out.'],
+  'sz.none': ['Belum ada stok pada akhir bulan itu.', 'Belum ada stok pada akhir bulan itu.', 'There was no stock at the end of that month.'],
+  'sz.more': ['File memuat {n} lot dengan nilai tertinggi.', 'Fail mengandungi {n} lot dengan nilai tertinggi.', 'The file holds the {n} lots with the highest value.']
 }
