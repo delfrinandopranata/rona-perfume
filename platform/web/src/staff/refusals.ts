@@ -7,6 +7,8 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   IN_STOCK: ['Produk ini masih ada di toko, jadi bisa dijual.', 'Produk ini masih ada di kedai, jadi boleh dijual.', 'The store still has this product, so it can be sold.'],
   HOURS_ORDER: ['Isi jam buka dan jam tutup. Jam tutup harus sesudah jam buka.', 'Isi waktu buka dan waktu tutup. Waktu tutup mesti selepas waktu buka.', 'Fill in when it opens and closes. Closing must be after opening.'],
   PLACE_PHONE: ['Tulis nomor telepon dengan angka, misalnya +62 21 1234567.', 'Tulis nombor telefon dengan angka, contohnya +60 3 1234 5678.', 'Write the phone number in digits, for example +62 21 1234567.'],
+  COME_DAY: ['Toko tidak buka pada hari itu, atau harinya lebih dari dua minggu lagi.', 'Kedai tidak buka pada hari itu, atau harinya lebih dua minggu lagi.', 'The store is not open on that day, or it is more than two weeks ahead.'],
+  COME_CLOSED: ['Pesanan ini tidak lagi menunggu diambil.', 'Pesanan ini tidak lagi menunggu diambil.', 'This order is no longer waiting to be collected.'],
   HOURS_NONE: ['Toko harus buka paling sedikit satu hari dalam seminggu.', 'Kedai mesti buka sekurang-kurangnya sehari dalam seminggu.', 'The store has to be open on at least one day of the week.'],
   HOURS_DAY: ['Pilih hari ini atau hari dalam satu tahun ke depan.', 'Pilih hari ini atau hari dalam setahun akan datang.', 'Choose today or a day in the next year.'],
   HOURS_WEEK: ['Isi dulu jam buka untuk satu minggu.', 'Isi dahulu waktu buka untuk satu minggu.', 'Fill in the usual week first.'],

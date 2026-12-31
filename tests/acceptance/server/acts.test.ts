@@ -48,6 +48,7 @@ check('R006.3', 'orders, payments, returns and parcels of another store cannot b
     { op: 'refund.confirm', input: { id: pend.id, outcome: 'confirmed', reference: 'ACTS-3' } },
     { op: 'pick.confirm', input: { order: d.id, items: [{ hold: hp.id, lot_code: hp.code, barcode: bar.value, seal_ok: true, leak_ok: true }] } },
     { op: 'order.cancel_units', input: { id: c.id, line: rf.id, qty: 1, reason: 'Fewer wanted' } },
+    { op: 'order.expect', input: { order: e.id, day: new Date(r.now + 86400000).toISOString().slice(0, 10) } },
     { op: 'order.cancel', input: { id: c.id, reason: 'Not wanted' } },
     { op: 'order.collect', input: { code: e.code } }, { op: 'order.collect', input: { order: g.id, exception: 'Phone broken' }, by: 'manager' },
     { op: 'order.readdress', input: { order: y.o.id, address: 'Jalan Contoh 14, Jakarta', reason: 'Moved' } }, { op: 'order.address', input: { order: y.o.id } }, { op: 'parcel.pack', input: { order: y.o.id, holds: [hd.id], lane: way, documents: 'Form 1' } }, { op: 'parcel.update', input: parcel },
