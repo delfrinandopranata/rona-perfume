@@ -248,6 +248,14 @@ define({
       c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='attended')", i.id).add('UPDATE booking SET tried=? WHERE id=?', JSON.stringify(scents), i.id)
     }
   },
+  /** Whether the visit ended in a purchase. It names no receipt, so nobody can read what a guest bought. Without an answer the note is taken back. */
+  'booking.bought': {
+    roles: ['adviser', 'manager'], input: { id, bought: opt(bool) },
+    async run(c, i) {
+      const b = await c.db.must('BOOKING', "SELECT s.location,b.bought FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='attended'", i.id, c.entity); c.at(b.location, 'adviser', 'manager'); c.detail = { was: { bought: b.bought === null ? null : !!b.bought } }
+      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='attended')", i.id).add('UPDATE booking SET bought=CAST(? AS INTEGER) WHERE id=?', i.bought === undefined ? null : i.bought ? 1 : 0, i.id)
+    }
+  },
   /** For a guest who stayed away once the visit has begun. The place is free again. `undo` takes it back while the place is still free. */
   'booking.missed': {
     roles: ['adviser', 'manager'], input: { id, undo: opt(bool, false) },

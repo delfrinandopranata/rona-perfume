@@ -44,3 +44,13 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: everybody who came with a boo
   const [a, b] = [await guest(3), await guest(2)]; await guest(1)
   try { t.now = base + HOUR; await t.do(m, 'adviser', 'booking.attend', { id: a }); await t.do(m, 'adviser', 'booking.missed', { id: b }); const { places, came, missed, unsaid, empty } = (await t.view(m, 'manager', 'visited', { from: day, to: day })).total as Row; assert.deepEqual([places, came, missed, unsaid, empty], [8, 3, 2, 1, 2]) } finally { t.now = was }
 })
+for (const m of ['ID', 'MY'] as const) test(`${m}: the store notes which visits ended in a purchase`, async () => {
+  const w = t.w[m], off = m === 'ID' ? 7 : 8, was = t.now, base = Math.ceil(t.now / DAY) * DAY + 27 * DAY + (10 - off) * HOUR, day = iso(base + off * HOUR), slot = (await t.do(m, 'manager', 'slot.save', { location: w.store, service: 'consultation', starts: base, langs: '0', operator: w.who.adviser!.staff, capacity: 8 })).id as string, guest = async (party = 1) => (await t.do(m, 'manager', 'booking.make', { slot, name: 'Guest Name', party })).id as string
+  const ids = [await guest(3), await guest(), await guest(), await guest()], note = (n: number, bought?: boolean, who = 'adviser') => t.do(m, who, 'booking.bought', { id: ids[n], ...(bought === undefined ? {} : { bought }) }), sum = async () => { const { total, items } = await t.view(m, 'manager', 'visited', { from: day, to: day }) as Row; assert.deepEqual([items[0].held, items[0].told, items[0].bought], [total.held, total.told, total.bought]); return [total.held, total.told, total.bought] }, seen = async () => ((await t.view(m, 'adviser', 'visits', { day })).bookings as Row[]).filter(b => b.slot === slot).map(b => b.bought)
+  try {
+    await refuses(note(0, true), 'BOOKING'); t.now = base + HOUR; for (const id of ids.slice(0, 3)) await t.do(m, 'adviser', 'booking.attend', { id }); assert.deepEqual(await sum(), [3, 0, 0]); assert.deepEqual(await seen(), [null, null, null, null])
+    await note(0, true); await note(1, false); assert.deepEqual(await sum(), [3, 2, 1], 'a party of three is one visit'); assert.deepEqual((await seen()).map(String).sort(), ['0', '1', 'null', 'null'])
+    await note(1, true, 'manager'); assert.deepEqual(await sum(), [3, 2, 2], 'corrected'); await note(1); assert.deepEqual(await sum(), [3, 1, 1], 'taken back'); await refuses(note(3, true), 'BOOKING'); await refuses(note(0, false, 'care'), 'FORBIDDEN'); await refuses(note(0, false, 'finance'), 'FORBIDDEN')
+    await t.do(m, 'adviser', 'booking.attend', { id: ids[0], undo: true }); assert.deepEqual(await sum(), [2, 0, 0], 'a visit that was not held does not count')
+  } finally { t.now = was }
+})
