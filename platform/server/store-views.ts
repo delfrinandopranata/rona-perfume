@@ -17,6 +17,7 @@ import { LONGEST } from './commands/attendance.ts'
 import { monday, works } from './commands/roster.ts'
 import { DAYS_BACK, aheadOf, daypage } from './daypage.ts'
 import { hourly } from './hourly.ts'
+import { monthHours } from './month-hours.ts'
 import { storesNow } from './stores-now.ts'
 import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
@@ -229,6 +230,11 @@ export const storeViews: Record<string, View> = {
   hourly: { roles: leads, async run(c, p) {
     const at = within(c, leads, 'id'), l = await c.db.one(`SELECT id,tz FROM location WHERE id=? AND entity=? AND kind='store' AND ${at.sql}`, p.at, c.entity, at.arg); need(l, 'LOCATION', 403)
     return hourly(c, l!.id, l!.tz)
+  } },
+  /** The hours of one store in one month, for each person. Everybody sees their own, and whoever leads the store sees everybody's. */
+  monthhours: { roles: crew, async run(c, p) {
+    const at = within(c, crew, 'id'), l = await c.db.one(`SELECT id,tz FROM location WHERE id=? AND entity=? AND state='active' AND ${at.sql}`, p.at, c.entity, at.arg); need(l, 'LOCATION', 403)
+    const lead = c.places(...leads); return monthHours(c, l!.id, l!.tz, p.ym, lead === null || lead.includes(l!.id) ? null : c.actor.staff)
   } },
   /** What customers asked for in vain, most asked first, counted over 90 days in every store of the company. Only whoever chooses the range sees in which stores. A person who works in no store can read it and count nothing. */
   wishes: { roles: [...askers, 'buyer'], async run(c, p) {
