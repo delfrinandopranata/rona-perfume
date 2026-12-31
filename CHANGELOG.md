@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A reported reaction shows safety where its lot stands: how many units are still on sale, alone or in sets, how many other reports name the same lot, and the way to put it on hold.
 - Somebody who can't work their planned hours can offer them to the colleagues of the store. One of them takes the hours, and they change hands once a manager agrees.
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
 - A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order.

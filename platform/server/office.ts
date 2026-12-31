@@ -20,6 +20,7 @@ import { kept } from './kept.ts'
 import { leaves } from './leaves.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
+import { reaction } from './reaction.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
 import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
@@ -346,6 +347,8 @@ export const office: Record<string, View> = {
   'leaves.try': { wide: true, roles: ['finance', 'owner', 'buyer'], run: tryPrice },
   /** Before finance or the owner approves a promotion: what it leaves of each price. */
   'promo.leaves': { wide: true, roles: ['finance', 'owner'], run: promoLeaves },
+  /** For whoever judges a reported reaction: where its lot stands, and how many other reports name it. */
+  reaction: { roles: ['safety'], run: reaction },
   /** What each month left over, from the books. */
   profit: { wide: true, roles: ['finance', 'owner'], run: profit },
   /** Goods that nobody has counted for a while, in the places this person reads. A counter does not see this list, because counts stay blind. */
