@@ -16,7 +16,7 @@ async function marks(r: Rig, entity: string) {
   for (const x of await r.db.all('SELECT DISTINCT person FROM staff WHERE entity=?', entity)) out.add(x.person); return out
 }
 const leaks = (text: string, m: Set<string>) => [...m].filter(x => text.includes(x))
-async function busy(r: Rig, m: 'ID' | 'MY') { const x = await collected(r, m, [{ sku: r.w[m].sku.S01, qty: 1 }], { name: 'Hidden ' + m, contact: m + '@example.test', contact_kind: 'email' }); await r.do(m, 'manager', 'refund.request', { order: x.o.id, tender: (await r.db.one('SELECT id FROM tender WHERE order_id=?', x.o.id))!.id, amount: 1, reason: 'x' }); return x }
+async function busy(r: Rig, m: 'ID' | 'MY') { const x = await collected(r, m, [{ sku: r.w[m].sku.S01, qty: 1 }], { name: 'Hidden ' + m, contact: m + '@example.test', contact_kind: 'email' }), back = await r.do(m, 'manager', 'rma.open', { order: x.o.id, line: (await r.db.one('SELECT id FROM order_line WHERE order_id=?', x.o.id))!.id, qty: 1, reason: 'x', seal: 'sealed' }); await r.do(m, 'manager', 'rma.receive', { id: back.id, lot: r.w[m].lot.S01, location: r.w[m].store, seal: 'sealed' }); await r.do(m, 'manager', 'refund.request', { order: x.o.id, tender: (await r.db.one('SELECT id FROM tender WHERE order_id=?', x.o.id))!.id, amount: 1, rma: back.id, reason: 'x' }); return x }
 
 check('X01', 'no staff read of one seller shows anything of another', async r => {
   const a = await busy(r, 'ID'), b = await busy(r, 'MY'); assert(a); const other = await marks(r, r.w.MY.entity), w = r.w.MY, found: string[] = [], id: Record<string, string> = { doc: w.doc['dossier.S01'], sku: w.sku.S01, trace: w.lot.S01, order: b.o.id, recall: 'rc_x', batch: 'im_x' }

@@ -13,6 +13,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A customer can say that an answer helped, which finishes the question. An answered question about a perfume leaves the work list, is no longer counted as late, and closes by itself after seven days without a reply.
 - A trade quote shows buyers, finance and owners what each line leaves after tax and the cost of the goods, and how far it is below the store price, before it is approved.
 
+### Fixed
+
+- A request that needs a second person is tried first. One that can't work, such as more units than there are or a recall with undecided items, is refused at once with the reason, not only after somebody has agreed to it. The request to close a recall also says how many units are still held.
+
 ## [0.57.0] - 2026-12-31
 
 ### Added

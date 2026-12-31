@@ -77,7 +77,7 @@ export async function run(env: Env, actor: Actor, op: string, raw: any, key: str
   const again = async (e: unknown) => { const won = e instanceof Fail ? await prior() : null; if (won) return won; throw e }
   if (cmd.dual && !approval) try {
     const approvers = await cmd.dual(c, input)
-    if (approvers) return await ask(c, op, input, digest, key, approvers, scope)
+    if (approvers) { await trial(new Ctx(env, actor, now), cmd, input); return await ask(c, op, input, digest, key, approvers, scope) }
   } catch (e) { return again(e) }
   let result: Row
   try { result = (await cmd.run(c, input)) ?? {} } catch (e) { return again(e) }
@@ -98,6 +98,14 @@ export async function settle(env: Env, actor: Actor, op: unknown, key: unknown, 
   await db.batch([db.q('INSERT INTO idem(scope,op,k,digest,result,at) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING', scope, op, key, stopped, '{}', now)])
   const row = (await db.one('SELECT digest,result FROM idem WHERE scope=? AND op=? AND k=?', scope, op, key))!
   return row.digest === stopped ? { saved: false } : { saved: true, result: JSON.parse(row.result) }
+}
+
+/** Ends every trial. Nobody reads it, so it has no words. */
+const over = 'TRIAL'
+/** Runs a change up to its last line and takes all of it back. A change that can't work is refused to the person who asks, before a second one spends time on it. It is checked again when that person agrees. */
+async function trial(c: Ctx, cmd: Command, input: Row) {
+  await cmd.run(c, input)
+  try { await c.db.batch([...c.stmts, c.db.guard(over, '0')]) } catch (e) { if (!(e instanceof Fail && e.code === over)) throw e }
 }
 
 async function ask(c: Ctx, op: string, input: Row, digest: string, key: string, approvers: Role[], scope: string) {

@@ -66,7 +66,7 @@ check('R004.2', 'a cashier sees only their outlet', async r => {
 })
 check('R004.2', 'a cashier does not see approvals raised at another outlet', async r => {
   const s = await r.sale('ID', r.w.ID.sku.S01); const o = await r.view('ID', 'manager', 'order', { id: s.id })
-  const rma = await r.do('ID', 'manager', 'rma.open', { order: s.id, line: o.lines[0].id, qty: 1, reason: 'Changed mind', seal: 'sealed' })
+  const rma = await r.do('ID', 'manager', 'rma.open', { order: s.id, line: o.lines[0].id, qty: 1, reason: 'Changed mind', seal: 'sealed' }); await r.do('ID', 'manager', 'rma.receive', { id: rma.id, lot: r.w.ID.lot.S01, location: r.w.ID.store, seal: 'sealed' })
   await r.do('ID', 'manager', 'refund.request', { order: s.id, tender: o.tenders[0].id, amount: 1, rma: rma.id, reason: 'Return' })
   assert.equal((await r.view('ID', 'cashier2', 'approvals')).items.length, 0)
 })
