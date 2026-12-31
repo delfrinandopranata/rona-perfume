@@ -6,7 +6,10 @@ import type { Row } from '../../lib/api.ts'
 import { date, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Button, Notice, Page, Ready, Section, Table, problem } from '../../ui/index.tsx'
+import { useUrl } from '../../lib/router.tsx'
 import { useMe } from '../me.ts'
+import { Parts, partOf } from '../parts/index.tsx'
+import { Line } from './Line.tsx'
 import { useStore } from './here.tsx'
 
 const HOUR = 3600000, nowHour = () => Math.floor(Date.now() / HOUR)
@@ -18,11 +21,15 @@ const queueOf = (store: string): Queue => { try { const v = JSON.parse(localStor
 const clock = (h: number) => String(h).padStart(2, '0') + ':00'
 
 export default function Visitors() {
-  useLang(); const { d, choose } = useStore('footfall', 300)
-  return <Page title={t('nav.visitors')} lead={t('vc.lead')}><Ready of={d}>{x => { const places = x.places as Row[]
+  useLang(); const part = partOf(useUrl())
+  return <Page title={t('nav.visitors')} lead={t(part === 'line' ? 'ln.lead' : 'vc.lead')}><Parts base="/staff/visitors" on={part} label={t('nav.visitors')} items={[{ id: '', label: t('ln.count') }, { id: 'line', label: t('ln.title') }]} />{part === 'line' ? <Line /> : <Count />}</Page>
+}
+function Count() {
+  const { d, choose } = useStore('footfall', 300)
+  return <Ready of={d}>{x => { const places = x.places as Row[]
     if (!places.length) return <Notice>{t('ck.nowhere')}</Notice>
     return <>{choose(x)}
-      <Door key={x.at} x={x} done={d.reload} />{x.leading && <Bought x={x} />}</> }}</Ready></Page>
+      <Door key={x.at} x={x} done={d.reload} />{x.leading && <Bought x={x} />}</> }}</Ready>
 }
 /** Taps are sent together once nobody has tapped for a moment. A batch on its way keeps its key on this device until the server has answered, also over a reload, and the server records a key once. So a lost answer neither loses people nor counts them twice. */
 function Door({ x, done }: { x: Row; done: () => void }) {
