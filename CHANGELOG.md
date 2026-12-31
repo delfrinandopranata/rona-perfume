@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A task of the daily checklist can belong to certain days of the week. The store is asked for it only then, and a manager sees the other tasks in a list of their own.
+- A customer can write back when an answer from the store did not help, on the same question, request or return, up to three times. It goes back to the open requests of the store, which reads everything said before.
 - Store visits say when the person who receives the guest does not work then, by the work plan or because of days off. A request for days off says how many guests have booked with that person.
 - Performance says what each way of paying costs: the fees noted beside the bank lines, their share of the money, and how many days it took to arrive.
 - The work plan can show when a store usually sells most on each day, from the receipts of eight weeks, and how many people are planned in those two hours.
@@ -15,7 +17,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A recall says where its units are now, how many were destroyed or sent back since it began, and warns before it is closed while some are still held.
 - What prices leave works out the price each product needs on a marketplace to leave as much as in the own shop.
 - Each store has an address, directions and a phone number that its manager writes. A customer reads them, with a link to the map, on the help page, at checkout, with an order to collect and with a store visit, and the calendar entry of a visit names the address.
-- A task of the daily checklist can belong to certain days of the week. The store is asked for it only then, and a manager sees the other tasks in a list of their own.
 
 ### Fixed
 
