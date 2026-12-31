@@ -132,16 +132,19 @@ export const storeViews: Record<string, View> = {
     const lead = c.places(...leads)
     return { at: on.id, tz: on.tz, leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: await c.db.all("SELECT u.id,u.thing,u.level,u.at,s.name by,u.ordered_at,o.name ordered_by FROM store_supply u INDEXED BY store_supply_place JOIN staff s ON s.id=u.staff LEFT JOIN staff o ON o.id=u.ordered_by WHERE u.entity=? AND u.location=? ORDER BY CASE u.level WHEN 'out' THEN 0 WHEN 'low' THEN 1 ELSE 2 END,u.thing,u.id", c.entity, on.id) }
   } },
-  /** Who works in one store in one week, and when this person works next in any store. Those who lead the store also get the people they can plan. */
+  /** Who works in one store in one week, and when this person works next in any store. Those who lead the store also get the people they can plan, who asks for days off and who is away. Days off are nobody else's business. */
   roster: { roles: crew, async run(c, p) {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
-    if (!on) return { places: [], items: [], mine: [] }
+    if (!on) return { places: [], items: [], mine: [], off: [] }
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = monday(/^2[01]\d\d-\d\d-\d\d$/.test(p.week ?? '') && Date.parse(p.week!) ? p.week! : today)
-    const [items, mine, people] = await Promise.all([
-      c.db.all('SELECT r.id,r.staff,s.name,r.day,r.begins,r.until FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=? AND r.location=? AND r.day>=? AND r.day<=? ORDER BY r.day,r.begins,s.name,r.id', c.entity, on.id, first, before(first, -6)),
+    const last = before(first, -6), [items, mine, off, people, asks, away] = await Promise.all([
+      c.db.all('SELECT r.id,r.staff,s.name,r.day,r.begins,r.until FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=? AND r.location=? AND r.day>=? AND r.day<=? ORDER BY r.day,r.begins,s.name,r.id', c.entity, on.id, first, last),
       c.db.all('SELECT r.id,r.day,r.begins,r.until,l.name place FROM roster r INDEXED BY roster_staff JOIN location l ON l.id=r.location WHERE r.staff=? AND r.day>=? AND r.day<=? ORDER BY r.day,r.begins', c.actor.staff, today, before(today, -13)),
-      leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id) : []])
-    return { at: on.id, day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, people }
+      c.db.all('SELECT id,first,last,state FROM day_off INDEXED BY day_off_staff WHERE staff=? AND last>=? ORDER BY first,id', c.actor.staff, today),
+      leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id) : [],
+      leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last,f.at,(SELECT count(*) FROM roster r WHERE r.staff=f.staff AND r.day>=f.first AND r.day<=f.last) planned FROM day_off f INDEXED BY day_off_open JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.state='pending' AND f.staff<>?3 AND ${works('f.staff', '?2')} ORDER BY f.first,f.at LIMIT 100`, c.entity, on.id, c.actor.staff) : [],
+      leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last FROM day_off f INDEXED BY day_off_last JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.last>=?3 AND f.first<=?4 AND f.state='approved' AND ${works('f.staff', '?2')} ORDER BY s.name,f.id`, c.entity, on.id, first, last) : []])
+    return { at: on.id, day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, off, people, asks, away }
   } },
   /** Visitors of one store today, and for those who lead it how many bought in the last four weeks. Receipts count only in hours in which visitors were counted, so a morning without a count does not make the share look better. */
   footfall: { roles: doors, async run(c, p) {

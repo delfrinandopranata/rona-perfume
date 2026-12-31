@@ -18,6 +18,7 @@ import { uncounted } from './uncounted.ts'
 import { unpaid } from './unpaid.ts'
 import { kept } from './kept.ts'
 import { leaves } from './leaves.ts'
+import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
@@ -83,7 +84,7 @@ async function named(c: Ctx, typed: string) {
 const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHERE ${['orders', 'shift', 'stock_count', 'tester', 'slot', 'trade_parcel'].map(x => `EXISTS(SELECT 1 FROM ${x} x WHERE x.id=a.object AND x.location=q.v)`).join(' OR ')} OR ${['rma', 'parcel', 'tender', 'refund'].map(x => `EXISTS(SELECT 1 FROM ${x} x JOIN orders o ON o.id=x.order_id WHERE x.id=a.object AND o.location=q.v)`).join(' OR ')} OR EXISTS(SELECT 1 FROM transfer x WHERE x.id=a.object AND q.v IN (x.from_loc,x.to_loc)) OR EXISTS(SELECT 1 FROM doc x WHERE x.id=a.object AND json_extract(x.data,'$.location')=q.v))`
 /** The parts of the business by which the audit trail is narrowed, and the acts that belong to each. */
 export const auditAreas: Record<string, string[]> = {
-  sell: ['chore', 'door', 'fault', 'found', 'roster', 'supplies', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
+  sell: ['chore', 'dayoff', 'door', 'fault', 'found', 'roster', 'supplies', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
   products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'review', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
   finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['note', 'staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
 }
@@ -341,6 +342,8 @@ export const office: Record<string, View> = {
   costs: { wide: true, roles: ['buyer', 'finance', 'owner'], run: costs },
   /** What each price in force leaves after tax and the goods, the lowest first. */
   leaves: { wide: true, roles: ['finance', 'owner', 'buyer'], run: leaves },
+  /** The same after a price change that nobody has made. */
+  'leaves.try': { wide: true, roles: ['finance', 'owner', 'buyer'], run: tryPrice },
   /** Before finance or the owner approves a promotion: what it leaves of each price. */
   'promo.leaves': { wide: true, roles: ['finance', 'owner'], run: promoLeaves },
   /** What each month left over, from the books. */
