@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Managers see what an hour of work sells in their store: till sales for each hour worked, by week and by day of the week. Days on which somebody's hours are missing are left out.
 - The number of units on hold opens a list: every unit that is here but not for sale, what it waits for, what to do with it and since when.
 - What prices leave says what past price changes did: units sold and money left per week before and after each change, the largest fall first.
 - A task of the daily checklist can belong to certain days of the week. The store is asked for it only then, and a manager sees the other tasks in a list of their own.
