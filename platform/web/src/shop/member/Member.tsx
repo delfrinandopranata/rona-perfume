@@ -13,6 +13,7 @@ import { zone } from '../lib/money.ts'
 import type { Profile, Purpose } from '../lib/types.ts'
 import { Credits, Forget, KeyForm, KeyPick } from '../order/Orders.tsx'
 import { Head, Section, Wait, sub } from '../parts.tsx'
+import { Said } from '../Said.tsx'
 import { Band, card } from '../stage.tsx'
 
 export function Member() {
@@ -28,8 +29,8 @@ function Home({ secret }: { secret: string }) {
   if (!p) return <><Head title={s('me_t')} />{got.error ? <Notice tone={got.error.code === 'PROFILE' ? 'plain' : 'bad'} action={got.error.code === 'PROFILE' && <Button asChild look="plain" size="sm" className="min-h-11"><Link href={to('order')}>{s('or_see')}</Link></Button>}>{explain(got.error)}</Notice> : <Wait />}</>
   async function act(at: string, body: Row, text = s('saved')) { setBusy(at); setOut(null); try { setFresh(await shop.post('profile', { secret, ...body }) as Profile); setOut({ at, text }); return true } catch (e) { setOut({ at, error: asError(e) }); return false } finally { setBusy('') } }
   const say = (at: string) => out?.at === at && <Notice tone={out.error ? 'bad' : 'good'}>{out.error ? explain(out.error) : out.text}</Notice>
-  const props = { p, act, say, busy }
-  return <><Wallet p={p} /><div className="grid items-start gap-x-16 gap-y-12 pt-12 lg:grid-cols-2 lg:pt-16"><div className="grid gap-12"><Notes {...props} /><Questions {...props} /></div><div className="grid gap-12"><Privacy {...props} /><Data {...props} /></div></div></>
+  const props = { p, act, say, busy }, again = async () => { try { setFresh(await shop.post('profile', { secret, action: 'view' }) as Profile) } catch { /* The page keeps what it shows. */ } }
+  return <><Wallet p={p} /><div className="grid items-start gap-x-16 gap-y-12 pt-12 lg:grid-cols-2 lg:pt-16"><div className="grid gap-12"><Notes {...props} /><Questions {...props} secret={secret} again={again} /></div><div className="grid gap-12"><Privacy {...props} /><Data {...props} /></div></div></>
 }
 interface Part { p: Profile; act: (at: string, body: Row, text?: string) => Promise<boolean>; say: (at: string) => React.ReactNode; busy: string }
 const granted = (p: Profile, purpose: Purpose) => p.consents.some(c => c.purpose === purpose && c.state === 'granted' && c.channel === (purpose === 'journal' || purpose === 'attribution' ? 'none' : p.contact_kind))
@@ -62,10 +63,10 @@ function Privacy({ p, act, say, busy }: Part) {
   const rows: [Purpose, string][] = [['marketing', p.contact_kind], ['reminder', p.contact_kind], ['journal', 'none'], ['attribution', 'none']]
   return <Section title={s('priv_t')}><p className="text-soft">{s('priv_b')}</p><ul className="grid max-w-3xl">{rows.map(([purpose, channel]) => { const c = p.consents.find(x => x.purpose === purpose && x.channel === channel); return <li key={purpose} className="border-t border-line py-2"><Check label={s(`pv_${purpose}`, { x: s(p.contact_kind) })} checked={granted(p, purpose)} disabled={busy === 'privacy'} onChange={e => act('privacy', { action: 'consent', purpose, channel, grant: e.target.checked, lang: lang() })} /><p className="pl-8 text-sm text-soft">{c ? s('pv_at', { x: date(c.at, zone[p.market]) }) : s('pv_never')}</p></li> })}</ul>{say('privacy')}</Section>
 }
-function Questions({ p, act, say, busy }: Part) {
+function Questions({ p, act, say, busy, secret, again }: Part & { secret: string; again: () => void }) {
   const [topic, setTopic] = useState('order'), [note, setNote] = useState(''), name = (x: string) => { const k = x === 'Erasure request' ? 't_erase' : 't_' + x.replace('Customer: ', ''); return isKey(k) ? s(k) : x }
   return <Section title={s('ask_t')}><p className="max-w-[60ch]">{s('ask_b')}</p><form className="grid max-w-2xl gap-4" onSubmit={e => { e.preventDefault(); if (note.trim()) act('ask', { action: 'ask', topic, note: note.trim() }, s('sent')).then(ok => { if (ok) setNote('') }) }}><Field label={s('topic')}><Select value={topic} onChange={e => setTopic(e.target.value)}>{(['order', 'product', 'reaction', 'correction', 'other'] as const).map(x => <option key={x} value={x}>{s(`t_${x}`)}</option>)}</Select></Field><Field label={s('question')}><Textarea autoComplete="off" rows={4} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></Field><Button type="submit" className="justify-self-start" disabled={!note.trim()} busy={busy === 'ask'}>{s('send')}</Button><p className="text-sm text-soft">{s('q_where')}</p></form>{say('ask')}
-    {p.requests.length > 0 && <ul className="grid max-w-2xl gap-2">{p.requests.map((r, i) => <li key={i} className="flex flex-wrap justify-between gap-3 border-t border-line pt-2"><span>{name(r.topic)}, {date(r.at, zone[p.market])}</span><Badge tone={r.state === 'closed' ? 'good' : 'warn'}>{s(`q_${r.state}`)}</Badge>{r.answer && <p className="basis-full border-l-2 border-wine pl-3 break-words whitespace-pre-line"><b className="block text-sm">{s('q_answer')}</b>{r.answer}</p>}</li>)}</ul>}</Section>
+    {p.requests.length > 0 && <ul className="grid max-w-2xl gap-2">{p.requests.map(r => <li key={r.id} className="flex flex-wrap justify-between gap-3 border-t border-line pt-2"><span>{name(r.topic)}, {date(r.at, zone[p.market])}</span><Badge tone={r.state === 'closed' ? 'good' : 'warn'}>{s(`q_${r.state}`)}</Badge><Said of={r} id={r.id} secret={secret} about={`${name(r.topic)}, ${date(r.at, zone[p.market])}`} done={again} /></li>)}</ul>}</Section>
 }
 function Data({ p, act, say, busy }: Part) {
   const [name, setName] = useState(p.name), [ask, setAsk] = useState(false)
