@@ -30,7 +30,7 @@ import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { budget } from './budget.ts'
 import { stockThen } from './stock-then.ts'
-import { onTheRoad, roadRoles } from './on-the-road.ts'
+import { onTheRoad, roadNote, roadRoles } from './on-the-road.ts'
 import { backNote, backRoles, sentBack } from './sent-back.ts'
 import { usualCosts } from './usual-costs.ts'
 import { monthPage } from './month-page.ts'
@@ -411,6 +411,7 @@ export const office: Record<string, View> = {
   'trade.leaves': { wide: true, roles: ['finance', 'owner', 'buyer'], run: quoteLeaves },
   stockthen: { wide: true, roles: ['finance', 'owner'], run: stockThen },
   onroad: { roles: roadRoles, run: onTheRoad },
+  'onroad.note': { roles: roadRoles, run: roadNote },
   sentback: { roles: backRoles, run: sentBack },
   'sentback.note': { roles: backRoles, run: backNote },
   'purchasing.account': { wide: true, roles: ['buyer', 'finance', 'owner'], run: supplierAccount },

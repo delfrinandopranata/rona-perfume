@@ -17,19 +17,23 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: each way shows its shipments,
   // Two lines that leave together are one shipment. It is on the road until its last line is in.
   await load([{ lot: a.lot, qty: 4 }, { lot: b.lot, qty: 6 }]); go(start + DAY); let [one, two] = await waits(); await t.do(m, 'warehouse', 'transfer.receive', { id: one!.id, received: 4 }); let x = await see(), r = await at(x)
   assert.equal(r.trips, was.trips + 1); assert.equal(r.units, was.units + 10); assert.equal(r.came, was.came ?? 0); assert.deepEqual((x.open as Row[]).map(o => [o.units, o.so, o.late]), [[6, DAY, false]])
+  // The paper for the whole shipment names every line, also one that has arrived, and no cost.
+  const paper = (at: number, who = 'warehouse', from = w.store, to = w.warehouse) => t.view(m, who, 'onroad.note', { from, to, at: String(at) }), one0 = await paper(start)
+  assert.deepEqual((one0.items as Row[]).map(l => l.sent).sort(), [4, 6]); assert.equal(one0.units, 10); assert.ok(one0.company && one0.from.name && one0.to.name && /^[A-Z0-9_-]{8}$/.test(one0.number)); assert.ok(!/cost|value|ownership/.test(JSON.stringify(one0)))
+  await refuses(paper(start + 1), 'NOT_FOUND'); await refuses(paper(start, 'warehouse', w.warehouse, w.store), 'NOT_FOUND'); await refuses(paper(start, 'cashier'), 'FORBIDDEN'); await refuses(paper(NaN), 'INPUT')
   // Two units are missing from the second line, a day later.
   go(start + 2 * DAY); await t.do(m, 'warehouse', 'transfer.receive', { id: two!.id, received: 4 }); x = await see(); r = await at(x)
   assert.equal(r.short, 2); assert.equal(r.longest, 2 * DAY); assert.equal(x.short, 2); assert.deepEqual(x.open, []); assert.deepEqual((x.missing as Row[]).map(l => [l.lot, l.sent, l.short, l.value]), [[b.lot, 6, 2, 2 * b.unit_cost]])
   // The warehouse sees units and no cost. A till person does not see the page.
   assert.ok(!/"value"|unit_cost|ownership/.test(JSON.stringify(await see(90, 'warehouse')))); await refuses(see(90, 'cashier'), 'FORBIDDEN')
   // One that was called back never travelled.
-  await load([{ lot: a.lot, qty: 3 }]); [one] = await waits(); await t.do(m, 'warehouse', 'transfer.cancel', { id: one!.id, reason: 'Wrong store' }); assert.equal((await at(await see())).trips, r.trips); assert.equal((await see()).short, 2)
+  await load([{ lot: a.lot, qty: 3 }]); [one] = await waits(); await t.do(m, 'warehouse', 'transfer.cancel', { id: one!.id, reason: 'Wrong store' }); await refuses(paper(t.now), 'NOT_FOUND'); assert.equal((await at(await see())).trips, r.trips); assert.equal((await see()).short, 2)
   // With three arrivals the usual time is known, and a shipment that takes much longer is named.
   for (let i = 0; i < 2; i++) { await load([{ lot: a.lot, qty: 1 }]); go(t.now + 2 * DAY); await t.do(m, 'warehouse', 'transfer.take', { location: w.warehouse, ids: (await waits()).map(l => l.id) }) }
   await load([{ lot: a.lot, qty: 5 }]); go(t.now + 3 * DAY); assert.deepEqual((await see()).open.map((o: Row) => o.late), [false]); go(t.now + DAY); x = await see(); assert.deepEqual((x.open as Row[]).map(o => [o.units, o.late]), [[5, true]]); assert.equal((await at(x)).usual, 2 * DAY)
   // Somebody of one store sees only what left it or came to it.
   const boss = w.who.manager!, had = boss.grants, only = (place: string) => { boss.grants = [{ role: 'manager', location: place }] }
-  if (w.second) { only(w.second); const other = await see(90, 'manager'); assert.ok((other.ways as Row[]).every(l => (l.id as string).split('|').includes(w.second!))); assert.deepEqual(other.missing, []); assert.deepEqual(other.open, []) }
+  if (w.second) { only(w.second); await refuses(paper(start, 'manager'), 'LOCATION'); const other = await see(90, 'manager'); assert.ok((other.ways as Row[]).every(l => (l.id as string).split('|').includes(w.second!))); assert.deepEqual(other.missing, []); assert.deepEqual(other.open, []) }
   only(w.store); assert.equal((await see(90, 'manager')).short, 2); boss.grants = had
   // Only the chosen days count, and other numbers mean 90 days.
   go(start + 60 * DAY); assert.equal((await see(30)).short, 0); assert.equal((await see(90)).short, 2); assert.equal((await see(7)).days, 90); go(start)

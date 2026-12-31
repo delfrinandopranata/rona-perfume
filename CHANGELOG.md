@@ -17,6 +17,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Before a month closes, its page names usual or budgeted running costs that are not booked in it, such as rent, and those that look booked twice.
 - Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
 - Stock value shows the stock as it stood at the end of each of the last twelve months, by place, beside the books, with a file for the accountant.
+- Goods sent to a store or the warehouse have a delivery note to print, with lots, a space to write what arrived, and room for the driver and two signatures.
 
 ### Fixed
 
