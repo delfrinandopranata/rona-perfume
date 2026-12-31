@@ -17,6 +17,8 @@ export function shift(from: Line[], to: Line[], sku: string): { from: number; to
   const n = from.find(l => l.sku === sku)?.qty ?? 0, there = to.find(l => l.sku === sku)?.qty
   return !n || (there === undefined && to.length >= maxLines) ? null : { from: 0, to: Math.min(maxQty, n + (there ?? 0)) }
 }
+/** Products kept for later that cost less than on the day they were kept, and less than the customer has already read. */
+export const cheaper = (all: Scent[], later: Line[], was: Record<string, number>, read: Record<string, number> = {}) => later.flatMap(l => { const item = findItem(all, l.sku), old = was[l.sku]; return item && old && item.price < old && item.price < (read[l.sku] ?? Infinity) ? [{ item, by: old - item.price }] : [] })
 /** Three vials the customer chose as one set. A set lasts only while the bag still holds its vials. */
 export type Sets = Record<Market, string[][]>
 export const noSets = (): Sets => ({ ID: [], MY: [] })

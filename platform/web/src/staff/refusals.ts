@@ -5,6 +5,8 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   gone: ['Data ini tidak ada, sudah selesai, atau di luar akses Anda. Muat ulang.', 'Data ini tiada, sudah selesai atau di luar akses anda. Muat semula.', 'This record does not exist, is already finished, or is outside your access. Reload.'],
   PLACE_BUSY: ['Masih ada yang terbuka di lokasi ini. Selesaikan dulu.', 'Masih ada yang terbuka di lokasi ini. Selesaikan dahulu.', 'Something is still open at this location. Finish it first.'],
   IN_STOCK: ['Produk ini masih ada di toko, jadi bisa dijual.', 'Produk ini masih ada di kedai, jadi boleh dijual.', 'The store still has this product, so it can be sold.'],
+  FOUND_GONE: ['Barang ini sudah ditandai selesai.', 'Barang ini sudah ditanda selesai.', 'This item has been closed already.'],
+  FOUND_MANY: ['Sudah ada 200 barang di daftar ini. Selesaikan beberapa dulu.', 'Sudah ada 200 barang dalam senarai ini. Selesaikan beberapa dahulu.', 'There are 200 items on this list already. Close some first.'],
   DOOR_STORE: ['Pengunjung hanya dihitung di toko.', 'Pengunjung hanya dikira di kedai.', 'Visitors are counted in stores only.'],
   DOOR_HOUR: ['Hitungan ini lebih dari dua hari yang lalu atau di masa depan.', 'Kiraan ini lebih dua hari lalu atau pada masa depan.', 'This count is more than two days old or in the future.'],
   DOOR_LOW: ['Hitungan untuk jam ini tidak bisa sebesar itu atau di bawah nol.', 'Kiraan untuk jam ini tidak boleh sebesar itu atau di bawah sifar.', 'The count for this hour can\'t be that high or below zero.'],
