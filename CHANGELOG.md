@@ -14,6 +14,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Store visits say when the person who receives the guest does not work then, by the work plan or because of days off. A request for days off says how many guests have booked with that person.
 - Performance says what each way of paying costs: the fees noted beside the bank lines, their share of the money, and how many days it took to arrive.
 - The work plan can show when a store usually sells most on each day, from the receipts of eight weeks, and how many people are planned in those two hours.
+- Managers and owners read one day of a store on one page: sales beside the week before, visitors, hours worked, tills, tasks left undone, what is broken and what customers asked for in vain. It prints on one or two sheets.
 
 ## [0.56.0] - 2026-12-31
 
