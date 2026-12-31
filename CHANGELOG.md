@@ -15,6 +15,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- The shop no longer offers a product that no approved tax rule covers. Before, a customer found out only at checkout, and the whole bag was refused. When tax stops the whole range, the shop says that ordering is paused and keeps the bag.
 - The page of a product says when no tax rule covers its tax class, or when the rule still waits for approval. Before, it said that the product was cleared for sale while the till refused it. A mistyped tax class can be corrected right there while the product is new.
 - A store that a promotion emptied is filled from its warehouse, and a store in the middle of a promotion is no longer asked to give its goods away. Moving goods now counts sales at a discount too. What to buy still counts sales at full price only.
 
