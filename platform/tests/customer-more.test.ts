@@ -83,6 +83,11 @@ for (const m of ['ID', 'MY'] as const) test(`R089 ${m}: a return request is take
   t.now += 1000; const other = m === 'ID' ? 'MY' : 'ID', wish = (x: Row) => pub.askReturn(t.env, { secret: w.secret, line: 0, qty: 1, reason: 'mind', seal: 'sealed', note: 'Too sharp', ...x }, '1.1.1.1', t.now), want = async () => (await see(w.secret)).asks[0].want
   await refuses(wish({ want: 'other', other: t.w[other].sku.S02 }), 'RETURN_WANT'); await refuses(wish({ want: 'money', other: t.w[m].sku.S02 }), 'INPUT'); await refuses(wish({ want: 'gold' }), 'INPUT'); assert.equal(await want(), undefined)
   for (const [x, is] of [[{ want: 'money' }, /^money$/], [{ want: 'other' }, /^other$/], [{ want: 'other', other: t.w[m].sku.S02 }, /^.+, \d+ ml$/]] as [Row, RegExp][]) { await wish(x); assert.match(await want(), is); assert.match((await t.db.one("SELECT data FROM doc WHERE kind='care' AND state='open'"))!.data, /mind\. \{wants: [^}]+\}\. Too sharp/); await undo(); t.now += 1000 }
+  t.now += 11 * 60000 // the limit of twenty requests in ten minutes starts again
+  // At the counter only the wish shows, never the reason or the words, and not once the request is taken back.
+  const number = (await t.db.one('SELECT number FROM orders WHERE id=?', w.o.id))!.number, wished = async () => (await t.view(m, 'cashier', 'bringback', { number })).wish; assert.equal(await wished(), undefined)
+  await wish({ want: 'other', other: t.w[m].sku.S02 }); const seen2 = await wished(), code = (await t.db.one("SELECT value FROM alias WHERE target=? AND kind='barcode'", t.w[m].sku.S02))!.value; assert.match(seen2.of, /^1 × Pagi, 30 ml$/); assert.deepEqual([seen2.want, seen2.scan], [await want(), code]); assert.deepEqual(Object.keys(seen2), ['of', 'want', 'scan']); await undo(); t.now += 1000
+  await wish({ want: 'money' }); assert.deepEqual(await wished(), { of: '1 × Pagi, 30 ml', want: 'money' }); await undo(); assert.equal(await wished(), undefined); t.now += 1000
   // A skin reaction is never taken back in the shop.
   t.now += 1000; await ask('reaction'); assert.equal((await see(w.secret)).asks[0].back, false); await refuses(undo(), 'RETURN_STARTED')
 })

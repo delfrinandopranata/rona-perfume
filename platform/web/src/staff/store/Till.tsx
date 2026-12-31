@@ -40,7 +40,7 @@ const draftOf = (shift: string): Item[] => { try { return JSON.parse(sessionStor
 function Sell({ x, reload }: { x: Row; reload: () => void }) {
   const me = useMe(), shift = x.shift as Row, pick = useChoices(), asked = new URLSearchParams(useUrl().split('?')[1] ?? ''), exchange = asked.get('exchange') ?? '', [first] = useState(asked.get('scan') ?? '')
   const [items, set] = useState<Item[]>(() => draftOf(shift.id)), [kept, setKept] = useState(items.length > 0), [q, setQ] = useState<Row | null>(null), [noPrice, setNoPrice] = useState(''), [miss, setMiss] = useState<{ text: string; code?: string } | null>(null), [said, say] = useState(''), [sought, setSought] = useState(''), [closing, setClosing] = useState(false), [gift, setGift] = useState(false), [discount, setDiscount] = useState<{ amount: number; reason: string } | null>(null), [credit, setCredit] = useState(''), [promo, setPromo] = useState(''), [paying, setPaying] = useState(false), [wait, setWait] = useState(false), hold = useDo(r => { if (r.id) { set([]); reload() } }), drop = useDo(reload), [noted, setNoted] = useState<{ id: string; text: string } | null>(null), want = useDo(), unwant = useDo(() => setNoted(null))
-  useEffect(() => { if (first) go('/staff/till', true) }, [first])
+  useEffect(() => { if (first) go('/staff/till' + (exchange ? '?exchange=' + exchange : ''), true) }, [first])
   // A sale whose answer got lost turned out to be saved, so its basket is done.
   useEffect(() => watchDraft(draftKey(shift.id), () => { set([]); setDiscount(null); setCredit(''); setPromo(''); setPaying(false) }), [shift.id])
   // Function keys work from anywhere on the till, unless a dialog is open.
