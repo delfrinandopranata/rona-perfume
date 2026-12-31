@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Whoever leads a store gives a task for one day to everybody or to one person. It stands on their start page until somebody ticks it off.
 - A customer tells the store with one tap that they have sent the money, and how. Payments lists those orders, the first to lose its stock on top, so somebody looks at the bank in time. The order stays unpaid until the money is seen.
 - A busy store gives guests a number and calls the next one, without writing down names. Whoever leads the store sees how long guests waited and how many left.
 - Goods sent to a store or the warehouse have a delivery note to print, with lots, a space to write what arrived, and room for the driver and two signatures.
