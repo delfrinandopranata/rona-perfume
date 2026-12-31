@@ -17,6 +17,7 @@ import { LONGEST } from './commands/attendance.ts'
 import { monday, works } from './commands/roster.ts'
 import { DAYS_BACK, aheadOf, daypage } from './daypage.ts'
 import { hourly } from './hourly.ts'
+import { storesNow } from './stores-now.ts'
 import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { HOUR, doors } from './commands/footfall.ts'
@@ -205,6 +206,11 @@ export const storeViews: Record<string, View> = {
     if (!on) return { places: [] }
     const today = localDay(on.tz, c.now), first = before(today, DAYS_BACK), day = /^2[01]\d\d-\d\d-\d\d$/.test(p.day ?? '') && Date.parse(p.day!) && p.day! >= first && p.day! <= today ? p.day! : today
     return { ...await daypage(c, on.id, on.tz, day, today), first, name: on.name, places: places.map(({ id, name }) => ({ id, name })) }
+  } },
+  /** Every store that this person leads, as it is right now. */
+  storesnow: { roles: leads, async run(c) {
+    const at = within(c, leads, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND kind='store' AND ${at.sql} ORDER BY name,id`, c.entity, at.arg)
+    return places.length ? storesNow(c, places) : { items: [] }
   } },
   /** Till sales for each hour worked in one store. It names nobody: it is about the store's days, not about a person. */
   hourly: { roles: leads, async run(c, p) {
