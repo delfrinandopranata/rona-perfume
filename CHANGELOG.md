@@ -9,6 +9,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Goods for a trade customer have a delivery note to print for each day, with lots, what still has to come and room for two signatures, and without prices.
 - Whoever leads a store gives a task for one day to everybody or to one person. It stands on their start page until somebody ticks it off.
 - A customer tells the store with one tap that they have sent the money, and how. Payments lists those orders, the first to lose its stock on top, so somebody looks at the bank in time. The order stays unpaid until the money is seen.
+- A gathering list adds up what to take from the shelf for all trade parcels that are ready to leave a place, by product and lot, says for which buyer it is, and which addresses are about to be removed.
 - A consignment settlement prints for the supplier: units sold and brought back by product and lot, sales before tax, commission and the amount paid, and how many of their goods are still with us. What is not paid yet prints the same way.
 
 ## [0.63.0] - 2026-12-31
