@@ -25,6 +25,7 @@ import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { HOUR, doors } from './commands/footfall.ts'
 import { LINES } from './commands/queue.ts'
+import { SHOWN } from './commands/errands.ts'
 import { SLIP, askers, choosers } from './commands/wishes.ts'
 /** How far back the count of a wish goes. */
 const WISHED = 90 * DAY
@@ -288,6 +289,14 @@ export const storeViews: Record<string, View> = {
       leading ? c.db.all("SELECT o.at/3600000 hour,count(*) n FROM orders o INDEXED BY orders_day WHERE o.entity=? AND o.day>=? AND o.location=? AND o.origin='pos' AND EXISTS(SELECT 1 FROM order_line l WHERE l.order_id=o.id AND l.fulfilled>0) GROUP BY 1", c.entity, before(today, 28), on.id) : []])
     const receipts = new Map(sold.map(r => [r.hour, r.n])), by = (key: (h: number) => string | number, name: string) => { const m = new Map<string | number, Row>(); for (const r of seen) { const k = key(r.hour), x = m.get(k) ?? { [name]: k, visitors: 0, receipts: 0 }; x.visitors += r.n; x.receipts += receipts.get(r.hour) ?? 0; m.set(k, x) } return [...m.values()] }
     return { at: on.id, leading, from: start, places: places.map(({ id, name }) => ({ id, name })), hours: seen.filter(r => r.hour >= start), ...(leading ? { days: by(h => new Date((h + off) * HOUR).toISOString().slice(0, 10), 'day').reverse(), clock: by(h => (h + off) % 24, 'hour').sort((a, b) => a.hour - b.hour) } : {}) }
+  } },
+  /** Tasks for one day in one store: what is open, and what was done in the last week. */
+  errands: { roles: crew, async run(c, p) {
+    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [], items: [], people: [] }
+    const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), pick = 'SELECT e.id,e.task,e.due,e.staff,s.name,e.staff=?3 own,e.done_at,k.name done_name FROM errand e INDEXED BY errand_place LEFT JOIN staff s ON s.id=e.staff LEFT JOIN staff k ON k.id=e.done_by WHERE e.entity=?1 AND e.location=?2 AND e.done_at'
+    const [open, done, people] = await Promise.all([c.db.all(`${pick} IS NULL ORDER BY e.due,e.staff IS ?3 DESC,e.at,e.id`, c.entity, on.id, c.actor.staff), c.db.all(`${pick}>?4 ORDER BY e.done_at DESC,e.id LIMIT 60`, c.entity, on.id, c.actor.staff, c.now - SHOWN), leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id) : []])
+    return { at: on.id, tz: on.tz, day: localDay(on.tz, c.now), leading, places: places.map(({ id, name }) => ({ id, name })), people, items: [...open, ...done].map(r => ({ ...r, own: !!r.own })) }
   } },
   /** Who waits in one store now, and for its lead how long guests waited on the days before. */
   queue: { roles: doors, async run(c, p) {
