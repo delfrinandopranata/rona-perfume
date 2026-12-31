@@ -8,14 +8,17 @@ import { t } from '../../lib/lang.ts'
 import { Badge, Button, Notice, Ready, Section, Table, problem } from '../../ui/index.tsx'
 import { Figures } from '../office/parts.tsx'
 import { Chips } from '../parts/index.tsx'
+import { Link, go, useUrl } from '../../lib/router.tsx'
 import { useStore } from './here.tsx'
+import { LineScreen } from './LineScreen.tsx'
 
 const WANTS = ['advice', 'gift', 'order'], minutes = (n: number | null) => n === null ? '–' : t('ln.min', { n: num(n) })
 export function Line() {
-  const { d, choose } = useStore('queue', 60)
+  // The address says that the screen is open, so a tablet that starts again comes back to it.
+  const { d, choose } = useStore('queue', 60), shown = /[?&]screen=1\b/.test(useUrl())
   return <Ready of={d}>{x => { if (!x.places.length) return <Notice>{t('ck.nowhere')}</Notice>
     const all = x.items as Row[], of = (...s: string[]) => all.filter(r => s.includes(r.state)), line = of('waiting'), called = of('called'), ended = of('served', 'left').sort((a, b) => b.ended_at - a.ended_at).slice(0, 5)
-    return <>{choose(x)}<Figures items={[{ label: t('ln.waiting'), value: num(line.length) }, { label: t('ln.usual'), value: minutes(x.usual), sub: x.usual === null ? t('ln.usual.none') : t('ln.usual.what') }]} />
+    return <>{choose(x)}<div><Link href="/staff/visitors?part=line&screen=1" className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{t('ln.screen')}</Link></div>{shown && <LineScreen key={x.at} at={x.at} leave={() => { go('/staff/visitors?part=line'); d.reload() }} />}<Figures items={[{ label: t('ln.waiting'), value: num(line.length) }, { label: t('ln.usual'), value: minutes(x.usual), sub: x.usual === null ? t('ln.usual.none') : t('ln.usual.what') }]} />
       <Join key={x.at} at={x.at} items={all} done={d.reload} />
       <Section title={t('ln.line')}>{line.length ? <List of={line} side={(r, n) => <><Move r={r} to="called" look={n ? 'plain' : 'primary'} done={d.reload} /><Move r={r} to="left" done={d.reload} /></>} note={r => t('ln.for', { n: num(Math.max(0, Math.floor((x.now - r.at) / 60000))) })} /> : <p className="text-soft">{t('ln.none')}</p>}</Section>
       {called.length > 0 && <Section title={t('ln.called')}><List of={called} side={r => <><Move r={r} to="served" look="plain" done={d.reload} /><Move r={r} to="left" done={d.reload} /><Move r={r} to="waiting" done={d.reload} /></>} note={r => t('ln.by', { name: r.by, at: wall(r.called_at, x.tz).slice(11, 16) })} /></Section>}
