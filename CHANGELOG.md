@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-31
+
 ### Added
 
 - The team writes down what customers left in a store and where it is kept, finds it when somebody asks, and marks how it ended.
