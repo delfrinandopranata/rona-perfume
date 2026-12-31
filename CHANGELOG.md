@@ -6,11 +6,16 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order. At the counter the cashier sees it when the goods come back, and the till starts the exchange with that product.
 - A reported reaction shows safety where its lot stands: how many units are still on sale, alone or in sets, how many other reports name the same lot, and the way to put it on hold.
 - Somebody who can't work their planned hours can offer them to the colleagues of the store. One of them takes the hours, and they change hands once a manager agrees.
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
-- A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order.
 - Stores note which scents customers ask for that Rona does not sell, with one tap for each further person. The buyer sees how often and where, and the answer shows in every store.
+
+## [0.53.0] - 2026-12-31
+
+### Added
+
 - The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too. The front page says once when money was paid back, and when the store answered the customer's review.
 - Everybody can ask for days off in the work plan, without a reason, and reads the answer there. A manager of their store says yes or no, sees who is off each day, and can't plan somebody on a day off.
 - Buyers, finance and owners can try a price change before anyone makes it: what each price would leave, and how much sales may fall, or have to rise, for the same money. Nothing is saved, and the list downloads as a file.
@@ -37,10 +42,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - The team writes down what customers left in a store and where it is kept, finds it when somebody asks, and marks how it ended.
 - A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since, and the front page names a lower price once.
-- A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since.
 - The search of the collection understands what somebody does not want, as in "floral without jasmine" or "not too strong". It says what it left out, and that this goes by the description, not by the ingredients.
 - Each store has a daily checklist for opening and closing. A manager writes the tasks, the team ticks them off, and the manager sees what was left undone in the last two weeks.
-- A customer can take a product out of the bag and keep it for later on their device, and move it back with one press.
 - Payments ahead shows the usual running costs, such as rent and salaries, of the last three full months, about what they come to in the next eight weeks, and what is left in the bank after them.
 - Care and managers see what visitors ask about each perfume before they buy, how many still wait, the newest questions, and which perfumes have no common question yet.
 - The team counts the people who walk into a store with one tap each. Owners and managers see for each day and hour of the last four weeks how many of them bought something.

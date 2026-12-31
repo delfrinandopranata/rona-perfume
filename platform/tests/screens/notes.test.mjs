@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { after, before, test } from 'node:test'
+import { audit } from '../../../tests/acceptance/lib/browser.mjs'
 import { serve } from '../server.ts'
 
 const require = createRequire(import.meta.url), axe = require.resolve('axe-core/axe.min.js'), trouble = [], shots = process.env.SHOTS
@@ -355,6 +356,11 @@ for (const [market, lang, width, write, field, submit, waits, kind, under, appro
   // The buyer would rather have another perfume, and care reads that in the request.
   const wish = (await api(p, 'catalogue')).items.find(k => k.scent_name === 'Sela' || k.name === 'Sela'), note = `The top is too sharp ${market}${lang}`; assert.ok(wish); await send(p, 'shop/return', { secret, line: 0, qty: 1, reason: 'mind', seal: 'opened', want: 'other', other: wish.id, note })
   const ask = (await api(p, 'docs?kind=care')).items.find(x => x.data.note.endsWith(note)); await p.goto(base + '/staff/care?id=' + ask.id); await dialog(p).getByText(new RegExp(['Ingin menukar dengan Sela, \\d+ ml', 'Mahu menukar dengan Sela, \\d+ ml', 'Wants Sela, \\d+ ml instead'][lang])).first().waitFor(); assert.equal(await dialog(p).getByText('{wants').count(), 0); await fits(p, `return-wish-${market}-${lang}-${width}`); await p.context().close()
+  // At the counter the cashier sees the wish, and the till starts with that product.
+  const say = (...x) => x[lang], c = await person('cashier', '/staff/till', width === 1280 ? 820 : width, market, lang); if (!(await api(c, 'till')).shift) { const till = (await api(c, 'till')).tills[0]; await send(c, 'staff/do/shift.open', { till: till.id, float: 0 }) }
+  await c.goto(base + '/staff/returns?do=take'); const d = dialog(c), num = (await send(c, 'shop/lookup', { secret })).number; await d.locator('input').first().fill(num); await d.locator('input').first().press('Enter'); await d.getByText(say('Yang diminta lewat toko web', 'Yang diminta melalui kedai web', 'Asked for in the web shop')).waitFor(); assert.ok(!(await d.innerText()).includes(note)); await fits(c, `counter-wish-${market}-${lang}-${width}`)
+  await d.locator('label:has(input[name=lot])').first().click(); await d.locator('label:has(input[name=seal])').nth(1).click(); await d.locator('label:has(input[name=why])').first().click(); await d.locator('button[type=submit]').click(); const swap = d.locator('a[href*="exchange="]'); await swap.waitFor(); await fits(c, `counter-swap-${market}-${lang}-${width}`)
+  await swap.click(); await c.locator('#till-find').waitFor(); await c.getByText(new RegExp('^Sela \\d+ ml$')).first().waitFor(); assert.match(c.url(), /till\?exchange=\w+$/); assert.ok(await c.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(await audit(c), []); if (shots) await c.screenshot({ path: `${shots}/counter-till-${market}-${lang}-${width}.png` }); await c.evaluate(() => sessionStorage.clear()); await c.context().close()
   const a = await person('marketing', '/staff/records/reply', width, market, lang); await a.getByRole('heading', { level: 1, name: kind, exact: true }).waitFor(); await fits(a, `reply-list-${market}-${lang}-${width}`); await row(a, said).click(); await dialog(a).getByRole('heading', { name: under }).waitFor(); await dialog(a).getByText(words).waitFor(); await fits(a, `reply-read-${market}-${lang}-${width}`)
   await dialog(a).locator('textarea').fill('Read'); await dialog(a).getByRole('button', { name: approve, exact: true }).click(); await dialog(a).waitFor({ state: 'detached' }); const shown = await a.evaluate(async m => (await fetch('/api/v1/shop/reviews?market=' + m + '&slug=pagi')).json(), market); assert.equal(shown.items.find(x => x.text === words).answer, said); await a.context().close()
 })
