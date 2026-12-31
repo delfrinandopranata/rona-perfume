@@ -430,7 +430,7 @@ export const storeViews: Record<string, View> = {
       }
     }
   },
-  /** Scents a store has ready to sell that nobody can smell there. A tester of a held or recalled lot has to come off the shelf, so it does not count. The smallest bottle comes first, because one is opened. */
+  /** Scents a store has ready to sell that nobody can smell there. A tester of a held or recalled lot has to come off the shelf, so it does not count. The smallest bottle comes first, because one is opened. A scent that a guest is coming to smell stands in front, the next visit first, and is also named when the store has no bottle to open. */
   untested: {
     roles: sampleRoles, async run(c) {
       const f = within(c, sampleRoles, 'n.id'), CAP = 200
@@ -438,8 +438,11 @@ export const storeViews: Record<string, View> = {
         WHERE n.entity=?1 AND n.kind='store' AND n.state='active' AND ${f.sql.replace('?', '?2')} AND s.qty>0 AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?3) AND k.kind IN ('bottle','partner') ORDER BY n.name,n.id,k.volume_ul,l.expiry IS NULL,l.expiry,l.id`, c.entity, f.arg, c.now + 30 * DAY)
       const out = new Set((await c.db.all("SELECT DISTINCT x.location||':'||k.scent at FROM tester x INDEXED BY tester_open JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku WHERE x.entity=? AND x.state='open' AND l.state='released'", c.entity)).map(x => x.at as string)), items = new Map<string, Row>()
       for (const l of lots) { const id = l.location + ':' + l.scent; if (out.has(id)) continue; const x = items.get(id) ?? { id, location: l.location, store: l.store, name: l.name, field: l.field, units: 0, lots: [] }; x.units += l.qty; x.lots.push({ id: l.id, code: l.code, volume_ul: l.volume_ul, units: l.qty }); items.set(id, x) }
-      const all = [...items.values()].sort((a, b) => (a.store < b.store ? -1 : a.store > b.store ? 1 : b.units - a.units || (a.name < b.name ? -1 : 1)))
-      return { items: all.slice(0, CAP), over: Math.max(0, all.length - CAP) }
+      const wishes = await c.db.all(`SELECT n.id location,n.name store,n.tz,z.id scent,z.name,count(*) guests,min(s.starts) first FROM slot s INDEXED BY slot_time CROSS JOIN location n ON n.id=s.location CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id CROSS JOIN json_each(b.smell) w CROSS JOIN scent z ON z.id=w.value
+        WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>?3 AND s.state='open' AND b.state='confirmed' AND n.state='active' AND ${f.sql.replace('?', '?2')} GROUP BY n.id,z.id ORDER BY first,n.name,z.name`, c.entity, f.arg, c.now), bare: Row[] = []
+      for (const w of wishes) { const id = w.location + ':' + w.scent, x = items.get(id); if (out.has(id)) continue; if (x) Object.assign(x, { guests: w.guests, first: w.first, tz: w.tz }); else bare.push({ id, store: w.store, name: w.name, guests: w.guests, first: w.first, tz: w.tz }) }
+      const all = [...items.values()].sort((a, b) => (a.first ?? Infinity) < (b.first ?? Infinity) ? -1 : (a.first ?? Infinity) > (b.first ?? Infinity) ? 1 : (a.store < b.store ? -1 : a.store > b.store ? 1 : b.units - a.units || (a.name < b.name ? -1 : 1)))
+      return { items: all.slice(0, CAP), over: Math.max(0, all.length - CAP), bare: bare.slice(0, 20) }
     }
   },
   /** What to fetch for all orders that can be picked now: one line for each lot, with the orders it is for. */
