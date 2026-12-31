@@ -22,5 +22,11 @@ function List({ from, to }: { from: string; to: string }) {
       {all.unsaid > 0 && <p className="text-sm font-bold">{t('vd.unsaid', { n: num(all.unsaid) })}{marks && <> <To href="/staff/visits">{t('vd.mark')}</To></>}</p>}
       <Table caption={t('vd.title')} rows={x.items as Row[]} id={r => r.id} cols={[{ at: 'lead', head: t('f.location'), cell: r => `${r.name}, ${t('v.service.' + r.service)}` }, came, ...(all.said > 0 ? [rating] : []), ...facts]} />
       {all.said > 0 && <p className="max-w-prose text-sm">{t(all.rating == null ? 'vd.few' : 'vd.felt', { n: num(all.said), x: num(all.rating ?? 0) })}{all.better?.length > 0 && <> {t('vd.better')} <b>{better(all.better)}</b></>}</p>}
-      <h3 className="font-bold">{t('vd.hours')}</h3><Table caption={t('vd.hours')} rows={x.hours as Row[]} id={r => String(r.hour)} cols={[{ at: 'lead', head: t('vd.hour'), cell: r => `${String(r.hour).padStart(2, '0')}:00` }, came, ...facts]} /></> }}</Ready>
+      <h3 className="font-bold">{t('vd.hours')}</h3><Table caption={t('vd.hours')} rows={x.hours as Row[]} id={r => String(r.hour)} cols={[{ at: 'lead', head: t('vd.hour'), cell: r => `${String(r.hour).padStart(2, '0')}:00` }, came, ...facts]} />{x.scents && <Scents of={x.scents} />}</> }}</Ready>
+}
+/** What guests came to smell. The units sold are everybody's, so the note says what they can't show. */
+function Scents({ of: s }: { of: Row }) {
+  const n = (k: string) => ({ at: 'fact' as const, head: t('vd.s.' + k), num: true, cell: (r: Row) => num(r[k]) })
+  return <><h3 className="font-bold">{t('vd.s.title')}</h3>{!s.items.length ? <p className="text-sm text-soft">{t('vd.s.none')}</p> : <><p className="max-w-prose text-sm text-soft">{t('vd.s.what', { n: num(s.noted), of: num(s.visits) })}</p>
+    <Table caption={t('vd.s.title')} rows={s.items as Row[]} id={r => r.id} cols={[{ at: 'lead', head: t('f.scent'), cell: r => <>{r.name}<span className="block text-xs font-normal text-soft">{r.house}</span></> }, { ...n('tried'), at: 'side' as const, cell: (r: Row) => <b>{num(r.tried)}</b> }, n('asked'), n('unmet'), n('sold')]} /></>}</>
 }
