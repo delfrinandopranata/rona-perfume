@@ -1,11 +1,11 @@
 // Customers, benefits, services and the audit seal.
-import { DAY, bool, dayIn, id, int, list, localDay, mac, need, newId, oneOf, opt, plainContact, s, seal, time, sha } from '../core.ts'
+import { bool, dayIn, id, int, list, localDay, mac, need, newId, oneOf, opt, plainContact, s, seal, time, sha } from '../core.ts'
 import { nextSeal } from '../archive.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import type { Row } from '../core.ts'
 import { fillable, receives } from '../today.ts'
-import { creditCode, memberOf, move, post } from '../books.ts'
+import { memberOf, move, post, reward } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
 import { claimProblem, replyId } from '../kinds.ts'
@@ -172,8 +172,8 @@ define({
     roles: ['cashier', 'adviser', 'manager', 'care'], input: { customer: id },
     async run(c, i) {
       const g = Object.fromEntries((await c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('reward_points','reward_value')", c.entity)).map(x => [x.key, Number(x.value)])); need(g.reward_points > 0 && g.reward_value > 0, 'REWARD_NOT_SET'); await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity)
-      const b = newId('bn'); c.object = i.customer; c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?)", c.entity, i.customer, -g.reward_points, b, c.now); c.guard('POINTS', '(SELECT sum(delta) FROM points WHERE entity=? AND customer=?)>=0', c.entity, i.customer)
-      c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'reward',?,?,?,0,'points',?,1,?,?,'granted',NULL)", b, c.entity, c.actor.currency, g.reward_value, await sha(await creditCode(c.env, b)), b, i.customer, c.now + 90 * DAY); return { id: b, value: g.reward_value }
+      c.object = i.customer; const b = await reward(c.env, { id: c.entity, currency: c.actor.currency }, i.customer, { points: g.reward_points, value: g.reward_value }, c.now)
+      for (const row of b.rows) c.add(...row); c.guard(...b.enough); return { id: b.id, value: g.reward_value }
     }
   },
   /** A credit made by mistake turns back into its points, while nobody has used it. */
