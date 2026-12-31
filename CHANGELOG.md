@@ -6,6 +6,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Hours worked in a month for each person in a store, beside the plan, with the days that were not recorded and a file to download. Everybody finds their own.
+- Performance shows which scents guests asked for and smelled on store visits, what they asked for and did not smell, and how many bottles of each the tills of those stores sold.
+- A guest who finds no visit time that suits can tell the store when they could come. The schedule shows advisers and managers which hours were asked for in the last 28 days.
 - The pages of a product, a lot and a recall say which changes to them wait for a second person, who asked and until when. Amounts stay on the page of approvals.
 - Staff: a task on the daily checklist can point to a guide, which opens from the task.
 - Each supplier has an account: its bills, credit notes and payments for chosen days, with the balance after each, what is overdue and which bills one transfer paid. It prints, and saves as a file to compare with the supplier's own list.
@@ -18,7 +21,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - After a store visit the adviser notes which scents the guest smelled. A guest who booked online finds them on the page of their visit, with a way to each scent and a comparison.
 - Staff: the start page shows your own working day: when and where you work and with whom, with one button to start and stop.
 - An approved trade quote can be printed or saved as a PDF for its buyer, with prices, terms and a place to sign, and without anything internal.
-- Hours worked in a month for each person in a store, beside the plan, with the days that were not recorded and a file to download. Everybody finds their own.
 
 ## [0.59.0] - 2026-12-31
 

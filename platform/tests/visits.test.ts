@@ -148,3 +148,13 @@ test('R101 what a guest smelled is noted after the visit, and the guest reads it
     } finally { t.now = was }
   }
 })
+test('R101 a guest whom no time suits is counted for the store, and nothing about them is kept', async () => {
+  for (const m of markets) {
+    const w = t.w[m], ip = '8.13.' + (m === 'ID' ? 1 : 2), tell = (when: unknown, more: Row = {}, from = ip + '.1') => pub.slotWish(t.env, { market: m, location: w.store, when, ...more }, from, t.now), see = async (who = 'manager') => (await t.view(m, who, 'slotwish')).items as Row[]
+    assert.deepEqual(await see(), []); await tell(['end_eve', 'week_am', 'end_eve']); await tell(['end_eve']); assert.deepEqual(await see(), [{ id: w.store, name: (await see())[0]!.name, parts: [{ id: 'end_eve', n: 2 }, { id: 'week_am', n: 1 }] }]); assert.deepEqual((await see('adviser')).length, 1)
+    for (const [i, bad] of [[], ['night'], 'end_eve'].entries()) assert.equal(await code(tell(bad, {}, ip + '.2' + i)), 'INPUT'); assert.equal(await code(tell(['end_am'], { location: w.warehouse }, ip + '.3')), 'LOCATION'); assert.equal(await code(tell(['end_am'], { location: t.w[m === 'ID' ? 'MY' : 'ID'].store }, ip + '.3')), 'LOCATION')
+    assert.deepEqual(Object.keys((await t.db.one('SELECT * FROM slot_wish LIMIT 1'))!).sort(), ['day', 'entity', 'location', 'n', 'part']); assert.equal(await code(t.view(m, 'cashier', 'slotwish')), 'FORBIDDEN')
+    for (let i = 0; i < 3; i++) await tell(['end_am']); assert.equal(await code(tell(['end_am'])), 'SLOW_DOWN'); const was = t.now; t.now += 29 * DAY; try { assert.deepEqual(await see(), [], 'four weeks later') } finally { t.now = was }
+  }
+  if (t.w.ID.second) { await hire('ID', 'far', [['adviser', t.w.ID.second]]); assert.deepEqual((await t.view('ID', 'far', 'slotwish')).items, [], 'another store') }
+})

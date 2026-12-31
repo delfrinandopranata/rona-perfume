@@ -20,6 +20,7 @@ import { earns } from './earns.ts'
 import { restock } from './restock.ts'
 import { uncounted } from './uncounted.ts'
 import { unpaid } from './unpaid.ts'
+import { cameFor } from './came-for.ts'
 import { kept } from './kept.ts'
 import { leaves } from './leaves.ts'
 import { marketPrice } from './market-price.ts'
@@ -223,12 +224,20 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, amount: rows.reduce((a, r) => a + r.amount, 0), kinds: by('kind').map(({ of: _of, ...x }) => x), places: by('location').map(({ orders: _n, back: _b, ...x }) => ({ ...x, name: names.get(x.id) })) }
     }
   },
+  /** When guests of the last four weeks would have come, for each store of this person, the most asked first. */
+  slotwish: {
+    roles: ['adviser', 'manager'], async run(c) {
+      const w = within(c, ['adviser', 'manager'], 'l.id'), rows = await c.db.all(`SELECT l.id,l.name,x.part,sum(x.n) n FROM location l CROSS JOIN slot_wish x ON x.entity=l.entity AND x.location=l.id AND x.day>? WHERE l.entity=? AND l.kind='store' AND l.state='active' AND ${w.sql} GROUP BY l.id,x.part ORDER BY l.name,l.id,n DESC,x.part`, new Date(c.now - 28 * DAY).toISOString().slice(0, 10), c.entity, ...w.args), items = new Map<string, Row>()
+      for (const r of rows) { const x = items.get(r.id) ?? { id: r.id, name: r.name, parts: [] }; x.parts.push({ id: r.part, n: r.n }); items.set(r.id, x) }
+      return { items: [...items.values()] }
+    }
+  },
   /** How the store visits of the chosen days went. Only times that have begun count, and a withdrawn time was never offered. Days and hours are those of each store. No guest is named. */
   visited: {
     roles: reports, async run(c, p) {
       const { from, to } = span(c, p), w = within(c, reports, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz FROM location l WHERE l.entity=? AND l.kind='store' AND ${w.sql} ORDER BY l.name,l.id`, c.entity, ...w.args)
       const at = places.map(l => { const off = aheadBy(c.now, l.tz) * 3600000; return { id: l.id, off, a: Date.parse(from) - off, b: Math.min(Date.parse(to) + 86400000 - off, c.now) } })
-      const rows = places.length ? await c.db.all(`SELECT location,service,hour,count(*) times,sum(capacity) places,sum(came) came,sum(missed) missed,sum(unsaid) unsaid,sum(cancelled) cancelled,sum(said) said,sum(felt) felt,${betters.map(k => `sum(${k}) ${k}`).join()} FROM (
+      const scents = await cameFor(c, from, to, at), rows = places.length ? await c.db.all(`SELECT location,service,hour,count(*) times,sum(capacity) places,sum(came) came,sum(missed) missed,sum(unsaid) unsaid,sum(cancelled) cancelled,sum(said) said,sum(felt) felt,${betters.map(k => `sum(${k}) ${k}`).join()} FROM (
         SELECT s.location,s.service,(s.starts+(z.value->>'off'))/3600000%24 hour,s.capacity,sum(COALESCE(b.state='attended',0)) came,sum(COALESCE(b.missed=1,0)) missed,sum(COALESCE(b.state='confirmed',0)) unsaid,sum(COALESCE(b.state='cancelled' AND b.missed=0,0)) cancelled,
           sum(b.state='attended' AND b.felt IS NOT NULL) said,sum(CASE WHEN b.state='attended' THEN COALESCE(b.felt,0) ELSE 0 END) felt,${betters.map(k => `sum(CASE WHEN b.state='attended' THEN instr(b.better,'"${k}"')>0 ELSE 0 END) ${k}`).join()}
         FROM slot s INDEXED BY slot_time JOIN json_each(?4) z ON z.value->>'id'=s.location LEFT JOIN booking b INDEXED BY booking_slot ON b.slot=s.id
@@ -237,7 +246,7 @@ export const office: Record<string, View> = {
         // One or two answers would tell the store who gave them.
         return [...m.values()].map(({ said, felt, welcome, advice, choice, time, place, ...x }): Row => ({ ...x, said, rating: said >= 3 ? Math.round(felt / said * 10) / 10 : null, better: said >= 3 ? Object.entries({ welcome, advice, choice, time, place }).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ id, n })) : [], empty: Math.max(0, x.places - x.came - x.missed - x.unsaid) })) }
       const items = join(r => r.location + r.service, r => ({ id: r.location + ':' + r.service, name: places.find(l => l.id === r.location)!.name, service: r.service })).sort((a, b) => (a.name + a.service < b.name + b.service ? -1 : 1))
-      return { from, to, total: join(() => '', () => ({}))[0] ?? null, items, hours: join(r => String(r.hour), r => ({ hour: r.hour })).sort((a, b) => a.hour - b.hour) }
+      return { from, to, total: join(() => '', () => ({}))[0] ?? null, items, hours: join(r => String(r.hour), r => ({ hour: r.hour })).sort((a, b) => a.hour - b.hour), scents }
     }
   },
   /** How long orders of the chosen days waited until every unit was picked. The clock starts with the last payment before that, or with the order itself when it was picked unpaid or came from a marketplace. Whole hours, so half of the orders can be found without reading each one. An order that nobody has paid is not waiting for the store. */
