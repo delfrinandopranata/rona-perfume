@@ -9,6 +9,7 @@ import { Link } from '../../lib/router.tsx'
 import type { Params } from '../../lib/router.tsx'
 import { homeOf } from './homes.ts'
 import { Rated } from '../care/Rated.tsx'
+import { Reply, Under } from '../care/Reply.tsx'
 import { PromoLeaves } from '../products/PromoLeaves.tsx'
 import { Follow, Past, Returned, lastDay } from '../office/parts.tsx'
 import { Known, ShapeForm, show } from '../../ui/form.tsx'
@@ -19,7 +20,7 @@ import { Chips, channelPicks, skuName, useChoices } from '../parts/index.tsx'
 
 const kindName = (k: { kind: string; title: string }) => has('kind.' + k.kind) ? t('kind.' + k.kind) : k.title
 /** What a row is about, in the first few meaningful fields. */
-const gist = (d: Row, picks: Picks, currency: string) => d.kind === 'promotion' ? [d.data.type === 'percent' ? percent(d.data.value) : money(d.data.value, currency), d.data.code, date(d.data.starts) + ' – ' + date(d.data.expires)].filter(Boolean).join(' · ') : Object.entries(d.data as Row).filter(([, v]) => typeof v === 'string' && v && !/^\d{4}-\d\d-\d\d$/.test(v)).slice(0, 2).map(([k, v]) => show(k, v, picks, currency)).join(' · ').slice(0, 90) || d.id
+const gist = (d: Row, picks: Picks, currency: string) => d.kind === 'promotion' ? [d.data.type === 'percent' ? percent(d.data.value) : money(d.data.value, currency), d.data.code, date(d.data.starts) + ' – ' + date(d.data.expires)].filter(Boolean).join(' · ') : Object.entries(d.data as Row).filter(([k, v]) => !(k === (d.kind === 'reply' ? 'review' : d.kind === 'review' ? 'order' : '')) && typeof v === 'string' && v && !/^\d{4}-\d\d-\d\d$/.test(v)).slice(0, 2).map(([k, v]) => show(k, v, picks, currency)).join(' · ').slice(0, 90) || d.id
 /** What waits for somebody stands above what is finished. */
 const order = ['open', 'review', 'pending', 'working', 'waiting', 'draft', 'suspended', 'approved'], rank = (s: string) => { const i = order.indexOf(s); return i < 0 ? order.length : i }
 /** A day of expiry that is near or past shows it. */
@@ -47,8 +48,8 @@ export function Records({ kind, subject = '', picks = {}, subjects, find, after,
 }
 function One({ later, id, picks, subjects, writes, move, onEdit }: { later?: () => void; id: string; picks: Picks; subjects?: { value: string; label: string }[]; writes: (r: Row) => boolean; move: ReturnType<typeof useDo>; onEdit: (r: Row) => void }) {
   const d = useView('doc', { id }), [reason, setReason] = useState(''), { currency } = useMe()
-  return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Returned r={r} writes={writes(r)} /><Facts items={[...(r.subject && (r.about || !/^dc_/.test(r.subject)) ? [[t('f.subject'), subjects?.find(o => o.value === r.subject)?.label ?? r.about ?? r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.data)] as [string, string])]} />{writes(r) && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}{r.live && <Section title={t('rc.live', { n: r.live.rev })}><p className="text-sm text-soft">{t('rc.live.what')}</p><Facts items={Object.entries(r.live.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.live.data)] as [string, string])} /></Section>}
-    {r.kind === 'promotion' && <PromoLeaves r={r} />}
+  return <Ready of={d}>{r => <><p className="flex items-center gap-2"><State of={r.state} /><span className="text-sm text-soft">{t('rc.rev', { n: r.rev })}</span></p><Returned r={r} writes={writes(r)} /><Facts items={[...(r.subject && (r.about || !/^dc_/.test(r.subject)) ? [[t('f.subject'), subjects?.find(o => o.value === r.subject)?.label ?? r.about ?? r.subject] as [string, string]] : []), ...Object.entries(r.data as Row).filter(([k]) => r.kind !== 'reply' || k !== 'review').map(([k, v]) => [r.kind === 'reply' && k === 'text' ? t('rl.title') : fieldName(k), r.kind === 'review' && k === 'lang' ? t('ry.l' + v) : show(k, v, picks, currency, r.data)] as [string, string])]} />{writes(r) && <Button look="plain" className="justify-self-start" onClick={() => onEdit(r)}>{t('rc.edit')}</Button>}{r.live && <Section title={t('rc.live', { n: r.live.rev })}><p className="text-sm text-soft">{t('rc.live.what')}</p><Facts items={Object.entries(r.live.data as Row).map(([k, v]) => [fieldName(k), show(k, v, picks, currency, r.live.data)] as [string, string])} /></Section>}
+    {r.kind === 'promotion' && <PromoLeaves r={r} />}{r.kind === 'review' && <Reply r={r} />}{r.kind === 'reply' && <Under r={r} />}
     {r.next.length > 0 && <Section title={t('rc.to')}><Field label={t('reason')}><Textarea value={reason} onChange={e => setReason(e.target.value)} /></Field>{move.error && <Outcome of={move} />}<div className="flex flex-wrap gap-2">{(r.next as string[]).map(to => <Button key={to} look={to === 'approved' ? 'primary' : 'plain'} need={[!reason.trim() && t('reason')]} busy={move.busy} onClick={() => move.run('doc.move', { id, rev: r.rev, to, reason })}>{has('to.' + to) ? t('to.' + to) : has('state.' + to) ? t('state.' + to) : to}</Button>)}{later && <Button look="quiet" disabled={move.busy} onClick={later}>{t('ap.skip')}</Button>}</div></Section>}
     <Past r={r} /></>}</Ready>
 }
@@ -58,7 +59,7 @@ export default function RecordsPage({ params }: { params: Params }) {
   return <Index />
 }
 /** The area each kind belongs to, in the words of the menu. */
-const areas: [string, string[]][] = [['products', ['dossier.ID', 'dossier.MY', 'claim', 'media', 'brief', 'spec', 'bom', 'supplier', 'consignment', 'authenticity']], ['stock', ['lotfile', 'refill', 'adverse', 'personal']], ['channels', ['lane', 'contract']], ['customers', ['promotion', 'season', 'campaign', 'article', 'creator', 'takedown', 'review', 'care', 'ready', 'common', 'trade', 'quote', 'tradequote']], ['finance', ['tax', 'filing', 'giftvalue']]]
+const areas: [string, string[]][] = [['products', ['dossier.ID', 'dossier.MY', 'claim', 'media', 'brief', 'spec', 'bom', 'supplier', 'consignment', 'authenticity']], ['stock', ['lotfile', 'refill', 'adverse', 'personal']], ['channels', ['lane', 'contract']], ['customers', ['promotion', 'season', 'campaign', 'article', 'creator', 'takedown', 'review', 'reply', 'care', 'ready', 'common', 'trade', 'quote', 'tradequote']], ['finance', ['tax', 'filing', 'giftvalue']]]
 /** The kinds with something to do come first, then all of them by area. The product file of the other country shows only when this market holds one. */
 function Index() {
   const me = useMe(), d = useView('records', {}, 60), n = new Map(((d.data?.items ?? []) as Row[]).map(r => [r.kind as string, r])), mine = me.kinds.filter(k => !k.kind.startsWith('dossier.') || k.kind.endsWith('.' + me.market) || n.get(k.kind)?.n), busy = mine.filter(k => n.get(k.kind)?.review || n.get(k.kind)?.expiring), placed = new Set(areas.flatMap(([, k]) => k)), groups = [...areas.map(([a, ks]) => [a, mine.filter(k => ks.includes(k.kind))] as const), ['settings', mine.filter(k => !placed.has(k.kind))] as const].filter(([, ks]) => ks.length)
