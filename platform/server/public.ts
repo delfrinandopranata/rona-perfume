@@ -2,7 +2,7 @@
 import { DAY, Db, Fail, canonical, dayIn, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, plainContact, s, seal, sha, bool, translate, unseal } from './core.ts'
 import type { Env, Row } from './core.ts'
 import { takeWords } from './retention.ts'
-import { canWrite, contactFree, questionId, talkOf } from './writeback.ts'
+import { canEnd, canWrite, contactFree, questionId, talkOf } from './writeback.ts'
 import { Ctx } from './bus.ts'
 import { currentMode, selling } from './usage.ts'
 import { choosePrice, freeUnits, priceQuote, pricesFor, promoCounts, RELEASED } from './policy.ts'
@@ -193,7 +193,7 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
   const [lines, credits, parcels, pays, back, money] = await Promise.all([db.all(`SELECT l.sku,l.qty,l.cancelled,l.fulfilled,l.returned,l.net,l.unit,l.snapshot,k.volume_ul,c.slug,c.id scent,${received} received FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? ORDER BY l.id`, o.id), db.all("SELECT * FROM benefit WHERE source_order=?", o.id), db.all('SELECT state,tracking FROM parcel WHERE order_id=?', o.id), db.all('SELECT kind,label,reference FROM merchant WHERE entity=? AND state=\'active\' AND kind<>\'cash\'', o.entity),
     // What staff wrote about a return stays with them. A refund that failed is tried again, so it is not shown.
     db.all(`SELECT r.id,r.line,r.qty,r.state,r.disposition,r.due,(SELECT x.number FROM orders x INDEXED BY orders_exchange WHERE x.exchange_of=r.id AND x.entity=r.entity AND x.state<>'cancelled') swap,l.snapshot,k.volume_ul FROM order_line l JOIN rma r ON r.line=l.id JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY r.at,r.id`, o.id), db.all("SELECT rma,amount,state,day,at FROM refund WHERE order_id=? AND state<>'failed' ORDER BY at,id", o.id)])
-  const asks = (await db.all(`SELECT id,state,updated at,json_extract(data,'$.topic') topic,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer,json_extract(data,'$.talk') talk FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map((x, _, all) => ({ id: x.id, state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note) && !x.talk, answer: x.answer, talk: talkOf(x), more: canWrite(x) && !(x.state === 'closed' && all.some(y => y.state !== 'closed')), ...wanted(x.note) }))
+  const asks = (await db.all(`SELECT id,state,updated at,json_extract(data,'$.topic') topic,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer,json_extract(data,'$.talk') talk FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map((x, _, all) => ({ id: x.id, state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note) && !x.talk, answer: x.answer, talk: talkOf(x), ends: canEnd(x), more: canWrite(x) && !(x.state === 'closed' && all.some(y => y.state !== 'closed')), ...wanted(x.note) }))
   const mine = await db.all(`SELECT d.subject,d.state,d.data,${answer},(SELECT updated FROM doc WHERE id='ra_'||d.id) told FROM doc d WHERE d.entity=? AND d.kind='review' AND d.id IN (SELECT value FROM json_each(?))`, o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))
   const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text, ...(x.state === 'approved' && x.answer ? { answer: x.answer, answered: x.told } : {}) } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
   return { sets: ((g.sets ?? []) as string[][]).map(x => x.map(called)), gift: g.message || g.recipient || g.wrap ? { recipient: g.recipient ?? '', wrap: !!g.wrap } : null,
@@ -255,7 +255,7 @@ export async function answers(env: Env, raw: any, ip: string, now: number) {
   const rows = await db.all("SELECT d.id,d.state,json_extract(d.data,'$.note') note,COALESCE(json_extract(d.data,'$.answer'),'') answer,json_extract(d.data,'$.talk') talk,(SELECT max(at) FROM doc_rev WHERE id=d.id AND note='answered') told FROM json_each(?) k CROSS JOIN doc d ON d.id=k.value", JSON.stringify(ids))
   // Only keys that open nothing count, as with orders.
   if (rows.length < ids.length) await throttle(db, 'look:' + await mac(env, 'ip', ip), 60, 600000, now)
-  return { items: ids.map(k => rows.find(r => r.id === k && r.note !== '-')).map(r => r ? { state: r.state, note: r.note, answer: r.answer, talk: talkOf(r), more: canWrite(r), answered: r.answer ? r.told : null } : null) }
+  return { items: ids.map(k => rows.find(r => r.id === k && r.note !== '-')).map(r => r ? { state: r.state, note: r.note, answer: r.answer, talk: talkOf(r), ends: canEnd({ ...r, topic: 'Customer: product' }), more: canWrite(r), answered: r.answer ? r.told : null } : null) }
 }
 export async function unask(env: Env, raw: any, ip: string, now: number) {
   const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB); await throttle(db, 'ask:' + await mac(env, 'ip', ip), 10, 600000, now)
@@ -388,6 +388,6 @@ export async function profile(env: Env, raw: any, now: number) {
     name: i.name ?? u.name, seller: e.name, market: e.market, contact_kind: u.contact_kind, points: sums.reduce((a, x) => a + x.n, 0),
     wallet: { pending: per ? open.reduce((a, o) => a + Math.floor(o.total / per), 0) : 0, earned: sum('earned'), spent: sum('spent'), reversed: sum('reversed'), expired: sum('expired'), next, entries },
     credits: await Promise.all(credits.map(async b => ({ value: b.value, expires: b.expires, state: b.state === 'granted' && b.expires <= now ? 'expired' : b.state, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))),
-    consents: consents.map(({ seq: _seq, ...c }) => c), saved, requests: requests.map(({ note, ...r }) => ({ ...r, talk: talkOf(r), more: canWrite({ ...r, note }) })), answered: await answeredAt(db, u.entity, u.id), requested: i.action === 'erase'
+    consents: consents.map(({ seq: _seq, ...c }) => c), saved, requests: requests.map(({ note, ...r }) => ({ ...r, talk: talkOf(r), ends: canEnd(r), more: canWrite({ ...r, note }) })), answered: await answeredAt(db, u.entity, u.id), requested: i.action === 'erase'
   }
 }
