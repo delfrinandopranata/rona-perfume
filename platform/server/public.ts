@@ -65,11 +65,11 @@ export async function restock(env: Env, entity: string, body: string, was: Built
 export async function build(env: Env, m: string, now: number) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market')), seq = (await db.one('SELECT max(seq) n FROM movement'))!.n as number ?? 0
   const ok = (await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id as string), js = JSON.stringify(ok)
-  const [items, prices, { units, ends }, stores, copy, media, claims, lanes, planned, seasons, taxes, open] = await Promise.all([
+  const [items, prices, { units, ends }, stores, copy, media, claims, lanes, planned, seasons, taxes, rated, open] = await Promise.all([
     db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.tax_class,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
     pricesFor(db, e.id, ok),
     shelves(db, e.id),
-    db.all("SELECT id,name,tz FROM location WHERE entity=? AND kind='store' AND state='active' ORDER BY name", e.id),
+    db.all("SELECT l.id,l.name,l.tz,p.street,p.near,p.phone FROM location l LEFT JOIN store_place p ON p.entity=l.entity AND p.location=l.id WHERE l.entity=? AND l.kind='store' AND l.state='active' ORDER BY l.name", e.id),
     db.all('SELECT t.* FROM scent_copy t WHERE t.scent IN (SELECT scent FROM sku WHERE id IN (SELECT value FROM json_each(?)))', js),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='media' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3) AND EXISTS(SELECT 1 FROM json_each(data,'$.channels') WHERE value IN ('*','web')) ORDER BY updated DESC", e.id, now, e.market),
     db.all("SELECT subject,data FROM doc WHERE entity=?1 AND kind='claim' AND state='approved' AND expires>?2 AND EXISTS(SELECT 1 FROM json_each(data,'$.markets') WHERE value=?3)", e.id, now, e.market),
@@ -77,18 +77,20 @@ export async function build(env: Env, m: string, now: number) {
     db.one("SELECT (SELECT min(expires) FROM doc WHERE entity=?1 AND kind IN ('dossier.'||?2,'supplier','media','claim','lane') AND state='approved' AND expires>?3) doc,(SELECT min(starts) FROM launch_switch WHERE entity=?1 AND starts>?3) stop", e.id, e.market, now),
     db.all("SELECT id,data FROM doc WHERE entity=? AND kind='season' AND state='approved' AND json_extract(data,'$.promise')>=? ORDER BY json_extract(data,'$.cutoff'),id LIMIT 10", e.id, dayIn(e.market, now)),
     db.all("SELECT json_extract(data,'$.tax_class') k,json_extract(data,'$.starts') starts,state FROM doc WHERE entity=? AND kind='tax' AND state NOT IN ('retired','rejected')", e.id),
+    // The index already holds them by perfume. Approving a review withdraws the kept list, so its rating shows at once.
+    db.all("SELECT subject,count(*) n,avg(json_extract(data,'$.rating')) average FROM doc INDEXED BY doc_kind WHERE entity=? AND kind='review' AND state='approved' GROUP BY subject", e.id),
     db.all('SELECT location,day,begins,until FROM open_hours WHERE entity=?', e.id)])
   // A class sells by an approved rule, and stops while a rule that has started waits: the same as in a quote.
   const today = dayIn(e.market, now), begun = taxes.filter(x => x.starts <= today), waits = new Set(begun.filter(x => x.state !== 'approved').map(x => x.k)), taxed = new Set(begun.filter(x => !waits.has(x.k)).map(x => x.k)), turns = taxes.filter(x => x.starts > today).map(x => Date.parse(`${x.starts}T00:00:00+0${e.market === 'ID' ? 7 : 8}:00`))
   const until = Math.min(now + FULL, ...[...prices.flatMap(x => [x.starts, x.ends]), planned!.doc, planned!.stop, ...ends, ...turns].filter(x => x > now)), built: Built = { at: now, full: now, until, seq }
-  const priced = by(prices, 'sku'), shelf = by(units, 'sku'), pictures = by(media, 'subject'), texts = by(copy, 'scent'), claimed = by(claims, 'subject')
+  const priced = by(prices, 'sku'), shelf = by(units, 'sku'), pictures = by(media, 'subject'), texts = by(copy, 'scent'), claimed = by(claims, 'subject'), ratings = new Map(rated.map(x => [x.subject, { average: Math.round(x.average * 10) / 10, n: x.n }]))
   const ready = items.flatMap(k => {
     const p = choosePrice(priced(k.id), k.id, '*', 'web', now); if (!p) return []
     const pic = pictures(k.scent)[0], text = texts(k.scent).toSorted((a, b) => a.lang - b.lang)
     if (text.length !== 3) return []
     return [{
       id: k.id, code: k.code, kind: k.kind, ml: k.volume_ul / 1000, edition: k.edition, name: k.name, slug: k.slug, family: k.family, concentration: k.concentration, intensity: k.intensity, brightness: k.brightness, warmth: k.warmth, perfumer: k.perfumer, occasion: k.occasion, house: k.house, own: k.hk === 'own',
-      price: p.amount, stock: levels(shelf(k.id)),
+      price: p.amount, stock: levels(shelf(k.id)), ...(ratings.has(k.scent) ? { rated: ratings.get(k.scent) } : {}),
       copy: text.map(x => ({ opening: x.opening, heart: x.heart, drydown: x.drydown, story: x.story, warning: x.warning, synonyms: x.synonyms })), claims: claimed(k.scent).map(x => { const j = JSON.parse(x.data); return [j.text_id, j.text_ms, j.text_en] }),
       media: pic ? (({ path, alt_id, alt_ms, alt_en }) => ({ path, alt: [alt_id, alt_ms, alt_en] }))(JSON.parse(pic.data)) : null
     }]
@@ -97,7 +99,7 @@ export async function build(env: Env, m: string, now: number) {
   // What a customer may know of a gift season. Its picture, packing capacity and fallback stay with staff, and so does a plan for a product that is not sold yet.
   const gifts = seasons.map(x => JSON.parse(x.data) as Row).filter(j => (!j.sku || listed.has(j.sku)) && !claimProblem(j.event)).map(j => ({ event: j.event, sku: j.sku ?? null, cutoff: j.cutoff, promise: j.promise, notes: promises(j).map(x => claimProblem(x) ? '' : x) }))
   return { built, entity: e.id as string, page: {
-    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !paused && !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores: stores.map(x => { const today = localDay(x.tz, now), h = hoursOf(open.filter(o => o.location === x.id), today), soon = localDay(x.tz, now + 28 * DAY); return h ? { ...x, hours: { week: h.week, days: h.days.filter(d => d.day <= soon) } } : x }),
+    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !paused && !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores: stores.map(({ street, near, phone, ...l }): Row => { const x: Row = street ? { ...l, place: { street, near, phone } } : l, today = localDay(x.tz, now), h = hoursOf(open.filter(o => o.location === x.id), today), soon = localDay(x.tz, now + 28 * DAY); return h ? { ...x, hours: { week: h.week, days: h.days.filter(d => d.day <= soon) } } : x }),
     // Checkout shows these before the first price. The quote decides what the bag may really use.
     lanes: lanes.map(l => ({ ...laneCard(l), max_ml: l.max_ml, max_units: l.max_units })),
     items: shown, seasons: gifts

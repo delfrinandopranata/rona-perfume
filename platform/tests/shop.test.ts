@@ -27,6 +27,20 @@ after(() => t.close())
 const find = (q: string, extra: Partial<Filters> = {}, m: 'ID' | 'MY' = 'ID') => search(all[m], { ...noFilters, q, ...extra }, t.w[m].store, m).map(s => s.slug)
 const memory = (start: Record<string, string> = {}) => { const m = new Map(Object.entries(start)); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) }, removeItem: (k: string) => { m.delete(k) }, m } }
 
+test('R048 the list says what buyers gave each perfume, and sorts by it', async () => {
+  const e = t.w.ID.entity, scents = (await t.db.all("SELECT id,slug FROM scent WHERE entity=? AND slug IN ('pagi','sela','bara')", e)), of = (slug: string) => scents.find(x => x.slug === slug)!.id
+  const add = (id: string, slug: string, rating: number, state = 'approved') => t.db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'review',?,?,1,1,?,NULL,'customer',NULL,?)", 'rv_rated_' + id, e, of(slug), state, JSON.stringify({ rating, text: 'Example review.', lang: 2, order: 'o' }), t.now)
+  const list = async (m: string) => group(((await pub.catalogue(t.env, m, t.now)) as unknown as Catalogue).items), before = await list('ID'), was = (slug: string) => before.find(x => x.slug === slug)!.rated
+  assert.equal(was('sela'), undefined); assert.equal(was('bara'), undefined)
+  // One that waits and one that was refused count for nothing.
+  await t.db.batch([add('1', 'sela', 5), add('2', 'sela', 4), add('3', 'sela', 4), add('4', 'sela', 1, 'review'), add('5', 'sela', 1, 'rejected'), add('6', 'bara', 5)])
+  try {
+    const now = await list('ID'), got = (slug: string) => now.find(x => x.slug === slug)!.rated; assert.deepEqual(got('sela'), { average: 4.3, n: 3 }); assert.deepEqual(got('bara'), { average: 5, n: 1 }); assert.equal((await list('MY')).find(x => x.slug === 'sela')!.rated, undefined, 'another country')
+    const slugs = (a: Scent[]) => search(a, { ...noFilters, sort: 'rated' }, t.w.ID.store).map(x => x.slug); assert.deepEqual(slugs(now).slice(0, 2), ['bara', 'sela']); assert.equal(slugs(now).length, now.length)
+    // Among equals the one that more people rated goes first.
+    assert.deepEqual(slugs(now.map(x => x.slug === 'sela' ? { ...x, rated: { average: 5, n: 3 } } : x)).slice(0, 2), ['sela', 'bara']); assert.equal(fromQuery('sort=rated').sort, 'rated'); assert.equal(toQuery({ ...noFilters, sort: 'rated' }), 'sort=rated')
+  } finally { await t.db.batch([t.db.q("DELETE FROM doc WHERE id LIKE 'rv_rated_%'")]) }
+})
 test('R048 local names for one smell find the same scent', () => { for (const q of ['jasmine', 'melati', 'melur']) assert(find(q).includes('sela'), q) })
 test('R048 a search written as a sentence finds what a shopper means, in all three languages', () => {
   const daily = all.ID.filter(x => x.occasion === 'day').map(x => x.slug), evening = all.ID.filter(x => x.occasion === 'evening').map(x => x.slug)

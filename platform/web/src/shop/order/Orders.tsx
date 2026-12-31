@@ -19,7 +19,7 @@ import { paidBack, reviewsAnswered, statusOf } from '../lib/status.ts'
 import type { Credit, Order, Scent } from '../lib/types.ts'
 import { ReturnForm } from './ReturnForm.tsx'
 import { AddressForm } from './Address.tsx'
-import { AddButton, Copy, Head, Section, Wait, kindName, saveCalendar, send, sub, useTake } from '../parts.tsx'
+import { AddButton, Copy, Head, Opening, Section, Wait, kindName, saveCalendar, send, storeOf, sub, useTake } from '../parts.tsx'
 import { Band, Thumb, card, onField, onFieldPlain } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
 import { remembers } from '../../lib/storage.ts'
@@ -82,6 +82,7 @@ function Detail({ secret }: { secret: string }) {
         [s('pay_2'), <span className="flex flex-wrap items-center gap-x-4 gap-y-2"><b className="text-2xl tabular-nums">{o.number}</b><Copy text={o.number} label={s('number_is')} /></span>],
         [s('pay_3'), <p>{s('pay_3b')}</p>],
       ] as [string, ReactNode][]).map(([head, body], i) => <li key={i} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 gap-y-3 tight:grid-cols-1"><span aria-hidden className="grid size-8 place-items-center rounded-full bg-wine font-bold text-paper tabular-nums">{i + 1}</span><h3 className="self-center font-bold">{head}</h3><div className="col-start-2 grid min-w-0 gap-2 tight:col-start-1">{body}</div></li>)}</ol></Section>}
+    {open && o.fulfil === 'pickup' && o.market === market && (at => at && (at.place || at.hours) && <Section title={s('oh_at', { x: at.name })}><Opening at={at} bare /></Section>)(storeOf(cat.stores, o.store))}
   </div>
   <aside className="grid content-start gap-3 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1 bg-wash p-5"><h2 className={sub}>{s('key_t')}</h2><p className="text-sm">{s('key_b')}</p><code className="font-sans text-lg leading-relaxed font-bold tracking-wider break-words" data-key>{showKey(secret)}</code><div className="flex flex-wrap gap-2"><Copy text={showKey(secret)} label={s('key')} />{remembered ? <span className="self-center text-sm">{s('key_kept')}</span> : !loose && remembers && <Button look="plain" size="sm" className="min-h-11" onClick={() => hold(secret, o.market, true)}>{s('key_keep')}</Button>}</div>{!loose && remembers && <p className="text-sm text-soft">{s('key_shared')}</p>}<Link href={to('member')} className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{s('nav_member')}</Link></aside>
   <div className="grid min-w-0 content-start gap-8 lg:col-start-1"><Section title={s('summary')}><ul className="grid gap-3">{o.lines.map((l, i) => { const left = l.qty - l.fulfilled - l.cancelled; const x = scents.find(y => y.slug === l.slug); return <li key={i} className="flex items-center gap-4 tight:flex-wrap">{x && <Thumb scent={x} kind={l.ml <= 2 && x.own ? 'vial' : undefined} className="w-16 shrink-0" />}<span className="min-w-0 flex-1 tight:basis-1/2">{l.qty} × {l.name}, {l.ml} ml<span className="block text-sm text-soft">{[left > 0 && open && !due && s(o.ready ? 's_ready' : 'l_open'), l.fulfilled > 0 && s('l_done', { n: l.fulfilled }), l.cancelled > 0 && s('l_cancelled', { n: l.cancelled }), l.returned > 0 && s('l_returned', { n: l.returned })].filter(Boolean).join(', ')}</span></span><span className="tabular-nums">{money(l.net, o.currency)}</span></li> })}</ul>

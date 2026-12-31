@@ -128,9 +128,15 @@ export function Faults({ of, sent, className }: { of: [string, string][]; sent: 
   const box = useRef<HTMLDivElement>(null); useEffect(() => { if (sent) box.current?.focus() }, [sent])
   return sent > 0 && of.length > 0 && <div ref={box} tabIndex={-1} role="alert" className={cn('grid gap-1 rounded-md bg-bad-wash p-4 text-bad', className)}><b>{s('fix')}</b><ul className="list-disc pl-5">{of.map(([id, words]) => <li key={id}><a className="inline-block py-1 underline" href={`#${id}`} onClick={e => { e.preventDefault(); document.getElementById(id)?.focus() }}>{words}</a></li>)}</ul></div>
 }
-/** When one store is open: today first, then its week, then the days ahead that differ. */
-export function Opening({ at }: { at: Store }) {
-  const h = at.hours; if (!h) return null
-  const now = openOn(h, wall(Date.now(), at.tz).slice(0, 10)), row = (name: string, o: [string, string] | null) => <li key={name} className="flex flex-wrap justify-between gap-x-4"><span>{name}</span><span className="tabular-nums">{o ? `${o[0]}–${o[1]}` : s('oh_shut')}</span></li>
-  return <div className="grid gap-1"><b>{at.name}</b><p>{now ? s('oh_now', { a: now[0], b: now[1] }) : s('oh_not')}</p><ul className="grid gap-1 text-sm">{runs(h.week).map(r => row(r.days, r.open))}{h.days.map(d => row(date(d.day), d.open))}</ul></div>
+/** The way to a store. The map opens on Google's own page, which learns the address and nothing about the visitor's order. */
+export function Way({ at }: { at?: Store }) {
+  const p = at?.place, link = 'inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4'; if (!at || !p) return null
+  return <div className="grid gap-1"><p className="break-words">{p.street}</p>{p.near && <p className="text-sm break-words text-soft">{p.near}</p>}<p className="flex flex-wrap gap-x-5"><a className={link} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.street)}`} target="_blank" rel="noreferrer" aria-label={`${s('oh_map')}: ${at.name}`}>{s('oh_map')}</a>{p.phone && <a className={cn(link, 'tabular-nums')} href={'tel:' + p.phone.replace(/[^\d+]/g, '')}>{p.phone}</a>}</p></div>
+}
+/** The store of an order or a visit, which carry only its name. */
+export const storeOf = (stores: Store[], name: string) => { const all = stores.filter(x => x.name === name); return all.length === 1 ? all[0] : undefined }
+/** One store: where it is, when it is open today, then its week and the days ahead that differ. */
+export function Opening({ at, bare }: { at: Store; /** The name stands above it already. */ bare?: boolean }) {
+  const h = at.hours, now = h && openOn(h, wall(Date.now(), at.tz).slice(0, 10)), row = (name: string, o: [string, string] | null) => <li key={name} className="flex flex-wrap justify-between gap-x-4"><span>{name}</span><span className="tabular-nums">{o ? `${o[0]}–${o[1]}` : s('oh_shut')}</span></li>
+  return <div className="grid gap-1">{!bare && <b>{at.name}</b>}<Way at={at} />{h && <><p>{now ? s('oh_now', { a: now[0], b: now[1] }) : s('oh_not')}</p><ul className="grid gap-1 text-sm">{runs(h.week).map(r => row(r.days, r.open))}{h.days.map(d => row(date(d.day), d.open))}</ul></>}</div>
 }

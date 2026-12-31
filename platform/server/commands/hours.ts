@@ -1,6 +1,7 @@
 // When each store is open: the usual week, and single days that differ from it.
 import { bool, day, id, list, localDay, need, opt, s } from '../core.ts'
 import { define } from '../bus.ts'
+import { claimProblem } from '../kinds.ts'
 import type { Row } from '../core.ts'
 import { before, leads } from './chores.ts'
 
@@ -28,6 +29,11 @@ define({
     const l = await c.location(i.location), today = localDay(l.tz, c.now); need(i.day >= today && i.day <= before(today, -366), 'HOURS_DAY'); if (!i.shut) { need(i.begins && i.until, 'HOURS_ORDER'); fair(i.begins, i.until) }
     c.guard('HOURS_WEEK', "EXISTS(SELECT 1 FROM open_hours WHERE entity=? AND location=? AND day='0')", c.entity, l.id).add('DELETE FROM open_hours WHERE entity=? AND location=? AND length(day)=10 AND day<?', c.entity, l.id, before(today, 31))
     c.object = l.id; c.add('INSERT INTO open_hours(entity,location,day,begins,until,staff,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET begins=excluded.begins,until=excluded.until,staff=excluded.staff,at=excluded.at', c.entity, l.id, i.day, i.shut ? null : i.begins, i.shut ? null : i.until, c.actor.staff, c.now)
+  } },
+  /** What customers read to find the store. It goes to the shop at once, so it may not promise anything about a scent. */
+  'hours.place': { roles: leads, input: { location: id, street: s(200), near: opt(s(160)), phone: opt(s(24)) }, place: i => i.location, async run(c, i) {
+    const l = await c.location(i.location); need(!i.phone || /^\+?[\d ()-]{6,23}$/.test(i.phone) && i.phone.replace(/\D/g, '').length >= 6, 'PLACE_PHONE'); need(!claimProblem(`${i.street} | ${i.near ?? ''}`), 'CLAIM_REFUSED')
+    c.object = l.id; c.add('INSERT INTO store_place(entity,location,street,near,phone,staff,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET street=excluded.street,near=excluded.near,phone=excluded.phone,staff=excluded.staff,at=excluded.at', c.entity, l.id, i.street, i.near ?? null, i.phone ?? null, c.actor.staff, c.now)
   } },
   'hours.drop': { roles: leads, input: { location: id, day }, place: i => i.location, async run(c, i) { const l = await c.location(i.location); c.object = l.id; c.add('DELETE FROM open_hours WHERE entity=? AND location=? AND day=?', c.entity, l.id, i.day) } }
 })
