@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A creator agreement can hold the creator's share of the sales. The orders brought in then say what the creator earned each month, at the share that was approved by the end of that month.
 - Hours worked in a month for each person in a store, beside the plan, with the days that were not recorded and a file to download. Everybody finds their own.
 - Performance shows which scents guests asked for and smelled on store visits, what they asked for and did not smell, and how many bottles of each the tills of those stores sold.
 - A guest who finds no visit time that suits can tell the store when they could come. The schedule shows advisers and managers which hours were asked for in the last 28 days.
