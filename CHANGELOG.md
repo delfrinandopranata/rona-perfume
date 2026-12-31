@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-29
+
 ### Added
 
 - The search of the collection understands what somebody does not want, as in "floral without jasmine" or "not too strong". It says what it left out, and that this goes by the description, not by the ingredients.
