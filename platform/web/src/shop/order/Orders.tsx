@@ -66,7 +66,7 @@ function Detail({ secret }: { secret: string }) {
   const tz = zone[o.market], cancel = async () => { setBusy(true); setError(null); try { await shop.post('cancel', { secret }); ended.current = true; got.reload() } catch (e) { setError(asError(e)) } finally { setBusy(false); setAsk(false) } }
   const open = o.state === 'open', due = open && ['unpaid', 'part'].includes(o.pay), over = !open && o.state !== 'held' && o.market === market
   const same = o.lines.flatMap(l => { const i = scents.find(x => x.slug === l.slug)?.items.find(x => x.ml === l.ml); return i ? [{ sku: i.id, qty: Math.min(9, l.qty) }] : [] }), back = o.lines.map((l, n) => ({ ...l, n, kept: l.fulfilled - l.returned })).filter(l => l.reviewable && l.kept > 0)
-  const credit = usable([o]), tried = o.lines.flatMap(l => { const x = scents.find(y => y.slug === l.slug); return !x ? [] : isSet(x) ? near(scents, x, 3) : [x] }).filter((x, i, all) => x.own && x.items.some(y => y.kind === 'bottle') && all.indexOf(x) === i)
+  const credit = usable([{ ...o, spare: [] }]), tried = o.lines.flatMap(l => { const x = scents.find(y => y.slug === l.slug); return !x ? [] : isSet(x) ? near(scents, x, 3) : [x] }).filter((x, i, all) => x.own && x.items.some(y => y.kind === 'bottle') && all.indexOf(x) === i)
   // The code stands in the text and never in the address, so no server or history keeps it.
   const pass = () => { const text = s('gf_text', { u: location.origin + to('gift'), c: (o.gift_code ?? o.pickup)! }); return send({ text }, text, () => say(s('gf_copied')), () => say(s('gf_uncopied'))) }
   const loose = open && !remembered

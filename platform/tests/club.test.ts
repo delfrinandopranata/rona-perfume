@@ -75,6 +75,13 @@ test('R097 a member turns points into a credit on their own page, once for each 
   const code = (await me(a.secret)).credits.find((x: Row) => x.code).code, w = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }], { credit: code }), full = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }]); assert.equal(w.q.total, full.q.total - 25000)
   assert.equal((await t.db.one("SELECT count(*) n FROM audit WHERE op='points.redeem' AND person='customer' AND object=?", a.id))!.n, 2)
 })
+test('R097 the order page hands a credit from points to the shop, only while it can be used and only to its holder', async () => {
+  const see = async (secret: string) => (await pub.lookup(t.env, { secret }, '1.2.3.4', t.now)) as Row, a = await joins('offers'), b = await joins('other'); await give(a.id, 100); assert.deepEqual((await see(a.secret)).spare, [])
+  const n = await has(a.id), p = await me(a.secret, 'swap', { have: n, points: 50, value: 25000 }), o = await see(a.secret); assert.deepEqual(o.spare, [{ value: 25000, state: 'granted', expires: p.credits[0].expires, code: p.credits[0].code, any: true }]); assert.deepEqual(o.credits, [], 'the order itself gave none'); assert.deepEqual((await see(b.secret)).spare, [])
+  await merge(a.id, b.id); assert.deepEqual((await see(a.secret)).spare, [], 'the old profile is closed'); assert.equal((await see(b.secret)).spare.length, 1)
+  t.now += 91 * DAY; assert.deepEqual((await see(b.secret)).spare, []); t.now -= 91 * DAY
+  const w = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }], { credit: p.credits[0].code }); assert(w.o.id); assert.deepEqual((await see(b.secret)).spare, [])
+})
 test('R097 too few points, a changed rule and a seller without one give no credit', async () => {
   const a = await joins('few'), n = await has(a.id), set = (key: string, value: number) => t.do('ID', 'owner', 'setting.save', { key, value, reason: 'Example' }); assert(n < 50)
   await refuses(me(a.secret, 'swap', { have: n, points: 50, value: 25000 }), 'POINTS'); await refuses(me(a.secret, 'swap', {}), 'INPUT'); await give(a.id, 100); await set('reward_value', 30000)

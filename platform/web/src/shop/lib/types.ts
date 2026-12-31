@@ -30,7 +30,7 @@ export interface Quote {
   lines: { sku: string; name: string; qty: number; unit: number; discount: number; credit: number; net: number }[]
 }
 export type ContactKind = 'email' | 'whatsapp' | 'sms'
-export interface Credit { value: number; state: 'granted' | 'redeemed' | 'void' | 'expired'; expires: number; code: string | null }
+export interface Credit { value: number; state: 'granted' | 'redeemed' | 'void' | 'expired'; expires: number; code: string | null; /** It also works on a bottle of a partner. */ any?: boolean }
 /** What a guest says could be better about a store visit. */
 export type Better = 'welcome' | 'advice' | 'choice' | 'time' | 'place'
 /** When a buyer wears a perfume. */
@@ -55,7 +55,7 @@ export interface Order {
   returns: { name: string; ml: number; qty: number; state: 'waiting' | 'received' | 'lost' | 'refused'; /** The last day to bring it, while the store waits for it. */ due: number | null; /** The number of the order that replaced it. */ swap?: string; refunds: Refund[] }[]; /** Money that went back without a return. */ refunds: Refund[]
   /** When the store last answered this customer. */ answered: number | null
   /** A paid order that is collected: the day the customer will come, and the days on which they can. */ coming?: { day: string | null; shut: boolean; days: { day: string; open: [string, string] | null }[] }
-  parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]
+  parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]; /** Open credits that this customer made from points. */ spare?: Credit[]
 }
 export type Purpose = 'marketing' | 'reminder' | 'journal' | 'attribution'
 export interface Profile {
