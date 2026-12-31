@@ -16,6 +16,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Transfers and counts shows how long goods travel between stores and the warehouse, which shipments take longer than usual, and which units were missing on arrival.
 - After a store visit the adviser notes with one tap whether it ended in a purchase. Performance shows the share for each store. No receipt is linked to the guest.
 - Goods for a trade customer have a delivery note to print for each day, with lots, what still has to come and room for two signatures, and without prices.
+- A gathering list adds up what to take from the shelf for all trade parcels that are ready to leave a place, by product and lot, says for which buyer it is, and which addresses are about to be removed.
 
 ### Fixed
 
