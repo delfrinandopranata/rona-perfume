@@ -158,3 +158,19 @@ test('R101 a guest whom no time suits is counted for the store, and nothing abou
   }
   if (t.w.ID.second) { await hire('ID', 'far', [['adviser', t.w.ID.second]]); assert.deepEqual((await t.view('ID', 'far', 'slotwish')).items, [], 'another store') }
 })
+test('R101 a party takes a place for each person, whoever books, moves, misses or cancels it', async () => {
+  for (const m of markets) {
+    const was = t.now, s = await slot(m, t.now + 5 * DAY + 3 * HOUR, { capacity: 5 }), small = await slot(m, t.now + 5 * DAY + 5 * HOUR, { capacity: 2 }), ip = '8.12.' + (m === 'ID' ? 1 : 2) + '.1', key = (n: number) => (m + 'party' + n).repeat(8), booked = async (id: string) => (await taken(id)).booked as number, n = async () => (await t.db.one('SELECT typeof(booked) x FROM slot WHERE id=?', s))!.x
+    const web = (k: number, party?: number, at = s) => pub.book(t.env, { slot: at, name: 'Guest', secret: key(k), ...(party ? { party } : {}) }, ip, t.now) as Promise<Row>
+    try {
+      assert.equal((await web(1, 3)).party, 3); assert.equal(await booked(s), 3); assert.equal(await code(web(2, 3)), 'SLOT_FULL', 'two places are left'); assert.equal(await booked(s), 3); for (const bad of [0, 5, 1.5, -1]) assert.equal(await code(web(3, bad || -1)), 'INPUT')
+      assert.equal((await web(1, 1)).party, 3, 'the same key shows the booking it holds'); assert.equal((await web(4)).party, 1, 'one without a number'); assert.equal(await booked(s), 4)
+      const id = (await t.do(m, 'manager', 'booking.make', { slot: small, name: 'Two friends', party: 2 })).id as string; assert.equal(await booked(small), 2); assert.equal(await code(t.do(m, 'manager', 'booking.make', { slot: s, name: 'Too many', party: 2 })), 'SLOT_FULL')
+      assert.equal(await code(pub.rebook(t.env, { secret: key(1), slot: small }, ip, t.now)), 'SLOT_FULL'); assert.equal(await code(t.do(m, 'manager', 'booking.move', { id, slot: s })), 'SLOT_FULL'); assert.deepEqual([await booked(s), await booked(small)], [4, 2])
+      const wide = await slot(m, t.now + 5 * DAY + 7 * HOUR, { capacity: 6 }); await pub.rebook(t.env, { secret: key(1), slot: wide }, ip, t.now); assert.deepEqual([await booked(s), await booked(wide)], [1, 3]); await t.do(m, 'manager', 'booking.move', { id, slot: wide }); assert.deepEqual([await booked(small), await booked(wide)], [0, 5]); assert.equal(await n(), 'integer')
+      const seen = ((await t.view(m, 'adviser', 'visits')).bookings as Row[]).filter(b => b.slot === wide).map(b => b.party).sort(); assert.deepEqual(seen, [2, 3])
+      await pub.unbook(t.env, { secret: key(1) }); assert.equal(await booked(wide), 2); t.now += 5 * DAY + 7 * HOUR + 60000; await t.do(m, 'adviser', 'booking.missed', { id }); assert.equal(await booked(wide), 0)
+      await t.do(m, 'manager', 'booking.make', { slot: wide, name: 'Walks in', party: 4 }); await t.do(m, 'manager', 'booking.make', { slot: wide, name: 'One more' }); assert.equal(await code(t.do(m, 'adviser', 'booking.missed', { id, undo: true })), 'SLOT_FULL', 'only one place is left for two')
+    } finally { t.now = was }
+  }
+})
