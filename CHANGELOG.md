@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Trade says what became of the quotes of twelve months: how many each buyer accepted and how fast, which wait for an answer, which ran out, and how far below the store price they were.
 - A buyer can tick in a review when they wear the perfume: at work, on days off, in the evening or on special occasions. The page of the perfume adds it up, and each review shows it.
 - Everybody can save their next planned hours to the calendar of their phone, and print the week of the store as a table for the wall.
 - Managers and owners read one day of a store on one page: sales beside the week before, visitors, hours worked, tills, tasks left undone, what is broken and what customers asked for in vain. It prints on one or two sheets.
@@ -13,6 +14,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A customer can say that an answer helped, which finishes the question. An answered question about a perfume leaves the work list, is no longer counted as late, and closes by itself after seven days without a reply.
 - A trade quote shows buyers, finance and owners what each line leaves after tax and the cost of the goods, and how far it is below the store price, before it is approved.
 - Staff: whoever writes a team note can ask everybody to confirm that they read it. The writer sees how many have, and who has not.
+
+### Fixed
+
+- A request that needs a second person is tried first. One that can't work, such as more units than there are or a recall with undecided items, is refused at once with the reason, not only after somebody has agreed to it. The request to close a recall also says how many units are still held.
 
 ## [0.57.0] - 2026-12-31
 

@@ -13,6 +13,7 @@ import { opens } from '../core/homes.ts'
 import { To, partOf } from '../parts/index.tsx'
 import { Buyers } from './Buyers.tsx'
 import { Parcels } from './Quote.tsx'
+import { QuoteFate } from './QuoteFate.tsx'
 import { QuoteForm } from './QuoteForm.tsx'
 
 /** Whether an account may still order. Without that there is no credit to use. */
@@ -27,7 +28,7 @@ export default function Trade() {
         {x.quotes.length ? <Table caption={t('tr.quotes')} rows={x.quotes as Row[]} id={q => q.id} onOpen={q => open(q.id)} cols={[{ at: 'lead', head: t('tr.account'), cell: q => q.account_name }, { at: 'side', head: t('of.status'), cell: q => <span className="inline-flex flex-wrap justify-end gap-1 sm:justify-start"><State of={q.state} />{q.expired && q.state !== 'closed' && <Badge tone="bad">{t('state.expired')}</Badge>}</span> }, { head: t('tr.progress'), num: true, cell: q => num(q.lines.reduce((a: number, l: Row) => a + l.sent, 0)) + ' / ' + num(q.lines.reduce((a: number, l: Row) => a + l.qty, 0)) }, ...(rich ? [{ head: t('of.total'), num: true, cell: (q: Row) => money(q.total, me.currency) }, { head: t('tr.paid'), num: true, cell: (q: Row) => money(q.paid, me.currency) }] : []), { head: t('f.expires'), cell: q => lastDay(q.expires) }]} /> : <p className="text-soft">{t('none.quote')}</p>}</Tab>
       <Tab value="accounts" className="grid gap-4"><div><Edit kind="trade_account" label={t('tr.account.new')} look="primary" size="md" after={d.reload} hints={{ rights: t('tr.rights.hint') }} /></div>
         {accounts.length ? <Table caption={t('tr.accounts')} rows={accounts} id={a => a.id} onOpen={a => set(a.id)} cols={[{ at: 'lead', head: t('f.legal_name'), cell: a => a.legal_name }, { at: 'side', head: t('of.status'), cell: a => a.expired ? <Badge tone="bad">{t('state.expired')}</Badge> : <State of={a.state} /> }, { head: t('tr.owed'), num: true, cell: a => money(a.owed, me.currency) }, { head: t('tr.prepaid'), num: true, cell: a => money(a.prepaid, me.currency) }, { head: t('tr.room'), num: true, cell: a => buys(a) ? <span className={a.room < 0 ? 'font-bold text-bad' : ''}>{money(a.room, me.currency)}</span> : '–' }, { head: t('f.expires'), cell: a => lastDay(a.expires) }]} /> : <p className="text-soft">{t('none.account')}</p>}</Tab>
-      <Tab value="buyers" className="grid gap-4">{tab === 'buyers' && <Buyers />}</Tab>
+      <Tab value="buyers" className="grid gap-4">{tab === 'buyers' && <><Buyers /><QuoteFate /></>}</Tab>
       <Tab value="parcels">{waiting.length ? <Parcels rows={waiting} places={(places.data?.locations ?? []) as Row[]} after={d.reload} showQuote /> : <p className="text-soft">{t('tr.parcels.none')}</p>}</Tab>
       <Dialog side open={!!account} onClose={() => set(null)} title={account?.legal_name ?? ''}>{account && <Account a={account} after={d.reload} />}</Dialog>
     </Tabs></> }}</Ready></Page>

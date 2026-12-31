@@ -22,5 +22,5 @@ for (const m of ['ID', 'MY'] as const) test(`R117 R043 ${m}: the tax step counts
 })
 for (const m of ['ID', 'MY'] as const) test(`R117 R043 ${m}: the web shop can't open while tax stops the whole range`, async () => {
   const shut = await t.do(m, 'owner', 'shop.open', { open: false, reason: 'Break' }); if (shut.pending) await t.do(m, 'finance', 'approval.decide', { id: shut.pending, accept: true, reason: 'Agreed' })
-  await recast(m, '1', 'cosmetics'); assert.deepEqual((await at(m)).n, 0); const ask = await t.do(m, 'owner', 'shop.open', { open: true, reason: 'Start' }); await refuses(t.do(m, 'finance', 'approval.decide', { id: ask.pending, accept: true, reason: 'Agreed' }), 'NOT_READY')
+  await recast(m, '1', 'cosmetics'); assert.deepEqual((await at(m)).n, 0); await refuses(t.do(m, 'owner', 'shop.open', { open: true, reason: 'Start' }), 'NOT_READY')
 })

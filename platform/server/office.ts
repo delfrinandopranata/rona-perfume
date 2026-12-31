@@ -27,6 +27,7 @@ import { payCost } from './pay-cost.ts'
 import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
+import { quoteFate } from './quote-fate.ts'
 import { quoteLeaves } from './quote-leaves.ts'
 import { quoteStock } from './quote-stock.ts'
 import { reaction } from './reaction.ts'
@@ -383,6 +384,7 @@ export const office: Record<string, View> = {
   /** What each trade customer bought, and who buys less than before. */
   'trade.leaves': { wide: true, roles: ['finance', 'owner', 'buyer'], run: quoteLeaves },
   'trade.stock': { roles: ['manager', 'warehouse', 'buyer', 'finance', 'owner'], run: quoteStock },
+  'trade.fate': { wide: true, roles: ['manager', 'buyer', 'finance', 'owner'], run: quoteFate },
   'trade.buyers': { wide: true, roles: ['manager', 'buyer', 'finance', 'owner'], run: c => buyers(c, tradeSales) },
   /** One partner brand's sales in units, to print and send to its owner. */
   brand: { wide: true, roles: ['buyer', 'finance', 'owner'], run: brandReport },
