@@ -37,7 +37,7 @@ export interface Slot { id: string; service: 'consultation' | 'refill'; starts: 
 export interface Visit { state: 'confirmed' | 'cancelled' | 'attended'; service: Slot['service']; starts: number; store: string; tz: string; market: Market }
 /** A question from the page of a perfume. */
 /** What was said after a question: the store's answer that stands now, and before it each earlier answer followed by what the customer wrote back. */
-export interface Talk { answer: string; talk: string[]; /** The customer can write back. */ more: boolean }
+export interface Talk { answer: string; talk: string[]; /** The customer can write back. */ more: boolean; /** They can say that it helped, which finishes the question. */ ends: boolean }
 export interface Question extends Talk { state: 'open' | 'working' | 'waiting' | 'closed'; note: string; answered: number | null }
 /** `day` is when it was paid back. While it is on its way there is none. */
 export interface Refund { amount: number; day: string | null; /** When it was asked for. The device remembers it as told by this. */ at: number }

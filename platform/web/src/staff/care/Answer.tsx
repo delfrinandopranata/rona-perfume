@@ -8,7 +8,7 @@ import { Act, text } from '../office/parts.tsx'
 
 export function Answer({ r, look, after }: { r: Row; look: 'primary' | 'plain'; after: () => void }) {
   const [pick, set] = useState<Row | null>(null)
-  return <Act op="care.answer" look={look} label={t(r.data.answer ? 'ca.answer.again' : 'ca.answer')} lead={<><p>{t('ca.answer.lead')}</p><Choose of={r.id} value={pick?.id ?? ''} onPick={set} /></>} again={pick?.id ?? ''}
+  return <Act op="care.answer" look={look} label={t(r.data.answer ? 'ca.answer.again' : 'ca.answer')} lead={<><p>{t('ca.answer.lead')}</p>{['Customer: product', 'Customer: other'].includes(r.data.topic) && <p>{t('ca.rests.lead')}</p>}<Choose of={r.id} value={pick?.id ?? ''} onPick={set} /></>} again={pick?.id ?? ''}
     shapes={{ answer: text(1000), close: { t: 'bool', optional: true } }} initial={{ answer: pick?.text ?? r.data.answer ?? '' }} fixed={{ id: r.id }} after={() => { set(null); after() }} />
 }
 /** Nothing shows while there is no ready answer. */
