@@ -14,6 +14,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A recall says where its units are now, how many were destroyed or sent back since it began, and warns before it is closed while some are still held.
 - What prices leave works out the price each product needs on a marketplace to leave as much as in the own shop.
 - Each store has an address, directions and a phone number that its manager writes. A customer reads them, with a link to the map, on the help page, at checkout, with an order to collect and with a store visit, and the calendar entry of a visit names the address.
+- What prices leave says what past price changes did: units sold and money left per week before and after each change, the largest fall first.
 
 ### Fixed
 
