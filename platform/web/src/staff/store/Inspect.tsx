@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { useDo } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, num } from '../../lib/format.ts'
+import { date, dateTime, num } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Button, Field, Notice, Ready, Section, Table, Textarea, problem } from '../../ui/index.tsx'
 import { Act, Chips, text, useDraft } from '../parts/index.tsx'
@@ -23,7 +23,7 @@ function Walk({ at, points, done }: { at: string; points: Row[]; done: () => voi
   const left = points.filter(q => !v.fine[q.id] || v.fine[q.id] === 'poor' && !v.notes[q.id]?.trim()).length
   return <form className="grid gap-4" onSubmit={e => { e.preventDefault(); if (!left && !act.busy) act.run('inspect.save', { location: at, marks: points.map(q => ({ id: q.id, fine: v.fine[q.id] === 'good', ...(v.fine[q.id] === 'poor' ? { note: v.notes[q.id]!.trim() } : {}) })) }) }}>{note}
     <ol className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{points.map(q => <li key={q.id} className="grid gap-3 px-4 py-3"><Chips name={'mark-' + q.id} label={<span className="break-words">{q.point}</span>} value={v.fine[q.id] ?? ''} of={['good', 'poor'].map(k => ({ value: k, label: t('iv.' + k) }))} onChange={k => { say(false); set({ ...v, fine: { ...v.fine, [q.id]: k } }) }} />
-      {q.last && <p className="text-sm break-words text-warn">{t('iv.last', { x: q.last })}</p>}
+      {q.last && <p className={'text-sm break-words ' + (q.right ? 'text-soft' : 'text-warn')}>{t('iv.last', { x: q.last })}{q.times > 1 && ' · ' + t('iv.times', { n: num(q.times) })}{q.right && <span className="block">{t('iv.right', { at: dateTime(q.right.at), name: q.right.by })}</span>}</p>}
       {v.fine[q.id] === 'poor' && <Field label={<>{t('iv.wrong')}<span className="sr-only"> {q.point}</span></>}><Textarea rows={2} maxLength={300} value={v.notes[q.id] ?? ''} onChange={e => set({ ...v, notes: { ...v.notes, [q.id]: e.target.value } })} /></Field>}</li>)}</ol>
     {act.error && <Notice tone="bad">{problem(act.error)}</Notice>}
     <div className="flex flex-wrap items-center gap-3"><Button type="submit" busy={act.busy} disabled={left > 0}>{t('iv.save')}</Button><p role="status" className="text-sm text-soft">{saved ? t('iv.done') : left > 0 ? t('iv.left', { n: num(left) }) : ''}</p></div></form>
