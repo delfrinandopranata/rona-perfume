@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Store visits say when the person who receives the guest does not work then, by the work plan or because of days off. A request for days off says how many guests have booked with that person.
+- Performance says what each way of paying costs: the fees noted beside the bank lines, their share of the money, and how many days it took to arrive.
 - The work plan can show when a store usually sells most on each day, from the receipts of eight weeks, and how many people are planned in those two hours.
 - People say when they start and stop work, next to the work plan. A manager sees the hours of each person beside the planned ones, writes down what was forgotten and can download the week. A correction shows who made it and keeps the times before it. The start page tells a manager about work that nobody stopped.
 - Partners has a sales report for each partner brand, to print or send to its owner: units sold by month and store, brought back and in stock, without costs or prices.
@@ -13,7 +15,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A recall says where its units are now, how many were destroyed or sent back since it began, and warns before it is closed while some are still held.
 - What prices leave works out the price each product needs on a marketplace to leave as much as in the own shop.
 - Each store has an address, directions and a phone number that its manager writes. A customer reads them, with a link to the map, on the help page, at checkout, with an order to collect and with a store visit, and the calendar entry of a visit names the address.
-- Store visits say when the person who receives the guest does not work then, by the work plan or because of days off. A request for days off says how many guests have booked with that person.
 
 ### Fixed
 

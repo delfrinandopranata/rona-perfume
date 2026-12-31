@@ -248,5 +248,22 @@ export const words: Pack = {
   'rb.buy': ['Unit dibeli', 'Unit dibeli', 'Units to buy'],
   'rb.lent': ['Konsinyasi', 'Konsainan', 'Consigned'],
   'rb.new': ['Biaya belum ada', 'Kos belum ada', 'No cost yet'],
-  'rb.unknown': ['Produk tanpa biaya, tidak masuk jumlah: {n}', 'Produk tanpa kos, tidak termasuk dalam jumlah: {n}', 'Products without a cost, not in the sum: {n}']
+  'rb.unknown': ['Produk tanpa biaya, tidak masuk jumlah: {n}', 'Produk tanpa kos, tidak termasuk dalam jumlah: {n}', 'Products without a cost, not in the sum: {n}'],
+  'wc.title': ['Biaya setiap cara bayar', 'Kos setiap cara bayaran', 'What each way of paying costs'],
+  'wc.what': ['Biaya yang dicatat keuangan saat mencocokkan baris bank pada tanggal yang dipilih, dan berapa hari sampai uangnya masuk.', 'Yuran yang dicatat kewangan semasa memadankan baris bank pada tarikh yang dipilih, dan berapa hari sehingga wangnya masuk.', 'The fees that finance noted while matching bank lines of the chosen days, and how many days the money took to arrive.'],
+  'wc.show': ['Tampilkan biaya bayar', 'Tunjukkan kos bayaran', 'Show payment costs'],
+  'wc.none': ['Belum ada baris bank yang dicocokkan pada tanggal ini.', 'Belum ada baris bank yang dipadankan pada tarikh ini.', 'No bank lines were matched in these days yet.'],
+  'wc.match': ['Cocokkan baris bank', 'Padankan baris bank', 'Match bank lines'],
+  'wc.fees': ['Biaya', 'Yuran', 'Fees'],
+  'wc.rate': ['Biaya dalam persen', 'Yuran dalam peratus', 'Fee in percent'],
+  'wc.amount': ['Sebelum biaya', 'Sebelum yuran', 'Before fees'],
+  'wc.days': ['Rata-rata hari', 'Purata hari', 'Days on average'],
+  'wc.longest': ['Hari terlama', 'Hari paling lama', 'Longest in days'],
+  'wc.charges': ['Biaya bank lainnya', 'Caj bank lain', 'Other bank charges'],
+  'wc.charges.what': ['Biaya bank lainnya ditarik bank sendiri, misalnya biaya bulanan. Biaya itu tidak dibagi ke cara bayar.', 'Caj bank lain diambil oleh bank sendiri, misalnya caj bulanan. Caj itu tidak dibahagikan kepada cara bayaran.', 'Other bank charges were taken by the bank itself, such as a monthly fee. They are not divided among the ways of paying.'],
+  'wc.marketplace': ['Pencairan marketplace', 'Bayaran keluar marketplace', 'Marketplace payouts'],
+  'wc.mixed': ['Beberapa cara dalam satu baris', 'Beberapa cara dalam satu baris', 'Several ways in one line'],
+  'wc.no': ['Tidak ada biaya dicatat', 'Tiada yuran dicatat', 'No fee noted'],
+  'wc.bare': ['Tanpa biaya: {n} dari {of} baris bank', 'Tanpa yuran: {n} daripada {of} baris bank', 'Without a fee: {n} of {of} bank lines'],
+  'wc.why': ['Baris tanpa biaya bisa berarti gratis, atau biayanya ditagih terpisah.', 'Baris tanpa yuran boleh bermaksud percuma, atau yurannya dicaj berasingan.', 'A line without a fee can mean that it was free, or that the fee is charged separately.']
 }
