@@ -10,6 +10,7 @@ import type { Params } from '../../lib/router.tsx'
 import { Badge, Button, Dialog, Facts, Field, Notice, Page, Ready, Section, State, Table, Textarea, problem } from '../../ui/index.tsx'
 import { useMe } from '../me.ts'
 import { Act, Flow, Focus, Scent, Split, key, lastDay, one, text, whole } from '../office/parts.tsx'
+import { To } from '../parts/index.tsx'
 import { QuoteForm } from './QuoteForm.tsx'
 import { QuoteLeaves } from './QuoteLeaves.tsx'
 import { QuoteStock } from './QuoteStock.tsx'
@@ -31,6 +32,7 @@ export default function Quote({ params }: { params: Params }) {
         {(live || owing && q.total > q.paid) && <Act op="trade.payment" size="md" label={t('tr.pay')} lead={<p>{t('tr.pay.lead')}</p>} shapes={{ kind: one('transfer', me.market === 'ID' ? 'qris' : 'duitnow'), amount: whole(1), reference: text(80) }} fixed={{ quote: q.id }} initial={live && !q.expired && short > 0 ? { amount: short } : q.total > q.paid && (q.expired || !live) ? { amount: q.total - q.paid } : {}} done={r => t('tr.pay.done', { cleared: money(r.cleared, me.currency), deposit: money(r.deposit, me.currency) })} after={d.reload} />}
         {over > 0 && <Act op="trade.refund" size="md" label={t('tr.refund')} lead={<p>{t('tr.refund.lead')}</p>} shapes={{ amount: whole(1, over), reason: text(200) }} fixed={{ quote: q.id }} initial={{ amount: over }} after={d.reload} />}
         {['draft', 'review', 'approved'].includes(q.state) && rich && <EditQuote id={q.id} skus={skus} accounts={x.accounts} locations={locations} after={d.reload} />}
+        {rich && (live || q.state === 'approved' && !q.expired) && <To href={'/staff/trade/paper/' + q.id}>{t('qp.open')}</To>}
       </div>
       <Section title={t('f.lines')}><Table caption={t('f.lines')} rows={q.lines as Row[]} id={l => l.sku} cols={[{ head: t('f.sku'), cell: l => <Scent field={l.field}>{l.label}</Scent> }, ...(rich ? [{ head: t('tr.unit'), num: true, cell: (l: Row) => <>{money(l.unit, me.currency)}{(l.tiers as Row[]).map(x => <span key={x.from} className="block text-sm text-soft">{t('tr.tier.row', { n: num(x.from), price: money(x.unit, me.currency) })}</span>)}</> }] : []), { head: t('tr.quoted'), num: true, cell: l => num(l.qty) }, { head: t('state.held'), num: true, cell: l => num(l.held) }, { head: t('state.reserved'), num: true, cell: l => num(l.reserved) }, { head: t('state.sent'), num: true, cell: l => num(l.sent) }, { head: t('tr.left'), num: true, cell: l => <b>{num(l.qty - l.held - l.reserved - l.sent)}</b> }]} />{live && <p className="text-sm text-soft">{t('tr.left.sum', { n: num(left) })}</p>}</Section>
       <QuoteStock id={q.id} state={q.state} gone={q.expired} turn={`${q.rev}|${q.state}|${left}|${x.parcels.map((p: Row) => p.state).join()}`} place={placeName(q.location)} />

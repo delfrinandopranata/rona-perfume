@@ -30,6 +30,7 @@ import { promoLeaves } from './promo-leaves.ts'
 import { monthPage } from './month-page.ts'
 import { quoteFate } from './quote-fate.ts'
 import { quoteLeaves } from './quote-leaves.ts'
+import { quotePaper } from './quote-paper.ts'
 import { quoteStock } from './quote-stock.ts'
 import { reaction } from './reaction.ts'
 import { owed, statement } from './owed.ts'
@@ -386,6 +387,7 @@ export const office: Record<string, View> = {
   cash: { wide: true, roles: ['finance', 'owner'], run: cash },
   /** What each trade customer bought, and who buys less than before. */
   'trade.leaves': { wide: true, roles: ['finance', 'owner', 'buyer'], run: quoteLeaves },
+  'trade.paper': { roles: ['manager', 'buyer', 'finance', 'owner'], run: quotePaper },
   'trade.stock': { roles: ['manager', 'warehouse', 'buyer', 'finance', 'owner'], run: quoteStock },
   'trade.fate': { wide: true, roles: ['manager', 'buyer', 'finance', 'owner'], run: quoteFate },
   'trade.buyers': { wide: true, roles: ['manager', 'buyer', 'finance', 'owner'], run: c => buyers(c, tradeSales) },
