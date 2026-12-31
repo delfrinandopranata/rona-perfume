@@ -61,5 +61,22 @@ export const words: Pack = {
   'ql.each': ['{n} × {price}', '{n} × {price}', '{n} × {price}'],
   'ql.shop': ['Harga di toko', 'Harga di kedai', 'Price in the store'],
   'ql.off': ['Lebih murah dari toko', 'Lebih murah daripada kedai', 'Below the store price'],
-  'ql.none': ['Tidak', 'Tidak', 'No']
+  'ql.none': ['Tidak', 'Tidak', 'No'],
+  'qs.title': ['Stok untuk penawaran ini', 'Stok untuk sebut harga ini', 'Stock for this quote'],
+  'qs.done': ['Semua unit sudah disiapkan atau dikirim.', 'Semua unit sudah ditempah atau dihantar.', 'All units are already reserved or sent.'],
+  'qs.enough': ['Stok di {place} cukup.', 'Stok di {place} mencukupi.', 'There is enough stock at {place}.'],
+  'qs.short': ['Produk yang stoknya kurang: {n} dari {of}', 'Produk yang stoknya tidak cukup: {n} daripada {of}', 'Products without enough stock: {n} of {of}'],
+  'qs.move': ['Tempat lain punya cukup untuk dikirim ke sini', 'Tempat lain ada cukup untuk dihantar ke sini', 'Other places have enough to send here'],
+  'qs.wait': ['Barang yang dipesan cukup dan dijanjikan paling lambat {day}', 'Barang yang dipesan cukup dan dijanjikan selewat-lewatnya {day}', 'Goods on order are enough and promised by {day}'],
+  'qs.wait.open': ['Barang yang dipesan cukup, tetapi harinya belum dijanjikan', 'Barang yang dipesan cukup, tetapi harinya belum dijanjikan', 'Goods on order are enough, but no day is promised'],
+  'qs.buy': ['Masih harus dipesan dari pemasok: {n}', 'Masih perlu dipesan daripada pembekal: {n}', 'Still to be ordered from a supplier: {n}'],
+  'qs.lacks': ['Kurang', 'Kurang', 'Missing'],
+  'qs.wants': ['Dibutuhkan', 'Diperlukan', 'Needed'],
+  'qs.here': ['Siap di sini', 'Sedia di sini', 'Ready here'],
+  'qs.others': ['Untuk pembeli lain', 'Untuk pembeli lain', 'For other buyers'],
+  'qs.coming': ['Dalam perjalanan ke sini', 'Dalam perjalanan ke sini', 'On the way here'],
+  'qs.away': ['Di tempat lain', 'Di tempat lain', 'In other places'],
+  'qs.due': ['Dipesan', 'Dipesan', 'On order'],
+  'qs.what': ['Dibutuhkan adalah yang belum disiapkan atau dikirim. Siap di sini adalah stok di {place} yang boleh dijual, tanpa unit yang disisihkan untuk marketplace dan yang masa berlakunya tinggal 30 hari.', 'Diperlukan ialah yang belum ditempah atau dihantar. Sedia di sini ialah stok di {place} yang boleh dijual, tanpa unit yang diketepikan untuk marketplace dan yang luput dalam 30 hari.', 'Needed is what is not reserved or sent yet. Ready here is the stock at {place} that may be sold, without units set aside for marketplaces and those that expire within 30 days.'],
+  'qs.first': ['Penawaran lain yang sudah disetujui pembelinya didahulukan.', 'Sebut harga lain yang sudah dipersetujui pembelinya didahulukan.', 'Other quotes that their buyers accepted go first.']
 }
