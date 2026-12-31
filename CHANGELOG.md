@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Whoever leads several stores sees on one list which bags, paper and other supplies they are short of, and marks one order for all of them.
+- The checklist shows whoever leads the store which tasks are often left, and a store can take over the list of another.
 - A guest can book a store visit for up to four people and then sees only times with enough places. The schedule says how many come, and every person counts as one place.
 - Before a month closes, its page names usual or budgeted running costs that are not booked in it, such as rent, and those that look booked twice.
 - Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.

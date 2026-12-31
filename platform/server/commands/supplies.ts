@@ -1,5 +1,5 @@
 // What a store uses up besides its goods: bags, paper, ribbon, printer rolls.
-import { id, newId, oneOf, s } from '../core.ts'
+import { id, list, need, newId, oneOf, s } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { crew, leads } from './chores.ts'
@@ -20,5 +20,10 @@ define({
   'supplies.order': { roles: leads, input: { id }, async run(c, i) {
     const x = await one(c, i.id); c.at(x.location, ...leads)
     c.guard('SUPPLY_ORDERED', "EXISTS(SELECT 1 FROM store_supply WHERE id=? AND level<>'enough' AND ordered_at IS NULL)", i.id).add('UPDATE store_supply SET ordered_by=?,ordered_at=? WHERE id=?', c.actor.staff, c.now, i.id)
+  } },
+  /** The same thing for several stores in one order. It is noted for all of them or for none. */
+  'supplies.bulk': { roles: leads, input: { ids: list(id, 100, 1) }, async run(c, i) {
+    const ids = [...new Set(i.ids as string[])], rows = await c.db.all('SELECT id,location FROM store_supply WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(ids)); need(rows.length === ids.length, 'SUPPLY_GONE'); for (const r of rows) c.at(r.location, ...leads)
+    c.guard('SUPPLY_ORDERED', "(SELECT count(*) FROM store_supply WHERE id IN (SELECT value FROM json_each(?)) AND level<>'enough' AND ordered_at IS NULL)=?", JSON.stringify(ids), ids.length).add('UPDATE store_supply SET ordered_by=?,ordered_at=? WHERE id IN (SELECT value FROM json_each(?))', c.actor.staff, c.now, JSON.stringify(ids)); return { ordered: ids.length }
   } }
 })

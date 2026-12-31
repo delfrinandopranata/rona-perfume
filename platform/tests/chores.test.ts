@@ -49,3 +49,20 @@ test('a task for some days of the week is asked for only then', async () => {
     // Yesterday counts only what was due yesterday.
     assert.deepEqual([x.past[0].due, (x.past[0].left as Row[]).map(l => l.task).sort()], [3, ['Also daily', 'Daily']]) } finally { t.now = was }
 })
+test('a store takes over the list of another, and a lead sees what is often left', async () => {
+  const w = t.w.ID, was = t.now, away = w.second!, add = (location: string, part: string, task: string, more: Row = {}) => t.do('ID', 'owner', 'chore.add', { location, part, task, ...more }), see = (who = 'owner', at = away) => t.view('ID', who, 'chores', { at }), copy = (location: string, from: string, who = 'owner') => t.do('ID', who, 'chore.copy', { location, from })
+  await t.db.batch([t.db.q('DELETE FROM chore_tick'), t.db.q('DELETE FROM chore')]); const guide = async (location?: string) => (await t.do('ID', 'owner', 'guide.add', { title: 'How', steps: 'x', ...(location ? { location } : {}) })).id as string, all = await guide(), own = await guide(w.store)
+  try {
+    await add(away, 'open', 'switch on the LAMPS'); assert.deepEqual((await see()).sources, []); await refuses(copy(away, w.store), 'CHORE_SAME')
+    const names = ['Switch on the lamps', 'Zero the scale', 'Count the till', 'Air the room']; await add(w.store, 'open', names[0]!); t.now++; await add(w.store, 'open', names[1]!, { guide: all }); t.now++; await add(w.store, 'close', names[2]!, { guide: own, weekdays: ['mon', 'fri'] }); t.now++; const gone = await add(w.store, 'open', names[3]!); await t.do('ID', 'owner', 'chore.drop', { id: gone.id })
+    assert.deepEqual((await see()).sources.map((l: Row) => l.id), [w.store]); assert.deepEqual((await see('boss')).sources, []); assert.deepEqual((await see('clerk')).sources, [])
+    await refuses(copy(away, w.store, 'boss'), 'LOCATION'); await refuses(copy(away, w.store, 'manager'), 'LOCATION'); await refuses(copy(w.store, away, 'clerk'), 'FORBIDDEN'); await refuses(copy(away, t.w.MY.store), 'LOCATION'); await refuses(copy(away, away), 'CHORE_SAME')
+    t.now++; assert.equal((await copy(away, w.store)).copied, 2); const rows = await t.db.all('SELECT part,task,days,guide,ended FROM chore WHERE location=? ORDER BY at,id', away); assert.deepEqual(rows.map(r => [r.part, r.task, r.days, r.guide]), [['open', 'switch on the LAMPS', null, null], ['open', 'Zero the scale', null, all], ['close', 'Count the till', '04', null]]); await refuses(copy(away, w.store), 'CHORE_SAME')
+    // Four days on: the lamps were left every day, the scale twice, and one miss is no habit.
+    const [lamp, scale] = (await t.db.all('SELECT id FROM chore WHERE location=? ORDER BY at,id', away)).map(r => r.id as string), fresh = async (n: number) => { t.now = was + n * DAY; await t.db.batch([t.db.q('UPDATE session SET expires=?', t.now + 90 * DAY)]) }
+    await fresh(1); assert.deepEqual((await see()).often, []); await t.do('ID', 'clerk', 'chore.tick', { id: scale, done: true }); await fresh(2); await t.do('ID', 'clerk', 'chore.tick', { id: scale, done: true }); await fresh(4)
+    const often = (await see()).often as Row[]; assert.deepEqual(often.filter(h => h.part === 'open').map(h => [h.id, h.left, h.due]), [[lamp, 4, 4], [scale, 2, 4]]); assert.deepEqual((await see('clerk')).often, []); await t.do('ID', 'owner', 'chore.drop', { id: lamp }); assert(!((await see()).often as Row[]).some(h => h.id === lamp))
+    // Both lists together would be too long.
+    for (let n = 0; n < 28; n++) await add(away, 'open', 'Task ' + n); await add(w.store, 'open', 'New here'); await refuses(copy(away, w.store), 'CHORE_MANY')
+  } finally { t.now = was }
+})
