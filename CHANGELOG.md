@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Performance says why products came back: how many for each reason, for each product as well, and how many were exchanged. A reason that somebody typed is counted and never shown.
 - Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
 - A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order. At the counter the cashier sees it when the goods come back, and the till starts the exchange with that product.
 - A reported reaction shows safety where its lot stands: how many units are still on sale, alone or in sets, how many other reports name the same lot, and the way to put it on hold.
