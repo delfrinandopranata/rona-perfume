@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Stock value shows the stock as it stood at the end of each of the last twelve months, by place, beside the books, with a file for the accountant.
 - What a store check found stands on the checklist and the start page of the team until somebody has put it right. What comes back at the next check is counted.
 - A customer can change the card and wrapping of a gift, or make an order a gift after all, until it is prepared. The order page tells the store when that happened.
 - Owners and managers check a store point by point. What needs work is written down and shown again at the next check.

@@ -7,6 +7,7 @@ import { Badge, Button, Notice, Page, Ready, Section, Table } from '../../ui/ind
 import { useMe } from '../me.ts'
 import { Cover } from './Cover.tsx'
 import { Earns } from './Earns.tsx'
+import { StockThen } from './StockThen.tsx'
 import { Focus, Scent, csv, download, word } from '../office/parts.tsx'
 import { To } from '../parts/index.tsx'
 
@@ -22,5 +23,5 @@ export default function Worth() {
         <Cover />
         <Earns />
         <Section title={t('sv.lots')} action={<Button look="plain" size="sm" onClick={file}>{t('of.export')}</Button>}><p className="text-sm text-soft">{x.more ? t('sv.more') : t('sv.lots.what', { n: num(Math.min(SHOWN, lots.length)), of: num(lots.length) })}</p><Table caption={t('sv.lots')} rows={lots.slice(0, SHOWN)} id={l => l.id + l.place} cols={[
-          { at: 'lead', head: t('f.sku'), cell: l => <Scent field={l.field}>{l.name} {l.volume_ul ? volume(l.volume_ul) : word('kind', l.kind)}<span className="block text-sm font-normal"><To href={'/staff/lots/' + l.id}>{l.code}</To></span></Scent> }, { at: 'side', head: t('sv.value'), num: true, cell: l => <b>{cash(l.value)}</b> }, { head: t('f.location'), cell: l => l.place }, { head: t('sv.units'), num: true, cell: l => num(l.units) }, { head: t('f.unit_cost'), num: true, cell: l => cash(l.unit_cost) }, { head: t('f.received'), cell: l => date(l.received_at) }, { at: 'note', head: t('f.ownership'), cell: l => l.ownership === 'consignment' ? <Badge>{t('sv.supplier')}</Badge> : '' }]} /></Section></>}</> }}</Ready></Page>
+          { at: 'lead', head: t('f.sku'), cell: l => <Scent field={l.field}>{l.name} {l.volume_ul ? volume(l.volume_ul) : word('kind', l.kind)}<span className="block text-sm font-normal"><To href={'/staff/lots/' + l.id}>{l.code}</To></span></Scent> }, { at: 'side', head: t('sv.value'), num: true, cell: l => <b>{cash(l.value)}</b> }, { head: t('f.location'), cell: l => l.place }, { head: t('sv.units'), num: true, cell: l => num(l.units) }, { head: t('f.unit_cost'), num: true, cell: l => cash(l.unit_cost) }, { head: t('f.received'), cell: l => date(l.received_at) }, { at: 'note', head: t('f.ownership'), cell: l => l.ownership === 'consignment' ? <Badge>{t('sv.supplier')}</Badge> : '' }]} /></Section></>}<StockThen /></> }}</Ready></Page>
 }
