@@ -15,6 +15,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
 - Stores note which scents customers ask for that Rona does not sell, with one tap for each further person. The buyer sees how often and where, and the answer shows in every store.
 
+### Fixed
+
+- The first steps count a product as ready only when an approved tax rule covers its tax class, and name the classes that have none. Before, only the class for cosmetics was looked at, and the web shop could open with products the till refuses.
+
 ## [0.53.0] - 2026-12-31
 
 ### Added
