@@ -14,13 +14,14 @@ import { useStore } from './here.tsx'
 import { Hours } from './Hours.tsx'
 import { Asks, MyOff } from './Off.tsx'
 import { Offer, Offers, Own } from './Offers.tsx'
+import { Worked } from './Worked.tsx'
 
 const plus = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10)
 const long = (r: Row) => { const [a, b] = [r.begins, r.until].map((v: string) => +v.slice(0, 2) + +v.slice(3) / 60); return b - a }
 
 export default function Roster() {
   useLang(); const part = partOf(useUrl())
-  return <Page title={t('nav.roster')} lead={t(part === 'hours' ? 'oh.lead' : 'dy.lead')}><Parts base="/staff/roster" on={part} label={t('nav.roster')} items={[{ id: '', label: t('dy.plan') }, { id: 'hours', label: t('oh.title') }]} />{part === 'hours' ? <Hours /> : <Plan />}</Page>
+  return <Page title={t('nav.roster')} lead={t(part === 'hours' ? 'oh.lead' : part === 'worked' ? 'hw.lead' : 'dy.lead')}><Parts base="/staff/roster" on={part} label={t('nav.roster')} items={[{ id: '', label: t('dy.plan') }, { id: 'worked', label: t('hw.title') }, { id: 'hours', label: t('oh.title') }]} />{part === 'hours' ? <Hours /> : part === 'worked' ? <Worked /> : <Plan />}</Page>
 }
 function Plan() {
   const [week, setWeek] = useState(''), { d, choose } = useStore('roster', 0, { week })
