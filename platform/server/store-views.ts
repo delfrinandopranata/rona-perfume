@@ -24,6 +24,7 @@ import { storesNow } from './stores-now.ts'
 import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { HOUR, doors } from './commands/footfall.ts'
+import { LINES } from './commands/queue.ts'
 import { SLIP, askers, choosers } from './commands/wishes.ts'
 /** How far back the count of a wish goes. */
 const WISHED = 90 * DAY
@@ -287,6 +288,19 @@ export const storeViews: Record<string, View> = {
       leading ? c.db.all("SELECT o.at/3600000 hour,count(*) n FROM orders o INDEXED BY orders_day WHERE o.entity=? AND o.day>=? AND o.location=? AND o.origin='pos' AND EXISTS(SELECT 1 FROM order_line l WHERE l.order_id=o.id AND l.fulfilled>0) GROUP BY 1", c.entity, before(today, 28), on.id) : []])
     const receipts = new Map(sold.map(r => [r.hour, r.n])), by = (key: (h: number) => string | number, name: string) => { const m = new Map<string | number, Row>(); for (const r of seen) { const k = key(r.hour), x = m.get(k) ?? { [name]: k, visitors: 0, receipts: 0 }; x.visitors += r.n; x.receipts += receipts.get(r.hour) ?? 0; m.set(k, x) } return [...m.values()] }
     return { at: on.id, leading, from: start, places: places.map(({ id, name }) => ({ id, name })), hours: seen.filter(r => r.hour >= start), ...(leading ? { days: by(h => new Date((h + off) * HOUR).toISOString().slice(0, 10), 'day').reverse(), clock: by(h => (h + off) % 24, 'hour').sort((a, b) => a.hour - b.hour) } : {}) }
+  } },
+  /** Who waits in one store now, and for its lead how long guests waited on the days before. */
+  queue: { roles: doors, async run(c, p) {
+    const at = within(c, doors, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND kind='store' AND ${at.sql} ORDER BY name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [], items: [] }
+    const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now)
+    const [items, days] = await Promise.all([
+      c.db.all('SELECT w.id,w.n,w.party,w.want,w.at,w.state,w.called_at,w.ended_at,s.name by FROM waiting w INDEXED BY waiting_number LEFT JOIN staff s ON s.id=w.staff WHERE w.entity=? AND w.location=? AND w.day=? ORDER BY w.n', c.entity, on.id, today),
+      // Whoever was never called by the end of the day has left as well.
+      leading ? c.db.all("SELECT day,count(*) n,avg(CASE WHEN called_at IS NOT NULL THEN called_at-at END) wait,sum(state IN ('waiting','left')) gone FROM waiting INDEXED BY waiting_number WHERE entity=? AND location=? AND day<? AND day>=? GROUP BY day ORDER BY day DESC", c.entity, on.id, today, before(today, LINES)) : []])
+    // What the last guests waited says more about now than the whole day does.
+    const last = items.filter(r => r.called_at).sort((a, b) => b.called_at - a.called_at).slice(0, 5), mins = (ms: number) => Math.round(ms / 60000)
+    return { at: on.id, tz: on.tz, now: c.now, places: places.map(({ id, name }) => ({ id, name })), items, usual: last.length ? mins(last.reduce((a, r) => a + r.called_at - r.at, 0) / last.length) : null, ...(leading ? { days: days.map(r => ({ ...r, wait: r.wait === null ? null : mins(r.wait) })) } : {}) }
   } },
   goals: { roles: goalRoles, async run(c, p) {
     const today = marketDay(c), ym = isMonth(p.ym) ? p.ym! : today.slice(0, 7), days = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), at = within(c, goalRoles, 'l.id')

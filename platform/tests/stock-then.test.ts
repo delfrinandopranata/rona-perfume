@@ -1,6 +1,7 @@
 // The stock at the end of a month that is over, worked out from today's shelves and the moves since.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { closeMonths, settle } from '../tools/archive.ts'
 import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import type { Row } from '../server/core.ts'
@@ -26,4 +27,16 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: a past month end shows what s
   assert.equal((await t.view(m, 'owner', 'stockthen', {})).ym, ym); for (const who of ['manager', 'buyer', 'cashier']) await refuses(see(ym, who), 'FORBIDDEN')
   // Moves that lie in the archive can't be taken back.
   await t.db.batch([t.db.q("INSERT INTO archive_mark(entity,kind,upto,n,at) VALUES(?,'movement',(SELECT max(seq) FROM movement),1,?)", w.entity, t.now)]); const far = await see(); assert.equal(far.away, true); assert.equal(far.lots, undefined)
+})
+test('a month end stays the same or says that it is gone once older moves are in the second database', async () => {
+  const r = await open(); try {
+    await r.db.all('UPDATE session SET expires=expires+?', 900 * DAY); const on = (n: number) => { r.now += n * DAY; for (const m of ['ID', 'MY'] as const) for (const p of Object.values(r.w[m].who)) if (p) p.stepUp = r.now + 300000 }, months = (await r.view('ID', 'finance', 'stockthen', {})).months as string[]
+    for (let i = 0; i < 6; i++) { on(31); await r.sale('ID', r.w.ID.sku.S01!, 1) } on(40)
+    const all = async () => Object.fromEntries(await Promise.all(((await r.view('ID', 'finance', 'stockthen', {})).months as string[]).map(async ym => [ym, await r.view('ID', 'finance', 'stockthen', { ym })]))) as Record<string, Row>
+    const was = await all(), past = Object.keys(was).filter(ym => ym > months[0]!); assert.ok(new Set(past.map(ym => was[ym]!.units)).size > 4, 'the months differ')
+    await closeMonths(r); await r.shelf(); assert.ok((await settle(r, 'ID', 3)).n > 0); const now = await all(), gone = past.filter(ym => now[ym]!.away)
+    for (const ym of past) if (!now[ym]!.away) assert.deepEqual(now[ym], was[ym], ym); assert.ok(gone.length > 0 && gone.length < past.length, gone.join()); assert.ok(gone.every(ym => past.filter(x => !gone.includes(x)).every(x => x > ym)), 'only the oldest are gone')
+    // Nothing has moved since the last pack: the newest month end is still today's stock.
+    await r.db.batch([r.db.q("UPDATE archive_mark SET upto=(SELECT max(seq)+1 FROM movement) WHERE kind='movement'")]); assert.deepEqual((await r.view('ID', 'finance', 'stockthen', {})).lots, was[past.sort().at(-1)!]!.lots)
+  } finally { await r.close() }
 })

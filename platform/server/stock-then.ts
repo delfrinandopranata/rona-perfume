@@ -1,5 +1,5 @@
 // The stock as it stood at the end of a month that is over: today's shelves with every later move taken back.
-import { ground, need } from './core.ts'
+import { Db, ground, need } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 import { marketDay } from './commands/finance.ts'
@@ -10,13 +10,19 @@ const add = (rows: Row[], k: string) => rows.reduce((a, r) => a + r[k], 0)
 /** Moves are numbered in the order in which they happen, so the first one after a moment is found in a few steps and not by reading them all. */
 const FIRST = `WITH RECURSIVE b(lo,hi) AS (SELECT (SELECT min(seq) FROM movement),(SELECT max(seq)+1 FROM movement) UNION ALL
   SELECT CASE WHEN (SELECT at FROM movement WHERE seq>=(lo+hi)/2 ORDER BY seq LIMIT 1)<?1 THEN (lo+hi)/2+1 ELSE lo END,CASE WHEN (SELECT at FROM movement WHERE seq>=(lo+hi)/2 ORDER BY seq LIMIT 1)<?1 THEN hi ELSE (lo+hi)/2 END FROM b WHERE lo<hi) SELECT lo n FROM b WHERE lo=hi`
+/** Whether a move from after `end` has left. The newest pack says how far they go, by day in UTC. On the day of `end` itself, a later move that is still here though its neighbours were looked through tells that they went further. */
+async function left(c: Ctx, end: number, behind: boolean) {
+  if (!c.env.ARCHIVE) return behind
+  const day = new Date(end).toISOString().slice(0, 10), last = (await new Db(c.env.ARCHIVE, true).one("SELECT last FROM pack WHERE entity=? AND kind='movement' ORDER BY id DESC LIMIT 1", c.entity))?.last as string | undefined
+  return !!last && (last > day || last === day && behind)
+}
 export async function stockThen(c: Ctx, p: Record<string, string>) {
   const last = plus(marketDay(c), -1), ym = p.ym || last; need(/^\d{4}-(0[1-9]|1[0-2])$/.test(ym) && ym <= last && ym > plus(last, -BACK), 'INPUT', 400, { field: 'ym' })
   // Both markets have one time zone for their books and no summer time.
   const end = Date.parse(`${plus(ym, 1)}-01T00:00:00${c.actor.market === 'ID' ? '+07:00' : '+08:00'}`), months = Array.from({ length: BACK }, (_, i) => plus(last, -i)), head = { currency: c.actor.currency, ym, months }
   const [first, mark] = await Promise.all([c.db.one(FIRST, end), c.db.one("SELECT CAST(upto AS INTEGER) n FROM archive_mark WHERE entity=? AND kind='movement'", c.entity)]), from = first?.n ?? 0
-  // Old moves can lie in the second database. Then today's shelves can't be taken back that far.
-  if (mark && from <= mark.n) return { ...head, away: true }
+  // Moves that came after that month can lie in the second database. Then today's shelves can't be taken back that far.
+  if (mark && await left(c, end, from <= mark.n)) return { ...head, away: true }
   const [rows, books, open] = await Promise.all([
     c.db.all(`WITH later AS MATERIALIZED (SELECT lot,qty,from_loc,from_bucket,to_loc,to_bucket FROM movement NOT INDEXED WHERE seq>=?2 AND entity=?1), was AS (
         SELECT s.lot,s.location,s.bucket,s.qty FROM location v CROSS JOIN stock s INDEXED BY stock_place ON s.entity=v.entity AND s.location=v.id WHERE v.entity=?1 AND s.qty>0 AND s.bucket IN ${OURS}
