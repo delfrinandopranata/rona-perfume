@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Staff: when a scent is sold out, or a guest wants something like it, "Similar scents" shows the closest ones in stock in the store, how they differ and whether a tester is open. The till leads there when there is not enough of a product.
+- People say which guides they know. A changed guide asks them again, and whoever leads sees who can do the job and who can't yet.
 - Finance and owners set a monthly budget for each running cost, such as rent, salaries or marketing, and see what is spent, what is left and what is over, for the month and the year so far.
 - A guest without a booking can take home the scents they smelled. The adviser or cashier chooses them, and the guest scans a code that opens them side by side in the shop, or takes a printed slip with notes and prices. Nothing about the guest is kept.
 - A creator agreement can hold the creator's share of the sales. The orders brought in then say what the creator earned each month, at the share that was approved by the end of that month.
@@ -15,6 +17,12 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - The pages of a product, a lot and a recall say which changes to them wait for a second person, who asked and until when. Amounts stay on the page of approvals.
 - Staff: a task on the daily checklist can point to a guide, which opens from the task.
 - Each supplier has an account: its bills, credit notes and payments for chosen days, with the balance after each, what is overdue and which bills one transfer paid. It prints, and saves as a file to compare with the supplier's own list.
+- Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
+
+## [0.60.0] - 2026-12-31
+
+### Added
+
 - Staff: guides say how the team does a job, step by step, for one store or for everybody. Owners and managers write them, and everybody can search and print them.
 - The list of scents on sale without a tester puts those first that a guest is coming to smell, with the time of the visit, and names what the store has no bottle of.
 - An open purchase order can be printed or saved as a PDF for its supplier, with prices, delivery days and the place to deliver to, and without anything internal.
@@ -24,8 +32,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - After a store visit the adviser notes which scents the guest smelled. A guest who booked online finds them on the page of their visit, with a way to each scent and a comparison.
 - Staff: the start page shows your own working day: when and where you work and with whom, with one button to start and stop.
 - An approved trade quote can be printed or saved as a PDF for its buyer, with prices, terms and a place to sign, and without anything internal.
-- People say which guides they know. A changed guide asks them again, and whoever leads sees who can do the job and who can't yet.
-- Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
 
 ## [0.59.0] - 2026-12-31
 

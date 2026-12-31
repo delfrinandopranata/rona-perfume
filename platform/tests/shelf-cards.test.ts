@@ -12,6 +12,8 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: a card for every scent in the
   const w = t.w[m], see = async (who = 'cashier') => t.view(m, who, 'shelf', { location: w.store }), size = (x: Row, sku: string) => (x.items as Row[]).flatMap(i => i.sizes as Row[]).find(s => s.id === sku)
   const x = await see(), pagi = (x.items as Row[]).find(i => i.id === w.scent.pagi)!; assert.equal(x.store, w.store); assert.equal(pagi.copy.length, 3); assert(pagi.copy[0].opening && pagi.field && pagi.slug); assert.equal(pagi.web, true)
   for (const i of x.items as Row[]) for (const s of i.sizes as Row[]) assert(await t.free(s.id as string) > 0, 'only what the store has')
+  // What the page of similar scents needs: how it smells, and a tester that is open in this very store.
+  assert(['intensity', 'brightness', 'warmth'].every(k => pagi[k] >= 1 && pagi[k] <= 5) && pagi.family); const open = new Set((await t.db.all("SELECT k.scent FROM tester x JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku WHERE x.location=? AND x.state='open' AND l.state='released'", w.store)).map(r => r.scent)); for (const i of x.items as Row[]) assert.equal(i.tester, open.has(i.id), i.name)
   // The price is the one the till asks.
   const sh = await t.do(m, 'cashier', 'shift.open', { till: w.till, float: 0 }), ask = async () => (await t.view(m, 'cashier', 'price', { lines: JSON.stringify([{ sku: w.sku.S01, qty: 1 }]) })).total; assert(sh.id); assert.equal(size(x, w.sku.S01!)!.price, await ask())
   await t.do(m, 'finance', 'price.set', { sku: w.sku.S01, amount: m === 'ID' ? 401000 : 12500, location: w.store, channel: 'pos', reason: 'Store price' }); const now = size(await see(), w.sku.S01!)!.price; assert.equal(now, m === 'ID' ? 401000 : 12500); assert.equal(now, await ask())

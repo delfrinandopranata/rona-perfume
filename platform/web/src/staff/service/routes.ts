@@ -6,5 +6,6 @@ export const routes: Route[] = [
   { path: '/staff/recalls/:id', roles: ['safety', 'owner', 'manager'], load: () => import('./Recall.tsx') },
   { path: '/staff/labels/:id', roles: ['adviser', 'manager', 'safety'], load: () => import('./Label.tsx') },
   { path: '/staff/visits', nav: { group: 'customers', label: 'nav.visits', order: 40 }, roles: ['adviser', 'manager', 'care', 'safety', 'owner'], load: () => import('./Visits.tsx') },
+  { path: '/staff/similar', nav: { group: 'customers', label: 'nav.similar', order: 42 }, roles: ['adviser', 'cashier', 'manager', 'owner'], load: () => import('./Similar.tsx') },
   { path: '/staff/smelled', nav: { group: 'customers', label: 'nav.smelled', order: 41 }, roles: ['adviser', 'cashier', 'manager', 'owner'], load: () => import('./Smelled.tsx') }
 ]
