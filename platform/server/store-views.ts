@@ -14,6 +14,7 @@ import { KEEP as FIXED } from './commands/faults.ts'
 import { KEEP } from './commands/found.ts'
 import { LONGEST } from './commands/attendance.ts'
 import { monday, works } from './commands/roster.ts'
+import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { HOUR, doors } from './commands/footfall.ts'
 import { SLIP, askers, choosers } from './commands/wishes.ts'
@@ -155,11 +156,11 @@ export const storeViews: Record<string, View> = {
       c.db.all('SELECT r.id,r.day,r.begins,r.until,s.name,r.taker,k.name taker_name,r.taker=?4 taking,r.taker<>?4 decide FROM roster r INDEXED BY roster_offered JOIN staff s ON s.id=r.staff LEFT JOIN staff k ON k.id=r.taker WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.offered_at IS NOT NULL AND r.staff<>?4 ORDER BY r.day,r.begins,r.id LIMIT 100', c.entity, on.id, today, c.actor.staff),
       c.db.all('SELECT id,first,last,state FROM day_off INDEXED BY day_off_staff WHERE staff=? AND last>=? ORDER BY first,id', c.actor.staff, today),
       leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id) : [],
-      leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last,f.at,(SELECT count(*) FROM roster r WHERE r.staff=f.staff AND r.day>=f.first AND r.day<=f.last) planned FROM day_off f INDEXED BY day_off_open JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.state='pending' AND f.staff<>?3 AND ${works('f.staff', '?2')} ORDER BY f.first,f.at LIMIT 100`, c.entity, on.id, c.actor.staff) : [],
+      leading ? c.db.all(`SELECT f.id,f.staff,s.name,f.first,f.last,f.at,(SELECT count(*) FROM roster r WHERE r.staff=f.staff AND r.day>=f.first AND r.day<=f.last) planned FROM day_off f INDEXED BY day_off_open JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.state='pending' AND f.staff<>?3 AND ${works('f.staff', '?2')} ORDER BY f.first,f.at LIMIT 100`, c.entity, on.id, c.actor.staff) : [],
       leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last FROM day_off f INDEXED BY day_off_last JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.last>=?3 AND f.first<=?4 AND f.state='approved' AND ${works('f.staff', '?2')} ORDER BY s.name,f.id`, c.entity, on.id, first, last) : [],
       c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id)])
-    const hours = hoursOf(open, first)
-    return { at: on.id, store: on.kind === 'store', day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks, away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
+    const hours = hoursOf(open, first), booked = await guests(c, asks, on.tz)
+    return { at: on.id, store: on.kind === 'store', day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks: asks.map(({ staff, ...a }) => ({ ...a, guests: booked.get(a.id) ?? 0 })), away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
   } },
   /** Who worked in one store in one week, beside the plan. Everybody sees their own hours, and those who lead the store see everybody's and the starts that nobody stopped. */
   attendance: { roles: crew, async run(c, p) {
