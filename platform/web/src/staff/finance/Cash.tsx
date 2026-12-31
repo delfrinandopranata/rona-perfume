@@ -9,6 +9,7 @@ import { useMe } from '../me.ts'
 import { accountName, monthName } from './accounts.ts'
 import { Focus, csv, download } from '../office/parts.tsx'
 import { To } from '../parts/index.tsx'
+import { Restock } from './Restock.tsx'
 
 /** Rent, salaries and the like: what the last full months cost, and what stays in the bank once the weeks ahead cost the same. */
 function Usual({ of: u, cash }: { of: Row; cash: (n: number) => string }) {
@@ -30,5 +31,6 @@ export default function Cash() {
       <Section title={t('wk.weeks')}><p className="max-w-prose text-sm text-soft">{t('wk.weeks.what')}</p><Table caption={t('wk.weeks')} rows={rows} id={r => r.id} cols={[{ at: 'lead', head: t('wk.week'), cell: week }, { head: t('wk.bills'), num: true, cell: r => some(r.bills) }, { head: t('wk.goods'), num: true, cell: r => some(r.goods) }, { at: 'side', head: t('wk.left'), num: true, cell: r => <b className={r.left < 0 ? 'text-bad' : ''}>{cash(r.left)}</b> }]} /></Section>
       <Section title={t('wk.items')} action={<To href="/staff/partners?part=bills">{t('nav.partners')}</To>}>{items.length ? <Table caption={t('wk.items')} rows={items} id={r => r.id} cols={[{ at: 'lead', head: t('ow.supplier'), cell: r => <>{r.supplier ?? t('ow.unknown')}<span className="block text-sm font-normal text-soft">{t(r.of === 'bill' ? 'wk.bill' : 'wk.po', { n: r.number })}</span></> }, { at: 'note', head: t('wk.day'), cell: r => <>{date(r.day)}{r.late && <span className="block font-bold text-bad">{t(r.of === 'bill' ? 'ow.late' : 'wk.missed')}</span>}</> }, { at: 'side', head: t('wk.amount'), num: true, cell: r => <b>{cash(r.amount)}</b> }]} /> : <Notice>{t('wk.none')}</Notice>}{x.more && <p className="text-sm text-soft">{t('wk.more')}</p>}</Section>
       <Usual of={x.usual} cash={cash} />
+      <Restock left={x.left} usual={x.usual.left} />
       {(open.length > 0 || x.later > 0) && <Section title={t('wk.open')}><p className="max-w-prose text-sm text-soft">{t('wk.open.what')}</p><Facts items={[...open.map(o => [t('wk.o.' + o.of), <span key="n" className="whitespace-nowrap">{cash(o.amount)}</span>] as [string, ReactNode]), ...(x.later ? [[t('wk.later', { day: date(x.until) }), <span key="n" className="whitespace-nowrap">{cash(x.later)}</span>] as [string, ReactNode]] : [])]} /></Section>}</> }}</Ready></Page>
 }
