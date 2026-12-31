@@ -56,6 +56,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   INSPECT_MANY: ['Daftar ini memuat paling banyak 40 titik.', 'Senarai ini memuatkan paling banyak 40 perkara.', 'This list holds at most 40 points.'],
   INSPECT_GONE: ['Titik ini sudah dihapus.', 'Perkara ini sudah dibuang.', 'This point has been removed.'],
   INSPECT_CHANGED: ['Daftar pemeriksaan baru saja berubah. Muat ulang halaman, lalu jawab yang masih kosong.', 'Senarai pemeriksaan baru sahaja berubah. Muat semula halaman, kemudian jawab yang masih kosong.', 'The list has just changed. Reload the page and answer what is still empty.'],
+  INSPECT_NEWER: ['Toko ini baru saja diperiksa lagi. Muat ulang halaman.', 'Kedai ini baru sahaja diperiksa lagi. Muat semula halaman.', 'This store has just been checked again. Reload the page.'],
   INSPECT_NOTE: ['Tulis apa yang perlu diperbaiki.', 'Tulis apa yang perlu dibaiki.', 'Write down what needs work.'],
   CHORE_GONE: ['Tugas ini sudah dihapus dari daftar.', 'Tugas ini sudah dibuang daripada senarai.', 'This task has been taken off the list.'],
   CHORE_SAME: ['Semua tugas toko itu sudah ada di daftar ini.', 'Semua tugas kedai itu sudah ada dalam senarai ini.', 'Everything on the list of that store is on this list already.'],
