@@ -164,6 +164,15 @@ async function grantCredit(c: Ctx, o: Row, l: Row, units: number) {
     c.add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', id, 'granted', o.id, c.now)
   }
 }
+/** How long a credit made from points can be used. */
+export const REWARD_LIFE = 90 * DAY
+/** Points become one credit. The guard comes last, so two requests at the same moment never take more than there is. */
+export async function reward(env: Ctx['env'], e: { id: string; currency: string }, customer: string, rule: { points: number; value: number }, now: number) {
+  const id = newId('bn')
+  return { id, rows: [["INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?)", e.id, customer, -rule.points, id, now],
+    ["INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'reward',?,?,?,0,'points',?,1,?,?,'granted',NULL)", id, e.id, e.currency, rule.value, await sha(await creditCode(env, id)), id, customer, now + REWARD_LIFE]] as [string, ...unknown[]][],
+    enough: ['POINTS', '(SELECT sum(delta) FROM points WHERE entity=? AND customer=?)>=0', e.id, customer] as [string, string, ...unknown[]] }
+}
 /** Codes are recomputed from the key when the holder looks up the order, never stored. */
 export const creditCode = async (env: Ctx['env'], id: string) => (await mac(env, 'credit', id)).slice(0, 20).toUpperCase()
 

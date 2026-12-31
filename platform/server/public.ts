@@ -6,7 +6,7 @@ import { canEnd, canWrite, contactFree, questionId, talkOf } from './writeback.t
 import { Ctx } from './bus.ts'
 import { currentMode, selling } from './usage.ts'
 import { choosePrice, freeUnits, priceQuote, pricesFor, promoCounts, RELEASED } from './policy.ts'
-import { closeOrder, creditCode, placeOrder } from './books.ts'
+import { REWARD_LIFE, closeOrder, creditCode, placeOrder, reward } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
 import { fillable, receives } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
@@ -393,8 +393,11 @@ export async function unbook(env: Env, raw: any) { const i = obj({ secret: s(100
 
 const me = async (db: Db, token: string) => db.must('PROFILE', "SELECT * FROM customer WHERE token_hash=? AND state='active'", await sha(token))
 export async function profile(env: Env, raw: any, now: number) {
-  const i = obj({ secret: s(100, 40), action: oneOf('view', 'consent', 'save', 'unsave', 'rename', 'erase', 'ask'), purpose: opt(oneOf('marketing', 'reminder', 'journal', 'attribution')), channel: opt(oneOf('email', 'sms', 'whatsapp', 'none')), grant: opt(bool), lang: opt(oneOf(0, 1, 2)), slug: opt(id), note: opt(s(500), ''), remind_days: opt(int(1, 365)), name: opt(s(80)), topic: opt(oneOf('order', 'product', 'reaction', 'correction', 'other')) })(raw, ''), db = new Db(env.DB), u = await me(db, i.secret), stmts = []
+  const i = obj({ secret: s(100, 40), action: oneOf('view', 'consent', 'save', 'unsave', 'rename', 'erase', 'ask', 'swap'), /** For `swap`: the balance and the offer that the page showed. */ have: opt(int(0)), points: opt(int(1)), value: opt(int(1)), purpose: opt(oneOf('marketing', 'reminder', 'journal', 'attribution')), channel: opt(oneOf('email', 'sms', 'whatsapp', 'none')), grant: opt(bool), lang: opt(oneOf(0, 1, 2)), slug: opt(id), note: opt(s(500), ''), remind_days: opt(int(1, 365)), name: opt(s(80)), topic: opt(oneOf('order', 'product', 'reaction', 'correction', 'other')) })(raw, ''), db = new Db(env.DB), u = await me(db, i.secret), stmts = []
   const e = await db.must('MARKET', 'SELECT name,market,currency FROM entity WHERE id=?', u.entity)
+  let rules: Row | null = null; const rule = async (k: string) => Number((rules ??= Object.fromEntries((await db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('points_unit','points_days','reward_points','reward_value')", u.entity)).map(x => [x.key, x.value])))[k] ?? 0)
+  /** What points can become here, or nothing while the seller has no rule for it. */
+  const offer = async () => { const points = await rule('reward_points'), value = await rule('reward_value'); return points > 0 && value > 0 ? { points, value, days: REWARD_LIFE / DAY } : null }
   // A permission belongs to one purpose on one channel. Private notes use no channel; reminders use the channel this customer gave.
   const fits = (p: string, ch: string) => ch === (p === 'journal' || p === 'attribution' ? 'none' : u.contact_kind)
   const allowed = async (p: string) => (await db.one('SELECT state FROM consent WHERE customer=? AND purpose=? AND channel=? ORDER BY seq DESC LIMIT 1', u.id, p, p === 'journal' || p === 'attribution' ? 'none' : u.contact_kind))?.state === 'granted'
@@ -413,25 +416,32 @@ export async function profile(env: Env, raw: any, now: number) {
   if (i.action === 'unsave') { need(i.slug, 'INPUT', 400); stmts.push(db.q("UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer=? AND scent IN (SELECT id FROM scent WHERE entity=? AND slug=?)", u.id, u.entity, i.slug)) }
   if (i.action === 'rename') { need(i.name, 'INPUT', 400); stmts.push(db.q('UPDATE customer SET name=? WHERE id=?', i.name, u.id)) }
   if (i.action === 'ask') { need(i.topic && i.note, 'INPUT', 400); await care('Customer: ' + i.topic, i.note, i.topic === 'reaction' ? 0 : 2) }
+  if (i.action === 'swap') {
+    need(i.have !== undefined && i.points && i.value, 'INPUT', 400); const r = await offer(); need(r && r.points === i.points && r.value === i.value, 'POINTS_MOVED'); need(i.have >= r.points, 'POINTS')
+    // The balance that was seen has to be the one there is, so a request sent twice makes one credit.
+    stmts.push(db.guard('POINTS_MOVED', '(SELECT COALESCE(sum(delta),0) FROM points WHERE entity=? AND customer=?)=?', u.entity, u.id, i.have)); const b = await reward(env, { id: u.entity, currency: e.currency }, u.id, r, now)
+    for (const [sql, ...args] of b.rows) stmts.push(db.q(sql, ...args)); stmts.push(db.guard(...b.enough), db.q("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'customer','points.redeem',?)", newId('a'), now, u.entity, u.id))
+  }
   if (i.action === 'erase' && !(await db.one("SELECT 1 FROM doc WHERE entity=? AND kind='care' AND state<>'closed' AND json_extract(data,'$.customer')=? AND json_extract(data,'$.topic')='Erasure request'", u.entity, u.id))) await care('Erasure request', 'Verify access, check retention, then erase', 3)
   // Staff may erase or merge this profile meanwhile. Nothing is written into one that is gone.
   if (stmts.length) await db.batch([db.guard('PROFILE', "EXISTS(SELECT 1 FROM customer WHERE id=? AND state='active')", u.id), ...stmts])
-  const [sums, entries, open, unit, credits, consents, saved, requests] = await Promise.all([
+  const [sums, entries, open, per, credits, consents, saved, requests] = await Promise.all([
     db.all('SELECT kind,sum(delta) n,sum(min(delta,0)) used FROM points WHERE entity=? AND customer=? GROUP BY kind', u.entity, u.id),
     db.all('SELECT delta,kind,at FROM points WHERE entity=? AND customer=? ORDER BY seq DESC LIMIT 20', u.entity, u.id),
     db.all("SELECT total FROM orders WHERE entity=? AND customer=? AND state='open' AND pay='paid'", u.entity, u.id),
-    db.one("SELECT value FROM setting WHERE entity=? AND key='points_unit'", u.entity),
+    rule('points_unit'),
     db.all('SELECT id,value,state,expires FROM benefit WHERE entity=? AND customer=? ORDER BY expires DESC LIMIT 20', u.entity, u.id),
     db.all('SELECT purpose,channel,state,at,max(seq) seq FROM consent WHERE customer=? GROUP BY purpose,channel', u.id),
     db.all("SELECT w.scent,w.note,w.remind_at,c.name,c.slug FROM wear_note w JOIN scent c ON c.id=w.scent WHERE w.customer=? AND w.state='saved' ORDER BY c.name", u.id),
     db.all("SELECT id,json_extract(data,'$.topic') topic,state,updated at,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer,json_extract(data,'$.talk') talk FROM doc WHERE entity=? AND kind='care' AND json_extract(data,'$.customer')=? AND (json_extract(data,'$.topic') LIKE 'Customer: %' OR json_extract(data,'$.topic')='Erasure request') ORDER BY updated DESC LIMIT 20", u.entity, u.id)])
   // The next points to lapse: oldest earned first, after everything already used.
-  const days = Number((await db.one("SELECT value FROM setting WHERE entity=? AND key='points_days'", u.entity))?.value ?? 0); let next: Row | null = null
+  const days = await rule('points_days'); let next: Row | null = null
   if (days) { let gone = -sums.reduce((a, x) => a + x.used, 0); for (const p of await db.all("SELECT delta,at FROM points WHERE entity=? AND customer=? AND delta>0 ORDER BY at,seq", u.entity, u.id)) { if (gone >= p.delta) { gone -= p.delta; continue } next = { n: p.delta - gone, at: p.at + days * DAY }; break } }
-  const sum = (k: string) => sums.find(x => x.kind === k)?.n ?? 0, per = Number(unit?.value ?? 0)
+  const sum = (k: string) => sums.find(x => x.kind === k)?.n ?? 0
   return {
     name: i.name ?? u.name, seller: e.name, market: e.market, contact_kind: u.contact_kind, points: sums.reduce((a, x) => a + x.n, 0),
     wallet: { pending: per ? open.reduce((a, o) => a + Math.floor(o.total / per), 0) : 0, earned: sum('earned'), spent: sum('spent'), reversed: sum('reversed'), expired: sum('expired'), next, entries },
+    /** What the points can become, and for how many days. */ reward: await offer(),
     credits: await Promise.all(credits.map(async b => ({ value: b.value, expires: b.expires, state: b.state === 'granted' && b.expires <= now ? 'expired' : b.state, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))),
     consents: consents.map(({ seq: _seq, ...c }) => c), saved, requests: requests.map(({ note, ...r }) => ({ ...r, talk: talkOf(r), ends: canEnd(r), more: canWrite({ ...r, note }) })), answered: await answeredAt(db, u.entity, u.id), requested: i.action === 'erase'
   }

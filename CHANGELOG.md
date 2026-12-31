@@ -4,6 +4,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Customers turn their points into a shopping credit themselves, on the membership page of the shop. The page says how many points are missing, and shows the code at once.
+
 ### Fixed
 
 - When two customer profiles are joined, the credits move too, so the customer still sees their codes. Joined points keep the day they were earned and end when they would have ended before.

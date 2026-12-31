@@ -61,6 +61,7 @@ export type Purpose = 'marketing' | 'reminder' | 'journal' | 'attribution'
 export interface Profile {
   name: string; seller: string; market: Market; contact_kind: ContactKind; points: number
   wallet: { pending: number; earned: number; spent: number; reversed: number; expired: number; next: { n: number; at: number } | null; entries: { delta: number; kind: 'earned' | 'spent' | 'reversed' | 'expired'; at: number }[] }
+  /** How many points make one credit, its value and how many days it lasts. */ reward: { points: number; value: number; days: number } | null
   credits: Credit[]
   consents: { purpose: Purpose; channel: ContactKind | 'none'; state: 'granted' | 'withdrawn'; at: number }[]
   saved: { scent: string; slug: string; name: string; note: string; remind_at: number | null }[]

@@ -63,6 +63,23 @@ test('R093 a credit made by mistake turns back into its points once, and never a
   await undo(); assert.equal(await has(a.id), n); await refuses(undo(), 'REWARD_OVER'); assert.equal((await me(a.secret)).credits.find((c: Row) => c.state === 'granted'), undefined); assert.equal((await me(a.secret)).wallet.spent, 0)
   const s = await t.do('ID', 'cashier', 'points.redeem', { customer: a.id }); await t.db.batch([t.db.q("UPDATE benefit SET state='redeemed' WHERE id=?", s.id)]); await refuses(t.do('ID', 'cashier', 'points.restore', { id: s.id, reason: 'Late' }), 'REWARD_OVER')
 })
+test('R097 a member turns points into a credit on their own page, once for each time they ask', async () => {
+  const a = await joins('swaps-self'); await give(a.id, 90); const p = await me(a.secret), n = p.points as number, ask = { have: n, points: 50, value: 25000 }; assert.deepEqual(p.reward, { points: 50, value: 25000, days: 90 })
+  const q = await me(a.secret, 'swap', ask); assert.equal(q.points, n - 50); assert.equal(q.wallet.spent, -50); assert.equal(q.credits.length, 1); assert.equal(q.credits[0].state, 'granted'); assert(q.credits[0].code)
+  // An answer that got lost: the same request again finds another balance and takes nothing.
+  await refuses(me(a.secret, 'swap', ask), 'POINTS_MOVED'); assert.equal(await has(a.id), n - 50); assert.equal((await me(a.secret)).credits.length, 1)
+  // Two taps at the same moment give one credit.
+  await give(a.id, 100); const have = await has(a.id), both = await Promise.allSettled([1, 2].map(() => me(a.secret, 'swap', { ...ask, have }))); assert.equal(both.filter(x => x.status === 'fulfilled').length, 1); assert.equal(await has(a.id), have - 50); assert.equal((await me(a.secret)).credits.length, 2)
+  // The credit pays for a bottle, the store can take it back, and the change log names the customer as the one who asked.
+  const c = (await t.db.one("SELECT id FROM benefit WHERE customer=? ORDER BY id LIMIT 1", a.id))!.id; await t.do('ID', 'care', 'points.restore', { id: c, reason: 'Asked for it' }); assert.equal(await has(a.id), have)
+  const code = (await me(a.secret)).credits.find((x: Row) => x.code).code, w = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }], { credit: code }), full = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }]); assert.equal(w.q.total, full.q.total - 25000)
+  assert.equal((await t.db.one("SELECT count(*) n FROM audit WHERE op='points.redeem' AND person='customer' AND object=?", a.id))!.n, 2)
+})
+test('R097 too few points, a changed rule and a seller without one give no credit', async () => {
+  const a = await joins('few'), n = await has(a.id), set = (key: string, value: number) => t.do('ID', 'owner', 'setting.save', { key, value, reason: 'Example' }); assert(n < 50)
+  await refuses(me(a.secret, 'swap', { have: n, points: 50, value: 25000 }), 'POINTS'); await refuses(me(a.secret, 'swap', {}), 'INPUT'); await give(a.id, 100); await set('reward_value', 30000)
+  await refuses(me(a.secret, 'swap', { have: n + 100, points: 50, value: 25000 }), 'POINTS_MOVED'); await set('reward_points', 0); assert.equal((await me(a.secret)).reward, null); await refuses(me(a.secret, 'swap', { have: n + 100, points: 50, value: 30000 }), 'POINTS_MOVED'); assert.equal(await has(a.id), n + 100)
+})
 test('R097 a day with more than 500 people whose points end takes them all', async () => {
   const e = t.w.ID.entity, at = t.now - 40 * DAY; await t.db.batch([t.db.q("INSERT INTO setting(entity,key,value) VALUES(?,'points_days','30') ON CONFLICT(entity,key) DO UPDATE SET value='30'", e), t.db.q("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<620) INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT ?,'cu_many'||i,7,'earned','many'||i,CAST(? AS INTEGER) FROM n", e, at)])
   const left = async () => (await t.db.one("SELECT sum(delta) n FROM points WHERE customer LIKE 'cu_many%'"))!.n; await pub.expirePoints(t.db, t.now); assert.equal(await left(), 120 * 7); await pub.expirePoints(t.db, t.now); assert.equal(await left(), 0)
