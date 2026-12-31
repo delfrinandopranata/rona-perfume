@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-31
+
 ### Added
 
 - Goods for a trade customer have a delivery note to print for each day, with lots, what still has to come and room for two signatures, and without prices.
