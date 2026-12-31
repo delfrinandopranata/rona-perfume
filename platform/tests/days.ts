@@ -139,7 +139,7 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   // Care requests and reviews: the figures above the list, the list and the start page.
   for (const kind of ['care', 'issue']) {
     const x = await own2('docs', 'manager', { kind, n: '1000' }), live = (x.items as Row[]).filter(r => r.state !== 'closed'), me2 = w.who.manager!, own = (r: Row) => kind === 'care' ? r.data.owner === me2.staff : r.data.owner === me2.name
-    same(`open and late ${kind} above the list and in it`, [x.sums.open, x.sums.late, x.sums.unheld], [live.length, live.filter(r => r.data.due && r.data.due < day).length, live.filter(r => r.unheld).length]); await is('manager', kind, live, r => r.unheld || own(r))
+    same(`open and late ${kind} above the list and in it`, [x.sums.open, x.sums.late, x.sums.unheld], [live.length, live.filter(r => r.data.due && r.data.due < day && !r.rests).length, live.filter(r => r.unheld).length]); await is('manager', kind, live, r => (r.unheld || own(r)) && !r.rests)
   }
   // Visits: who is still expected, who has nobody to receive them, and the refills that wait.
   const diary = await own2('visits', 'adviser'), when = new Map((diary.slots as Row[]).map(s => [s.id, s.starts as number])), fills = await own2('docs', 'adviser', { kind: 'refill_job', n: '1000' })
