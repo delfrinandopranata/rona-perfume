@@ -1,7 +1,7 @@
 // A product whose tax class no rule covers has a price and can't be sold. Finance hears of it before a customer does.
 import test, { afterEach, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { open } from './rig.ts'
+import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { DAY, dayIn } from '../server/core.ts'
 
@@ -23,4 +23,10 @@ test('R043 a product nobody sells any more, and packaging, need no tax rule', as
   const a = await product('ID', 'OLD-1', 'other'); await priced('ID', a); assert.equal((await job('ID'))?.[0], 1)
   await t.db.batch([t.db.q("UPDATE sku SET kind='packaging' WHERE id=?", a)]); assert.equal(await job('ID'), undefined)
   await t.db.batch([t.db.q("UPDATE sku SET kind='bottle',state='retired' WHERE id=?", a)]); assert.equal(await job('ID'), undefined)
+})
+for (const m of ['ID', 'MY'] as const) test(`R043 ${m}: the page of a product says when tax stops its sale, as the till does`, async () => {
+  await t.do(m, 'cashier', 'shift.open', { till: t.w[m].till, float: 0 }); const till = () => t.view(m, 'cashier', 'price', { lines: JSON.stringify([{ sku: s01, qty: 1 }]) }), why = async (sku: string, who = 'cashier') => (await t.view(m, who, 'sku', { id: sku, channel: 'pos' })).blockers as string[], s01 = t.w[m].sku.S01!, is = async (what: string[], note?: string) => { assert.deepEqual((await why(s01)).filter(b => b.startsWith('TAX_')), what, note); if (what.length) await refuses(till(), 'TAX_REVIEW'); else await till() }
+  const a = await product(m, 'TP-' + m, 'cosmetics'); assert.deepEqual((await why(a)).filter(b => b.startsWith('TAX_')), ['TAX_NONE']); assert.ok((await why(a, 'buyer')).includes('TAX_NONE'), 'whoever wrote it reads it'); await is([])
+  await rule(m, on(m, 3), 'cosmetic'); await is([], 'a rule for later stops nothing today'); await rule(m, on(m, 0), 'cosmetic'); await is(['TAX_WAITS'])
+  await t.db.batch([t.db.q("UPDATE sku SET kind='packaging' WHERE id=?", a)]); assert.deepEqual((await why(a)).filter(b => b.startsWith('TAX_')), [], 'what is never sold needs no rule')
 })
