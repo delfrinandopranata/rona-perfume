@@ -5,9 +5,10 @@ import { ApiError, staff, useDo, useLong, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, dateTime, dayAt, money, num, percent } from '../../lib/format.ts'
 import { has, langs, t, useLang } from '../../lib/lang.ts'
+import { go } from '../../lib/router.tsx'
 import { ShapeForm, show } from '../../ui/form.tsx'
 import type { Picks, Shape, Shapes } from '../../ui/form.tsx'
-import { Button, Dialog, Facts, Field, More, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName, problem } from '../../ui/index.tsx'
+import { Button, Dialog, Facts, Field, Input, More, Notice, Outcome, Ready, Section, State, Table, Textarea, fieldName, problem } from '../../ui/index.tsx'
 import type { Col } from '../../ui/index.tsx'
 import { holds, useMe } from '../me.ts'
 import { channel } from '../parts/index.tsx'
@@ -135,4 +136,9 @@ export { fieldName }
 export function Follow({ was, left }: { was: string; left: number }) {
   const at = useRef<HTMLDivElement>(null); useEffect(() => { if (was) { at.current?.focus(); at.current?.scrollIntoView({ block: 'end' }) } }, [was])
   return was ? <div ref={at} tabIndex={-1} className="outline-none"><Notice tone={was === 'approved' ? 'good' : undefined} title={t('ap.was.' + was)}>{t('ap.left', { n: num(left) })}</Notice></div> : null
+}
+/** The days that an account covers. They stand in the address, so a link keeps them. */
+export function Days({ base, from, to, today }: { base: string; from: string; to: string; today: string }) {
+  const [a, setA] = useState(from), [b, setB] = useState(to), bad = !a || !b || a > b || b > today
+  return <form className="no-print flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); if (!bad) go(`${base}?from=${a}&to=${b}`, true) }}><Field label={t('of.from')} className="min-w-36 flex-1 sm:w-44 sm:flex-none"><Input type="date" max={today} value={a} onChange={e => setA(e.target.value)} /></Field><Field label={t('of.to')} className="min-w-36 flex-1 sm:w-44 sm:flex-none"><Input type="date" max={today} value={b} onChange={e => setB(e.target.value)} /></Field><Button type="submit" look="plain" disabled={bad}>{t('sa.show')}</Button></form>
 }
