@@ -20,6 +20,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- Lists of records show what tells two of a kind apart, such as the number on a bottle to refill or a tax rate with its first day. Questions, claims and articles appear in the language of the reader.
 - A refill record names the store that has the bottle. Other stores no longer see it or have it on their list of work, and it is finished in that same store.
 
 ## [0.61.0] - 2026-12-31
