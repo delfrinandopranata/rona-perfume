@@ -6,6 +6,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Whoever sent a request for a second person can take it back under Approvals while nobody has answered it. The same thing can't be asked for twice while the first request waits, so nobody can agree to it twice.
+- After a store visit the adviser notes which scents the guest smelled. A guest who booked online finds them on the page of their visit, with a way to each scent and a comparison.
+- Staff: the start page shows your own working day: when and where you work and with whom, with one button to start and stop.
+- An approved trade quote can be printed or saved as a PDF for its buyer, with prices, terms and a place to sign, and without anything internal.
 - A guest who books a store visit can name up to three scents they want to smell, also straight from the page of a scent, and change them until the visit begins. The adviser sees them on the schedule, with those that have no tester in that store.
 - Profit by month opens one month on one page, to print: its result beside the month before and the same month a year ago, the money and stock at its end, where customers bought, and which products sold most or fell most.
 - Staff: each store keeps the numbers it calls for help, such as a technician or the building's guard. The whole team can call them with one tap.
@@ -13,7 +17,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Trade says what became of the quotes of twelve months: how many each buyer accepted and how fast, which wait for an answer, which ran out, and how far below the store price they were.
 - A buyer can tick in a review when they wear the perfume: at work, on days off, in the evening or on special occasions. The page of the perfume adds it up, and each review shows it.
 - Everybody can save their next planned hours to the calendar of their phone, and print the week of the store as a table for the wall.
-- Staff: the start page shows your own working day: when and where you work and with whom, with one button to start and stop.
 
 ### Fixed
 

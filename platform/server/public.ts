@@ -329,8 +329,9 @@ export async function readdress(env: Env, raw: any, ip: string, now: number) {
 const hosted = (env: Env) => receives('s.operator', 's.location', env.PROFILE === 'synthetic')
 export async function slots(env: Env, m: string, now: number) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await db.all(`SELECT id,service,starts,langs,store,tz,free FROM (SELECT s.id,s.service,s.starts,s.langs,l.name store,l.tz,s.capacity-s.booked free,row_number() OVER (PARTITION BY s.location ORDER BY s.starts,s.id) nth FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND s.booked<s.capacity AND s.state='open' AND ${fillable} AND ${hosted(env)}) WHERE nth<=40 ORDER BY starts,store`, e.id, now) } }
 const visit = async (db: Db, h: string) => {
-  const v = await db.one("SELECT b.state,s.service,s.starts,l.name store,l.tz,e.market,(SELECT json_group_array(json_object('slug',c.slug,'name',c.name)) FROM json_each(b.smell) w CROSS JOIN scent c ON c.id=w.value) smell FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?", h)
-  return v && { ...v, smell: JSON.parse(v.smell) } as Row
+  const named = (of: string) => `(SELECT json_group_array(json_object('slug',c.slug,'name',c.name)) FROM json_each(b.${of}) w CROSS JOIN scent c ON c.id=w.value) ${of}`, v = await db.one(`SELECT b.state,s.service,s.starts,l.name store,l.tz,e.market,${named('smell')},${named('tried')} FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?`, h)
+  // What was smelled counts only while the visit counts as held.
+  return v && { ...v, smell: JSON.parse(v.smell), tried: v.state === 'attended' ? JSON.parse(v.tried) : [] } as Row
 }
 /** What a guest wants to smell, three at most and in their order. */
 const smells = list(id, 3)

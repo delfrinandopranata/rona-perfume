@@ -403,6 +403,14 @@ test('a guest takes a scent from its page to a store visit, adds others and chan
     await page.goto(`${x.base}/${code}/compare`); await ready(page); const both = page.getByRole('link', { name: s('vi_sm_these'), exact: true }); assert((await both.getAttribute('href'))!.endsWith('/visit?s=' + ['pagi', 'sela'].join(','))); assert.deepEqual(wrong, []); await ctx.close()
   }
 })
+test('a guest finds what they smelled on the page of their visit', { skip }, async () => {
+  for (const [code, l, width] of [['id/id', 0, 320], ['my/ms', 1, 390], ['my/en', 2, 1440]] as const) {
+    const { ctx, page, wrong } = await visit(width), s = say(l), name = (slug: string) => ({ slug, name: slug[0]!.toUpperCase() + slug.slice(1) }); await page.route('**/shop/book', r => r.fulfill({ json: { state: 'attended', service: 'consultation', starts: Date.now() - 7200000, store: 'Senopati', tz: 'Asia/Jakarta', market: code === 'id/id' ? 'ID' : 'MY', smell: [name('bara')], tried: [name('pagi'), name('sela'), name('gone')] } }))
+    await page.goto(`${x.base}/${code}/visit`); await ready(page); await page.locator('summary', { hasText: s('vi_find') }).click(); await page.getByLabel(s('vi_key')).fill('ABCD'.repeat(10)); await page.locator('details button[type=submit]').click(); const box = page.locator('[data-tried]'); await box.getByRole('heading', { name: s('vi_tried'), exact: true }).waitFor()
+    assert.deepEqual(await box.getByRole('listitem').allTextContents(), ['Pagi', 'Sela', 'Gone']); assert.equal(await box.locator('li a').count(), 2, 'one that left the shop has no page'); assert.equal(await page.getByText(s('vi_sm') + ':').count(), 0); await sound(page, `${code.replace('/', '-')}-visit-tried@${width}`)
+    await box.getByRole('link', { name: s('vi_tried_go'), exact: true }).click(); await page.getByRole('table').waitFor(); assert(page.url().endsWith('/compare?s=pagi,sela')); await page.goBack(); await box.getByRole('link', { name: 'Pagi', exact: true }).click(); await page.waitForURL('**/scent/pagi'); assert.deepEqual(wrong, []); await ctx.close()
+  }
+})
 test('book, find and cancel a store visit in each language', { skip }, async () => {
   for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1440], ['MY', 'my/en', 2, 390]] as const) {
     for (const at of await x.rig.db.all("SELECT id FROM location WHERE entity=? AND kind='store'", x.rig.w[m].entity)) await x.rig.do(m, 'owner', 'hours.place', { location: at.id, ...place }); await x.rig.db.batch([x.rig.db.q('DELETE FROM shop_page')])

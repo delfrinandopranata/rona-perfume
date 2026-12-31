@@ -239,6 +239,15 @@ define({
       c.guard('BOOKING', 'EXISTS(SELECT 1 FROM booking WHERE id=? AND state=?)', i.id, from); c.add('UPDATE booking SET state=? WHERE id=?', i.undo ? 'confirmed' : 'attended', i.id)
     }
   },
+  /** What the guest smelled during the visit, so they find it again with their key. An empty list takes the note back. */
+  'booking.tried': {
+    roles: ['adviser', 'manager'], input: { id, scents: list(id, 8) },
+    async run(c, i) {
+      const b = await c.db.must('BOOKING', "SELECT s.location,b.tried FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='attended'", i.id, c.entity), scents = [...new Set(i.scents as string[])]; c.at(b.location, 'adviser', 'manager'); c.detail = { was: { scents: JSON.parse(b.tried) } }
+      need((await c.db.one('SELECT count(*) n FROM scent WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(scents)))!.n === scents.length, 'SCENT', 404)
+      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='attended')", i.id).add('UPDATE booking SET tried=? WHERE id=?', JSON.stringify(scents), i.id)
+    }
+  },
   /** For a guest who stayed away once the visit has begun. The place is free again. `undo` takes it back while the place is still free. */
   'booking.missed': {
     roles: ['adviser', 'manager'], input: { id, undo: opt(bool, false) },

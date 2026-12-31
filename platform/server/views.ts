@@ -103,7 +103,7 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
   })
   // Whoever asked learns who answered, when and why. The trail keeps that. Without an answer in time a request has ended, also before the nightly run marks it.
   const answers = new Map((await c.db.all("SELECT a.correlation id,a.at,a.reason,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name FROM audit a WHERE a.entity=?1 AND a.correlation IN (SELECT value FROM json_each(?2)) AND a.op='approval.decide'", c.entity, JSON.stringify(rows.filter((a: Row) => a.approver).map((a: Row) => a.id)))).map(({ id, ...x }) => [id, x]))
-  for (const a of rows as Row[]) { if (answers.has(a.id)) a.answer = answers.get(a.id); if (a.state === 'pending' && a.expires <= c.now) a.state = 'expired' }
+  for (const a of rows as Row[]) { if (answers.has(a.id)) a.answer = answers.get(a.id); if (a.state === 'pending' && a.expires <= c.now) a.state = 'expired'; if (a.state === 'rejected' && !a.approver) a.state = 'withdrawn' }
   // Some requests name only a row. Whoever decides needs what stands in it: the amount, the lot, the shop as it is now.
   const facts: Record<string, [string, string]> = {
     'tender.return': ['id', "SELECT order_id 'order',amount,kind FROM tender WHERE id=? AND entity=?"], 'gift_value.cancel': ['id', 'SELECT g.value amount,t.kind FROM gift_value g JOIN tender t ON t.id=g.tender WHERE g.id=? AND g.entity=?'],
@@ -345,14 +345,14 @@ export const views: Record<string, View> = {
       // Naming both services lets the index find the times. Without it every visit ever held would be read.
       const where = `s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>=?2 AND s.starts<?3 AND (?4='' OR s.location=?4) AND (${f.sql.replace('?', '?5')}) AND (s.starts>=?6 OR EXISTS(SELECT 1 FROM booking b WHERE b.slot=s.id AND b.state='confirmed'))`, args = [c.entity, from, to, p.at ?? '', f.arg, whole]
       const [slots, guests] = await Promise.all([c.db.all(`SELECT s.*,l.name store,l.tz,(SELECT name FROM staff w WHERE w.id=s.operator) host,s.state='open' AND s.starts>?7 AND NOT ${receives('s.operator', 's.location')} unheld,s.state='open' AND s.starts>?7 AND NOT ${fillable} unfit FROM slot s INDEXED BY slot_time CROSS JOIN location l ON l.id=s.location WHERE ${where} AND (s.state='open' OR EXISTS(SELECT 1 FROM booking b WHERE b.slot=s.id)) ORDER BY s.starts LIMIT 1000`, ...args, c.now),
-        c.db.all(`SELECT b.id,b.slot,b.name,b.smell,CASE WHEN b.missed=1 THEN 'missed' ELSE b.state END state,s.starts FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE ${where} ORDER BY s.starts,b.at LIMIT 401`, ...args)])
+        c.db.all(`SELECT b.id,b.slot,b.name,b.smell,b.tried,CASE WHEN b.missed=1 THEN 'missed' ELSE b.state END state,s.starts FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE ${where} ORDER BY s.starts,b.at LIMIT 401`, ...args)])
       const end = Math.min(guests.length > 400 ? guests[400]!.starts : Infinity, slots.length === 1000 ? slots[999]!.starts : Infinity)
       const shown = slots.filter(s => s.starts < end), away = await idle(c, shown.filter(s => s.state === 'open' && s.starts > c.now && !s.unheld))
-      const come = guests.filter(b => b.starts < end), ask = [...new Set(come.flatMap(b => JSON.parse(b.smell) as string[]))], place = new Map(shown.map(s => [s.id, s.location]))
+      const come = guests.filter(b => b.starts < end), ask = [...new Set(come.flatMap(b => [...JSON.parse(b.smell), ...JSON.parse(b.tried)] as string[]))], place = new Map(shown.map(s => [s.id, s.location]))
       // What guests want to smell, and whether a tester that may be used is open in that store. A schedule without such wishes reads nothing more.
       const [names, open] = ask.length ? await Promise.all([c.db.all('SELECT id,name FROM scent WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(ask)), c.db.all("SELECT DISTINCT x.location||':'||k.scent at FROM tester x INDEXED BY tester_open JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku WHERE x.entity=? AND x.state='open' AND l.state='released'", c.entity)]) : [[], []]
-      const out = new Set(open.map(x => x.at as string)), smell = (b: Row) => (JSON.parse(b.smell) as string[]).flatMap(x => { const n = names.find(y => y.id === x); return n ? [{ name: n.name, tester: out.has(`${place.get(b.slot)}:${x}`) }] : [] })
-      return { slots: shown.map(s => away.has(s.id) ? { ...s, away: true } : s), bookings: await Promise.all(come.map(async ({ starts, ...b }) => ({ ...b, smell: smell(b), name: b.name && await unseal(c.env, 'contact', b.name) }))), cut: end < Infinity }
+      const out = new Set(open.map(x => x.at as string)), smell = (b: Row, of: string) => (JSON.parse(of) as string[]).flatMap(x => { const n = names.find(y => y.id === x); return n ? [{ id: x, name: n.name, tester: out.has(`${place.get(b.slot)}:${x}`) }] : [] })
+      return { slots: shown.map(s => away.has(s.id) ? { ...s, away: true } : s), bookings: await Promise.all(come.map(async ({ starts, ...b }) => ({ ...b, smell: smell(b, b.smell), tried: smell(b, b.tried).map(({ id, name }) => ({ id, name })), name: b.name && await unseal(c.env, 'contact', b.name) }))), cut: end < Infinity }
     }
   },
   // Refused for a suspended entity or a role without export rights. Customer contacts are never part of it.
