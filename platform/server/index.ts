@@ -84,7 +84,7 @@ export async function handle(req: Request, env: Env, now = Date.now(), later: (p
     if (get) {
       if (act === 'catalogue') return new Response(await shopPage(env, m, now), { headers })
       if (act === 'journal') return reply(await pub.journal(env, m, now))
-      if (act === 'reviews') return reply(await pub.reviews(env, m, url.searchParams.get('slug') ?? ''))
+      if (act === 'reviews') return reply(url.searchParams.has('from') ? await pub.moreReviews(env, m, Object.fromEntries(url.searchParams)) : await pub.reviews(env, m, url.searchParams.get('slug') ?? ''))
       if (act === 'help') return reply(await pub.help(env, m))
       if (act === 'slots') return reply(await pub.slots(env, m, now))
       throw new Fail('NOT_FOUND', 404)
