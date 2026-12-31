@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-31
+
 ### Added
 
 - Managers see what an hour of work sells in their store: till sales for each hour worked, by week and by day of the week. Days on which somebody's hours are missing are left out.
