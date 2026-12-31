@@ -11,6 +11,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Somebody who can't work their planned hours can offer them to the colleagues of the store. One of them takes the hours, and they change hands once a manager agrees.
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
 - Stores note which scents customers ask for that Rona does not sell, with one tap for each further person. The buyer sees how often and where, and the answer shows in every store.
+- Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
 
 ## [0.53.0] - 2026-12-31
 
@@ -26,7 +27,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - The team says with one tap whether the bags, paper and other supplies of a store are enough, run low or are gone, and a manager marks what is ordered. The start page of managers and owners names the supplies to order and the broken things without a repair.
 - Marketplace payouts show what each marketplace keeps of the sales over six months: commission, service, affiliates and shipping, by shop and by month, and whose share went up. The list downloads as a file.
 - The team reports what is broken in a store and whether it stops sales. A manager notes who repairs it and by when, and the list shows what is past its date and what was repaired in the last 12 months.
-- Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
 
 ### Fixed
 
