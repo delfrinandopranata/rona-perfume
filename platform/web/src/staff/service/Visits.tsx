@@ -10,7 +10,7 @@ import { may, useMe } from '../me.ts'
 import { say } from '../office/parts.tsx'
 import { Hours } from './Hours.tsx'
 import { Labels } from './Label.tsx'
-import { Act, Parts, Row2, group, list, one, partOf, ref, text, timeOf, useChoices, whole, why, yes } from '../parts/index.tsx'
+import { Act, Parts, Row2, To, group, list, one, partOf, ref, text, timeOf, useChoices, whole, why, yes } from '../parts/index.tsx'
 
 export default function Visits() {
   useLang(); const [saved, setSaved] = useState(0), [finished, setFinished] = useState(0), me = useMe(), part = partOf(useUrl()), pick = useChoices(), can = (k: string) => me.kinds.some(x => x.kind === k), books = me.grants.some(g => ['adviser', 'manager', 'care'].includes(g.role)), bottles = pick.sku('bottle'), lots = useView(can('refill_job') ? 'liquids' : 'me'), fills = ((lots.data?.items ?? []) as Row[]).map(l => ({ value: l.id as string, label: `${l.name} · ${l.code}` }))
@@ -42,7 +42,7 @@ function Slots() {
       {(room && late || drops) && <Row2>{room && late && <Act op="booking.make" where={s.location} look={s.unheld ? 'plain' : 'primary'} label={t('vs.book')} shapes={{ name: text(80) }} fixed={{ slot: s.id }} about={t('vs.book.what', { service: t('v.service.' + s.service), at, store: s.store })} done={() => { say(t('saved')); d.reload() }} />}{edits && change(s, at)}{drops && drop(s, at)}</Row2>}</Section> })}{on.length > days && <Button look="plain" className="justify-self-start" onClick={() => setDays(days + 5)}>{t('hr.later', { n: num(on.length - days) })}</Button>}{x.cut && on.length <= days && <Notice>{t('vs.cut')}</Notice>}</> }}</Ready></>
 }
 /** What the guest wants to smell. A scent without an open tester in this store is named, while there is time to put one out. */
-const Wishes = ({ of, open }: { of: { name: string; tester: boolean }[]; open: boolean }) => { const none = of.filter(x => !x.tester).map(x => x.name).join(', '); return <p className="order-last basis-full text-sm"><span className="text-soft">{t('vs.smell')}: </span><b>{of.map(x => x.name).join(', ')}</b>{open && none && <> <Badge tone="warn">{t('vs.smell.none', { x: none })}</Badge></>}</p> }
+const Wishes = ({ of, open }: { of: { name: string; tester: boolean }[]; open: boolean }) => { const me = useMe(), none = of.filter(x => !x.tester).map(x => x.name).join(', '); return <p className="order-last basis-full text-sm"><span className="text-soft">{t('vs.smell')}: </span><b>{of.map(x => x.name).join(', ')}</b>{open && none && <> <Badge tone="warn">{t('vs.smell.none', { x: none })}</Badge>{me.can.includes('tester.open') && <> <To href="/staff/discovery?part=testers">{t('vs.smell.go')}</To></>}</>}</p> }
 /** What can still happen to one booking: one tap when the visitor is here or stayed away, one to take that back, another time, or a cancellation. */
 function Guest({ b, s, scents, begun, room, to, ask, done }: { b: Row; /** Every scent that can be noted, without the sets. */ scents: { value: string; label: string }[]; s: Row; begun: boolean; room: boolean; to: { value: string; label: string }[]; ask: () => void; done: () => void }) {
   const act = useDo(done), me = useMe(), at = s.location as string, marks = may(me, 'booking.attend', at), open = b.state === 'confirmed', noted = ((b.tried?.length ? b.tried : b.smell ?? []) as Row[]).map(x => ({ scent: x.id }))
