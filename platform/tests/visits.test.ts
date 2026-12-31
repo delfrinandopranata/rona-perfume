@@ -118,3 +118,21 @@ test('R089 the example site opens new times for advice when none are left, and a
     await advisers('suspended'); assert.equal((await shown('synthetic')).length, 0)
   } finally { await own.close() }
 })
+test('R101 a guest names up to three scents to smell, changes them with the key, and the adviser sees which have a tester', async () => {
+  for (const m of markets) {
+    const w = t.w[m], secret = (m + 's').repeat(20), ip = '8.9.' + (m === 'ID' ? 1 : 2), s = await slot(m, t.now + 12 * DAY), late = await slot(m, t.now + 12 * DAY + HOUR), abroad = m === 'ID' ? 'MY' : 'ID', cat = async (x: M) => [...new Set(((await pub.catalogue(t.env, x, t.now)).items as Row[]).filter(i => i.own && i.kind === 'bottle').map(i => i.slug as string))]
+    const [a, b, c] = await cat(m), put = (smell: unknown, key = secret, from = ip + '.1') => pub.smell(t.env, { secret: key, smell }, from, t.now) as Promise<Row>, slugs = (v: Row) => (v.smell as Row[]).map(x => x.slug)
+    for (const bad of [['no-such-scent'], ['a', 'b', 'c', 'd'], 'pagi', [1]]) assert.notEqual(await code(pub.book(t.env, { slot: s, name: 'Web guest', secret, smell: bad }, ip + '.9', t.now)), 'done', String(bad))
+    assert.deepEqual(await taken(s), { booked: 0, held: 0 }); assert.deepEqual(slugs(await pub.book(t.env, { slot: s, name: 'Web guest', secret, smell: [b, a, b] }, ip + '.9', t.now) as Row), [b, a], 'in the order of the guest, each once')
+    const seen = async () => ((await t.view(m, 'adviser', 'visits')).bookings as Row[]).find(x => x.slot === s)!, open = await t.db.all("SELECT DISTINCT c.slug FROM tester x JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE x.location=? AND x.state='open' AND l.state='released'", w.store)
+    assert.deepEqual((await seen()).smell.map((x: Row) => x.tester), [b, a].map(x => open.some(o => o.slug === x)))
+    // A tester that is put out in that store answers the note.
+    const lot = (await t.db.one("SELECT l.id FROM stock s JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE s.location=? AND s.bucket='available' AND s.qty>0 AND l.state='released' AND k.kind='bottle' AND c.slug=?", w.store, a))
+    if (lot) { await t.db.batch([t.db.q("INSERT INTO tester(id,entity,lot,location,opened,check_at,state) VALUES(?,?,?,?,?,?,'open')", 'ts' + m, w.entity, lot.id, w.store, t.now, t.now + 90 * DAY)]); assert.equal((await seen()).smell[1].tester, true) }
+    assert.deepEqual(slugs(await put([c])), [c]); assert.deepEqual((await seen()).smell.length, 1); assert.equal(await code(put([a], 'z'.repeat(40))), 'BOOKING'); assert.equal(await code(put(['no-such-scent'])), 'WISH_GONE'); assert.deepEqual(slugs(await pub.book(t.env, { secret }, ip + '.9', t.now) as Row), [c], 'a refused change keeps the old one')
+    assert.deepEqual(slugs(await pub.rebook(t.env, { secret, slot: late }, ip + '.9', t.now) as Row), [c], 'the wish moves with the visit'); assert.deepEqual(slugs(await put([])), [])
+    const foreign = (await t.db.one("SELECT slug FROM scent WHERE entity=? AND slug NOT IN (SELECT slug FROM scent WHERE entity=?)", t.w[abroad as M].entity, w.entity)); if (foreign) assert.equal(await code(put([foreign.slug])), 'WISH_GONE')
+    const was = t.now; t.now += 13 * DAY; assert.equal(await code(put([a])), 'VISIT_OVER', 'the visit has begun'); t.now = was; await pub.unbook(t.env, { secret }); assert.equal(await code(put([a])), 'VISIT_OVER')
+    for (let i = 0; i < 21; i++) await code(put([], 'y'.repeat(40), ip + '.7')); assert.equal(await code(put([], 'y'.repeat(40), ip + '.7')), 'SLOW_DOWN')
+  }
+})
