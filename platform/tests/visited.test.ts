@@ -6,6 +6,7 @@ import { staff } from '../tools/seed.ts'
 import type { Rig } from './rig.ts'
 import type { Row } from '../server/core.ts'
 import { DAY } from '../server/core.ts'
+import * as pub from '../server/public.ts'
 
 let t: Rig
 before(async () => { t = await open() }); after(async () => { await t.close() })
@@ -22,5 +23,19 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: every place offered is counte
     t.now = base + 20 * HOUR; assert.equal((await see({ from: day, to: day })).total.places, 7, 'half past eleven at night is still that day'); assert.deepEqual((await see({ from: iso(base + off * HOUR + DAY), to: iso(base + off * HOUR + DAY) })).hours.map((h: Row) => h.hour), [0]); assert.equal((await see({ from: day, to: iso(base + off * HOUR + DAY) })).total.places, 8); assert(b && late && next)
     await refuses(see({}, 'cashier'), 'FORBIDDEN'); await refuses(see({ from: '2027-02-01', to: '2027-01-01' }), 'INPUT')
     if (w.second) { w.who.away = await staff(t.env, w.entity, 'id.away', [['manager', w.second]], t.now); assert.equal((await see({ from: day, to: day }, 'away')).total, null, 'another store') }
+  } finally { t.now = was }
+})
+for (const m of ['ID', 'MY'] as const) test(`${m}: guests say how a visit was, and the store reads it once three have`, async () => {
+  const w = t.w[m], off = m === 'ID' ? 7 : 8, was = t.now, base = Math.ceil(t.now / DAY) * DAY + 15 * DAY + (10 - off) * HOUR, day = iso(base + off * HOUR), key = (n: number) => (m + 'abcd'[n]).repeat(14), code = (e: Promise<unknown>) => e.then(() => 'done', (x: Row) => String(x.code)), ip = '8.11.' + off + '.1'
+  const slot = (await t.do(m, 'manager', 'slot.save', { location: w.store, service: 'consultation', starts: base, langs: '0', operator: w.who.adviser!.staff, capacity: 5 })).id as string, say = (n: number, more: Row = {}, from = ip) => pub.felt(t.env, { secret: key(n), ...more }, from, t.now) as Promise<Row>, see = async () => (await t.view(m, 'manager', 'visited', { from: day, to: day })) as Row
+  for (let n = 0; n < 4; n++) await pub.book(t.env, { slot, name: 'Guest Name', secret: key(n) }, ip, t.now); const ids = (await t.db.all('SELECT id FROM booking WHERE slot=? ORDER BY at,id', slot)).map(x => x.id as string)
+  try {
+    assert.equal(await code(say(0, { felt: 5 })), 'VISIT_OVER', 'nobody was there yet'); t.now = base + HOUR; for (const id of ids) await t.do(m, 'adviser', 'booking.attend', { id })
+    for (const bad of [{ felt: 6 }, { felt: 0 }, { felt: 2.5 }, { felt: 3, better: ['staff'] }]) assert.equal(await code(say(0, bad)), 'INPUT'); assert.equal((await see()).total.said, 0)
+    const got = await say(0, { felt: 5 }); assert.deepEqual([got.felt, got.better], [5, []]); await say(1, { felt: 4, better: ['time', 'choice', 'time'] }); let x = (await see()).total; assert.deepEqual([x.said, x.rating, x.better], [2, null, []], 'two answers show nothing yet'); assert(!('felt' in x))
+    await say(2, { felt: 2, better: ['time'] }); x = await see(); assert.deepEqual([x.total.said, x.total.rating, x.total.better], [3, 3.7, [{ id: 'time', n: 2 }, { id: 'choice', n: 1 }]]); assert.equal(x.items[0].rating, 3.7); assert.equal(x.total.came, 4)
+    await say(2, { felt: 5 }); assert.equal((await see()).total.rating, 4.7, 'changed, not counted twice'); assert.deepEqual((await say(2)).felt, null); assert.equal((await see()).total.said, 2, 'taken back')
+    await say(2, { felt: 5 }); const back = (await t.db.one('SELECT id FROM booking WHERE slot=? AND felt=4', slot))!.id; await t.do(m, 'adviser', 'booking.attend', { id: back, undo: true }); assert.equal((await see()).total.said, 2, 'a visit that was not held does not count'); assert.equal((await pub.book(t.env, { secret: key(1) }, ip, t.now) as Row).felt, null)
+    assert.equal(await code(say(3, {}, ip + '1')), 'done'); assert.equal(await code(pub.felt(t.env, { secret: 'q'.repeat(40), felt: 3 }, ip, t.now)), 'BOOKING'); t.now = base + 31 * DAY; assert.equal(await code(say(3, { felt: 5 })), 'VISIT_OVER', 'a month later')
   } finally { t.now = was }
 })

@@ -117,6 +117,18 @@ export const storeViews: Record<string, View> = {
     const asked = items.filter(n => n.confirm && n.mine).map(n => n.id), of = asked.length ? await c.db.all(`SELECT n.id note,x.name,EXISTS(SELECT 1 FROM note_seen k WHERE k.note=n.id AND k.staff=x.id) seen FROM team_note n CROSS JOIN staff x WHERE n.id IN (SELECT value FROM json_each(?2)) AND x.entity=?1 AND x.state='active' AND x.id<>n.staff AND (n.location IS NULL OR EXISTS(SELECT 1 FROM staff_grant g WHERE g.staff=x.id AND g.location IN ('*',n.location))) ORDER BY x.name,x.id`, c.entity, JSON.stringify(asked)) : []
     return { items: items.map(n => { const all = of.filter(r => r.note === n.id); return n.confirm && n.mine ? { ...n, readers: all.length, waiting: all.filter(r => !r.seen).map(r => r.name) } : n }), everyone: mine === null, places: mine?.length === 0 ? [] : await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${own.sql} ORDER BY name,id`, c.entity, own.arg) }
   } },
+  /** How the team does each job: the guides for everybody and for the places where this person works. A search goes through the steps as well. */
+  guides: { roles: all, async run(c, p) {
+    const at = within(c, all, 'g.location'), own = within(c, leads, 'id'), everyone = c.wide(...leads), ask = (p.q ?? '').trim().toLowerCase().slice(0, 80).split(/\s+/).filter(Boolean)
+    const [rows, places] = await Promise.all([
+      c.db.all(`SELECT g.id,g.title,g.steps,l.name store FROM guide g INDEXED BY guide_place LEFT JOIN location l ON l.id=g.location WHERE g.entity=? AND (g.location IS NULL OR ${at.sql}) ORDER BY g.title COLLATE NOCASE,g.id`, c.entity, at.arg),
+      c.has(...leads) ? c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${own.sql} ORDER BY name,id`, c.entity, own.arg) : []])
+    return { items: rows.filter(g => ask.every(w => `${g.title}\n${g.steps}`.toLowerCase().includes(w))).map(({ steps, ...g }) => ({ ...g, n: steps.split('\n').length })), everyone, places }
+  } },
+  guide: { roles: all, async run(c, p) {
+    const g = await c.db.must('GUIDE_GONE', 'SELECT g.id,g.location,g.title,g.steps,g.rev,g.at,s.name author,l.name store FROM guide g JOIN staff s ON s.id=g.staff LEFT JOIN location l ON l.id=g.location WHERE g.id=? AND g.entity=?', p.id ?? '', c.entity), lead = c.places(...leads)
+    if (g.location) c.at(g.location, ...all); return { ...g, mine: g.location ? lead === null || lead.includes(g.location) : c.wide(...leads) }
+  } },
   /** The checklist of one store for today, and for those who lead it what was left on the days before. Without a place it is the first one the person works in. */
   chores: { roles: crew, async run(c, p) {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
@@ -432,7 +444,7 @@ export const storeViews: Record<string, View> = {
       }
     }
   },
-  /** Scents a store has ready to sell that nobody can smell there. A tester of a held or recalled lot has to come off the shelf, so it does not count. The smallest bottle comes first, because one is opened. */
+  /** Scents a store has ready to sell that nobody can smell there. A tester of a held or recalled lot has to come off the shelf, so it does not count. The smallest bottle comes first, because one is opened. A scent that a guest is coming to smell stands in front, the next visit first, and is also named when the store has no bottle to open. */
   untested: {
     roles: sampleRoles, async run(c) {
       const f = within(c, sampleRoles, 'n.id'), CAP = 200
@@ -440,8 +452,11 @@ export const storeViews: Record<string, View> = {
         WHERE n.entity=?1 AND n.kind='store' AND n.state='active' AND ${f.sql.replace('?', '?2')} AND s.qty>0 AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?3) AND k.kind IN ('bottle','partner') ORDER BY n.name,n.id,k.volume_ul,l.expiry IS NULL,l.expiry,l.id`, c.entity, f.arg, c.now + 30 * DAY)
       const out = new Set((await c.db.all("SELECT DISTINCT x.location||':'||k.scent at FROM tester x INDEXED BY tester_open JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku WHERE x.entity=? AND x.state='open' AND l.state='released'", c.entity)).map(x => x.at as string)), items = new Map<string, Row>()
       for (const l of lots) { const id = l.location + ':' + l.scent; if (out.has(id)) continue; const x = items.get(id) ?? { id, location: l.location, store: l.store, name: l.name, field: l.field, units: 0, lots: [] }; x.units += l.qty; x.lots.push({ id: l.id, code: l.code, volume_ul: l.volume_ul, units: l.qty }); items.set(id, x) }
-      const all = [...items.values()].sort((a, b) => (a.store < b.store ? -1 : a.store > b.store ? 1 : b.units - a.units || (a.name < b.name ? -1 : 1)))
-      return { items: all.slice(0, CAP), over: Math.max(0, all.length - CAP) }
+      const wishes = await c.db.all(`SELECT n.id location,n.name store,n.tz,z.id scent,z.name,count(*) guests,min(s.starts) first FROM slot s INDEXED BY slot_time CROSS JOIN location n ON n.id=s.location CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id CROSS JOIN json_each(b.smell) w CROSS JOIN scent z ON z.id=w.value
+        WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>?3 AND s.state='open' AND b.state='confirmed' AND n.state='active' AND ${f.sql.replace('?', '?2')} GROUP BY n.id,z.id ORDER BY first,n.name,z.name`, c.entity, f.arg, c.now), bare: Row[] = []
+      for (const w of wishes) { const id = w.location + ':' + w.scent, x = items.get(id); if (out.has(id)) continue; if (x) Object.assign(x, { guests: w.guests, first: w.first, tz: w.tz }); else bare.push({ id, store: w.store, name: w.name, guests: w.guests, first: w.first, tz: w.tz }) }
+      const all = [...items.values()].sort((a, b) => (a.first ?? Infinity) < (b.first ?? Infinity) ? -1 : (a.first ?? Infinity) > (b.first ?? Infinity) ? 1 : (a.store < b.store ? -1 : a.store > b.store ? 1 : b.units - a.units || (a.name < b.name ? -1 : 1)))
+      return { items: all.slice(0, CAP), over: Math.max(0, all.length - CAP), bare: bare.slice(0, 20) }
     }
   },
   /** What to fetch for all orders that can be picked now: one line for each lot, with the orders it is for. */

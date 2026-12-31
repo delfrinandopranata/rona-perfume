@@ -6,11 +6,20 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Staff: guides say how the team does a job, step by step, for one store or for everybody. Owners and managers write them, and everybody can search and print them.
+- The list of scents on sale without a tester puts those first that a guest is coming to smell, with the time of the visit, and names what the store has no bottle of.
+- An open purchase order can be printed or saved as a PDF for its supplier, with prices, delivery days and the place to deliver to, and without anything internal.
+- A guest can say how a store visit was, from one to five, and tick what could be better. Performance shows it for each store once three guests have answered, without names.
 - Staff: whoever leads more than one store sees them all as they are right now: open or closed, sales today, who is at work, and what is broken or gone.
 - Whoever sent a request for a second person can take it back under Approvals while nobody has answered it. The same thing can't be asked for twice while the first request waits, so nobody can agree to it twice.
 - After a store visit the adviser notes which scents the guest smelled. A guest who booked online finds them on the page of their visit, with a way to each scent and a comparison.
 - Staff: the start page shows your own working day: when and where you work and with whom, with one button to start and stop.
 - An approved trade quote can be printed or saved as a PDF for its buyer, with prices, terms and a place to sign, and without anything internal.
+
+## [0.59.0] - 2026-12-31
+
+### Added
+
 - A guest who books a store visit can name up to three scents they want to smell, also straight from the page of a scent, and change them until the visit begins. The adviser sees them on the schedule, with those that have no tester in that store.
 - Profit by month opens one month on one page, to print: its result beside the month before and the same month a year ago, the money and stock at its end, where customers bought, and which products sold most or fell most.
 - Staff: each store keeps the numbers it calls for help, such as a technician or the building's guard. The whole team can call them with one tap.

@@ -5,6 +5,8 @@ import { open, refuses } from './rig.ts'
 import { staff } from '../tools/seed.ts'
 import type { Rig } from './rig.ts'
 import type { Row } from '../server/core.ts'
+import { DAY } from '../server/core.ts'
+import * as pub from '../server/public.ts'
 
 let t: Rig
 before(async () => { t = await open() }); after(async () => { await t.close() })
@@ -21,4 +23,14 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: a scent leaves the list with 
 })
 test('a store sees only its own shelves', async () => {
   const w = t.w.ID; w.who.away = await staff(t.env, w.entity, 'id.away', [['adviser', w.second!]], t.now); assert(((await t.view('ID', 'away', 'untested')).items as Row[]).every(x => x.location === w.second))
+})
+for (const m of ['ID', 'MY'] as const) test(`${m}: what a guest is coming to smell stands in front, until they come or a tester is out`, async () => {
+  const w = t.w[m], see = () => t.view(m, 'adviser', 'untested') as Promise<Row>, before = (await see()).items as Row[], last = before.filter(x => x.location === w.store).at(-1)!, slugs = await t.db.all('SELECT id,slug,name FROM scent WHERE entity=? AND state=\'published\'', w.entity), of = (id: string) => slugs.find(x => x.id === id)!, slot = async (at: number) => (await t.do(m, 'manager', 'slot.save', { location: w.store, service: 'consultation', starts: at, langs: '0', operator: w.who.adviser!.staff, capacity: 3 })).id as string
+  const a = await slot(t.now + 20 * DAY), b = await slot(t.now + 21 * DAY), key = (x: string) => (m + x).repeat(14), scent = last.id.split(':')[1], stocked = new Set(((await t.db.all("SELECT DISTINCT k.scent FROM stock s JOIN lot l ON l.id=s.lot JOIN sku k ON k.id=l.sku WHERE s.location=? AND s.bucket='available' AND s.qty>0 AND k.kind IN ('bottle','partner')", w.store))).map(x => x.scent)), bare = slugs.find(x => !stocked.has(x.id) && x.id !== w.scent.trio)
+  const book = (s: string, k: string, smell: string[]) => pub.book(t.env, { slot: s, name: 'Guest Name', secret: key(k), smell }, '8.12.1.1', t.now)
+  await book(b, 'one', [of(scent).slug]); await book(a, 'two', [of(scent).slug, ...(bare ? [bare.slug] : [])]); let x = await see(); assert.deepEqual([x.items[0].id, x.items[0].guests, x.items[0].first], [last.id, 2, t.now + 20 * DAY]); assert.equal(x.items.length, before.length); assert(!JSON.stringify(x).includes('Guest Name'))
+  if (bare) assert.deepEqual((x.bare as Row[]).map(r => [r.name, r.guests]), [[bare.name, 1]])
+  await pub.unbook(t.env, { secret: key('two') }); x = await see(); assert.deepEqual([x.items[0].guests, x.items[0].first, x.bare.length], [1, t.now + 21 * DAY, 0], 'a cancelled visit does not count')
+  const id = (await t.do(m, 'adviser', 'tester.open', { location: w.store, lot: last.lots[0].id, check_days: 30 })).id; x = await see(); assert(!x.items.some((r: Row) => r.id === last.id) && !x.items.some((r: Row) => r.guests) && !x.bare.length, 'the tester is out')
+  await t.do(m, 'adviser', 'tester.close', { id, outcome: 'Empty' }); const was = t.now; t.now += 22 * DAY; try { assert(!((await see()).items as Row[]).some(r => r.guests), 'the visit is over') } finally { t.now = was }
 })
