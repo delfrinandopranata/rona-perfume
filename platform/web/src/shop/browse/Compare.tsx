@@ -15,7 +15,7 @@ import { AddButton, Head, PerMl, Stock, kindName, send, sub } from '../parts.tsx
 const Meter = ({ n }: { n: number }) => <span aria-hidden className="mt-1 flex gap-1">{[1, 2, 3, 4, 5].map(i => <span key={i} className={cn('h-2 flex-1 rounded-full', i <= n ? 'bg-wine' : 'bg-line')} />)}</span>
 /** One row for each question, so the same answer sits at the same height for every scent. */
 export function Compare() {
-  const { scents, list, toggle, route, currency, to, say } = useShop(), asked = shared(route.query), sent = scents.filter(x => !isSet(x) && asked.includes(x.slug)), theirs = sent.length > 0, l = route.lang
+  const { scents, list, toggle, route, currency, to, say } = useShop(), asked = shared(route.query), sent = scents.filter(x => !isSet(x) && asked.includes(x.slug)), theirs = sent.length > 0, smelled = theirs && new URLSearchParams(route.query).get('at') === 'store', l = route.lang
   // A list that somebody sent is shown as it is. It joins the visitor's own only when they say so.
   const rows = theirs ? sent : scents.filter(x => list.includes(x.slug)), rest = theirs ? [] : scents.filter(x => !isSet(x) && !list.includes(x.slug)), fresh = sent.filter(x => !list.includes(x.slug)), gone = asked.length - sent.length
   const share = () => { const url = location.origin + to('compare', '', sharing(rows.map(x => x.slug))); return send({ title: rows.map(x => x.name).join(', '), url }, url, () => say(s('share_done')), () => say(s('share_fail'))) }
@@ -29,7 +29,7 @@ export function Compare() {
     [s('store'), x => <Stock item={x.items[0]!} />],
   ]
   const row = 'grid grid-cols-[repeat(var(--n),minmax(9.5rem,1fr))] gap-x-4 lg:grid-cols-[9rem_repeat(var(--n),minmax(12rem,22rem))] lg:gap-x-6', head = 'sticky left-0 col-span-full justify-self-start pt-3 text-sm text-soft lg:static lg:col-span-1 lg:py-3'
-  return <><Head title={s(theirs ? 'cmp_got' : 'cmp_t')} lead={theirs ? s('cmp_got_b') : rows.length < 2 ? s('cmp_empty') : undefined}>
+  return <><Head title={s(smelled ? 'cmp_store' : theirs ? 'cmp_got' : 'cmp_t')} lead={theirs ? s(smelled ? 'cmp_store_b' : 'cmp_got_b') : rows.length < 2 ? s('cmp_empty') : undefined}>
       {gone > 0 && <Notice>{theirs ? s('cmp_some', { n: gone }) : s('cmp_none')}</Notice>}
       {theirs ? <div className="flex flex-wrap items-center gap-2">{fresh.length > 0 && <Button onClick={keep}>{s('cmp_keep')}</Button>}{list.length > 0 && <Button asChild look="plain"><Link href={to('compare')}>{s('cmp_mine')}</Link></Button>}</div>
         : rows.length > 0 && <div className="flex flex-wrap items-center gap-2"><Button look="plain" onClick={share}>{s('cmp_share')}</Button>{rows.length < 4 && <Button asChild look="plain"><Link href={to('visit', '', sharing(rows.map(x => x.slug)))}>{s(rows.length > 1 ? 'vi_sm_these' : 'vi_sm_go')}</Link></Button>}</div>}</Head>
