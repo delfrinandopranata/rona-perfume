@@ -34,3 +34,9 @@ test('[R117] a sheet with its own column names is read, and a long one goes in p
   await p.getByRole('button', { name: 'Check 200 rows' }).click(); await p.getByRole('button', { name: 'Check 30 rows' }).click()
   await p.getByRole('heading', { name: 'Row by row' }).waitFor(); await p.getByText('OWN229').first().waitFor()
 })
+for (const [market, size, lang, said] of [['ID', undefined, 0, 'Belum bisa dijual karena belum ada aturan yang disetujui dan berlaku untuk kelas: candle'], ['MY', small, 2, 'Can’t be sold yet, because no approved rule is in force for tax class: candle']] as const) test(`[R117] ${market}: the first steps name a tax class that no rule covers, and lead finance to it`, async () => {
+  const b = await x.staff('buyer', market, '/staff'), p = await x.staff('finance', market, '/staff', size); await setLang(p, lang)
+  const made = await b.evaluate(async () => { const k = (await (await fetch('/api/v1/staff/catalogue')).json()).items.find((k: any) => k.code === 'S01'); return (await fetch('/api/v1/staff/do/sku.save', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1', 'idempotency-key': crypto.randomUUID() }, body: JSON.stringify({ scent: k.scent, code: 'CD-1', kind: 'bottle', volume_ul: 10000, edition: 'home', tax_class: 'candle' }) })).status }); assert.equal(made, 200)
+  await p.goto(x.base + '/staff/setup'); const step = p.getByRole('listitem').filter({ hasText: said }); await step.waitFor(); assert.deepEqual(await sound(p, 'a tax class without a rule'), []); await step.scrollIntoViewIfNeeded(); if (shots) await p.screenshot({ path: `${shots}/${market}-taxclass.png` })
+  await step.getByRole('link').click(); await p.waitForURL('**/staff/records/tax')
+})

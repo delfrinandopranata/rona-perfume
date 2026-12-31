@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { useLang } from '../lib/lang.ts'
 import { date, money, wall } from '../lib/format.ts'
+import { openOn } from '../lib/hours.ts'
+import { runs } from '../lib/open.ts'
 import { Link, go } from '../lib/router.tsx'
 import { Badge, Button, cn, Notice } from '../ui/index.tsx'
 import { useShop } from './context.tsx'
@@ -11,7 +13,7 @@ import { join, maxQty } from './lib/basket.ts'
 import { isSet, level, findItem, seasonsFor } from './lib/catalogue.ts'
 import { perMl, zone } from './lib/money.ts'
 import { strength } from './lib/search.ts'
-import type { Family, Item, Lang, Line, Scent } from './lib/types.ts'
+import type { Family, Item, Lang, Line, Scent, Store } from './lib/types.ts'
 
 // The liquid darkens from opening to dry-down. Every band also carries its name in text.
 export const liquid: Record<Family, [string, string, string]> = {
@@ -125,4 +127,10 @@ export function Copy({ text, label }: { text: string; label: string }) {
 export function Faults({ of, sent, className }: { of: [string, string][]; sent: number; className?: string }) {
   const box = useRef<HTMLDivElement>(null); useEffect(() => { if (sent) box.current?.focus() }, [sent])
   return sent > 0 && of.length > 0 && <div ref={box} tabIndex={-1} role="alert" className={cn('grid gap-1 rounded-md bg-bad-wash p-4 text-bad', className)}><b>{s('fix')}</b><ul className="list-disc pl-5">{of.map(([id, words]) => <li key={id}><a className="inline-block py-1 underline" href={`#${id}`} onClick={e => { e.preventDefault(); document.getElementById(id)?.focus() }}>{words}</a></li>)}</ul></div>
+}
+/** When one store is open: today first, then its week, then the days ahead that differ. */
+export function Opening({ at }: { at: Store }) {
+  const h = at.hours; if (!h) return null
+  const now = openOn(h, wall(Date.now(), at.tz).slice(0, 10)), row = (name: string, o: [string, string] | null) => <li key={name} className="flex flex-wrap justify-between gap-x-4"><span>{name}</span><span className="tabular-nums">{o ? `${o[0]}–${o[1]}` : s('oh_shut')}</span></li>
+  return <div className="grid gap-1"><b>{at.name}</b><p>{now ? s('oh_now', { a: now[0], b: now[1] }) : s('oh_not')}</p><ul className="grid gap-1 text-sm">{runs(h.week).map(r => row(r.days, r.open))}{h.days.map(d => row(date(d.day), d.open))}</ul></div>
 }
