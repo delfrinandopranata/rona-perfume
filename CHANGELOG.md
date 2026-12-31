@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-31
+
 ### Added
 
 - The store can answer a review. The answer stands under the review in the shop once a second person approves it, and goes when the customer changes or removes the review. Ratings by perfume counts the low ones that nobody answered.
