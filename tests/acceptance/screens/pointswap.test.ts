@@ -11,9 +11,9 @@ const post = async (p: any, path: string, input: Row): Promise<Row> => { const a
 const view = (p: any, path: string): Promise<Row> => p.evaluate(async (u: string) => (await fetch('/api/v1/staff/' + u)).json(), path)
 
 for (const [market, size, lang, words] of [
-  ['ID', undefined, 'id', { need: /^\d+ poin lagi untuk kredit/, swap: /^Tukar 50 poin jadi kredit/, yes: 'Ya, tukar poin', no: 'Simpan poin', done: 'Kreditmu sudah siap.' }],
-  ['MY', small, 'ms', { need: /^\d+ mata lagi untuk kredit/, swap: /^Tukar 50 mata kepada kredit/, yes: 'Ya, tukar mata', no: 'Simpan mata', done: 'Kredit anda sudah sedia.' }],
-  ['ID', small, 'en', { need: /^\d+ more points for a credit of/, swap: /^Turn 50 points into a credit of/, yes: 'Yes, turn them in', no: 'Keep my points', done: 'Your credit is ready.' }]
+  ['ID', undefined, 'id', { need: /^\d+ poin lagi untuk kredit/, swap: /^Tukar 50 poin jadi kredit/, yes: 'Ya, tukar poin', no: 'Simpan poin', done: 'Kreditmu sudah siap.', one: /^Untuk satu botol, sampai/, use: 'Pakai kredit' }],
+  ['MY', small, 'ms', { need: /^\d+ mata lagi untuk kredit/, swap: /^Tukar 50 mata kepada kredit/, yes: 'Ya, tukar mata', no: 'Simpan mata', done: 'Kredit anda sudah sedia.', one: /^Untuk satu botol, sehingga/, use: 'Guna kredit' }],
+  ['ID', small, 'en', { need: /^\d+ more points for a credit of/, swap: /^Turn 50 points into a credit of/, yes: 'Yes, turn them in', no: 'Keep my points', done: 'Your credit is ready.', one: /^For one bottle, until/, use: 'Use credit' }]
 ] as const) test(`[R097] ${market} ${lang}: points become a credit after one question`, async () => {
   const till = await x.staff('cashier', market), care = await x.staff('care', market), lanes = await view(till, 'till'), at = lanes.shift?.location ?? lanes.tills[0].location, shot = async (p: any, name: string) => { if (process.env.SHOTS) await p.screenshot({ path: `${process.env.SHOTS}${market}-${lang}-${name}.png`, fullPage: true }) }
   const shop: Row = await till.evaluate(async (m: string) => (await fetch('/api/v1/shop/catalogue?market=' + m)).json(), market), k = (shop.items as Row[]).find(k => k.own && k.kind === 'bottle' && k.stock.some((s: Row) => s.store === at && s.level === 'ready'))!, name = 'Sari ' + lang, secret = String(['id', 'ms', 'en'].indexOf(lang) + 2).repeat(40)
@@ -29,4 +29,9 @@ for (const [market, size, lang, words] of [
   await go.click(); await ask.getByRole('button', { name: words.yes }).click(); await p.locator('main code').first().waitFor(); assert.equal(lost, true); assert.equal(await has(), had - 50); await p.unroute(/shop\/profile/)
   if (had < 100) { await post(till, 'staff/do/pos.sale', { shift: open, lines, expect: price, customer: id, tenders: [{ kind: 'cash', amount: price }] }); await page() }
   const now = await has(); await go.click(); await ask.getByRole('button', { name: words.yes }).click(); await p.getByText(words.done).waitFor(); assert.equal(await has(), now - 50); assert.equal(await p.locator('main code').count(), 2); assert.deepEqual(await sound(p, 'the new credit'), []); await shot(p, 'swap-done')
+  // Checkout offers it with one tap, and once no order is open the front page tells about it.
+  const quoted = () => p.waitForResponse((r: any) => r.url().includes('/shop/quote') && r.ok()).then((r: any) => r.json()) as Promise<Row>, first = `${x.base}/${market.toLowerCase()}/${lang}`
+  await p.evaluate(([sku, market, at]: any) => { localStorage.setItem('rona.bag.v1', JSON.stringify({ ID: [], MY: [], [market]: [{ sku, qty: 1 }] })); localStorage.setItem('rona.store.v1', JSON.stringify({ [market]: at })) }, [k.id, market, at]); const full = quoted(); await p.goto(first + '/checkout'); const before = (await full).total
+  await p.getByText(words.one).waitFor(); assert.deepEqual(await sound(p, 'checkout with a credit'), []); await shot(p, 'swap-offer'); const less = quoted(); await p.getByRole('button', { name: words.use }).click(); assert.equal((await less).total, before - (market === 'ID' ? 25000 : 1000)); assert.equal(await p.getByText(words.one).count(), 0)
+  await post(p, 'shop/cancel', { secret }); await p.goto(first); await p.getByText(new RegExp(words.one.source.slice(1))).first().waitFor(); assert.deepEqual(await sound(p, 'the front page with a credit'), []); await shot(p, 'swap-home')
 })
