@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
 - Staff: when a scent is sold out, or a guest wants something like it, "Similar scents" shows the closest ones in stock in the store, how they differ and whether a tester is open. The till leads there when there is not enough of a product.
 - People say which guides they know. A changed guide asks them again, and whoever leads sees who can do the job and who can't yet.
 - Finance and owners set a monthly budget for each running cost, such as rent, salaries or marketing, and see what is spent, what is left and what is over, for the month and the year so far.

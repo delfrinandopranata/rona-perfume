@@ -19,6 +19,7 @@ import { monday, works } from './commands/roster.ts'
 import { DAYS_BACK, aheadOf, daypage } from './daypage.ts'
 import { hourly } from './hourly.ts'
 import { monthHours } from './month-hours.ts'
+import { skills } from './skills.ts'
 import { storesNow } from './stores-now.ts'
 import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
@@ -132,6 +133,11 @@ export const storeViews: Record<string, View> = {
     const known = await c.db.one('SELECT rev,at FROM guide_known WHERE guide=? AND staff=?', g.id, c.actor.staff)
     const people = of && !of.length ? [] : await c.db.all(`SELECT x.name,CASE WHEN k.rev=?3 THEN 'now' WHEN k.rev IS NOT NULL THEN 'old' ELSE 'no' END known FROM staff x LEFT JOIN guide_known k ON k.guide=?2 AND k.staff=x.id WHERE x.entity=?1 AND x.state='active' AND x.id<>?4 AND EXISTS(SELECT 1 FROM staff_grant r WHERE r.staff=x.id AND (?5 IS NULL OR r.location IN (SELECT value FROM json_each(?5)) OR r.location='*' AND r.role IN ('cashier','adviser','warehouse'))) ORDER BY x.name,x.id LIMIT 500`, c.entity, g.id, g.rev, c.actor.staff, of && JSON.stringify(of))
     return { ...g, mine, known: known && { now: known.rev === g.rev, at: known.at }, people }
+  } },
+  /** What the people of one store can do, guide by guide, for whoever leads it. */
+  skills: { roles: leads, async run(c, p) {
+    const at = within(c, leads, 'id'), places = await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    return on ? { at: on.id, places, ...await skills(c, on.id) } : { places: [], guides: [], people: [] }
   } },
   /** The checklist of one store for today, and for those who lead it what was left on the days before. Without a place it is the first one the person works in. */
   chores: { roles: crew, async run(c, p) {

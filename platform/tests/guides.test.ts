@@ -51,3 +51,14 @@ test('people say which guides they know, a change asks them again, and a lead se
   await t.db.batch([t.db.q("UPDATE staff SET state='suspended' WHERE entity=? AND handle='id.helper'", w.entity)]); assert.equal(state(await see('owner', all), helper), undefined)
   await t.do('ID', 'owner', 'guide.drop', { id: all }); assert.equal(await t.db.one('SELECT 1 FROM guide_known WHERE guide=?', all), null); assert(await t.db.one('SELECT 1 FROM guide_known WHERE guide=?', here))
 })
+test('a lead sees what the people of the store can do and what depends on one person', async () => {
+  const w = t.w.ID, see = async (who = 'manager', at?: string) => t.view('ID', who, 'skills', at ? { at } : {}), id = async (who: string) => (await t.db.one('SELECT id FROM staff WHERE entity=? AND handle=?', w.entity, 'id.' + who))!.id as string, know = (who: string, guide: string, rev = 1) => t.do('ID', who, 'guide.know', { id: guide, rev })
+  await t.db.batch([t.db.q('DELETE FROM guide'), t.db.q('DELETE FROM guide_known')]); assert.deepEqual((await see()).guides, [])
+  const add = async (title: string, location?: string) => (await t.do('ID', 'owner', 'guide.add', { title, steps: 'x', ...(location ? { location } : {}) })).id as string, all = await add('All'), here = await add('Here', w.store), away = await add('Away', w.second); await t.do('MY', 'owner', 'guide.add', { title: 'Other', steps: 'x' })
+  const cashier = await id('cashier'), adviser = await id('adviser'), person = (x: Row, who: string) => (x.people as Row[]).find(p => p.id === who), guide = (x: Row, of: string) => (x.guides as Row[]).find(g => g.id === of)!
+  await know('cashier', all); await know('adviser', all); await know('cashier', here); await know('finance', all); let x = await see()
+  assert.deepEqual((x.guides as Row[]).map(g => g.id), [all, here]); assert.deepEqual([guide(x, all).n, guide(x, all).only], [2, null], 'finance works in no store'); assert.equal(guide(x, here).n, 1); assert.equal(guide(x, here).only, person(x, cashier)!.name); assert.deepEqual([person(x, cashier)!.now, person(x, cashier)!.no], [[all, here], []]); assert.deepEqual([person(x, adviser)!.now, person(x, adviser)!.no], [[all], [here]]); assert.equal(person(x, await id('finance')), undefined)
+  await t.do('ID', 'owner', 'guide.edit', { id: all, rev: 1, title: 'All', steps: 'y' }); await know('adviser', all, 2); x = await see(); assert.deepEqual([person(x, cashier)!.old, person(x, cashier)!.now], [[all], [here]]); assert.deepEqual([guide(x, all).n, guide(x, all).only], [1, person(x, adviser)!.name])
+  x = await see('owner', w.second); assert.deepEqual((x.guides as Row[]).map(g => g.id), [all, away]); assert.equal(person(x, cashier), undefined); assert.equal(guide(x, away).n, 0)
+  await refuses(see('manager', w.second), 'LOCATION'); await refuses(see('owner', t.w.MY.store), 'LOCATION'); await refuses(see('cashier'), 'FORBIDDEN'); await refuses(see('finance'), 'FORBIDDEN')
+})
