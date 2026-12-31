@@ -8,6 +8,7 @@ import { RELEASED, choosePrice, freeUnits, pricesFor, stages } from './policy.ts
 import { earned, sold } from './channel-views.ts'
 import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
+import { aside, readers } from './aside.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads } from './commands/chores.ts'
 import { KEEP as FIXED } from './commands/faults.ts'
@@ -29,7 +30,7 @@ const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...r
 const chain: Role[] = ['owner', 'safety', 'studio']
 /** Where a batch may be followed: everywhere for those roles, else the person's own stores. For movements (m) and orders (o). */
 export const whereabouts = (c: Ctx) => ['m.from_loc', 'm.to_loc', 'o.location'].map(col => c.has(...chain) ? { sql: '(1=1 OR ?=0)', arg: '' } : within(c, ['manager', 'warehouse'], col))
-const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], shelfRoles: Role[] = ['manager', 'cashier', 'adviser', 'marketing', 'owner'], planners: Role[] = ['manager', 'marketing', 'owner', 'finance', 'buyer', 'channels'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], lossRoles: Role[] = ['buyer', 'manager', 'owner', 'warehouse', 'finance'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
+const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], shelfRoles: Role[] = ['manager', 'cashier', 'adviser', 'marketing', 'owner'], planners: Role[] = ['manager', 'marketing', 'owner', 'finance', 'buyer', 'channels'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], lossRoles: Role[] = readers, buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
 /** What came for an order, and what went back to the supplier, at what each lot cost. Consigned goods are paid by settlement instead. */
 export const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
@@ -82,6 +83,8 @@ export const storeViews: Record<string, View> = {
       return { currency: c.actor.currency, units: items.reduce((a, r) => a + r.left, 0), ...(cost ? { value: items.reduce((a, r) => a + r.value, 0) } : {}), over: Math.max(0, items.length - 300), items: items.slice(0, 300) }
     }
   },
+  /** Units on hold, by what they wait for. */
+  aside: { roles: readers, run: c => aside(c, within(c, readers, 's.location'), c.has(...costRoles)) },
   /** Units that left stock without a sale in the last 30, 60 or 90 days, with the cause, and units that are missing now. Longer ago is not offered, because old movements can lie in the archive. A receipt that was typed wrong is no loss. */
   losses: {
     roles: lossRoles, async run(c, p) {

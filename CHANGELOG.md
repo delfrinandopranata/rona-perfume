@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The number of units on hold opens a list: every unit that is here but not for sale, what it waits for, what to do with it and since when.
 - People say when they start and stop work, next to the work plan. A manager sees the hours of each person beside the planned ones, writes down what was forgotten and can download the week. A correction shows who made it and keeps the times before it. The start page tells a manager about work that nobody stopped.
 - Partners has a sales report for each partner brand, to print or send to its owner: units sold by month and store, brought back and in stock, without costs or prices.
 - A customer with a paid order to collect can say which day they will come, from the days on which the store is open. The store reads the day on the order and in its list of orders, and sees who did not come.
