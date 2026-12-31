@@ -8,7 +8,7 @@ import { fillable, receives } from '../today.ts'
 import { creditCode, memberOf, move, post } from '../books.ts'
 import { released } from '../policy.ts'
 import { openIssue } from './shared.ts'
-import { claimProblem } from '../kinds.ts'
+import { claimProblem, replyId } from '../kinds.ts'
 import { wordless } from '../retention.ts'
 import { homeOf, lotOf, unerased } from './supply.ts'
 
@@ -76,6 +76,9 @@ define({
       // Nobody can use these points any more, so they stop counting as owed.
       c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,customer,-sum(delta),'expired','erase:'||customer,CAST(? AS INTEGER) FROM points WHERE entity=? AND customer IN ${group} GROUP BY entity,customer HAVING sum(delta)<>0`, c.now, c.entity, ids)
       const mine = `SELECT d.id FROM doc d WHERE d.entity=? AND d.kind='review' AND json_extract(d.data,'$.order') IN (SELECT id FROM orders WHERE customer IN ${group})`
+      // The answer to a review can repeat its words, so it goes too.
+      const told = `SELECT 'ra_'||id FROM (${mine})`
+      c.add(`UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id IN (${told})`, c.entity, ids).add(`UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id IN (${told})`, c.now, c.entity, ids)
       c.add(`UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id IN (${mine})`, c.entity, ids).add(`UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id IN (${mine})`, c.now, c.entity, ids)
       // What was written in a care request or on a personal label can name the person, so the words go and the record stays.
       // The number goes up, so a form that was open meanwhile can't put the words back.
@@ -96,6 +99,19 @@ define({
       const to = i.close ? 'closed' : d.state === 'open' ? 'working' : d.state, body = JSON.stringify({ ...j, answer: i.answer })
       c.add('UPDATE doc SET rev=rev+1,state=?,data=?,updated=? WHERE id=?', to, body, c.now, d.id).add('INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,?,?,?,?,?)', d.id, d.rev + 1, to, body, c.actor.person, 'answered', c.now)
       return { id: d.id, rev: d.rev + 1, state: to }
+    }
+  },
+  // Every visitor of the shop can read it, so it waits for a second person, also when only a word changed.
+  'review.answer': {
+    roles: ['care', 'marketing', 'manager'], input: { id, rev: int(), answer: s(600) },
+    async run(c, i) {
+      const d = await c.db.must('DOC', "SELECT rev,state,subject FROM doc WHERE id=? AND entity=? AND kind='review'", i.id, c.entity); need(d.rev === i.rev, 'STALE'); need(d.state === 'approved', 'NOT_SHOWN'); need(!claimProblem(i.answer), 'CLAIM_REFUSED')
+      c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='approved')", i.id, d.rev)
+      const a = replyId(i.id), was = await c.db.one('SELECT rev,state FROM doc WHERE id=?', a), rev = (was?.rev ?? 0) + 1, body = JSON.stringify({ review: i.id, text: i.answer }); c.object = a; c.revision = rev
+      if (was) c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', a, was.rev, was.state).add("UPDATE doc SET rev=?,state='review',live_rev=NULL,data=?,editor=?,reviewer=NULL,updated=? WHERE id=?", rev, body, c.actor.person, c.now, a)
+      else c.add("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'reply',?,'review',1,NULL,?,NULL,?,NULL,?)", a, c.entity, d.subject, body, c.actor.person, c.now)
+      c.add("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,'review',?,?,?,?)", a, rev, body, c.actor.person, was ? 'edited' : 'created', c.now)
+      return { id: a, rev, state: 'review' }
     }
   },
   // Whoever judges a reaction needs what happened and the lot, not who it happened to, so neither the name nor the request itself goes along.
