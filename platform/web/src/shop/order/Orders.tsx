@@ -15,7 +15,7 @@ import { near } from '../lib/near.ts'
 import { zone } from '../lib/money.ts'
 import { remindOn, reminder } from '../lib/calendar.ts'
 import { usable } from '../lib/credit.ts'
-import { statusOf } from '../lib/status.ts'
+import { paidBack, reviewsAnswered, statusOf } from '../lib/status.ts'
 import type { Credit, Order, Scent } from '../lib/types.ts'
 import { ReturnForm } from './ReturnForm.tsx'
 import { AddressForm } from './Address.tsx'
@@ -57,6 +57,7 @@ function Detail({ secret }: { secret: string }) {
   const ended = useRef(false); useEffect(() => { if (!ended.current || o?.state !== 'cancelled') return; ended.current = false; scrollTo(0, 0); document.getElementById('main')?.focus({ preventScroll: true }) }, [o?.state])
   // An answer to a return request is read here. Any other answer stands on the membership page.
   const read = o?.asks.some(a => a.answer && a.at === o.answered) ? o.answered : null; useEffect(() => addTold(localStorage, read), [read])
+  const shown = o ? [...paidBack(o).map(r => r.at), ...reviewsAnswered(o)] : []; useEffect(() => { for (const at of shown) addTold(localStorage, at) }, [shown.join()])
   const remembered = loadKeys({ getItem: () => null, setItem() {}, removeItem() {} }, localStorage).some(k => k.key === secret)
   if (!o) return <><Head title={s('or_t')} />{got.error ? <Notice tone="bad" action={<Button look="plain" size="sm" className="min-h-11" onClick={got.reload}>{s('retry')}</Button>}>{explain(got.error)}</Notice> : <Wait />}</>
   const tz = zone[o.market], cancel = async () => { setBusy(true); setError(null); try { await shop.post('cancel', { secret }); ended.current = true; got.reload() } catch (e) { setError(asError(e)) } finally { setBusy(false); setAsk(false) } }

@@ -233,6 +233,7 @@ export const copy = {
   vi_need_slot: ['Pilih salah satu waktu.', 'Pilih salah satu masa.', 'Choose one of the times.'], vi_need_name: ['Tulis namamu.', 'Tulis nama anda.', 'Enter your name.'],
   // Return request
   rt_t: ['Pengembalian', 'Pemulangan', 'Returns'], rt_open: ['Ajukan pengembalian', 'Minta pemulangan', 'Ask for a return'],
+  bk_new: ['{x} sudah dikembalikan', '{x} telah dibayar balik', '{x} was paid back'], rv_new: ['Rona menjawab ulasanmu', 'Rona menjawab ulasan anda', 'Rona answered your review'],
   bk_t: ['Pengembalian dan uang kembali', 'Pemulangan dan bayaran balik', 'Returns and refunds'], bk_money: ['Uang kembali', 'Bayaran balik', 'Refund'], bk_waiting: ['Menunggu barangnya', 'Menunggu barangnya', 'Waiting for the goods'], bk_received: ['Sudah diterima toko', 'Telah diterima kedai', 'The store has it'],
   bk_lost: ['Hilang di jalan', 'Hilang dalam perjalanan', 'Lost on the way'], bk_refused: ['Tidak diterima', 'Tidak diterima', 'Not accepted'], bk_by: ['Kembalikan paling lambat {x}.', 'Pulangkan selewat-lewatnya {x}.', 'Return it by {x}.'],
   bk_coming: ['{x} sedang dikembalikan kepadamu.', '{x} sedang dibayar balik kepada anda.', '{x} is on its way back to you.'], bk_paid: ['{x} dikembalikan pada {y}, lewat cara bayar yang kamu pakai.', '{x} dibayar balik pada {y}, melalui cara bayaran yang anda gunakan.', '{x} was paid back on {y}, the way you paid.'],
