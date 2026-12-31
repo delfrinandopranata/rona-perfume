@@ -170,7 +170,7 @@ export async function submit(env: Env, raw: any, ip: string, now: number): Promi
 /** Each return with the money that went back for it, and money that went back without one, as after a cancelled order. */
 function moneyBack(back: Row[], money: Row[]) {
   const paid = (rma: string | null) => money.filter(m => rma ? m.rma === rma : !back.some(r => r.id === m.rma)).map(m => ({ amount: m.amount as number, day: m.state === 'confirmed' ? m.day as string : null, at: m.at as number }))
-  return { returns: back.map(r => ({ name: JSON.parse(r.snapshot).name as string, ml: r.volume_ul / 1000, qty: r.qty as number, state: r.state === 'requested' ? 'waiting' : r.state === 'refused' ? 'refused' : r.disposition === 'lost' ? 'lost' : 'received', due: r.state === 'requested' ? r.due as number : null, refunds: paid(r.id) })), refunds: paid(null) }
+  return { returns: back.map(r => ({ name: JSON.parse(r.snapshot).name as string, ml: r.volume_ul / 1000, qty: r.qty as number, state: r.state === 'requested' ? 'waiting' : r.state === 'refused' ? 'refused' : r.disposition === 'lost' ? 'lost' : 'received', due: r.state === 'requested' ? r.due as number : null, ...(r.swap ? { swap: r.swap as string } : {}), refunds: paid(r.id) })), refunds: paid(null) }
 }
 /** The approved answer of the store to review `d`. */
 const answer = "(SELECT json_extract(a.data,'$.text') FROM doc a WHERE a.id='ra_'||d.id AND a.entity=d.entity AND a.state='approved') answer"
@@ -183,8 +183,8 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
   const g = JSON.parse(o.gift ?? '{}')
   const [lines, credits, parcels, pays, back, money] = await Promise.all([db.all(`SELECT l.sku,l.qty,l.cancelled,l.fulfilled,l.returned,l.net,l.unit,l.snapshot,k.volume_ul,c.slug,c.id scent,${received} received FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? ORDER BY l.id`, o.id), db.all("SELECT * FROM benefit WHERE source_order=?", o.id), db.all('SELECT state,tracking FROM parcel WHERE order_id=?', o.id), db.all('SELECT kind,label,reference FROM merchant WHERE entity=? AND state=\'active\' AND kind<>\'cash\'', o.entity),
     // What staff wrote about a return stays with them. A refund that failed is tried again, so it is not shown.
-    db.all('SELECT r.id,r.line,r.qty,r.state,r.disposition,r.due,l.snapshot,k.volume_ul FROM order_line l JOIN rma r ON r.line=l.id JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY r.at,r.id', o.id), db.all("SELECT rma,amount,state,day,at FROM refund WHERE order_id=? AND state<>'failed' ORDER BY at,id", o.id)])
-  const asks = (await db.all(`SELECT state,updated at,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map(x => ({ state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note), answer: x.answer }))
+    db.all(`SELECT r.id,r.line,r.qty,r.state,r.disposition,r.due,(SELECT x.number FROM orders x INDEXED BY orders_exchange WHERE x.exchange_of=r.id AND x.entity=r.entity AND x.state<>'cancelled') swap,l.snapshot,k.volume_ul FROM order_line l JOIN rma r ON r.line=l.id JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY r.at,r.id`, o.id), db.all("SELECT rma,amount,state,day,at FROM refund WHERE order_id=? AND state<>'failed' ORDER BY at,id", o.id)])
+  const asks = (await db.all(`SELECT state,updated at,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map(x => ({ state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note), answer: x.answer, ...wanted(x.note) }))
   const mine = await db.all(`SELECT d.subject,d.state,d.data,${answer},(SELECT updated FROM doc WHERE id='ra_'||d.id) told FROM doc d WHERE d.entity=? AND d.kind='review' AND d.id IN (SELECT value FROM json_each(?))`, o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))
   const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text, ...(x.state === 'approved' && x.answer ? { answer: x.answer, answered: x.told } : {}) } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
   return { sets: ((g.sets ?? []) as string[][]).map(x => x.map(called)), gift: g.message || g.recipient || g.wrap ? { recipient: g.recipient ?? '', wrap: !!g.wrap } : null,
@@ -256,6 +256,8 @@ export async function unask(env: Env, raw: any, ip: string, now: number) {
 /** When the store last answered this customer, so that the shop can say so once. The words stay on the page that shows them. */
 const answeredAt = async (db: Db, entity: string, customer: string | null): Promise<number | null> => customer ? (await db.one("SELECT max(r.at) at FROM doc d JOIN doc_rev r ON r.id=d.id AND r.note='answered' WHERE d.entity=? AND d.kind='care' AND json_extract(d.data,'$.customer')=? AND json_extract(d.data,'$.answer')<>''", entity, customer))?.at ?? null : null
 /** A buyer asks to send something back. It reaches the care inbox of the store that sold it. A person decides; no goods or money move here. */
+/** What the customer would like for the goods stands in braces, ahead of their own words: the money, another product, or the name of one. */
+const wanted = (note: string) => { const m = /ml\. (?:sealed|opened)\. \w+\. \{wants: ([^}]+)\}/.exec(note); return m ? { want: m[1]! } : {} }
 /** A skin reaction stays with the store, also when the customer keeps the bottle. */
 const reacted = (note: string) => /ml\. (sealed|opened)\. reaction(\.|$)/.test(note)
 /** The customer keeps the goods after all. Only while nobody at the store has started on the request. */
@@ -267,10 +269,11 @@ export async function unaskReturn(env: Env, raw: any, ip: string, now: number) {
   return { state: 'closed' }
 }
 export async function askReturn(env: Env, raw: any, ip: string, now: number) {
-  const i = obj({ secret: s(100, 40), line: int(0, 499), qty: int(1, 500), reason: oneOf('damaged', 'wrong', 'reaction', 'mind', 'other'), seal: oneOf('sealed', 'opened'), note: opt(s(500), '') })(raw, ''), db = new Db(env.DB); await throttle(db, 'return:' + await mac(env, 'ip', ip), 20, 600000, now)
+  const i = obj({ secret: s(100, 40), line: int(0, 499), qty: int(1, 500), reason: oneOf('damaged', 'wrong', 'reaction', 'mind', 'other'), seal: oneOf('sealed', 'opened'), want: opt(oneOf('money', 'other'), ''), other: opt(id, ''), note: opt(s(500), '') })(raw, ''), db = new Db(env.DB); await throttle(db, 'return:' + await mac(env, 'ip', ip), 20, 600000, now)
   const o = await db.must('ORDER', 'SELECT o.id,o.entity,o.customer,o.location,e.market FROM orders o JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret)), l = (await db.all(`SELECT l.fulfilled-l.returned kept,l.snapshot,k.volume_ul,${received} received FROM order_line l JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY l.id`, o.id))[i.line]
-  need(l?.received && i.qty <= l.kept, 'RETURN_NONE')
-  const note = [`${i.qty} × ${JSON.parse(l.snapshot).name}, ${l.volume_ul / 1000} ml`, i.seal, i.reason, i.note].filter(Boolean).join('. '), due = dayIn(o.market, now + (i.reason === 'reaction' ? 0 : 2) * DAY)
+  need(l?.received && i.qty <= l.kept, 'RETURN_NONE'); need(!i.other || i.want === 'other', 'INPUT', 400)
+  const to = i.other ? await db.must('RETURN_WANT', "SELECT c.name,k.volume_ul FROM sku k JOIN scent c ON c.id=k.scent WHERE k.id=? AND k.entity=? AND k.state='active' AND c.state='published'", i.other, o.entity) : null, want = to ? `${String(to.name).replace(/[{}]/g, '')}, ${to.volume_ul / 1000} ml` : i.want
+  const note = [`${i.qty} × ${JSON.parse(l.snapshot).name}, ${l.volume_ul / 1000} ml`, i.seal, i.reason, want && `{wants: ${want}}`, i.note].filter(Boolean).join('. '), due = dayIn(o.market, now + (i.reason === 'reaction' ? 0 : 2) * DAY)
   await db.batch([db.guard('RETURN_ASKED', `NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND state<>'closed' AND ${asked})`, o.entity, o.id),
     ...askCare(db, o.entity, { topic: 'Customer: return', ...(o.customer ? { customer: o.customer } : {}), order: o.id, location: o.location, note, due }, now)])
   return { state: 'open' }

@@ -79,6 +79,10 @@ for (const m of ['ID', 'MY'] as const) test(`R089 ${m}: a return request is take
   // The buyer may ask again, and the store has it once someone has started.
   t.now += 1000; await ask(); const d = (await t.db.one("SELECT * FROM doc WHERE kind='care' AND state='open'"))!; await t.do(m, 'care', 'doc.save', { id: d.id, rev: 1, kind: 'care', subject: '', data: { ...JSON.parse(d.data), owner: t.w[m].who.care.staff } }); const rev = (await t.db.one('SELECT rev FROM doc WHERE id=?', d.id))!.rev
   await t.do(m, 'care', 'doc.move', { id: d.id, rev, to: 'working', reason: 'Called' }); assert.equal((await see(w.secret)).asks[0].back, false); await refuses(undo(), 'RETURN_STARTED'); await t.do(m, 'care', 'doc.move', { id: d.id, rev, to: 'closed', reason: 'Done' })
+  // What the buyer would like instead stands ahead of their own words, and only a product on sale here can be named.
+  t.now += 1000; const other = m === 'ID' ? 'MY' : 'ID', wish = (x: Row) => pub.askReturn(t.env, { secret: w.secret, line: 0, qty: 1, reason: 'mind', seal: 'sealed', note: 'Too sharp', ...x }, '1.1.1.1', t.now), want = async () => (await see(w.secret)).asks[0].want
+  await refuses(wish({ want: 'other', other: t.w[other].sku.S02 }), 'RETURN_WANT'); await refuses(wish({ want: 'money', other: t.w[m].sku.S02 }), 'INPUT'); await refuses(wish({ want: 'gold' }), 'INPUT'); assert.equal(await want(), undefined)
+  for (const [x, is] of [[{ want: 'money' }, /^money$/], [{ want: 'other' }, /^other$/], [{ want: 'other', other: t.w[m].sku.S02 }, /^.+, \d+ ml$/]] as [Row, RegExp][]) { await wish(x); assert.match(await want(), is); assert.match((await t.db.one("SELECT data FROM doc WHERE kind='care' AND state='open'"))!.data, /mind\. \{wants: [^}]+\}\. Too sharp/); await undo(); t.now += 1000 }
   // A skin reaction is never taken back in the shop.
   t.now += 1000; await ask('reaction'); assert.equal((await see(w.secret)).asks[0].back, false); await refuses(undo(), 'RETURN_STARTED')
 })
