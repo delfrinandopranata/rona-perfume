@@ -48,4 +48,18 @@ export const words: Pack = {
   'tr.over': ['Pelanggan membayar {over} lebih banyak daripada barang yang diambil.', 'Pelanggan membayar {over} lebih daripada barang yang diambil.', 'The customer paid {over} more than the goods they took.'],
   'tr.account.stopped': ['Izin akun ini sudah berakhir. Paket yang sudah disiapkan tetap boleh dikirim, tetapi paket baru ditolak.', 'Kebenaran akaun ini sudah tamat. Bungkusan yang sudah ditempah masih boleh dihantar, tetapi bungkusan baharu ditolak.', 'This account’s approval has ended. Parcels already reserved can still go out, but new ones are refused.'],
   'tr.terms': ['Ketentuan', 'Terma', 'Terms'],
+  'ql.title': ['Sisa dari penawaran ini', 'Baki daripada sebut harga ini', 'What this quote leaves'],
+  'ql.what': ['Setelah pajak dan biaya barang, dengan harga untuk semua unit yang ditawarkan. Ongkos kirim dan pengemasan belum dihitung.', 'Selepas cukai dan kos barang, dengan harga untuk semua unit yang disebut. Kos penghantaran dan pembungkusan belum dikira.', 'After tax and the cost of the goods, at the price for all quoted units. Shipping and packing are not counted yet.'],
+  'ql.samples': ['Sampel gratis, sampai {n} unit, juga belum dihitung.', 'Sampel percuma, sehingga {n} unit, juga belum dikira.', 'Free samples, up to {n} units, are not counted either.'],
+  'ql.loses': ['Baris yang tidak menyisakan apa-apa: {n} dari {of}', 'Baris yang tidak meninggalkan apa-apa: {n} daripada {of}', 'Lines that leave nothing: {n} of {of}'],
+  'ql.fine': ['Setiap baris masih menyisakan uang.', 'Setiap baris masih meninggalkan baki.', 'Every line still leaves something.'],
+  'ql.open': ['Baris yang belum bisa dihitung dan tidak masuk jumlah: {n}', 'Baris yang belum boleh dikira dan tidak termasuk dalam jumlah: {n}', 'Lines that can’t be worked out yet and are not in the sum: {n}'],
+  'ql.left': ['Sisa', 'Baki', 'Left'],
+  'ql.unit': ['Sisa per unit', 'Baki seunit', 'Left per unit'],
+  'ql.share': ['Bagian dari penjualan', 'Bahagian daripada jualan', 'Share of sales'],
+  'ql.net': ['Penjualan tanpa pajak', 'Jualan tanpa cukai', 'Sales without tax'],
+  'ql.each': ['{n} × {price}', '{n} × {price}', '{n} × {price}'],
+  'ql.shop': ['Harga di toko', 'Harga di kedai', 'Price in the store'],
+  'ql.off': ['Lebih murah dari toko', 'Lebih murah daripada kedai', 'Below the store price'],
+  'ql.none': ['Tidak', 'Tidak', 'No']
 }
