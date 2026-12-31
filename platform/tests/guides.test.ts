@@ -1,0 +1,30 @@
+// How the team does a job, step by step.
+import { after, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { open, refuses } from './rig.ts'
+import { staff } from '../tools/seed.ts'
+import type { Rig } from './rig.ts'
+import type { Row } from '../server/core.ts'
+
+let t: Rig
+before(async () => { t = await open() }); after(async () => { await t.close() })
+const titles = async (m: 'ID' | 'MY', who: string, q = '') => ((await t.view(m, who, 'guides', { q })).items as Row[]).map(g => g.title)
+for (const m of ['ID', 'MY'] as const) test(`${m}: a lead writes how a job is done and the people there read it`, async () => {
+  const w = t.w[m], o = m === 'ID' ? 'MY' : 'ID', add = (title: string, steps: string, who = 'owner', location?: string) => t.do(m, who, 'guide.add', { title, steps, ...(location ? { location } : {}) })
+  const wrap = await add('Wrap a gift', '  Fold the paper \n\n\nTie the RIBBON\n'), close = await add('close the store', 'Lock', 'manager', w.store)
+  assert.deepEqual(await titles(m, 'cashier'), ['close the store', 'Wrap a gift']); assert.deepEqual(await titles(m, 'finance'), await titles(m, 'owner')); assert.deepEqual(await titles(m, 'cashier', 'ribbon fold'), ['Wrap a gift']); assert.deepEqual(await titles(m, 'cashier', 'ribbon lock'), [])
+  let g = await t.view(m, 'cashier', 'guide', { id: wrap.id }); assert.deepEqual([g.steps, g.store, g.mine, g.rev], ['Fold the paper\nTie the RIBBON', null, false, 1]); assert.equal((await t.view(m, 'owner', 'guides')).items.find((x: Row) => x.id === wrap.id).n, 2)
+  // Two people who had the same version open: the second one hears about it and nothing is lost.
+  const edit = (rev: number, steps: string, who = 'owner', id = wrap.id) => t.do(m, who, 'guide.edit', { id, rev, title: 'Wrap a gift', steps }); await edit(1, 'Fold'); await refuses(edit(1, 'Other'), 'GUIDE_CHANGED'); g = await t.view(m, 'owner', 'guide', { id: wrap.id }); assert.deepEqual([g.steps, g.rev, g.mine], ['Fold', 2, true]); await edit(2, 'Fold twice')
+  for (const bad of [' ', '\n \n', 'x'.repeat(3001)]) await refuses(add('x', bad), 'INPUT'); await refuses(add('x', 'x', 'cashier', w.store), 'FORBIDDEN'); await refuses(add('x', 'x', 'owner', t.w[o].store), 'LOCATION')
+  await refuses(t.view(o, 'owner', 'guide', { id: wrap.id }), 'GUIDE_GONE'); await refuses(t.do(o, 'owner', 'guide.drop', { id: wrap.id }), 'GUIDE_GONE')
+  await t.do(m, 'manager', 'guide.drop', { id: close.id }); await refuses(t.do(m, 'manager', 'guide.drop', { id: close.id }), 'GUIDE_GONE'); await refuses(t.view(m, 'owner', 'guide', { id: close.id }), 'GUIDE_GONE'); assert.deepEqual(await titles(m, 'owner'), ['Wrap a gift'])
+  for (let n = 1; n < 100; n++) await add('Many ' + n, 'x'); await refuses(add('One more', 'x'), 'GUIDE_MANY'); await add('In the store', 'x', 'owner', w.store)
+})
+test('a lead of one store writes for that store only, and others do not see it', async () => {
+  const w = t.w.ID; w.who.far = await staff(t.env, w.entity, 'id.far', [['manager', w.second!]], t.now); w.who.helper = await staff(t.env, w.entity, 'id.helper', [['cashier', w.second!]], t.now)
+  const all = (await t.view('ID', 'owner', 'guides', { q: 'wrap' })).items[0].id, here = await t.do('ID', 'far', 'guide.add', { location: w.second, title: 'Only here', steps: 'x' }), home = (await t.view('ID', 'owner', 'guides', { q: 'in the store' })).items[0].id
+  const x = await t.view('ID', 'far', 'guides'); assert.equal(x.everyone, false); assert.deepEqual(x.places.map((l: Row) => l.id), [w.second]); assert((await titles('ID', 'helper')).includes('Only here')); assert.equal((await titles('ID', 'cashier')).includes('Only here'), false)
+  await refuses(t.do('ID', 'far', 'guide.add', { title: 'x', steps: 'x' }), 'LOCATION'); await refuses(t.do('ID', 'far', 'guide.add', { location: w.store, title: 'x', steps: 'x' }), 'LOCATION'); assert.equal((await t.view('ID', 'far', 'guide', { id: all })).mine, false); assert.equal((await t.view('ID', 'far', 'guide', { id: here.id })).mine, true)
+  await refuses(t.do('ID', 'far', 'guide.drop', { id: all }), 'LOCATION'); await refuses(t.do('ID', 'far', 'guide.edit', { id: home, rev: 1, title: 'x', steps: 'x' }), 'LOCATION'); await refuses(t.view('ID', 'far', 'guide', { id: home }), 'LOCATION'); await refuses(t.view('ID', 'cashier', 'guide', { id: here.id }), 'LOCATION')
+})

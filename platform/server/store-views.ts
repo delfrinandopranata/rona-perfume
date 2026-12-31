@@ -115,6 +115,18 @@ export const storeViews: Record<string, View> = {
     const asked = items.filter(n => n.confirm && n.mine).map(n => n.id), of = asked.length ? await c.db.all(`SELECT n.id note,x.name,EXISTS(SELECT 1 FROM note_seen k WHERE k.note=n.id AND k.staff=x.id) seen FROM team_note n CROSS JOIN staff x WHERE n.id IN (SELECT value FROM json_each(?2)) AND x.entity=?1 AND x.state='active' AND x.id<>n.staff AND (n.location IS NULL OR EXISTS(SELECT 1 FROM staff_grant g WHERE g.staff=x.id AND g.location IN ('*',n.location))) ORDER BY x.name,x.id`, c.entity, JSON.stringify(asked)) : []
     return { items: items.map(n => { const all = of.filter(r => r.note === n.id); return n.confirm && n.mine ? { ...n, readers: all.length, waiting: all.filter(r => !r.seen).map(r => r.name) } : n }), everyone: mine === null, places: mine?.length === 0 ? [] : await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${own.sql} ORDER BY name,id`, c.entity, own.arg) }
   } },
+  /** How the team does each job: the guides for everybody and for the places where this person works. A search goes through the steps as well. */
+  guides: { roles: all, async run(c, p) {
+    const at = within(c, all, 'g.location'), own = within(c, leads, 'id'), everyone = c.wide(...leads), ask = (p.q ?? '').trim().toLowerCase().slice(0, 80).split(/\s+/).filter(Boolean)
+    const [rows, places] = await Promise.all([
+      c.db.all(`SELECT g.id,g.title,g.steps,l.name store FROM guide g INDEXED BY guide_place LEFT JOIN location l ON l.id=g.location WHERE g.entity=? AND (g.location IS NULL OR ${at.sql}) ORDER BY g.title COLLATE NOCASE,g.id`, c.entity, at.arg),
+      c.has(...leads) ? c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${own.sql} ORDER BY name,id`, c.entity, own.arg) : []])
+    return { items: rows.filter(g => ask.every(w => `${g.title}\n${g.steps}`.toLowerCase().includes(w))).map(({ steps, ...g }) => ({ ...g, n: steps.split('\n').length })), everyone, places }
+  } },
+  guide: { roles: all, async run(c, p) {
+    const g = await c.db.must('GUIDE_GONE', 'SELECT g.id,g.location,g.title,g.steps,g.rev,g.at,s.name author,l.name store FROM guide g JOIN staff s ON s.id=g.staff LEFT JOIN location l ON l.id=g.location WHERE g.id=? AND g.entity=?', p.id ?? '', c.entity), lead = c.places(...leads)
+    if (g.location) c.at(g.location, ...all); return { ...g, mine: g.location ? lead === null || lead.includes(g.location) : c.wide(...leads) }
+  } },
   /** The checklist of one store for today, and for those who lead it what was left on the days before. Without a place it is the first one the person works in. */
   chores: { roles: crew, async run(c, p) {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
