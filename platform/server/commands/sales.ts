@@ -7,7 +7,7 @@ import type { Ctx } from '../bus.ts'
 import { priceQuote, promoCounts } from '../policy.ts'
 import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
-import { handled, leftOpen } from '../today.ts'
+import { handled, leftOpen, unlabelled } from '../today.ts'
 import { openDay, openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
@@ -54,7 +54,7 @@ async function unblock(c: Ctx, orderId: string | null, tenderId: string) {
 }
 /** A product whose market dossier is no longer approved stays in the building, even when it is already paid. */
 /** Goods leave with the personal label the customer asked for. A label that nobody wants any more is put away first. */
-const labelled = (c: Ctx, orderId: string) => c.guard('LABEL_WAITING', "NOT EXISTS(SELECT 1 FROM doc d INDEXED BY doc_subject WHERE d.entity=? AND d.subject=? AND d.kind='personal' AND d.state NOT IN ('printed','retired'))", c.entity, orderId)
+const labelled = (c: Ctx, orderId: string) => c.guard('LABEL_WAITING', `NOT ${unlabelled('?', '?')}`, c.entity, orderId)
 const cleared = (c: Ctx, orderId: string) => c.guard('DOSSIER_BLOCKED', "NOT EXISTS(SELECT 1 FROM order_line x WHERE x.order_id=?1 AND x.cancelled+x.fulfilled<x.qty AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=x.entity AND d.subject=x.sku AND d.kind='dossier.'||?2 AND d.state='approved' AND d.expires>?3))", orderId, c.actor.market, c.now)
 /** What a line's returns took so far, as units:value. Param: line */
 const OPEN = "(SELECT COALESCE(sum(qty),0)||':'||COALESCE(sum(value),0) FROM rma WHERE line=? AND state<>'refused')"
