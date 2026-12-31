@@ -19,6 +19,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Marketplace payouts show what each marketplace keeps of the sales over six months: commission, service, affiliates and shipping, by shop and by month, and whose share went up. The list downloads as a file.
 - The team reports what is broken in a store and whether it stops sales. A manager notes who repairs it and by when, and the list shows what is past its date and what was repaired in the last 12 months.
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
+- Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
 
 ### Fixed
 

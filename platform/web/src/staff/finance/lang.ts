@@ -213,5 +213,19 @@ export const words: Pack = {
   'lc.sold': ['Terjual dalam 90 hari', 'Terjual dalam 90 hari', 'Sold in 90 days'],
   'lc.due': ['{n} lagi sudah dipesan', '{n} lagi sudah dipesan', '{n} more on order'],
   'lc.due.n': ['Produk di atas 3 bulan yang masih dipesan lagi: {n}', 'Produk melebihi 3 bulan yang masih dipesan lagi: {n}', 'Products beyond 3 months with more on order: {n}'],
-  'lc.over': ['Masih ada {n} produk lain.', 'Masih ada {n} produk lain.', '{n} more products are not shown.']
+  'lc.over': ['Masih ada {n} produk lain.', 'Masih ada {n} produk lain.', '{n} more products are not shown.'],
+  'er.title': ['Hasil dari stok', 'Hasil daripada stok', 'What the stock earns'],
+  'er.what': ['Laba kotor 90 hari terakhir, sesudah retur dan tanpa pajak, dibandingkan dengan biaya stok hari ini. Barang konsinyasi dan penjualan grosir tidak dihitung.', 'Untung kasar 90 hari terakhir, selepas pemulangan dan tanpa cukai, dibandingkan dengan kos stok hari ini. Barang konsainan dan jualan borong tidak dikira.', 'Gross profit of the last 90 days, after returns and without tax, beside the cost of the stock today. Consigned goods and trade sales are not counted.'],
+  'er.show': ['Tampilkan hasil stok', 'Tunjukkan hasil stok', 'Show what it earns'],
+  'er.none': ['Belum ada stok atau penjualan.', 'Belum ada stok atau jualan.', 'No stock and no sales yet.'],
+  'er.earned': ['Laba kotor', 'Untung kasar', 'Gross profit'],
+  'er.stock': ['Biaya stok', 'Kos stok', 'Cost of the stock'],
+  'er.share': ['Hasil per stok', 'Hasil setiap stok', 'Earned on the stock'],
+  'er.each': ['Dari setiap {a} dalam stok, laba kotornya {b} dalam 90 hari.', 'Daripada setiap {a} dalam stok, untung kasarnya {b} dalam 90 hari.', 'Every {a} in stock earned {b} of gross profit in 90 days.'],
+  'er.houses': ['Hasil menurut merek', 'Hasil mengikut jenama', 'By brand'],
+  'er.items': ['Hasil menurut produk', 'Hasil mengikut produk', 'By product'],
+  'er.order': ['Yang paling tertinggal dari rata-rata ada di atas.', 'Yang paling jauh di bawah purata ada di atas.', 'What falls furthest behind the average comes first.'],
+  'er.behind': ['Di bawah rata-rata', 'Di bawah purata', 'Below average'],
+  'er.gone': ['Stok habis', 'Stok habis', 'None in stock'],
+  'er.set': ['Set dan vial {n}', 'Set dan vial {n}', '{n} sets and vials']
 }

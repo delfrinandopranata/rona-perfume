@@ -14,6 +14,7 @@ import { sets } from './sets.ts'
 import { fresh } from './fresh.ts'
 import { stores } from './stores.ts'
 import { cover } from './cover.ts'
+import { earns } from './earns.ts'
 import { uncounted } from './uncounted.ts'
 import { unpaid } from './unpaid.ts'
 import { kept } from './kept.ts'
@@ -334,6 +335,8 @@ export const office: Record<string, View> = {
   },
   /** How long the stock lasts at the present pace, and the money beyond three months of sales. */
   cover: { wide: true, roles: ['finance', 'owner'], run: cover },
+  /** What the money in stock earned in 90 days, by brand and product. */
+  earns: { wide: true, roles: ['finance', 'owner'], run: earns },
   /** What each marketplace keeps of the sales, from its payout statements. */
   kept: { wide: true, roles: ['finance', 'owner', 'channels'], run: kept },
   /** Who still has to pay the company, by age, and what it still has to pay its suppliers, by day. */
