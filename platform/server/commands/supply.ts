@@ -700,16 +700,17 @@ define({
     }
   },
   'sample.give': {
-    roles: ['adviser', 'cashier', 'manager'], place: i => i.location, input: { location: id, sku: id, ref: id, subject: s(80), campaign: opt(s(80), '') },
+    roles: ['adviser', 'cashier', 'manager'], place: i => i.location, input: { location: id, sku: id, ref: id, subject: s(80), campaign: opt(s(80), ''), /** The number of the order that the sample goes with. A recall finds its buyer by it. */ order: opt(s(60)) },
     async run(c, i) {
       const k = await skuOf(c, i.sku); need(k.kind === 'vial', 'KIND')
+      const o = i.order ? await c.db.must('ORDER', 'SELECT number,customer FROM orders WHERE entity=? AND number=?', c.entity, i.order.trim().toUpperCase()) : null, ref = o?.number ?? i.ref, subject = o?.customer ?? o?.number ?? i.subject
       const d = await c.day(i.location), cap = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='sample_daily_cap'", c.entity))?.value ?? 3)
       const got = await pickLots(c.db, c.entity, i.sku, i.location, 1, c.now); need(!got.short, 'SHORT')
       const l = await lotOf(c, got.picks[0].lot)
-      c.guard('SAMPLE_CAP', '(SELECT count(*) FROM sample_event WHERE entity=? AND subject=? AND day=?)<?', c.entity, i.subject, d, cap)
+      c.guard('SAMPLE_CAP', '(SELECT count(*) FROM sample_event WHERE entity=? AND subject=? AND day=?)<?', c.entity, subject, d, cap)
       // One giveaway per consultation reference and vial, however often the form is sent.
-      c.add('INSERT INTO sample_event(id,entity,lot,ref,subject,campaign,cost,day) VALUES(?,?,?,?,?,?,?,?)', `${c.entity}:${i.ref}:${i.sku}`, c.entity, l.id, i.ref, i.subject, i.campaign, l.unit_cost, d)
-      move(c, l.id, 1, [i.location, 'available'], [i.location, 'consumed'], 'giveaway', i.ref); keepPromised(c, i.sku, i.location, 'pos'); post(c, d, `sample:${i.ref}:${i.sku}`, 'Sample giveaway', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]])
+      c.add('INSERT INTO sample_event(id,entity,lot,ref,subject,campaign,cost,day) VALUES(?,?,?,?,?,?,?,?)', `${c.entity}:${ref}:${i.sku}`, c.entity, l.id, ref, subject, i.campaign, l.unit_cost, d)
+      move(c, l.id, 1, [i.location, 'available'], [i.location, 'consumed'], 'giveaway', ref); keepPromised(c, i.sku, i.location, 'pos'); post(c, d, `sample:${ref}:${i.sku}`, 'Sample giveaway', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]])
     }
   },
   'tester.open': {
