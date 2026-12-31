@@ -6,12 +6,20 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Managers see what an hour of work sells in their store: till sales for each hour worked, by week and by day of the week. Days on which somebody's hours are missing are left out.
+- The number of units on hold opens a list: every unit that is here but not for sale, what it waits for, what to do with it and since when.
+- What prices leave says what past price changes did: units sold and money left per week before and after each change, the largest fall first.
 - A task of the daily checklist can belong to certain days of the week. The store is asked for it only then, and a manager sees the other tasks in a list of their own.
 - A customer can say that an answer helped, which finishes the question. An answered question about a perfume leaves the work list, is no longer counted as late, and closes by itself after seven days without a reply.
 - A customer can write back when an answer from the store did not help, on the same question, request or return, up to three times. It goes back to the open requests of the store, which reads everything said before.
 - Store visits say when the person who receives the guest does not work then, by the work plan or because of days off. A request for days off says how many guests have booked with that person.
 - Performance says what each way of paying costs: the fees noted beside the bank lines, their share of the money, and how many days it took to arrive.
 - The work plan can show when a store usually sells most on each day, from the receipts of eight weeks, and how many people are planned in those two hours.
+
+## [0.56.0] - 2026-12-31
+
+### Added
+
 - People say when they start and stop work, next to the work plan. A manager sees the hours of each person beside the planned ones, writes down what was forgotten and can download the week. A correction shows who made it and keeps the times before it. The start page tells a manager about work that nobody stopped.
 - Partners has a sales report for each partner brand, to print or send to its owner: units sold by month and store, brought back and in stock, without costs or prices.
 - A customer with a paid order to collect can say which day they will come, from the days on which the store is open. The store reads the day on the order and in its list of orders, and sees who did not come.

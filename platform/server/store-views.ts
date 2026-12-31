@@ -8,12 +8,14 @@ import { RELEASED, choosePrice, freeUnits, pricesFor, stages } from './policy.ts
 import { earned, sold } from './channel-views.ts'
 import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
+import { aside, readers } from './aside.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads, dueOn } from './commands/chores.ts'
 import { KEEP as FIXED } from './commands/faults.ts'
 import { KEEP } from './commands/found.ts'
 import { LONGEST } from './commands/attendance.ts'
 import { monday, works } from './commands/roster.ts'
+import { hourly } from './hourly.ts'
 import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { HOUR, doors } from './commands/footfall.ts'
@@ -30,7 +32,7 @@ const within = (c: Ctx, roles: Role[], col: string) => { const p = c.places(...r
 const chain: Role[] = ['owner', 'safety', 'studio']
 /** Where a batch may be followed: everywhere for those roles, else the person's own stores. For movements (m) and orders (o). */
 export const whereabouts = (c: Ctx) => ['m.from_loc', 'm.to_loc', 'o.location'].map(col => c.has(...chain) ? { sql: '(1=1 OR ?=0)', arg: '' } : within(c, ['manager', 'warehouse'], col))
-const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], shelfRoles: Role[] = ['manager', 'cashier', 'adviser', 'marketing', 'owner'], planners: Role[] = ['manager', 'marketing', 'owner', 'finance', 'buyer', 'channels'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], lossRoles: Role[] = ['buyer', 'manager', 'owner', 'warehouse', 'finance'], buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
+const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], shelfRoles: Role[] = ['manager', 'cashier', 'adviser', 'marketing', 'owner'], planners: Role[] = ['manager', 'marketing', 'owner', 'finance', 'buyer', 'channels'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], lossRoles: Role[] = readers, buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
 /** What came for an order, and what went back to the supplier, at what each lot cost. Consigned goods are paid by settlement instead. */
 export const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
@@ -83,6 +85,8 @@ export const storeViews: Record<string, View> = {
       return { currency: c.actor.currency, units: items.reduce((a, r) => a + r.left, 0), ...(cost ? { value: items.reduce((a, r) => a + r.value, 0) } : {}), over: Math.max(0, items.length - 300), items: items.slice(0, 300) }
     }
   },
+  /** Units on hold, by what they wait for. */
+  aside: { roles: readers, run: c => aside(c, within(c, readers, 's.location'), c.has(...costRoles)) },
   /** Units that left stock without a sale in the last 30, 60 or 90 days, with the cause, and units that are missing now. Longer ago is not offered, because old movements can lie in the archive. A receipt that was typed wrong is no loss. */
   losses: {
     roles: lossRoles, async run(c, p) {
@@ -164,7 +168,7 @@ export const storeViews: Record<string, View> = {
   } },
   /** Who worked in one store in one week, beside the plan. Everybody sees their own hours, and those who lead the store see everybody's and the starts that nobody stopped. */
   attendance: { roles: crew, async run(c, p) {
-    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [], planned: [] }
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = monday(/^2[01]\d\d-\d\d-\d\d$/.test(p.week ?? '') && Date.parse(p.week!) ? p.week! : today), last = before(first, -6), only = leading ? null : c.actor.staff
     const [now, items, planned, forgotten, people] = await Promise.all([
@@ -173,7 +177,12 @@ export const storeViews: Record<string, View> = {
       c.db.all('SELECT r.staff,s.name,r.day,r.begins,r.until FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.day<=?4 AND (?5 IS NULL OR r.staff=?5) ORDER BY s.name,r.staff,r.day,r.begins', c.entity, on.id, first, last, only),
       leading ? c.db.all('SELECT a.id,a.staff,s.name,a.day,a.came FROM attendance a INDEXED BY attendance_open JOIN staff s ON s.id=a.staff WHERE a.entity=?1 AND a.location=?2 AND a.left_at IS NULL AND a.came<=?3 AND a.staff<>?4 ORDER BY a.came LIMIT 100', c.entity, on.id, c.now - LONGEST, c.actor.staff) : [],
       leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND x.id<>?3 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id, c.actor.staff) : []])
-    return { at: on.id, tz: on.tz, day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), now, items, planned, forgotten, people }
+    return { at: on.id, tz: on.tz, day: today, week: first, leading, shop: on.kind === 'store', places: places.map(({ id, name }) => ({ id, name })), now, items, planned, forgotten, people }
+  } },
+  /** Till sales for each hour worked in one store. It names nobody: it is about the store's days, not about a person. */
+  hourly: { roles: leads, async run(c, p) {
+    const at = within(c, leads, 'id'), l = await c.db.one(`SELECT id,tz FROM location WHERE id=? AND entity=? AND kind='store' AND ${at.sql}`, p.at, c.entity, at.arg); need(l, 'LOCATION', 403)
+    return hourly(c, l!.id, l!.tz)
   } },
   /** What customers asked for in vain, most asked first, counted over 90 days in every store of the company. Only whoever chooses the range sees in which stores. A person who works in no store can read it and count nothing. */
   wishes: { roles: [...askers, 'buyer'], async run(c, p) {
