@@ -18,6 +18,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- A store that a promotion emptied is filled from its warehouse, and a store in the middle of a promotion is no longer asked to give its goods away. Moving goods now counts sales at a discount too. What to buy still counts sales at full price only.
 - The change log names the fields of the daily checklist and the visitor count in words, and the counted hour as a time.
 - What to buy shows the units sold at a discount and names what a promotion sold out. Before, it could say that there was enough stock while the shelf was empty. The suggestion still counts sales at full price only.
 - The example site shows its times for store visits before its advisers have signed in. A real shop still shows a time only when somebody can receive the visitor.

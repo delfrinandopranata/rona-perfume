@@ -240,15 +240,17 @@ export const views: Record<string, View> = {
       const mine = c.places('buyer', 'manager', 'owner', 'warehouse')
       // Everything to buy is on the list. Units sold at a discount never change the suggestion, but they are shown, or a shelf that a promotion emptied would be missed. Of the rest only what customers asked for in vain and the fastest sellers, or a large range would send a phone a megabyte.
       const seen = rows.filter(r => (r.demand || r.free || r.asked || r.cut) && (!mine || mine.includes(r.location))), buy = seen.filter(r => out.get(r)), rest = seen.filter(r => !out.get(r)).sort((a, b) => b.asked - a.asked || b.demand + b.cut - a.demand - a.cut)
+      // Goods that are already bought follow every sale, also one at a discount. Only what to buy leaves those out.
+      const pace = (r: Row) => r.demand + r.cut
       // What a warehouse has and a store it supplies will run short of within three weeks, the same sum as in the shipment form. Two stores can wait for the same units.
       const held = new Map(rows.map(r => [r.sku + r.location, r])), links = await c.db.all('SELECT store,warehouse FROM store_source WHERE entity=? ORDER BY store,warehouse', c.entity), send = links.filter(v => !mine || mine.includes(v.store) || mine.includes(v.warehouse)).map(v => {
-        const lines = rows.filter(r => r.location === v.store).map(r => ({ sku: r.sku as string, units: Math.min(held.get(r.sku + v.warehouse)?.free ?? 0, Math.max(0, Math.ceil(r.demand / 28 * 21) - r.free - r.transit)) })).filter(l => l.units > 0)
+        const lines = rows.filter(r => r.location === v.store).map(r => ({ sku: r.sku as string, units: Math.min(held.get(r.sku + v.warehouse)?.free ?? 0, Math.max(0, Math.ceil(pace(r) / 28 * 21) - r.free - r.transit)) })).filter(l => l.units > 0)
         return { from: v.warehouse as string, to: v.store as string, units: lines.reduce((a, l) => a + l.units, 0), lines }
       }).filter(x => x.units)
       // What no warehouse has, but another store has too much of. A store is only supplied by its warehouse, so the goods go back there first. The store that gives keeps eight weeks of its own sales, at least two units, and what other channels can still sell from it.
       const kept = new Map((await c.db.all('SELECT sku,location,sum(exposure) n FROM allocation WHERE entity=? GROUP BY 1,2', c.entity)).map(a => [a.sku + a.location, a.n as number])), pool = new Map<string, number>(), spare = new Map<Row, number>(), givers = new Map<string, Row[]>(), /** What a short store could get that way. */ near = new Map<Row, number>(), ways = new Map<string, Row>()
-      for (const r of rows) if (r.depot) pool.set(r.sku + r.location, r.free + r.transit); else { const n = r.asked ? 0 : r.free - Math.max(2, r.demand * 2, kept.get(r.sku + r.location) ?? 0); if (n > 0) { spare.set(r, n); givers.set(r.sku, [...givers.get(r.sku) ?? [], r]) } }
-      const lack = (r: Row) => Math.ceil(r.demand / 28 * 21) - r.free - r.transit
+      for (const r of rows) if (r.depot) pool.set(r.sku + r.location, r.free + r.transit); else { const n = r.asked ? 0 : r.free - Math.max(2, pace(r) * 2, kept.get(r.sku + r.location) ?? 0); if (n > 0) { spare.set(r, n); givers.set(r.sku, [...givers.get(r.sku) ?? [], r]) } }
+      const lack = (r: Row) => Math.ceil(pace(r) / 28 * 21) - r.free - r.transit
       for (const r of rows.filter(r => !r.depot && lack(r) > 0).sort((a, b) => lack(b) - lack(a) || (a.sku + a.location < b.sku + b.location ? -1 : 1))) {
         const from = links.filter(v => v.store === r.location).map(v => v.warehouse as string); let n = lack(r); if (!from.length) continue
         for (const v of from) { const has = Math.min(n, pool.get(r.sku + v) ?? 0); n -= has; pool.set(r.sku + v, (pool.get(r.sku + v) ?? 0) - has) }
