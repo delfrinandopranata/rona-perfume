@@ -18,6 +18,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Care and managers see what visitors ask about each perfume before they buy, how many still wait, the newest questions, and which perfumes have no common question yet.
 - The team counts the people who walk into a store with one tap each. Owners and managers see for each day and hour of the last four weeks how many of them bought something.
 - The team says with one tap whether the bags, paper and other supplies of a store are enough, run low or are gone, and a manager marks what is ordered. The start page of managers and owners names the supplies to order and the broken things without a repair.
+- A manager plans who works when in each store, week by week, and can copy the week before. Nobody can be planned twice for the same hours, also not in two stores. Everybody sees the plan of their stores and their own next working days.
 
 ### Fixed
 
