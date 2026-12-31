@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-31
+
 ### Added
 
 - A customer can change the card and wrapping of a gift, or make an order a gift after all, until it is prepared. The order page tells the store when that happened.
