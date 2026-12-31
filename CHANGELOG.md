@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A customer can change the card and wrapping of a gift, or make an order a gift after all, until it is prepared. The order page tells the store when that happened.
 - Owners and managers check a store point by point. What needs work is written down and shown again at the next check.
 - Transfers and counts shows how long goods travel between stores and the warehouse, which shipments take longer than usual, and which units were missing on arrival.
 - After a store visit the adviser notes with one tap whether it ended in a purchase. Performance shows the share for each store. No receipt is linked to the guest.

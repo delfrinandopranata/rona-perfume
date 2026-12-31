@@ -433,15 +433,16 @@ for (const [market, lang, width, title, past] of [['ID', '0', 390, 'Sulit habis'
   await p.getByRole('link', { name: title, exact: true }).click(); await p.getByText(past, { exact: true }).waitFor(); await fits(p, `outlast-${market}-${lang}-${width}`); await p.context().close()
 })
 for (const [market, lang, width, says] of [['ID', '0', 390, 'Baca lagi sebelum mengemas.'], ['MY', '1', 1280, 'Baca semula sebelum membungkus.'], ['ID', '2', 390, 'Read it again before packing.']]) test(`${market} ${lang} ${width}: a delivery address that changed`, async () => {
+  const card = [/^Pelanggan mengubah kartu/, /^Pelanggan menukar kad/, /^The customer changed the gift card/][lang]
   // A new order, answered as a delivery whose address changed. Who may change it is tested in correct.test.ts.
   const p = await person('manager', '/staff/orders', width, market, lang), sku = (await api(p, 'catalogue')).items.find(k => k.code === 'S01').id, stores = (await api(p, 'organisation')).locations.filter(l => l.kind === 'store').map(l => l.id), id = await p.evaluate(async ([market, sku, stores]) => {
     const post = async (path, x) => (await fetch('/api/v1/shop/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1' }, body: JSON.stringify(x) })).json(); let q
     for (const location of stores) if (!q?.id) q = await post('quote', { market, location, lines: [{ sku, qty: 1 }], fulfil: 'pickup' })
     return (await post('order', { quote: q.id, secret: 'M'.repeat(40) + Date.now(), total: q.total, lang: 2 })).id
   }, [market, sku, stores]); assert.ok(id); let parcels = []
-  await p.route('**/api/v1/staff/order?*', async q => { const r = await q.fetch(); await q.fulfill({ response: r, json: { ...await r.json(), state: 'open', fulfil: 'delivery', addressed: true, address_moved: Date.now(), parcels } }) })
-  await p.goto(base + '/staff/orders/' + id); await p.getByText(says).waitFor(); await fits(p, `moved-${market}-${lang}-${width}`)
-  parcels = [{ id: 'p', order_id: id, state: 'labelled', tracking: 'T1', at: Date.now(), evidence: {} }]; await p.reload(); await p.getByText('T1').first().waitFor(); assert.equal(await p.getByText(says).count(), 0); await p.context().close()
+  await p.route('**/api/v1/staff/order?*', async q => { const r = await q.fetch(); await q.fulfill({ response: r, json: { ...await r.json(), state: 'open', fulfil: 'delivery', addressed: true, address_moved: Date.now(), card_changed: Date.now(), gift: { wrap: true, message: 'Selamat', recipient: 'Aina', sets: [] }, parcels } }) })
+  await p.goto(base + '/staff/orders/' + id); await p.getByText(says).waitFor(); await p.getByText(card).waitFor(); await fits(p, `moved-${market}-${lang}-${width}`)
+  parcels = [{ id: 'p', order_id: id, state: 'labelled', tracking: 'T1', at: Date.now(), evidence: {} }]; await p.reload(); await p.getByText('T1').first().waitFor(); assert.equal(await p.getByText(says).count(), 0); assert.equal(await p.getByText(card).count(), 0); await p.context().close()
 })
 for (const [market, lang, width, title, low] of [['ID', '0', 390, 'Penilaian per parfum', 'Nilai 1 atau 2'], ['MY', '1', 390, 'Penilaian setiap minyak wangi', 'Nilai 1 atau 2'], ['ID', '2', 1280, 'Ratings by perfume', 'Gave 1 or 2']]) test(`${market} ${lang} ${width}: ratings by perfume`, async () => {
   // The answer is made up, so that every number shows. What the server says is tested in rated.test.ts.

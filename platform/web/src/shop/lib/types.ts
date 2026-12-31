@@ -46,7 +46,7 @@ export interface Question extends Talk { state: 'open' | 'working' | 'waiting' |
 /** `day` is when it was paid back. While it is on its way there is none. */
 export interface Refund { amount: number; day: string | null; /** When it was asked for. The device remembers it as told by this. */ at: number }
 export interface Order {
-  sets: string[][]; gift: { recipient: string; wrap: boolean } | null; gift_code: string | null; gift_address: 'waiting' | 'given' | null; movable: boolean
+  sets: string[][]; gift: { recipient: string; wrap: boolean; message: string } | null; /** Nothing is prepared yet, so the gift card can still change. */ cardable: boolean; gift_code: string | null; gift_address: 'waiting' | 'given' | null; movable: boolean
   number: string; market: Market; seller: string; store: string; state: 'open' | 'held' | 'cancelled' | 'expired' | 'done'
   pay: 'unpaid' | 'part' | 'paid' | 'review' | 'external'; fulfil: 'pickup' | 'delivery'; total: number; tax: number; fee: number; currency: string
   day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
