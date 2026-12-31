@@ -26,7 +26,9 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
       // A replay key protects a retry, and nobody retries after two months. The oldest go a little at a time, or they would fill the database.
       db.q('DELETE FROM idem WHERE (scope,op,k) IN (SELECT scope,op,k FROM idem WHERE at<? LIMIT 5000)', now - 60 * DAY),
       // The buying list looks back four weeks. Nothing reads an older request for a product that was not there.
-      db.q('DELETE FROM wanted WHERE entity IN (SELECT id FROM entity) AND at<?', now - 60 * DAY)] : []),
+      db.q('DELETE FROM wanted WHERE entity IN (SELECT id FROM entity) AND at<?', now - 60 * DAY),
+      // A wish is kept for a year after somebody last asked for it.
+      db.q('DELETE FROM wish_ask WHERE entity IN (SELECT id FROM entity) AND at<?', now - 365 * DAY), db.q('DELETE FROM wish WHERE COALESCE(answered_at,at)<? AND NOT EXISTS(SELECT 1 FROM wish_ask a WHERE a.wish=wish.id)', now - 365 * DAY)] : []),
     db.q('DELETE FROM session WHERE expires<?', now - DAY), db.q('DELETE FROM oauth_state WHERE expires<?', now), db.q('DELETE FROM basket WHERE expires<?', now),
     db.q("UPDATE trade_parcel SET recipient_enc=NULL,problem=CASE WHEN state='sent' THEN problem ELSE 'EXPIRED' END,state=CASE WHEN state='sent' THEN 'purged' ELSE state END WHERE purge_at<=? AND recipient_enc IS NOT NULL", now),
     db.q("UPDATE connection SET grant_state='expired',mode='paused',last_error='grant expired' WHERE grant_state='verified' AND grant_expires<=?", now)])

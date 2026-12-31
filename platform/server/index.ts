@@ -1,4 +1,5 @@
 import './commands/supplies.ts'
+import './commands/wishes.ts'
 import './commands/supply.ts'
 import './commands/roster.ts'
 import './commands/sales.ts'
