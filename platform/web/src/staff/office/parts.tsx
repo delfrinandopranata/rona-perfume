@@ -24,7 +24,8 @@ const wordsAt: Record<string, string[]> = { key: ['st.'], ops: ['ch.may.'], as: 
 export function tell(k: string, v: unknown, currency: string, name: (s: string) => string = s => s): string {
   const say = (k: string, v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(x => say(k, x)); if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([a, b]) => [a, say(a, b)]))
-    if (typeof v === 'number' && v >= 1e12) return dateTime(v); if (typeof v !== 'string') return v; if (v === '*') return t('everywhere'); if (v === '[redacted]') return t('of.hidden')
+    // The visitor count names its hour by the number of hours since 1970.
+    if (typeof v === 'number' && k === 'hour') return dateTime(v * 3600000); if (typeof v === 'number' && v >= 1e12) return dateTime(v); if (typeof v !== 'string') return v; if (v === '*') return t('everywhere'); if (v === '[redacted]') return t('of.hidden')
     if (k === 'langs') return v.split(',').map(x => langs.find(l => String(l.lang) === x)?.name ?? x).join(', ')
     const at = [`v.${k}.`, ...wordsAt[k] ?? []].find(p => has(p + v)); return at ? t(at + v) : ['route', 'channel', 'channels', 'slice'].includes(k) ? channel(v) : name(v)
   }
