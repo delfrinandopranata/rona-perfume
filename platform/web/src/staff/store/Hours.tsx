@@ -1,4 +1,4 @@
-// When a store is open. The shop shows it to customers, and the work plan holds the team against it.
+// When a store is open and where it is. The shop shows it to customers, and the work plan holds the team against it.
 import { useState } from 'react'
 import { useDo } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
@@ -22,7 +22,9 @@ export function Hours() {
         {x.leading && <div><Week key={x.at} at={x.at} was={h?.week} done={d.reload} /></div>}</Section>
       {h && <Section title={t('oh.days')}>{h.days.length ? <ul className={box}>{h.days.map(r => <li key={r.day} className={line}><span className="font-bold">{named(r.day)}</span><span className="flex items-center gap-3"><span className="tabular-nums">{said(r.open)}</span>
           {x.leading && <Act op="hours.drop" size="sm" look="quiet" label={<>{t('remove')}<span className="sr-only">: {date(r.day)}</span></>} title={t('oh.drop')} submit={t('oh.drop')} about={<p className="font-bold">{named(r.day)}</p>} fixed={{ location: x.at, day: r.day }} done={d.reload} />}</span></li>)}</ul> : <p className="text-soft">{t('oh.days.none')}</p>}
-        {x.leading && <div><Act op="hours.day" label={t('oh.add')} submit={t('oh.add')} about={t('oh.add.what')} shapes={{ day: dayOf(), shut: yes, begins: text(5, true), until: text(5, true) }} picks={{ begins: opening, until: closing }} fixed={{ location: x.at }} done={d.reload} /></div>}</Section>}</> }}</Ready>
+        {x.leading && <div><Act op="hours.day" label={t('oh.add')} submit={t('oh.add')} about={t('oh.add.what')} shapes={{ day: dayOf(), shut: yes, begins: text(5, true), until: text(5, true) }} picks={{ begins: opening, until: closing }} fixed={{ location: x.at }} done={d.reload} /></div>}</Section>}
+      <Section title={t('oh.where')}>{x.place ? <div className="grid gap-1"><p className="break-words">{x.place.street}</p>{x.place.near && <p className="break-words text-soft">{x.place.near}</p>}{x.place.phone && <p className="tabular-nums">{x.place.phone}</p>}</div> : <Notice>{t(x.store ? 'oh.where.none' : 'oh.where.depot')}</Notice>}
+        {x.leading && <div><Act op="hours.place" label={t('oh.where.edit')} submit={t('save')} about={x.store ? t('oh.where.what') : undefined} shapes={{ street: text(200), near: text(160, true), phone: text(24, true) }} initial={x.place ? { street: x.place.street, near: x.place.near ?? '', phone: x.place.phone ?? '' } : undefined} fixed={{ location: x.at }} done={d.reload} /></div>}</Section></> }}</Ready>
 }
 function Week({ at, was, done }: { at: string; was?: Span[]; done: () => void }) {
   const [open, setOpen] = useState(false), [week, set] = useState<[string, string][]>([]), act = useDo((_: Row) => { setOpen(false); done() }), put = (n: number, v: [string, string]) => set(w => w.map((o, i) => i === n ? v : o))

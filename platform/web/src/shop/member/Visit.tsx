@@ -9,7 +9,7 @@ import { isSet } from '../lib/catalogue.ts'
 import { calendar } from '../lib/calendar.ts'
 import * as device from '../lib/device.ts'
 import type { Slot, Visit as Booked } from '../lib/types.ts'
-import { Copy, Faults, Section, Wait, saveCalendar, sub, useWide } from '../parts.tsx'
+import { Copy, Faults, Section, Wait, Way, saveCalendar, storeOf, sub, useWide } from '../parts.tsx'
 import { Band, Bottle } from '../stage.tsx'
 import { remembers } from '../../lib/storage.ts'
 
@@ -45,26 +45,26 @@ export function Visit() {
     <details className="border-t border-line pt-5"><summary className="min-h-11 cursor-pointer font-bold text-wine">{s('vi_find')}</summary><form noValidate className="grid max-w-2xl gap-3 pt-3" onSubmit={e => { e.preventDefault(); find() }}><Field label={s('vi_key')} error={lost || undefined}><Input id="visit-key" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={80} value={typed} onChange={e => setTyped(e.target.value)} /></Field><Button type="submit" look="plain" className="justify-self-start">{s('vi_find')}</Button></form></details></div></>
 }
 function Card({ secret, times, onChange }: { secret: string; times: Slot[]; onChange: () => void }) {
-  const { say: tell } = useShop(), [change, setChange] = useState(false), [next, setNext] = useState(''), [need, setNeed] = useState(false), [fault, setFault] = useState('')
+  const { say: tell, cat } = useShop(), [change, setChange] = useState(false), [next, setNext] = useState(''), [need, setNeed] = useState(false), [fault, setFault] = useState('')
   const got = useLoad<Booked>(() => shop.post('book', { secret }) as Promise<Booked>, [secret], 60), [ask, setAsk] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false), v = got.data
   // Staff can move a visit. The page asks again each minute and whenever the guest comes back to it, and keeps the time that was shown first.
   const { reload } = got, [first, setFirst] = useState(0), /** The time the guest just chose, until the page has read it back. */ [own, setOwn] = useState(0), moved = !!v && first > 0 && !own && first !== v.starts && v.state === 'confirmed'
   useEffect(() => { const f = () => { if (!document.hidden) reload() }; document.addEventListener('visibilitychange', f); return () => document.removeEventListener('visibilitychange', f) }, [reload])
   useEffect(() => { if (v && !first) setFirst(v.starts) }, [v, first])
   useEffect(() => { if (v && own === v.starts) { setFirst(own); setOwn(0) } }, [v, own])
-  const others = v ? times.filter(x => x.service === v.service && !(x.starts === v.starts && x.store === v.store)) : [], when = (x: { starts: number; tz: string; store: string }) => `${day(x.starts, x.tz)}, ${hour(x.starts, x.tz)}, ${x.store}`
+  const place = v ? storeOf(cat.stores, v.store) : undefined, others = v ? times.filter(x => x.service === v.service && !(x.starts === v.starts && x.store === v.store)) : [], when = (x: { starts: number; tz: string; store: string }) => `${day(x.starts, x.tz)}, ${hour(x.starts, x.tz)}, ${x.store}`
   async function swap() {
     if (!others.some(x => x.id === next)) { setNeed(true); return }
     setBusy(true); setFault(''); try { const x = await shop.post('rebook', { secret, slot: next }) as Booked; setOwn(x.starts); setChange(false); got.reload(); tell(s('vi_gone', { y: when(x) })) } catch (e) { setFault(explain(asError(e))); setNext(''); got.reload() } finally { setBusy(false); onChange() }
   }
   async function cancel() { setBusy(true); setError(''); try { await shop.post('unbook', { secret }); got.reload(); onChange() } catch (e) { setError(explain(asError(e))) } finally { setBusy(false); setAsk(false) } }
-  function note() { saveCalendar(calendar({ starts: v!.starts, title: `RONA, ${s(`vi_${v!.service}`)}`, store: `RONA ${v!.store}`, about: s('vi_cal_b') }, Date.now()), 'rona-visit.ics') }
+  function note() { saveCalendar(calendar({ starts: v!.starts, title: `RONA, ${s(`vi_${v!.service}`)}`, store: `RONA ${v!.store}`, ...(place?.place ? { at: `RONA ${v!.store}, ${place.place.street}` } : {}), about: s('vi_cal_b') }, Date.now()), 'rona-visit.ics') }
   if (!v) return got.error ? <Notice tone="bad">{explain(got.error)}</Notice> : <p role="status" className="min-h-64">{s('loading')}</p>
   const off = v.state === 'cancelled'
   return <article className="grid max-w-3xl bg-wash sm:grid-cols-[14rem_minmax(0,1fr)]"><div data-field={off ? 'house' : 'mixed'} className={cn('grid content-center gap-1 bg-(--field) p-5 text-(--on) sm:p-6', off && 'border border-line')}><p className="text-lg">{day(v.starts, v.tz)}</p><p className={cn('font-display text-6xl leading-none text-(--word)', off && 'line-through decoration-2')}>{hour(v.starts, v.tz)}</p><p className="font-bold">{v.store}</p></div>
     <div className="grid min-w-0 content-center gap-3 p-5 sm:p-6"><p className="flex flex-wrap items-center gap-3"><b className="text-lg">{s(`vi_${v.service}`)}</b><Badge tone={off ? 'plain' : 'good'}>{s(`vs_${v.state}`)}</Badge></p>
     <div role="status">{moved && <Notice tone="warn">{s('vi_moved', { x: `${day(first, v.tz)}, ${hour(first, v.tz)}`, y: `${day(v.starts, v.tz)}, ${hour(v.starts, v.tz)}, ${v.store}` })}</Notice>}</div>
-    {v.state === 'confirmed' && <>{v.starts > Date.now() && <p className="text-sm">{s('vi_keep')}</p>}<span className="flex flex-wrap items-center gap-3"><code className="min-w-0 font-sans font-bold tracking-wider break-words" data-visit>{device.showKey(secret)}</code><Copy text={device.showKey(secret)} label={s('vi_key')} /></span>{v.starts > Date.now() && <div className="flex flex-wrap gap-3"><Button onClick={note}>{s('vi_cal')}</Button><Button look="plain" onClick={() => { setNext(''); setNeed(false); setFault(''); setChange(true); onChange() }}>{s('vi_go')}</Button><Button look="plain" onClick={() => setAsk(true)}>{s('vi_cancel')}</Button></div>}</>}{error && <Notice tone="bad">{error}</Notice>}</div>
+    {v.state === 'confirmed' && <>{v.starts > Date.now() && <><Way at={place} /><p className="text-sm">{s('vi_keep')}</p></>}<span className="flex flex-wrap items-center gap-3"><code className="min-w-0 font-sans font-bold tracking-wider break-words" data-visit>{device.showKey(secret)}</code><Copy text={device.showKey(secret)} label={s('vi_key')} /></span>{v.starts > Date.now() && <div className="flex flex-wrap gap-3"><Button onClick={note}>{s('vi_cal')}</Button><Button look="plain" onClick={() => { setNext(''); setNeed(false); setFault(''); setChange(true); onChange() }}>{s('vi_go')}</Button><Button look="plain" onClick={() => setAsk(true)}>{s('vi_cancel')}</Button></div>}</>}{error && <Notice tone="bad">{error}</Notice>}</div>
     <Dialog open={change} onClose={() => setChange(false)} title={s('vi_go')}><form noValidate className="grid gap-4" onSubmit={e => { e.preventDefault(); swap() }}>{fault && <Notice tone="bad">{fault}</Notice>}{!others.length ? <p>{s('vi_more')}</p> : <><p>{s('vi_go_b')}</p><Field label={s('vi_new')} error={need && !next ? s('vi_need_slot') : undefined}><Select value={next} onChange={e => setNext(e.target.value)}><option value="">{s('vi_pick')}</option>{others.map(x => <option key={x.id} value={x.id}>{when(x)}</option>)}</Select></Field></>}
       <div className="flex flex-wrap gap-3">{others.length > 0 && <Button type="submit" busy={busy}>{s('vi_go')}</Button>}<Button type="button" look="plain" onClick={() => setChange(false)}>{s('cancel_no')}</Button></div></form></Dialog>
     <Dialog open={ask} onClose={() => setAsk(false)} title={s('vi_cancel')}><p>{s('vi_sure')}</p><div className="flex flex-wrap gap-3"><Button look="danger" busy={busy} onClick={cancel}>{s('vi_cancel')}</Button><Button look="plain" onClick={() => setAsk(false)}>{s('cancel_no')}</Button></div></Dialog></article>
