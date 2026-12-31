@@ -44,7 +44,7 @@ export function Checkout() {
       if (n !== turn.current) return
       // A change the customer made themselves is already read. Anything else has to be accepted.
       setQuote(q); setLate(false); setRead(r => (mine || !r || !quoteChanges(r, q).length ? q : r)); return true
-    } catch (e) { if (n === turn.current) { const x = asError(e); setError(x); setQuote(null); if (['NOT_AVAILABLE', 'LOCATION'].includes(x.code)) reload(); if (x.code === 'SHORT') refuse(x.detail.sku, store, lines.find(l => l.sku === x.detail.sku)?.qty === 1) } } finally { if (n === turn.current) setBusy(false) }
+    } catch (e) { if (n === turn.current) { const x = asError(e); setError(x); setQuote(null); if (['NOT_AVAILABLE', 'LOCATION', 'TAX_REVIEW'].includes(x.code)) reload(); if (x.code === 'SHORT') refuse(x.detail.sku, store, lines.find(l => l.sku === x.detail.sku)?.qty === 1) } } finally { if (n === turn.current) setBusy(false) }
   }
   useEffect(() => { if (lines.length && !open) price(true); return () => { turn.current++ } }, [store, way, used, JSON.stringify(lines)])
   useEffect(() => { if (!quote) return; const h = setTimeout(() => setLate(true), Math.max(0, quote.expires - Date.now())); return () => clearTimeout(h) }, [quote])
