@@ -22,6 +22,11 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: a found item is kept until so
     await refuses(t.do(m === 'ID' ? 'MY' : 'ID', 'owner', 'found.end', { id: b.id, ended: 'returned' }), 'FOUND_GONE')
   } finally { t.now = was }
 })
+test('what is still in the store stays on the list, also after hundreds of closed items', async () => {
+  const w = t.w.MY, a = await t.do('MY', 'cashier', 'found.add', { location: w.store, thing: 'Old umbrella', kept: 'Back office' }), by = (await t.db.one('SELECT staff FROM found_item WHERE id=?', a.id))!.staff
+  await t.db.batch([t.db.q("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<450) INSERT INTO found_item(id,entity,location,thing,kept,staff,at,ended,ended_by,ended_at) SELECT 'many'||i,?1,?2,'Thing','Till',?3,?4,'returned',?3,?4 FROM n", w.entity, w.store, by, t.now + 1000)])
+  t.now += 2000; const items = (await t.view('MY', 'cashier', 'found', { at: w.store })).items as Row[]; assert.equal(items.length, 400); assert(items.some(r => r.id === a.id))
+})
 test('each person sees and closes the items of their own stores only', async () => {
   const w = t.w.ID; w.who.away = await staff(t.env, w.entity, 'id.away', [['cashier', w.second!]], t.now); const a = await t.do('ID', 'cashier', 'found.add', { location: w.store, thing: 'Key ring', kept: 'Till' })
   const x = await t.view('ID', 'away', 'found', {}); assert.deepEqual((x.places as Row[]).map(l => l.id), [w.second]); assert.deepEqual(x.items, []); await refuses(t.view('ID', 'away', 'found', { at: w.store }), 'LOCATION'); await refuses(t.do('ID', 'away', 'found.end', { id: a.id, ended: 'returned' }), 'LOCATION'); await refuses(t.do('ID', 'away', 'found.add', { location: w.store, thing: 'x', kept: 'x' }), 'LOCATION')
