@@ -22,6 +22,7 @@ import { asksOf } from './asks.ts'
 import { ahead } from './ahead.ts'
 import { idle } from './idle.ts'
 import { leftAt, todo, unheld, receives, fillable, unanswered } from './today.ts'
+import { rests } from './asks.ts'
 
 /** `wide` marks company figures: a role that is limited to named stores does not open them. */
 export type View = { wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
@@ -161,8 +162,8 @@ export const views: Record<string, View> = {
       // Work with a date starts with what is due first, so that the oldest of a long list is never the part left out. `id` puts one record on top.
       const f = placed(c, p.kind), n = many(p, 100), due = 'due' in kinds[p.kind].fields, held = p.kind === 'care' || p.kind === 'issue' || p.kind === 'routine' ? unheld(p.kind, 'doc') : null
       const [rows, sums] = await Promise.all([
-        c.db.all(`SELECT *,${aboutDoc} about${held ? `,${held} unheld` : ''} FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY id=? DESC,state IN ('open','review','pending','working','waiting','draft') DESC,${due ? "CASE WHEN state<>'closed' THEN COALESCE(nullif(json_extract(data,'$.due'),''),'9') END," : ''}updated DESC LIMIT ${n + 1}`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg, p.id ?? ''),
-        held ? c.db.one(`SELECT count(*) open,COALESCE(sum(json_extract(data,'$.due')<?),0) late,COALESCE(sum(${held}),0) unheld FROM doc WHERE entity=? AND kind=? AND state<>'closed' AND (${f.sql})`, dayIn(c.actor.market, c.now), c.entity, p.kind, f.arg) : null])
+        c.db.all(`SELECT *,${aboutDoc} about${held ? `,${held} unheld` : ''}${p.kind === 'care' ? `,(${rests('doc')}) rests` : ''} FROM doc WHERE entity=? AND kind=? AND (?='' OR subject=?) AND (${f.sql}) ORDER BY id=? DESC,state IN ('open','review','pending','working','waiting','draft') DESC,${due ? "CASE WHEN state<>'closed' THEN COALESCE(nullif(json_extract(data,'$.due'),''),'9') END," : ''}updated DESC LIMIT ${n + 1}`, c.entity, p.kind, p.subject ?? '', p.subject ?? '', f.arg, p.id ?? ''),
+        held ? c.db.one(`SELECT count(*) open,COALESCE(sum(json_extract(data,'$.due')<?${p.kind === 'care' ? ` AND NOT (${rests('doc')})` : ''}),0) late,COALESCE(sum(${held}),0) unheld FROM doc WHERE entity=? AND kind=? AND state<>'closed' AND (${f.sql})`, dayIn(c.actor.market, c.now), c.entity, p.kind, f.arg) : null])
       const page = cut(rows.map(d => shapeDoc(c, d)), n); await pointed(c, page.items); return { ...page, ...(sums ? { sums } : {}) }
     }
   },

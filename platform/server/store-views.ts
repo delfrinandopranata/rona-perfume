@@ -15,6 +15,7 @@ import { KEEP as FIXED } from './commands/faults.ts'
 import { KEEP } from './commands/found.ts'
 import { LONGEST } from './commands/attendance.ts'
 import { monday, works } from './commands/roster.ts'
+import { DAYS_BACK, aheadOf, daypage } from './daypage.ts'
 import { hourly } from './hourly.ts'
 import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
@@ -156,7 +157,7 @@ export const storeViews: Record<string, View> = {
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = monday(/^2[01]\d\d-\d\d-\d\d$/.test(p.week ?? '') && Date.parse(p.week!) ? p.week! : today)
     const last = before(first, -6), [items, mine, offers, off, people, asks, away, open] = await Promise.all([
       c.db.all('SELECT r.id,r.staff,s.name,r.day,r.begins,r.until,r.staff=?5 own,r.offered_at IS NOT NULL offered FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.day<=?4 ORDER BY r.day,r.begins,s.name,r.id', c.entity, on.id, first, last, c.actor.staff),
-      c.db.all('SELECT r.id,r.day,r.begins,r.until,l.name place,r.offered_at IS NOT NULL offered,k.name taker FROM roster r INDEXED BY roster_staff JOIN location l ON l.id=r.location LEFT JOIN staff k ON k.id=r.taker WHERE r.staff=? AND r.day>=? AND r.day<=? ORDER BY r.day,r.begins', c.actor.staff, today, before(today, -13)),
+      c.db.all('SELECT r.id,r.day,r.begins,r.until,l.name place,l.tz,r.offered_at IS NOT NULL offered,k.name taker FROM roster r INDEXED BY roster_staff JOIN location l ON l.id=r.location LEFT JOIN staff k ON k.id=r.taker WHERE r.staff=? AND r.day>=? AND r.day<=? ORDER BY r.day,r.begins', c.actor.staff, today, before(today, -13)),
       c.db.all('SELECT r.id,r.day,r.begins,r.until,s.name,r.taker,k.name taker_name,r.taker=?4 taking,r.taker<>?4 decide FROM roster r INDEXED BY roster_offered JOIN staff s ON s.id=r.staff LEFT JOIN staff k ON k.id=r.taker WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.offered_at IS NOT NULL AND r.staff<>?4 ORDER BY r.day,r.begins,r.id LIMIT 100', c.entity, on.id, today, c.actor.staff),
       c.db.all('SELECT id,first,last,state FROM day_off INDEXED BY day_off_staff WHERE staff=? AND last>=? ORDER BY first,id', c.actor.staff, today),
       leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id) : [],
@@ -164,7 +165,7 @@ export const storeViews: Record<string, View> = {
       leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last FROM day_off f INDEXED BY day_off_last JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.last>=?3 AND f.first<=?4 AND f.state='approved' AND ${works('f.staff', '?2')} ORDER BY s.name,f.id`, c.entity, on.id, first, last) : [],
       c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id)])
     const hours = hoursOf(open, first), booked = await guests(c, asks, on.tz)
-    return { at: on.id, store: on.kind === 'store', day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks: asks.map(({ staff, ...a }) => ({ ...a, guests: booked.get(a.id) ?? 0 })), away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
+    return { at: on.id, store: on.kind === 'store', day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), name: on.name, items, mine: mine.map(({ tz, ...r }) => ({ ...r, starts: Date.parse(`${r.day}T${r.begins}Z`) - aheadOf(c, tz) * 1000, ends: Date.parse(`${r.day}T${r.until}Z`) - aheadOf(c, tz) * 1000 })), offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks: asks.map(({ staff, ...a }) => ({ ...a, guests: booked.get(a.id) ?? 0 })), away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
   } },
   /** Who worked in one store in one week, beside the plan. Everybody sees their own hours, and those who lead the store see everybody's and the starts that nobody stopped. */
   attendance: { roles: crew, async run(c, p) {
@@ -178,6 +179,13 @@ export const storeViews: Record<string, View> = {
       leading ? c.db.all('SELECT a.id,a.staff,s.name,a.day,a.came FROM attendance a INDEXED BY attendance_open JOIN staff s ON s.id=a.staff WHERE a.entity=?1 AND a.location=?2 AND a.left_at IS NULL AND a.came<=?3 AND a.staff<>?4 ORDER BY a.came LIMIT 100', c.entity, on.id, c.now - LONGEST, c.actor.staff) : [],
       leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND x.id<>?3 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id, c.actor.staff) : []])
     return { at: on.id, tz: on.tz, day: today, week: first, leading, shop: on.kind === 'store', places: places.map(({ id, name }) => ({ id, name })), now, items, planned, forgotten, people }
+  } },
+  /** One day of one store on a page, for whoever leads it. */
+  daypage: { roles: leads, async run(c, p) {
+    const at = within(c, leads, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND kind='store' AND ${at.sql} ORDER BY name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [] }
+    const today = localDay(on.tz, c.now), first = before(today, DAYS_BACK), day = /^2[01]\d\d-\d\d-\d\d$/.test(p.day ?? '') && Date.parse(p.day!) && p.day! >= first && p.day! <= today ? p.day! : today
+    return { ...await daypage(c, on.id, on.tz, day, today), first, name: on.name, places: places.map(({ id, name }) => ({ id, name })) }
   } },
   /** Till sales for each hour worked in one store. It names nobody: it is about the store's days, not about a person. */
   hourly: { roles: leads, async run(c, p) {
@@ -486,7 +494,7 @@ export const storeViews: Record<string, View> = {
         FROM shift s JOIN till t ON t.id=s.till JOIN location l ON l.id=s.location JOIN entity e ON e.id=s.entity JOIN staff p ON p.id=s.staff WHERE s.id=? AND s.entity=? AND s.state<>'open' AND ${f.sql}`, p.id, c.entity, f.arg)
       const [took, back, moves] = await Promise.all([
         c.db.all("SELECT kind,order_id IS NULL gift,count(*) n,sum(amount) amount FROM tender INDEXED BY tender_shift WHERE shift=? AND state='confirmed' GROUP BY 1,2 ORDER BY kind='cash' DESC,1,2", s.id),
-        c.db.all("SELECT t.kind,count(*) n,sum(r.amount) amount FROM refund r JOIN tender t ON t.id=r.tender WHERE r.shift=? AND r.state='confirmed' GROUP BY 1 ORDER BY t.kind='cash' DESC,1", s.id),
+        c.db.all("SELECT t.kind,count(*) n,sum(r.amount) amount FROM refund r INDEXED BY refund_shift JOIN tender t ON t.id=r.tender WHERE r.shift=? AND r.state='confirmed' GROUP BY 1 ORDER BY t.kind='cash' DESC,1", s.id),
         c.db.all('SELECT id,kind,amount,reason,at FROM cash_move INDEXED BY cash_move_shift WHERE shift=? ORDER BY at,id', s.id)])
       return { ...s, currency: c.actor.currency, receipts: (await c.db.one("SELECT count(DISTINCT order_id) n FROM tender INDEXED BY tender_shift WHERE shift=? AND state='confirmed'", s.id))!.n, took, back, moves: moves.filter(m => m.kind !== 'late_adjust'), later: moves.filter(m => m.kind === 'late_adjust') }
     }

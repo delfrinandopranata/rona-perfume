@@ -4,6 +4,7 @@ import { DAY, dayIn } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
+import { rests } from './asks.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
 import { workplace } from './commands/roster.ts'
 
@@ -78,7 +79,7 @@ export const jobs: Job[] = [
   { id: 'unfit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s WHERE s.entity=?1 AND s.service='refill' AND s.state='open' AND s.starts>?2 AND NOT ${fillable}`, late: `s.booked>0 AND s.starts<?2+${DAY}` },
   { id: 'refill', href: '/staff/visits?part=refills', who: ['adviser', 'manager'], from: "doc d WHERE d.entity=?1 AND d.kind='refill_job' AND d.state IN ('open','working')", late: `d.updated<?2-${DAY}`, since: 'd.updated' },
   { id: 'label', href: '/staff/visits?part=labels', who: ['adviser', 'manager'], place: 'o.location', from: "doc d CROSS JOIN orders o ON o.id=d.subject WHERE d.entity=?1 AND d.kind='personal' AND d.state='approved' AND o.state NOT IN ('cancelled','expired')", since: 'd.updated' },
-  { id: 'care', href: '/staff/care', who: ['care', 'manager', 'adviser'], place: "json_extract(d.data,'$.location')", from: `doc d WHERE d.entity=?1 AND d.kind='care' AND d.state<>'closed' AND (${mine}=?4 OR ${unheld('care')})`, late: past },
+  { id: 'care', href: '/staff/care', who: ['care', 'manager', 'adviser'], place: "json_extract(d.data,'$.location')", from: `doc d WHERE d.entity=?1 AND d.kind='care' AND d.state<>'closed' AND (${mine}=?4 OR ${unheld('care')}) AND NOT (${rests()})`, late: past },
   { id: 'rma', href: '/staff/returns', who: ['cashier', 'manager', 'warehouse'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='requested'", late: 'r.due<?2', since: 'r.at' },
   { id: 'inspect', href: '/staff/returns', who: ['manager', 'safety'], place: "COALESCE((SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1),o.location)", from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received'", late: 'r.due<?2', since: 'r.at' },
   { id: 'arrive', href: '/staff/receive', who: ['warehouse', 'manager'], from: scheduled('<=') },

@@ -5,6 +5,7 @@ import { open, refuses } from './rig.ts'
 import { staff } from '../tools/seed.ts'
 import { DAY, localDay } from '../server/core.ts'
 import { monday } from '../server/commands/roster.ts'
+import { duty } from '../web/src/staff/store/duty.ts'
 import type { Rig } from './rig.ts'
 import type { Row } from '../server/core.ts'
 
@@ -20,6 +21,8 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: a store plans its week and co
   await refuses(add(cashier, plus(today, -1)), 'ROSTER_DAY'); await refuses(add(cashier, plus(today, 93)), 'ROSTER_DAY'); await refuses(add(await id('finance'), first), 'ROSTER_STAFF'); await refuses(add(cashier, first, '21:00', '22:00', 'cashier'), 'FORBIDDEN')
   let x = await see(plus(first, 3)); assert.equal(x.week, first); assert.deepEqual(lines(x), [[first, '09:00', '17:00', cashier], [first, '17:00', '20:00', cashier], [plus(first, 6), '12:30', '24:00', adviser]]); assert((x.people as Row[]).some(p => p.id === cashier)); assert(!(x.people as Row[]).some(p => p.id === 'finance'))
   x = await see(first, 'cashier'); assert.equal(x.leading, false); assert.deepEqual(x.people, []); assert.equal((x.mine as Row[]).length, 2); assert.equal((x.items as Row[]).length, 3)
+  // The person's own hours come as moments too, for a calendar in any zone. Midnight belongs to the day after.
+  const zone = m === 'ID' ? '+07:00' : '+08:00'; assert.deepEqual((x.mine as Row[]).map(r => [r.starts, r.ends]), [['09:00', '17:00'], ['17:00', '20:00']].map(h => h.map(v => Date.parse(`${first}T${v}:00${zone}`)))); assert.equal((((await see(first, 'adviser')).mine as Row[]).at(-1))!.ends, Date.parse(`${plus(first, 7)}T00:00:00${zone}`)); assert.equal((x.mine as Row[])[0].tz, undefined)
   // Copying leaves out hours that are taken and people who have left.
   const then = plus(first, 7); await add(cashier, then, '10:00', '11:00'); assert.equal((await t.do(m, 'manager', 'roster.copy', { location: w.store, week: plus(then, 2) })).copied, 2); assert.deepEqual(lines(await see(then)), [[then, '10:00', '11:00', cashier], [then, '17:00', '20:00', cashier], [plus(then, 6), '12:30', '24:00', adviser]])
   await refuses(t.do(m, 'manager', 'roster.copy', { location: w.store, week: then }), 'ROSTER_NOTHING')
@@ -56,4 +59,10 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: hours pass to a colleague onc
 test('hours on offer stay in the store', async () => {
   const w = t.w.ID, day = plus(localDay('Asia/Jakarta', t.now), 40), cashier = (await t.db.one("SELECT id FROM staff WHERE entity=? AND handle='id.cashier'", w.entity))!.id, a = await t.do('ID', 'manager', 'roster.add', { location: w.store, staff: cashier, day, begins: '09:00', until: '12:00' }); await t.do('ID', 'cashier', 'roster.offer', { id: a.id, offer: true })
   await refuses(t.do('ID', 'north', 'roster.take', { id: a.id, take: true }), 'LOCATION'); assert.deepEqual((await t.view('ID', 'north', 'roster', {})).offers, []); await t.do('ID', 'both', 'roster.take', { id: a.id, take: true }); const taker = (await t.db.one("SELECT id FROM staff WHERE entity=? AND handle='id.both'", w.entity))!.id; await refuses(t.do('ID', 'north', 'roster.pass', { id: a.id, taker, grant: true }), 'LOCATION'); await t.do('ID', 'manager', 'roster.pass', { id: a.id, taker, grant: true })
+})
+test('planned hours become calendar entries that replace themselves', () => {
+  const now = Date.UTC(2026, 11, 31, 3), rows = [{ id: 'rs_1', place: 'Senopati; lantai 2, blok A', starts: Date.UTC(2027, 0, 4, 2), ends: Date.UTC(2027, 0, 4, 10) }, { id: 'rs_2', place: 'Bangsar', starts: Date.UTC(2027, 0, 5, 9), ends: Date.UTC(2027, 0, 5, 16) }], text = duty(rows, { title: 'Kerja', about: 'Dari jadwal kerja RONA. Jadwal di RONA yang berlaku, juga setelah berubah – selalu.' }, now), lines = text.split('\r\n')
+  assert.equal(lines.filter(l => l === 'BEGIN:VEVENT').length, 2); assert(lines.includes('UID:rs_1@rona')); assert(lines.includes('DTSTART:20270104T020000Z')); assert(lines.includes('DTEND:20270104T100000Z')); assert(lines.includes('SUMMARY:Kerja\\, Senopati\\; lantai 2\\, blok A')); assert.equal(lines.at(-1), '')
+  assert(lines.every(l => new TextEncoder().encode(l).length <= 75)); assert(text.replaceAll('\r\n ', '').includes('juga setelah berubah – selalu.'))
+  const order = (at: number) => +/SEQUENCE:(\d+)/.exec(duty(rows, { title: 'x', about: 'y' }, at))![1]; assert(order(now + 120000) > order(now)); assert(order(now) < 2 ** 31)
 })
