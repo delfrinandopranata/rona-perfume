@@ -5,7 +5,7 @@ import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { accountsOf } from '../server/commands/finance.ts'
 import type { Row } from '../server/core.ts'
-import { groupOf } from '../server/profit.ts'
+import { evenOf, groupOf } from '../server/profit.ts'
 
 let t: Rig, n = 0
 type M = 'ID' | 'MY'
@@ -26,5 +26,14 @@ for (const m of ['ID', 'MY'] as M[]) test(`${m}: the months add up to the books,
   await t.do(m, 'finance', 'bank.book', { bank: (await t.db.one('SELECT id FROM bank_entry WHERE reference=?', reference))!.id, as: 'rent', note: 'Made-up rent' }); const y = await see(); assert.equal(y.total.running, x.total.running - 7000); assert.equal(now(y).result, now(x).result - 7000); assert.equal(y.rent, true); assert.equal((y.accounts as Row[]).find(a => a.id === 'expense:rent')!.now, -7000)
   // Money from the owner is no income.
   const ref2 = `OWNER-${m}`; await t.do(m, 'finance', 'bank.import', { account: 'MAIN', rows: [{ reference: ref2, amount: 9000, day }] }); await t.do(m, 'finance', 'bank.book', { bank: (await t.db.one('SELECT id FROM bank_entry WHERE reference=?', ref2))!.id, as: 'owner', note: 'Made-up money' }); assert.equal((await see()).total.result, y.total.result)
-  assert.deepEqual((await see('owner')).total, y.total); for (const who of ['manager', 'buyer', 'cashier', 'marketing']) await refuses(see(who), 'FORBIDDEN')
+  assert.deepEqual(y.even, evenOf(y.months)); assert.deepEqual((await see('owner')).total, y.total); for (const who of ['manager', 'buyer', 'cashier', 'marketing']) await refuses(see(who), 'FORBIDDEN')
+})
+
+test('the sales a month needs cover its goods, fees and running costs, and there is no number without a base', () => {
+  const m = (state: string, sales: number, goods: number, fees: number, running: number, ym = '2026-01') => ({ ym, state, sales, goods, fees, running }), now = m('now', 500, -100, 0, 0)
+  // 60 of each 100 stay, and 300 a month has to be covered. The fourth month back does not count.
+  const x = evenOf([now, m('open', 1000, -300, -100, -300, '2026-04'), m('closed', 2000, -600, -200, -600, '2026-03'), m('closed', 0, 0, 0, 0, '2026-02'), m('closed', 9, -9, 0, -9000)])
+  assert.deepEqual(x, { months: ['2026-04', '2026-03', '2026-02'], why: null, costs: 300, usual: 1000, share: 6000, need: 500, sofar: 500 })
+  const y = evenOf([m('open', 997, -331, -13, -301)]); assert.ok(y.need! * (997 - 331 - 13) / 997 >= 301); assert.ok((y.need! - 1) * (997 - 331 - 13) / 997 < 301); assert.equal(y.sofar, 0)
+  for (const [months, why] of [[[now], 'early'], [[], 'early'], [[now, m('open', 1000, -300, 0, 0)], 'costs'], [[now, m('open', 100, -100, -1, -50)], 'margin'], [[now, m('open', 0, 0, 0, -50)], 'margin']] as const) { const z = evenOf([...months]); assert.equal(z.why, why); assert.equal(z.need, null) }
 })
