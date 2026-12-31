@@ -2,7 +2,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import type { Row } from '../../lib/api.ts'
-import { date, dateTime, num, wall } from '../../lib/format.ts'
+import { date, dateTime, wall } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Badge, Button, Notice, Ready, Section } from '../../ui/index.tsx'
 import { csv, download } from '../office/parts.tsx'
@@ -10,10 +10,10 @@ import { Act, ref, timeOf } from '../parts/index.tsx'
 import { named } from './days.ts'
 import { useStore } from './here.tsx'
 import { HourSales } from './HourSales.tsx'
+import { MonthHours, long } from './MonthHours.tsx'
 
 const plus = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10), box = 'divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface'
 const mins = (of: string) => +of.slice(0, 2) * 60 + +of.slice(3), spent = (r: Row) => r.left_at ? Math.round((r.left_at - r.came) / 60000) : 0, sum = (of: number[]) => of.reduce((a, n) => a + n, 0)
-const long = (m: number) => m < 60 ? t('hw.min', { m }) : m % 60 ? t('hw.time', { h: num(Math.floor(m / 60)), m: m % 60 }) : t('hw.hour', { h: num(m / 60) })
 
 export function Worked() {
   const [week, setWeek] = useState(''), { d, choose } = useStore('attendance', 60, { week })
@@ -32,5 +32,6 @@ export function Worked() {
           return <li key={day} className="grid gap-x-3 px-4 py-2 sm:grid-cols-[13rem_minmax(0,1fr)]"><div className="py-1 sm:py-2.5"><p>{named(day)}</p>{plan.length > 0 && <p className="text-sm text-soft">{t('hw.planned', { x: plan.map(r => `${r.begins}–${r.until}`).join(', ') })}</p>}</div>
             {work.length ? <ul className="grid min-w-0">{work.map(r => <li key={r.id} className="flex min-h-11 flex-wrap items-center justify-between gap-x-3"><div className="min-w-0 flex-1 basis-40 py-1"><p className="flex flex-wrap items-center gap-x-3"><span className="tabular-nums">{r.left_at ? span(r.came, r.left_at) : clock(r.came)}</span>{r.left_at ? <span className="text-soft">{long(spent(r))}</span> : <Badge tone={Date.now() - r.came > 16 * 3600000 ? 'warn' : 'good'}>{t(Date.now() - r.came > 16 * 3600000 ? 'hw.open' : 'hw.busy')}</Badge>}</p>{r.fixed_by && <p className="text-sm break-words text-soft">{r.first_came ? t('hw.fixed', { name: r.fixed_by, x: span(r.first_came, r.first_left) }) : t('hw.wrote', { name: r.fixed_by })}</p>}</div>{fix(r)}</li>)}</ul> : day < x.day ? <p className="py-1 text-warn sm:py-2.5">{t('hw.none')}</p> : null}</li> })}</ul></div>)}</div> : <p className="text-soft">{t('hw.empty')}</p>}</Section>
       <div className="flex flex-wrap gap-2">{x.leading && x.people.length > 0 && <Act op="attend.add" where={x.at} label={t('hw.add')} submit={t('save')} about={t('hw.add.what')} shapes={{ staff: ref(), came: timeOf(), left: timeOf() }} picks={{ staff: (x.people as Row[]).map(p => ({ value: p.id, label: p.name })) }} zone={() => tz} fixed={{ location: x.at }} done={d.reload} />}{items.length > 0 && <Button look="plain" onClick={file}>{t('hw.file')}</Button>}</div>
+      <MonthHours key={'month' + x.at} at={x.at} leading={x.leading} />
       {x.leading && x.shop && <HourSales key={x.at} at={x.at} />}</> }}</Ready>
 }
