@@ -4,7 +4,7 @@ import { isSet, level } from './catalogue.ts'
 export type Format = 'bottle' | 'vial' | 'kit'
 export type Strength = 'soft' | 'medium' | 'strong'
 export type Occasion = 'day' | 'evening'
-export interface Filters { q: string; occasion: Occasion | ''; family: Family | ''; house: string; format: Format | ''; max: number | null; intensity: Strength | ''; available: boolean; sort: 'low' | 'high' | '' }
+export interface Filters { q: string; occasion: Occasion | ''; family: Family | ''; house: string; format: Format | ''; max: number | null; intensity: Strength | ''; available: boolean; sort: 'low' | 'high' | 'rated' | '' }
 export const noFilters: Filters = { q: '', occasion: '', family: '', house: '', format: '', max: null, intensity: '', available: false, sort: '' }
 export const formatOf = (i: Item): Format => (i.kind === 'partner' ? 'bottle' : i.kind)
 export const strength = (n: number): Strength => (n <= 2 ? 'soft' : n === 3 ? 'medium' : 'strong')
@@ -116,8 +116,8 @@ export const shown = (s: Scent, f: Filters, store: string, market: Market): Item
 export function search(all: Scent[], filters: Filters, store: string, market: Market = 'ID'): Scent[] {
   const f = read(filters, market), sort = f.sort || (fold(f.q).split(' ').some(t => thrifty.has(t)) ? 'low' : '')
   return all.flatMap((s, i) => { const r = relevance(s, f.q), item = fit(s, f, store); return r > 0 && item && !f.out.some(w => names(all, s, w)) && (!f.family || s.family === f.family) && (!f.house || s.house === f.house) && (!f.occasion || s.occasion === f.occasion) && (!f.intensity || strength(s.intensity) === f.intensity) ? [{ s, i, r, price: item.price }] : [] })
-    // The price is the one its tile shows.
-    .sort((a, b) => (sort ? (a.price - b.price) * (sort === 'low' ? 1 : -1) : 0) || b.r - a.r || a.i - b.i).map(x => x.s)
+    // The price is the one its tile shows. By rating, the one that more people rated goes first among equals, and those without a review come last.
+    .sort((a, b) => (sort === 'rated' ? (b.s.rated?.average ?? 0) - (a.s.rated?.average ?? 0) || (b.s.rated?.n ?? 0) - (a.s.rated?.n ?? 0) : sort ? (a.price - b.price) * (sort === 'low' ? 1 : -1) : 0) || b.r - a.r || a.i - b.i).map(x => x.s)
 }
 /** Choices come only from what the server released for this country, so hidden houses never leak. */
 export const facets = (all: Scent[]) => ({
@@ -127,7 +127,7 @@ export const facets = (all: Scent[]) => ({
 })
 export const budgets: Record<Market, number[]> = { ID: [150000, 400000, 700000], MY: [5000, 12000, 21000] }
 
-const lists = { occasion: ['day', 'evening'], family: ['fresh', 'floral', 'woody', 'amber', 'mixed'], format: ['bottle', 'vial', 'kit'], intensity: ['soft', 'medium', 'strong'], sort: ['low', 'high'] } as const
+const lists = { occasion: ['day', 'evening'], family: ['fresh', 'floral', 'woody', 'amber', 'mixed'], format: ['bottle', 'vial', 'kit'], intensity: ['soft', 'medium', 'strong'], sort: ['low', 'high', 'rated'] } as const
 export function toQuery(f: Filters): string {
   const p = new URLSearchParams()
   if (f.q.trim()) p.set('q', f.q.trim())
