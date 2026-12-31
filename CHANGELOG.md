@@ -23,6 +23,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Staff: a task on the daily checklist can point to a guide, which opens from the task.
 - Each supplier has an account: its bills, credit notes and payments for chosen days, with the balance after each, what is overdue and which bills one transfer paid. It prints, and saves as a file to compare with the supplier's own list.
 
+### Fixed
+
+- A refill record names the store that has the bottle. Other stores no longer see it or have it on their list of work, and it is finished in that same store.
+
 ## [0.60.0] - 2026-12-31
 
 ### Added
