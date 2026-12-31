@@ -6,7 +6,7 @@ import { date, dateTime, money, num } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
 import { Link, go, useUrl } from '../../lib/router.tsx'
 import { Badge, Button, Field, Input, Notice, Page, Ready, Section, Table } from '../../ui/index.tsx'
-import { useMe } from '../me.ts'
+import { holds, useMe } from '../me.ts'
 import { To } from '../parts/index.tsx'
 import { Back } from './Back.tsx'
 import { Busy } from './Busy.tsx'
@@ -16,6 +16,7 @@ import { Fresh } from './Fresh.tsx'
 import { Goals } from './Goals.tsx'
 import { Pairs } from './Pairs.tsx'
 import { PaidBy } from './PaidBy.tsx'
+import { PayCost } from './PayCost.tsx'
 import { Range } from './Range.tsx'
 import { Speed } from './Speed.tsx'
 import { Stores } from './Stores.tsx'
@@ -38,6 +39,7 @@ export default function Performance() {
       <Fresh />
       <Back key={'c' + r.from + r.to} from={r.from} to={r.to} />
       <PaidBy key={'m' + r.from + r.to} from={r.from} to={r.to} />
+      {holds(me, ['finance', 'owner']) && <PayCost key={'w' + r.from + r.to} from={r.from} to={r.to} />}
       <Discounts key={'d' + r.from + r.to} from={r.from} to={r.to} />
       <Speed key={'s' + r.from + r.to} from={r.from} to={r.to} />
       <Unpaid key={'u' + r.from + r.to} from={r.from} to={r.to} />

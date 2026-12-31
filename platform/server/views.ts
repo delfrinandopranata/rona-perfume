@@ -20,6 +20,7 @@ import { isMonth, marketDay, outgoing } from './commands/finance.ts'
 import { channelViews } from './channel-views.ts'
 import { asksOf } from './asks.ts'
 import { ahead } from './ahead.ts'
+import { idle } from './idle.ts'
 import { leftAt, todo, unheld, receives, fillable, unanswered } from './today.ts'
 
 /** `wide` marks company figures: a role that is limited to named stores does not open them. */
@@ -345,7 +346,8 @@ export const views: Record<string, View> = {
       const [slots, guests] = await Promise.all([c.db.all(`SELECT s.*,l.name store,l.tz,(SELECT name FROM staff w WHERE w.id=s.operator) host,s.state='open' AND s.starts>?7 AND NOT ${receives('s.operator', 's.location')} unheld,s.state='open' AND s.starts>?7 AND NOT ${fillable} unfit FROM slot s INDEXED BY slot_time CROSS JOIN location l ON l.id=s.location WHERE ${where} AND (s.state='open' OR EXISTS(SELECT 1 FROM booking b WHERE b.slot=s.id)) ORDER BY s.starts LIMIT 1000`, ...args, c.now),
         c.db.all(`SELECT b.id,b.slot,b.name,CASE WHEN b.missed=1 THEN 'missed' ELSE b.state END state,s.starts FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE ${where} ORDER BY s.starts,b.at LIMIT 401`, ...args)])
       const end = Math.min(guests.length > 400 ? guests[400]!.starts : Infinity, slots.length === 1000 ? slots[999]!.starts : Infinity)
-      return { slots: slots.filter(s => s.starts < end), bookings: await Promise.all(guests.filter(b => b.starts < end).map(async ({ starts, ...b }) => ({ ...b, name: b.name && await unseal(c.env, 'contact', b.name) }))), cut: end < Infinity }
+      const shown = slots.filter(s => s.starts < end), away = await idle(c, shown.filter(s => s.state === 'open' && s.starts > c.now && !s.unheld))
+      return { slots: shown.map(s => away.has(s.id) ? { ...s, away: true } : s), bookings: await Promise.all(guests.filter(b => b.starts < end).map(async ({ starts, ...b }) => ({ ...b, name: b.name && await unseal(c.env, 'contact', b.name) }))), cut: end < Infinity }
     }
   },
   // Refused for a suspended entity or a role without export rights. Customer contacts are never part of it.
