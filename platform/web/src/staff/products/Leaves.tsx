@@ -5,6 +5,7 @@ import { money, num, percent } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { Badge, Notice, Ready, Table } from '../../ui/index.tsx'
 import { Figures, To, channel, skuName } from '../parts/index.tsx'
+import { TryPrice } from './TryPrice.tsx'
 
 export function Leaves() {
   const d = useView('leaves')
@@ -14,5 +15,5 @@ export function Leaves() {
       <Table caption={t('lv.title')} rows={x.items as Row[]} id={r => r.id} cols={[{ at: 'lead', head: t('lv.product'), cell: r => <><To href={'/staff/variants/' + r.sku}>{skuName(r)}</To><span className="block text-sm font-normal text-soft">{where(r)}</span></> },
         { at: 'side', head: t('lv.left'), num: true, cell: r => r.why ? <Badge tone="warn">{t('lv.why.' + r.why)}</Badge> : <><b className={r.left <= 0 ? 'text-bad' : ''}>{cash(r.left)}</b>{r.fees && <span className="block text-sm font-normal text-soft">{t('lv.fees')}</span>}</> },
         { at: 'fact', head: t('lv.share'), num: true, cell: r => r.share === null ? '–' : share(r.share) }, { at: 'fact', head: t('lv.price'), num: true, cell: r => cash(r.pays) }, { at: 'fact', head: t('lv.tax'), num: true, cell: r => cash(r.tax) }, { at: 'fact', head: t('lv.cost'), num: true, cell: r => cash(r.cost) }]} />
-      {x.over > 0 && <p className="text-sm text-soft">{t('lv.over', { n: num(x.over) })}</p>}</> }}</Ready></>
+      {x.over > 0 && <p className="text-sm text-soft">{t('lv.over', { n: num(x.over) })}</p>}<TryPrice /></> }}</Ready></>
 }
