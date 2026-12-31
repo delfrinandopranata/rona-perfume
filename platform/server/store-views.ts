@@ -242,6 +242,14 @@ export const storeViews: Record<string, View> = {
     const today = localDay(on.tz, c.now), first = before(today, DAYS_BACK), day = /^2[01]\d\d-\d\d-\d\d$/.test(p.day ?? '') && Date.parse(p.day!) && p.day! >= first && p.day! <= today ? p.day! : today
     return { ...await daypage(c, on.id, on.tz, day, today), first, name: on.name, places: places.map(({ id, name }) => ({ id, name })) }
   } },
+  /** What to look at in a store, and what was found there in the last checks. */
+  inspect: { roles: leads, async run(c, p) {
+    const at = within(c, leads, 'id'), places = await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND kind='store' AND ${at.sql} ORDER BY name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [], points: [], past: [] }
+    const [points, past] = await Promise.all([c.db.all('SELECT id,point FROM check_point INDEXED BY check_point_entity WHERE entity=? ORDER BY at,id', c.entity), c.db.all('SELECT k.id,k.day,s.name by,k.fine,k.points,k.marks FROM store_check k INDEXED BY store_check_place JOIN staff s ON s.id=k.staff WHERE k.entity=? AND k.location=? ORDER BY k.at DESC,k.id LIMIT 20', c.entity, on.id)])
+    const read = past.map(({ marks, ...k }): Row => ({ ...k, poor: (JSON.parse(marks) as Row[]).filter(m => !m.fine).map(({ id, point, note }) => ({ id, point, note })) })), last = new Map((read[0]?.poor as Row[] ?? []).map(m => [m.id, m.note]))
+    return { at: on.id, places, everyone: c.wide(...leads), points: points.map(q => ({ ...q, last: last.get(q.id) ?? null })), past: read }
+  } },
   /** Every store that this person leads, as it is right now. */
   storesnow: { roles: leads, async run(c) {
     const at = within(c, leads, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND kind='store' AND ${at.sql} ORDER BY name,id`, c.entity, at.arg)

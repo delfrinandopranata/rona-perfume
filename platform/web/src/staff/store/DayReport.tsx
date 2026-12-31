@@ -12,6 +12,7 @@ import { Figures } from '../office/parts.tsx'
 import { Parts, partOf } from '../parts/index.tsx'
 import { named } from './days.ts'
 import { useStore } from './here.tsx'
+import { Inspect } from './Inspect.tsx'
 import { StoresNow } from './StoresNow.tsx'
 
 const plus = (day: string, n: number) => new Date(Date.parse(day) + n * 86400000).toISOString().slice(0, 10)
@@ -20,7 +21,7 @@ const Lines = ({ of, side }: { of: Row[]; side?: (r: Row) => ReactNode }) => <ul
 
 export default function DayReport() {
   useLang(); const me = useMe(), part = partOf(useUrl()), led = me.grants.filter(g => g.role === 'owner' || g.role === 'manager').map(g => g.location), many = led.includes('*') || new Set(led).size > 1
-  return <Page title={t('nav.day')} lead={<span className="print:hidden">{t(part === 'stores' ? 'sn.lead' : 'dg.lead')}</span>}><Parts base="/staff/day" on={part} label={t('nav.day')} items={[{ id: '', label: t('sn.one') }, ...(many ? [{ id: 'stores', label: t('sn.title') }] : [])]} />{part === 'stores' ? many && <StoresNow /> : <OneDay />}</Page>
+  return <Page title={t('nav.day')} lead={<span className="print:hidden">{t(part === 'stores' ? 'sn.lead' : part === 'check' ? 'iv.lead' : 'dg.lead')}</span>}><Parts base="/staff/day" on={part} label={t('nav.day')} items={[{ id: '', label: t('sn.one') }, ...(many ? [{ id: 'stores', label: t('sn.title') }] : []), { id: 'check', label: t('iv.title') }]} />{part === 'stores' ? many && <StoresNow /> : part === 'check' ? <Inspect /> : <OneDay />}</Page>
 }
 function OneDay() {
   const [day, setDay] = useState(''), { d, choose } = useStore('daypage', 0, { day })
