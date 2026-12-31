@@ -13,6 +13,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
 - A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order. At the counter the cashier sees it when the goods come back, and the till starts the exchange with that product.
 - What prices leave works out the price each product needs on a marketplace to leave as much as in the own shop.
+- Partners has a sales report for each partner brand, to print or send to its owner: units sold by month and store, brought back and in stock, without costs or prices.
 
 ### Fixed
 

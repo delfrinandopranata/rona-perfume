@@ -8,6 +8,7 @@ import { AT_COST, accountsOf, closeBlockers, isMonth, marketDay, monthReport } f
 import { rehearse } from './commands/launch.ts'
 import { monthPath } from './month.ts'
 import { cash } from './cash.ts'
+import { brandReport } from './brand-report.ts'
 import { buyers } from './buyers.ts'
 import { costs } from './costs.ts'
 import { profit } from './profit.ts'
@@ -373,6 +374,8 @@ export const office: Record<string, View> = {
   cash: { wide: true, roles: ['finance', 'owner'], run: cash },
   /** What each trade customer bought, and who buys less than before. */
   'trade.buyers': { wide: true, roles: ['manager', 'buyer', 'finance', 'owner'], run: c => buyers(c, tradeSales) },
+  /** One partner brand's sales in units, to print and send to its owner. */
+  brand: { wide: true, roles: ['buyer', 'finance', 'owner'], run: brandReport },
   'trade.statement': { wide: true, roles: ['finance', 'owner'], run: statement },
   /** What is left of one month, step by step. Without a month it answers with the one that needs work. */
   month: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPath(c, p.ym) },
