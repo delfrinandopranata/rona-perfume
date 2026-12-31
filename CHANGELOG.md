@@ -14,6 +14,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Care and managers see what visitors ask about each perfume before they buy, how many still wait, the newest questions, and which perfumes have no common question yet.
 - The team counts the people who walk into a store with one tap each. Owners and managers see for each day and hour of the last four weeks how many of them bought something.
 - The team writes down what customers left in a store and where it is kept, finds it when somebody asks, and marks how it ended.
+- The team reports what is broken in a store and whether it stops sales. A manager notes who repairs it and by when, and the list shows what is past its date and what was repaired in the last 12 months.
 
 ### Fixed
 

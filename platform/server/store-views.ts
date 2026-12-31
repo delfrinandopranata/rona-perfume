@@ -10,6 +10,7 @@ import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads } from './commands/chores.ts'
+import { KEEP as FIXED } from './commands/faults.ts'
 import { KEEP } from './commands/found.ts'
 import { HOUR, doors } from './commands/footfall.ts'
 
@@ -115,6 +116,13 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [] }
     return { at: on.id, tz: on.tz, places: places.map(({ id, name }) => ({ id, name })), items: await c.db.all('SELECT f.id,f.thing,f.kept,f.at,s.name by,f.ended,f.ended_at,e.name ended_by FROM found_item f INDEXED BY found_item_place JOIN staff s ON s.id=f.staff LEFT JOIN staff e ON e.id=f.ended_by WHERE f.entity=?1 AND f.location=?2 AND (f.ended_at IS NULL OR f.ended_at>=?3) ORDER BY COALESCE(f.ended_at,f.at) DESC,f.id LIMIT 400', c.entity, on.id, c.now - KEEP) }
+  } },
+  /** What is broken in one store, and what was repaired in the last 12 months. Each of the person's stores says how much is broken there. */
+  faults: { roles: crew, async run(c, p) {
+    const at = within(c, crew, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz,(SELECT count(*) FROM fault f INDEXED BY fault_place WHERE f.entity=l.entity AND f.location=l.id AND f.fixed_at IS NULL) n FROM location l WHERE l.entity=? AND l.state='active' AND ${at.sql} ORDER BY l.kind<>'store',l.name,l.id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [], items: [] }
+    const lead = c.places(...leads), rows = await c.db.all('SELECT f.id,f.thing,f.wrong,f.stops,f.at,s.name by,f.repair,f.ready,f.fixed_at,e.name fixed_by FROM fault f INDEXED BY fault_place JOIN staff s ON s.id=f.staff LEFT JOIN staff e ON e.id=f.fixed_by WHERE f.entity=?1 AND f.location=?2 AND (f.fixed_at IS NULL OR f.fixed_at>=?3) ORDER BY f.fixed_at IS NOT NULL,f.fixed_at DESC,f.stops DESC,f.at,f.id LIMIT 300', c.entity, on.id, c.now - FIXED)
+    return { at: on.id, tz: on.tz, day: localDay(on.tz, c.now), leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: rows.map(r => ({ ...r, days: r.fixed_at ? Math.round((Date.parse(localDay(on.tz, r.fixed_at)) - Date.parse(localDay(on.tz, r.at))) / DAY) : null })) }
   } },
   /** Visitors of one store today, and for those who lead it how many bought in the last four weeks. Receipts count only in hours in which visitors were counted, so a morning without a count does not make the share look better. */
   footfall: { roles: doors, async run(c, p) {

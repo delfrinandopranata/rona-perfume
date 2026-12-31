@@ -6,13 +6,14 @@ import { t, useLang } from '../../lib/lang.ts'
 import { useUrl } from '../../lib/router.tsx'
 import { Notice, Page, Ready, Section, Table, problem } from '../../ui/index.tsx'
 import { Act, Parts, one, partOf, text } from '../parts/index.tsx'
+import { Faults } from './Faults.tsx'
 import { Found } from './Found.tsx'
 import { useStore } from './here.tsx'
 
 const PARTS = ['open', 'close'] as const
 export default function Checklist() {
   useLang(); const part = partOf(useUrl())
-  return <Page title={t('nav.checklist')} lead={t(part === 'found' ? 'lf.lead' : 'ck.lead')}><Parts base="/staff/checklist" on={part} label={t('nav.checklist')} items={[{ id: '', label: t('ck.tasks') }, { id: 'found', label: t('lf.title') }]} />{part === 'found' ? <Found /> : <Day />}</Page>
+  return <Page title={t('nav.checklist')} lead={t(part === 'found' ? 'lf.lead' : part === 'faults' ? 'fx.lead' : 'ck.lead')}><Parts base="/staff/checklist" on={part} label={t('nav.checklist')} items={[{ id: '', label: t('ck.tasks') }, { id: 'faults', label: t('fx.title') }, { id: 'found', label: t('lf.title') }]} />{part === 'found' ? <Found /> : part === 'faults' ? <Faults /> : <Day />}</Page>
 }
 function Day() {
   const { d, choose } = useStore('chores')

@@ -10,5 +10,5 @@ export function useStore(view: string, every = 0) {
   // The store that this device remembers may be one the person does not work in.
   if (d.error?.code === 'LOCATION' && at && !lost) setLost(true)
   const pick = (v: string) => { if (v) { localStorage.setItem('rona.place', v); setLost(false); set(v) } }
-  return { d, choose: (x: Row) => { const of = x.places as Row[]; return of.length > 1 && <Places of={of.map(l => ({ value: l.id, label: l.name }))} value={x.at} onChange={pick} /> } }
+  return { d, choose: (x: Row) => { const of = x.places as Row[]; return of.length > 1 && <Places of={of.map(l => ({ value: l.id, label: l.n ? `${l.name} (${l.n})` : l.name }))} value={x.at} onChange={pick} /> } }
 }
