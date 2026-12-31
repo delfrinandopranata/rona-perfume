@@ -23,6 +23,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A guest who books a store visit can name up to three scents they want to smell, also straight from the page of a scent, and change them until the visit begins. The adviser sees them on the schedule, with those that have no tester in that store.
 - Profit by month opens one month on one page, to print: its result beside the month before and the same month a year ago, the money and stock at its end, where customers bought, and which products sold most or fell most.
 - Staff: each store keeps the numbers it calls for help, such as a technician or the building's guard. The whole team can call them with one tap.
+- A guest who finds no visit time that suits can tell the store when they could come. The schedule shows advisers and managers which hours were asked for in the last 28 days.
 - Staff: whoever writes a team note can ask everybody to confirm that they read it. The writer sees how many have, and who has not.
 - Trade says what became of the quotes of twelve months: how many each buyer accepted and how fast, which wait for an answer, which ran out, and how far below the store price they were.
 - A buyer can tick in a review when they wear the perfume: at work, on days off, in the evening or on special occasions. The page of the perfume adds it up, and each review shows it.

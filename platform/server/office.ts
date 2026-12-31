@@ -222,6 +222,14 @@ export const office: Record<string, View> = {
       return { currency: c.actor.currency, from, to, amount: rows.reduce((a, r) => a + r.amount, 0), kinds: by('kind').map(({ of: _of, ...x }) => x), places: by('location').map(({ orders: _n, back: _b, ...x }) => ({ ...x, name: names.get(x.id) })) }
     }
   },
+  /** When guests of the last four weeks would have come, for each store of this person, the most asked first. */
+  slotwish: {
+    roles: ['adviser', 'manager'], async run(c) {
+      const w = within(c, ['adviser', 'manager'], 'l.id'), rows = await c.db.all(`SELECT l.id,l.name,x.part,sum(x.n) n FROM location l CROSS JOIN slot_wish x ON x.entity=l.entity AND x.location=l.id AND x.day>? WHERE l.entity=? AND l.kind='store' AND l.state='active' AND ${w.sql} GROUP BY l.id,x.part ORDER BY l.name,l.id,n DESC,x.part`, new Date(c.now - 28 * DAY).toISOString().slice(0, 10), c.entity, ...w.args), items = new Map<string, Row>()
+      for (const r of rows) { const x = items.get(r.id) ?? { id: r.id, name: r.name, parts: [] }; x.parts.push({ id: r.part, n: r.n }); items.set(r.id, x) }
+      return { items: [...items.values()] }
+    }
+  },
   /** How the store visits of the chosen days went. Only times that have begun count, and a withdrawn time was never offered. Days and hours are those of each store. No guest is named. */
   visited: {
     roles: reports, async run(c, p) {

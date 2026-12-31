@@ -12,7 +12,7 @@ import { fillable, receives } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { comes, coming } from './coming.ts'
 import { throttle } from './auth.ts'
-import { claimProblem, replyId, corrections, promises, wears, betters } from './kinds.ts'
+import { claimProblem, replyId, corrections, promises, wears, betters, dayParts } from './kinds.ts'
 
 const market = oneOf('ID', 'MY')
 /** The company whose web shop serves a country, or served it before it was closed. Orders already placed still belong to it. */
@@ -339,6 +339,12 @@ async function scentIds(db: Db, entity: string, slugs: string[]) {
   const want = [...new Set(slugs)]; if (!want.length) return '[]'
   const rows = await db.all("SELECT id,slug FROM scent WHERE entity=? AND state='published' AND slug IN (SELECT value FROM json_each(?))", entity, JSON.stringify(want)); need(rows.length === want.length, 'WISH_GONE', 404)
   return JSON.stringify(want.map(x => rows.find(r => r.slug === x)!.id))
+}
+/** A guest whom no open time suits says when they would come. It is counted for the store and kept without anything about them. */
+export async function slotWish(env: Env, raw: any, ip: string, now: number) {
+  const i = obj({ market: oneOf('ID', 'MY'), location: id, when: list(oneOf(...dayParts), 6, 1) })(raw, ''), db = new Db(env.DB); await throttle(db, 'slotwish:' + await mac(env, 'ip', ip), 5, 600000, now)
+  const e = await seller(db, i.market), l = await db.must('LOCATION', "SELECT id,tz FROM location WHERE id=? AND entity=? AND kind='store' AND state='active'", i.location, e.id), day = localDay(l.tz, now)
+  await db.batch([...new Set(i.when as string[])].map(part => db.q('INSERT INTO slot_wish(entity,location,day,part,n) VALUES(?,?,?,?,1) ON CONFLICT(entity,location,day,part) DO UPDATE SET n=n+1', e.id, l.id, day, part))); return { saved: true }
 }
 /** Books a time, or shows the booking this key already holds. */
 export async function book(env: Env, raw: any, ip: string, now: number) {
