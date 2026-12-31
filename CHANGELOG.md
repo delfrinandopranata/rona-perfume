@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-31
+
 ### Fixed
 
 - A product typed with another tax class spelling, such as "Cosmetic", now joins the class that has the tax rule and can be sold. The product form offers only tax classes that have a rule.
