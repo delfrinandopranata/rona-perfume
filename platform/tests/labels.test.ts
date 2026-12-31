@@ -27,6 +27,15 @@ for (const m of markets) test(`R104 ${m}: a label nobody wants any more can be p
   const next = await make(m, o.id); await move(m, 'adviser', next, 'review'); await move(m, 'manager', next, 'approved'); assert.equal((await job(m, 'adviser'))!.n, 1); await t.do(m, 'manager', 'order.cancel', { id: o.id, reason: 'Customer asked' }); assert.equal(await job(m, 'adviser'), undefined)
 })
 
+for (const m of markets) test(`R104 ${m}: an order waits for its personal label, until that is printed or put away`, async () => {
+  const w = t.w[m], ready = async () => { const { o, q } = await t.web(m, [{ sku: w.sku.S01, qty: 1 }]); await t.pay(m, o.id, q.total); await t.pick(m, o.id); return o.id as string }, hand = (order: string) => t.do(m, 'manager', 'order.collect', { order, exception: 'Known' })
+  const one = await ready(), id = await make(m, one); await refuses(hand(one), 'LABEL_WAITING'); await move(m, 'adviser', id, 'review'); await move(m, 'manager', id, 'approved'); await refuses(hand(one), 'LABEL_WAITING'); await move(m, 'adviser', id, 'printed'); await hand(one)
+  const two = await ready(), no = await make(m, two); await refuses(hand(two), 'LABEL_WAITING'); await move(m, 'adviser', no, 'retired'); await hand(two)
+  // A parcel is held up in the same way. The label of another order does not matter.
+  const three = await ready(), last = await make(m, three), holds = (await t.db.all('SELECT id FROM hold WHERE order_id=?', three)).map(h => h.id), pack = () => t.do(m, 'warehouse', 'parcel.pack', { order: three, holds }); await t.db.batch([t.db.q("UPDATE orders SET fulfil='marketplace' WHERE id=?", three)])
+  await refuses(pack(), 'LABEL_WAITING'); assert.equal((await t.db.one('SELECT count(*) n FROM parcel WHERE order_id=?', three))!.n, 0); await move(m, 'adviser', last, 'retired'); await pack()
+})
+
 test('R026 a brand is ordered only from a supplier approved for it, also when one company sells several brands', async () => {
   const w = t.w.ID, ember = w.doc['supplier.ember'], veil = w.doc['supplier.veil'], line = (sku: string, ordered = 5) => ({ sku, ordered, unit_cost: 1000 }), save = (supplier: string, lines: Row[], more: object = {}) => t.do('ID', 'buyer', 'po.save', { supplier, lines, ...more })
   await refuses(save(ember, [line(w.sku.P01), line(w.sku.P02)]), 'SUPPLIER_HOUSE'); await save(ember, [line(w.sku.P01), line(w.sku.S01)])
