@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- When two customer profiles are joined, the credits move too, so the customer still sees their codes. Joined points keep the day they were earned and end when they would have ended before.
 - A product typed with another tax class spelling, such as "Cosmetic", now joins the class that has the tax rule and can be sold. The product form offers only tax classes that have a rule.
 
 ## [0.65.0] - 2026-12-31
