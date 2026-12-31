@@ -115,7 +115,7 @@ export const storeViews: Record<string, View> = {
   found: { roles: crew, async run(c, p) {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [] }
-    return { at: on.id, tz: on.tz, places: places.map(({ id, name }) => ({ id, name })), items: await c.db.all('SELECT f.id,f.thing,f.kept,f.at,s.name by,f.ended,f.ended_at,e.name ended_by FROM found_item f INDEXED BY found_item_place JOIN staff s ON s.id=f.staff LEFT JOIN staff e ON e.id=f.ended_by WHERE f.entity=?1 AND f.location=?2 AND (f.ended_at IS NULL OR f.ended_at>=?3) ORDER BY COALESCE(f.ended_at,f.at) DESC,f.id LIMIT 400', c.entity, on.id, c.now - KEEP) }
+    return { at: on.id, tz: on.tz, places: places.map(({ id, name }) => ({ id, name })), items: await c.db.all('SELECT f.id,f.thing,f.kept,f.at,s.name by,f.ended,f.ended_at,e.name ended_by FROM found_item f INDEXED BY found_item_place JOIN staff s ON s.id=f.staff LEFT JOIN staff e ON e.id=f.ended_by WHERE f.entity=?1 AND f.location=?2 AND (f.ended_at IS NULL OR f.ended_at>=?3) ORDER BY f.ended_at IS NOT NULL,COALESCE(f.ended_at,f.at) DESC,f.id LIMIT 400', c.entity, on.id, c.now - KEEP) }
   } },
   /** What is broken in one store, and what was repaired in the last 12 months. Each of the person's stores says how much is broken there. */
   faults: { roles: crew, async run(c, p) {
