@@ -1,0 +1,24 @@
+// What a store uses up besides its goods: bags, paper, ribbon, printer rolls.
+import { id, newId, oneOf, s } from '../core.ts'
+import { define } from '../bus.ts'
+import type { Ctx } from '../bus.ts'
+import { crew, leads } from './chores.ts'
+
+const one = (c: Ctx, n: string) => c.db.must('SUPPLY_GONE', 'SELECT location,level FROM store_supply WHERE id=? AND entity=?', n, c.entity)
+
+define({
+  'supplies.add': { roles: leads, input: { location: id, thing: s(80) }, place: i => i.location, async run(c, i) {
+    const l = await c.location(i.location), n = newId('su'); c.guard('SUPPLY_MANY', '(SELECT count(*) FROM store_supply INDEXED BY store_supply_place WHERE entity=?1 AND location=?2)<60', c.entity, l.id)
+    c.object = n; c.add("INSERT INTO store_supply(id,entity,location,thing,level,staff,at) VALUES(?,?,?,?,'enough',?,?)", n, c.entity, l.id, i.thing, c.actor.staff, c.now); return { id: n }
+  } },
+  'supplies.drop': { roles: leads, input: { id }, async run(c, i) { const x = await one(c, i.id); c.at(x.location, ...leads); c.add('DELETE FROM store_supply WHERE id=?', i.id) } },
+  /** Enough again means that the order has arrived. Going from low to out leaves the order as it is. */
+  'supplies.level': { roles: crew, input: { id, level: oneOf('enough', 'low', 'out') }, async run(c, i) {
+    const x = await one(c, i.id); c.at(x.location, ...crew)
+    c.add("UPDATE store_supply SET level=?1,staff=?2,at=?3,ordered_by=CASE WHEN ?1='enough' THEN NULL ELSE ordered_by END,ordered_at=CASE WHEN ?1='enough' THEN NULL ELSE ordered_at END WHERE id=?4", i.level, c.actor.staff, c.now, i.id)
+  } },
+  'supplies.order': { roles: leads, input: { id }, async run(c, i) {
+    const x = await one(c, i.id); c.at(x.location, ...leads)
+    c.guard('SUPPLY_ORDERED', "EXISTS(SELECT 1 FROM store_supply WHERE id=? AND level<>'enough' AND ordered_at IS NULL)", i.id).add('UPDATE store_supply SET ordered_by=?,ordered_at=? WHERE id=?', c.actor.staff, c.now, i.id)
+  } }
+})

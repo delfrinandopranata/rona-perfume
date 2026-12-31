@@ -1,3 +1,4 @@
+import './commands/supplies.ts'
 import './commands/supply.ts'
 import './commands/sales.ts'
 import './commands/channels.ts'
