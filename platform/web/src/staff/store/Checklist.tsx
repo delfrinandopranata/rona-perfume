@@ -8,6 +8,7 @@ import { Notice, Page, Ready, Section, Table, problem } from '../../ui/index.tsx
 import { Act, Parts, list, one, partOf, text } from '../parts/index.tsx'
 import { Faults } from './Faults.tsx'
 import { Found } from './Found.tsx'
+import { Helpers } from './Helpers.tsx'
 import { Supplies } from './Supplies.tsx'
 import { useStore } from './here.tsx'
 
@@ -16,7 +17,7 @@ const PARTS = ['open', 'close'] as const, WEEK = ['mon', 'tue', 'wed', 'thu', 'f
 const only = (days: string) => [...days].map(d => weekday(+d)).join(', ')
 export default function Checklist() {
   useLang(); const part = partOf(useUrl())
-  return <Page title={t('nav.checklist')} lead={t(part === 'found' ? 'lf.lead' : part === 'faults' ? 'fx.lead' : part === 'supplies' ? 'us.lead' : 'ck.lead')}><Parts base="/staff/checklist" on={part} label={t('nav.checklist')} items={[{ id: '', label: t('ck.tasks') }, { id: 'faults', label: t('fx.title') }, { id: 'supplies', label: t('us.title') }, { id: 'found', label: t('lf.title') }]} />{part === 'found' ? <Found /> : part === 'faults' ? <Faults /> : part === 'supplies' ? <Supplies /> : <Day />}</Page>
+  return <Page title={t('nav.checklist')} lead={t(part === 'found' ? 'lf.lead' : part === 'faults' ? 'fx.lead' : part === 'supplies' ? 'us.lead' : part === 'call' ? 'he.lead' : 'ck.lead')}><Parts base="/staff/checklist" on={part} label={t('nav.checklist')} items={[{ id: '', label: t('ck.tasks') }, { id: 'faults', label: t('fx.title') }, { id: 'supplies', label: t('us.title') }, { id: 'found', label: t('lf.title') }, { id: 'call', label: t('he.title') }]} />{part === 'found' ? <Found /> : part === 'faults' ? <Faults /> : part === 'supplies' ? <Supplies /> : part === 'call' ? <Helpers /> : <Day />}</Page>
 }
 function Day() {
   const { d, choose } = useStore('chores')
