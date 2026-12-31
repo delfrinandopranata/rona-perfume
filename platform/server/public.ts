@@ -8,6 +8,7 @@ import { choosePrice, freeUnits, priceQuote, pricesFor, promoCounts, RELEASED } 
 import { closeOrder, creditCode, placeOrder } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
 import { fillable, receives } from './today.ts'
+import { hoursOf, openOn } from './commands/hours.ts'
 import { throttle } from './auth.ts'
 import { claimProblem, replyId, corrections, promises } from './kinds.ts'
 
@@ -64,7 +65,7 @@ export async function restock(env: Env, entity: string, body: string, was: Built
 export async function build(env: Env, m: string, now: number) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market')), seq = (await db.one('SELECT max(seq) n FROM movement'))!.n as number ?? 0
   const ok = (await db.all(allReleased, 0, e.id, 'web', e.market, now)).map(x => x.id as string), js = JSON.stringify(ok)
-  const [items, prices, { units, ends }, stores, copy, media, claims, lanes, planned, seasons, taxes] = await Promise.all([
+  const [items, prices, { units, ends }, stores, copy, media, claims, lanes, planned, seasons, taxes, open] = await Promise.all([
     db.all("SELECT k.id,k.code,k.kind,k.volume_ul,k.edition,k.tax_class,k.scent,c.name,c.slug,c.family,c.concentration,c.intensity,c.brightness,c.warmth,c.perfumer,c.occasion,h.name house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY h.kind,c.name,k.volume_ul", js),
     pricesFor(db, e.id, ok),
     shelves(db, e.id),
@@ -75,7 +76,8 @@ export async function build(env: Env, m: string, now: number) {
     outward(db, e.id, now),
     db.one("SELECT (SELECT min(expires) FROM doc WHERE entity=?1 AND kind IN ('dossier.'||?2,'supplier','media','claim','lane') AND state='approved' AND expires>?3) doc,(SELECT min(starts) FROM launch_switch WHERE entity=?1 AND starts>?3) stop", e.id, e.market, now),
     db.all("SELECT id,data FROM doc WHERE entity=? AND kind='season' AND state='approved' AND json_extract(data,'$.promise')>=? ORDER BY json_extract(data,'$.cutoff'),id LIMIT 10", e.id, dayIn(e.market, now)),
-    db.all("SELECT json_extract(data,'$.tax_class') k,json_extract(data,'$.starts') starts,state FROM doc WHERE entity=? AND kind='tax' AND state NOT IN ('retired','rejected')", e.id)])
+    db.all("SELECT json_extract(data,'$.tax_class') k,json_extract(data,'$.starts') starts,state FROM doc WHERE entity=? AND kind='tax' AND state NOT IN ('retired','rejected')", e.id),
+    db.all('SELECT location,day,begins,until FROM open_hours WHERE entity=?', e.id)])
   // A class sells by an approved rule, and stops while a rule that has started waits: the same as in a quote.
   const today = dayIn(e.market, now), begun = taxes.filter(x => x.starts <= today), waits = new Set(begun.filter(x => x.state !== 'approved').map(x => x.k)), taxed = new Set(begun.filter(x => !waits.has(x.k)).map(x => x.k)), turns = taxes.filter(x => x.starts > today).map(x => Date.parse(`${x.starts}T00:00:00+0${e.market === 'ID' ? 7 : 8}:00`))
   const until = Math.min(now + FULL, ...[...prices.flatMap(x => [x.starts, x.ends]), planned!.doc, planned!.stop, ...ends, ...turns].filter(x => x > now)), built: Built = { at: now, full: now, until, seq }
@@ -95,7 +97,7 @@ export async function build(env: Env, m: string, now: number) {
   // What a customer may know of a gift season. Its picture, packing capacity and fallback stay with staff, and so does a plan for a product that is not sold yet.
   const gifts = seasons.map(x => JSON.parse(x.data) as Row).filter(j => (!j.sku || listed.has(j.sku)) && !claimProblem(j.event)).map(j => ({ event: j.event, sku: j.sku ?? null, cutoff: j.cutoff, promise: j.promise, notes: promises(j).map(x => claimProblem(x) ? '' : x) }))
   return { built, entity: e.id as string, page: {
-    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !paused && !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores,
+    market: e.market, currency: e.currency, seller: e.name, synthetic: env.PROFILE !== 'live', checkout: !paused && !['PRESERVE', 'BLOCK'].includes(await currentMode(env, now, e.id)), at: now, stores: stores.map(x => { const today = localDay(x.tz, now), h = hoursOf(open.filter(o => o.location === x.id), today), soon = localDay(x.tz, now + 28 * DAY); return h ? { ...x, hours: { week: h.week, days: h.days.filter(d => d.day <= soon) } } : x }),
     // Checkout shows these before the first price. The quote decides what the bag may really use.
     lanes: lanes.map(l => ({ ...laneCard(l), max_ml: l.max_ml, max_units: l.max_units })),
     items: shown, seasons: gifts
@@ -122,7 +124,10 @@ export async function quote(env: Env, raw: any, ip: string, now: number) {
   if (i.credit) { benefit = await db.one("SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", e.id, await sha(i.credit.toUpperCase()), now); need(benefit && benefit.currency === e.currency, 'CREDIT') }
   const vol = await db.all('SELECT id,volume_ul FROM sku WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(i.lines.map((l: Row) => l.sku))), units = i.lines.reduce((a: number, l: Row) => a + l.qty, 0), biggest = Math.max(...vol.map(v => v.volume_ul / 1000))
   const lanes = (await outward(db, e.id, now)).filter(l => biggest <= l.max_ml && units <= l.max_units)
-  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: loc.tz, hour: '2-digit', hour12: false }).format(now)), promise = localDay(loc.tz, now + (hour >= 17 ? 2 : 1) * DAY)
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: loc.tz, hour: '2-digit', hour12: false }).format(now)), open = i.fulfil === 'pickup' ? hoursOf(await db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', e.id, loc.id), today) : null
+  // An order is collected on a day on which the store is open.
+  let ahead = hour >= 17 ? 2 : 1; if (open) while (ahead < 60 && !openOn(open, localDay(loc.tz, now + ahead * DAY))) ahead++
+  const promise = localDay(loc.tz, now + ahead * DAY)
   const lane = i.fulfil === 'delivery' ? lanes.find(l => l.id === i.lane) : null; need(i.fulfil === 'pickup' || lane, 'NO_DELIVERY', 409, { offer: 'pickup' })
   const q = await priceQuote(db, { entity: e.id, market: e.market, currency: e.currency, location: loc.id, channel: 'web', lines: i.lines, benefit, promo: i.promo, fee: lane?.fee ?? 0, now, day: today })
   if (i.promo) await promoCounts(db, e.id, i.promo, q.lines)
