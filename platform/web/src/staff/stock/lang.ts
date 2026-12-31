@@ -110,5 +110,14 @@ export const words: Pack = {
   'rd.more': ['Hanya {n} yang pertama ditampilkan.', 'Hanya {n} yang pertama dipaparkan.', 'Only the first {n} are shown.'],
   'rd.under': ['Kurang dari 1 jam', 'Kurang daripada 1 jam', 'Under 1 hour'],
   'rd.hours': ['{n} jam', '{n} jam', '{n} h'],
-  'rd.days': ['{n} hari', '{n} hari', '{n} days']
+  'rd.days': ['{n} hari', '{n} hari', '{n} days'],
+  'sj.title': ['Surat jalan', 'Nota hantaran', 'Delivery note'],
+  'sj.number': ['Nomor {n}', 'Nombor {n}', 'Number {n}'],
+  'sj.goods': ['Barang', 'Barang', 'Goods'],
+  'sj.sent': ['Dikirim', 'Dihantar', 'Sent'],
+  'sj.came': ['Diterima', 'Diterima', 'Received'],
+  'sj.gave': ['Diserahkan oleh, nama dan tanggal', 'Diserahkan oleh, nama dan tarikh', 'Handed over by, name and date'],
+  'sj.drove': ['Pengemudi dan nomor kendaraan', 'Pemandu dan nombor kenderaan', 'Driver and vehicle number'],
+  'sj.took': ['Diterima oleh, nama dan tanggal', 'Diterima oleh, nama dan tarikh', 'Received by, name and date'],
+  'sj.where': ['Surat jalan untuk dicetak ada di bagian {part}.', 'Nota hantaran untuk dicetak ada di bahagian {part}.', 'Delivery notes to print are under {part}.']
 }
