@@ -16,7 +16,7 @@ test('new prices end on a thousand rupiah or ten sen, and the limit is on the ca
   for (const [a, b] of [[0, 5], [5, 0], [-1, 5], [null, 5], [5, null]] as const) assert.equal(room(a, b), null)
 })
 for (const m of ['ID', 'MY'] as const) test(`${m}: a tried price leaves what the same price in force leaves`, async () => {
-  const w = t.w[m], sku = w.sku.S01!, look = (percent: unknown, who = 'finance') => t.view(m, who, 'price.try', { percent: String(percent) }) as Promise<Row>, one = (x: Row) => (x.items as Row[]).find(r => r.sku === sku && r.channel === '*' && r.place === null)!, all = await t.view(m, 'finance', 'leaves') as Row, old = one(all)
+  const w = t.w[m], sku = w.sku.S01!, look = (percent: unknown, who = 'finance') => t.view(m, who, 'leaves.try', { percent: String(percent) }) as Promise<Row>, one = (x: Row) => (x.items as Row[]).find(r => r.sku === sku && r.channel === '*' && r.place === null)!, all = await t.view(m, 'finance', 'leaves') as Row, old = one(all)
   const x = await look(10), row = one(x), count = async () => (await t.db.one('SELECT count(*) n FROM price WHERE entity=?', w.entity))!.n, prices = await count(); assert.equal(x.prices, all.prices); assert.deepEqual([row.was, row.before], [old.pays, old.left]); assert.ok(row.left > old.left && row.room < 0); assert.equal(row.amount % x.step, 0)
   const down = one(await look(-10)); assert.ok(down.left < old.left && down.room > 0); assert.equal(await count(), prices)
   // Under cost there is no number of sales that helps.

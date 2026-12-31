@@ -343,7 +343,7 @@ export const office: Record<string, View> = {
   /** What each price in force leaves after tax and the goods, the lowest first. */
   leaves: { wide: true, roles: ['finance', 'owner', 'buyer'], run: leaves },
   /** The same after a price change that nobody has made. */
-  'price.try': { wide: true, roles: ['finance', 'owner', 'buyer'], run: tryPrice },
+  'leaves.try': { wide: true, roles: ['finance', 'owner', 'buyer'], run: tryPrice },
   /** Before finance or the owner approves a promotion: what it leaves of each price. */
   'promo.leaves': { wide: true, roles: ['finance', 'owner'], run: promoLeaves },
   /** What each month left over, from the books. */

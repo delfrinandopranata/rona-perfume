@@ -18,7 +18,7 @@ export function TryPrice() {
     {at !== null && <Result key={at} at={at} close={() => { set(null); type('') }} />}</Section>
 }
 function Result({ at, close }: { at: number; close: () => void }) {
-  const me = useMe(), d = useView('price.try', { percent: String(at) })
+  const me = useMe(), d = useView('leaves.try', { percent: String(at) })
   return <Ready of={d} empty={x => !x.prices && t('lv.none')}>{x => { const cash = (n: number | null) => n === null ? '–' : money(n, x.currency), share = (bp: number) => percent(Math.round(bp / 100) * 100), rows = x.items as Row[], unit = scale(x.currency)
     const where = (r: Row) => [r.channel === '*' ? '' : channel(r.channel), r.place ?? ''].filter(Boolean).join(' · ') || t('everywhere')
     const sales = (r: Row) => r.same ? t('tp.same') : r.room === null ? '–' : r.room < 0 ? t('tp.fall', { n: percent(-r.room) }) : r.room > 0 ? t('tp.rise', { n: percent(r.room) }) : t('tp.even')
