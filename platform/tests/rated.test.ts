@@ -29,10 +29,12 @@ for (const m of ['ID', 'MY'] as const) test(`[R047] ${m}: the shop shows what th
   await say(); assert.equal(await open(), 0); assert.equal((await shop())[0]!.answer, undefined); assert.equal((await mine()).answer, undefined); await refuses(move('reply', 'approved', 'care'), 'SELF_APPROVAL')
   await move('reply', 'approved'); assert.equal((await shop())[0]!.answer, 'Thank you. Sela is drier.'); assert.equal((await mine()).answer, 'Thank you. Sela is drier.')
   assert.equal((await mine()).answered, (await row('reply')).updated); assert.equal((await shop())[0]!.answered, undefined)
+  // What the buyer ticked stands beside their words and adds up on the page of the perfume.
+  const { worn } = await pub.reviews(t.env, m, 'pagi') as Row; assert.deepEqual(worn, { told: 0, of: [['work', 0], ['leisure', 0], ['evening', 0], ['special', 0]] })
   // A changed answer is read again. A refused one can be written again.
   await say('Thank you. Try Sela.', 'marketing'); assert.equal((await shop())[0]!.answer, undefined); await move('reply', 'rejected', 'manager'); assert.equal(await open(), 1); await say('Thank you. Sela is drier.'); await move('reply', 'approved'); assert.equal((await shop())[0]!.answer, 'Thank you. Sela is drier.')
   // The store answered other words, so a changed review stands alone.
-  await write('Better after a week.', 4); await move('review', 'approved'); assert.deepEqual([(await shop())[0]!.text, (await shop())[0]!.answer, (await row('reply')).state], ['Better after a week.', undefined, 'retired'])
+  await refuses(pub.review(t.env, { secret: w.secret, slug: 'pagi', rating: 4, text: 'Better after a week.', wear: ['gym'] }, '1.1.1.1', t.now), 'INPUT'); await pub.review(t.env, { secret: w.secret, slug: 'pagi', rating: 4, text: 'Better after a week.', wear: ['evening', 'work', 'work'], lang: 2 }, '1.1.1.1', t.now); assert.deepEqual((await mine()).wear, ['work', 'evening']); await move('review', 'approved'); assert.deepEqual([(await shop())[0]!.text, (await shop())[0]!.answer, (await row('reply')).state], ['Better after a week.', undefined, 'retired']); assert.deepEqual((await shop())[0]!.wear, ['work', 'evening']); assert.deepEqual((await pub.reviews(t.env, m, 'pagi') as Row).worn, { told: 1, of: [['work', 1], ['leisure', 0], ['evening', 1], ['special', 0]] })
   await say('Good to hear.', 'care', 2); await move('reply', 'approved'); assert.equal((await shop())[0]!.answer, 'Good to hear.')
   // A review that goes takes its answer along, with every word of it.
   const left = async () => JSON.stringify([await t.db.all("SELECT data FROM doc WHERE kind='reply'"), await t.db.all("SELECT data FROM doc_rev WHERE id LIKE 'ra_%'")])

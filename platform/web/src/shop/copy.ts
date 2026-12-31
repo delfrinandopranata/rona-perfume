@@ -163,6 +163,8 @@ export const copy = {
   rv_pick: ['Pilih', 'Pilih', 'Choose'],
   rv_of: ['{n} dari 5', '{n} daripada 5', '{n} out of 5'],
   rv_text: ['Ulasan', 'Ulasan', 'Review'],
+  rv_wear: ['Kapan kamu memakainya?', 'Bila anda memakainya?', 'When do you wear it?'], rv_wears: ['Dipakai: {x}', 'Dipakai: {x}', 'Worn: {x}'], worn_t: ['Kapan pembeli memakainya', 'Bila pembeli memakainya', 'When buyers wear it'], worn_n: ['{n} dari {of}', '{n} daripada {of}', '{n} of {of}'],
+  wear_work: ['Saat bekerja', 'Semasa bekerja', 'At work'], wear_leisure: ['Hari santai', 'Hari santai', 'Days off'], wear_evening: ['Malam hari', 'Waktu malam', 'Evenings'], wear_special: ['Acara khusus', 'Majlis khas', 'Special occasions'],
   rv_open: ['Tulis ulasan', 'Tulis ulasan', 'Write a review'], rv_edit: ['Ubah atau hapus', 'Ubah atau buang', 'Change or remove'],
   rv_answer: ['Jawaban Rona', 'Jawapan Rona', 'Answer from Rona'],
   rv_shown: ['{n} dari {of} ulasan ditampilkan.', '{n} daripada {of} ulasan dipaparkan.', '{n} of {of} reviews are shown.'], rv_only: ['Hanya {n} dari 5', 'Hanya {n} daripada 5', 'Only {n} out of 5'], rv_all: ['Tampilkan semua ulasan', 'Papar semua ulasan', 'Show all reviews'], rv_each: ['Pilih nilai untuk membaca ulasannya.', 'Pilih penilaian untuk membaca ulasannya.', 'Choose a rating to read its reviews.'],

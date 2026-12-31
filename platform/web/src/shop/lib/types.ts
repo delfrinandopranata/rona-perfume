@@ -31,8 +31,10 @@ export interface Quote {
 }
 export type ContactKind = 'email' | 'whatsapp' | 'sms'
 export interface Credit { value: number; state: 'granted' | 'redeemed' | 'void' | 'expired'; expires: number; code: string | null }
-export interface Review { state: 'review' | 'approved' | 'rejected' | 'retired'; rating: number; text: string; /** What the store wrote under it, and when that was approved. */ answer?: string; answered?: number }
-export interface Reviews { /** Common questions with their answers, each in the three languages. */ common: { question: string[]; answer: string[] }[]; count: number; average: number | null; spread: number[]; items: { rating: number; text: string; lang: Lang; at: number; answer?: string }[] }
+/** When a buyer wears a perfume. */
+export type Wear = 'work' | 'leisure' | 'evening' | 'special'
+export interface Review { state: 'review' | 'approved' | 'rejected' | 'retired'; rating: number; text: string; wear: Wear[]; /** What the store wrote under it, and when that was approved. */ answer?: string; answered?: number }
+export interface Reviews { /** Common questions with their answers, each in the three languages. */ common: { question: string[]; answer: string[] }[]; count: number; average: number | null; spread: number[]; worn: { told: number; of: [Wear, number][] }; items: { rating: number; text: string; wear?: Wear[]; lang: Lang; at: number; answer?: string }[] }
 export interface Slot { id: string; service: 'consultation' | 'refill'; starts: number; langs: string; store: string; tz: string; free: number }
 export interface Visit { state: 'confirmed' | 'cancelled' | 'attended'; service: Slot['service']; starts: number; store: string; tz: string; market: Market }
 /** A question from the page of a perfume. */
