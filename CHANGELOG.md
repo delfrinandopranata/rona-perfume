@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Staff: each store keeps the numbers it calls for help, such as a technician or the building's guard. The whole team can call them with one tap.
 - Staff: whoever writes a team note can ask everybody to confirm that they read it. The writer sees how many have, and who has not.
 - Trade says what became of the quotes of twelve months: how many each buyer accepted and how fast, which wait for an answer, which ran out, and how far below the store price they were.
 - A buyer can tick in a review when they wear the perfume: at work, on days off, in the evening or on special occasions. The page of the perfume adds it up, and each review shows it.
@@ -14,7 +15,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A trade quote says whether there is enough stock for it: what is ready in its place, in other places and on order, and whether goods have to be moved, awaited or bought.
 - A customer can say that an answer helped, which finishes the question. An answered question about a perfume leaves the work list, is no longer counted as late, and closes by itself after seven days without a reply.
 - A trade quote shows buyers, finance and owners what each line leaves after tax and the cost of the goods, and how far it is below the store price, before it is approved.
-- Staff: each store keeps the numbers it calls for help, such as a technician or the building's guard. The whole team can call them with one tap.
 
 ### Fixed
 
