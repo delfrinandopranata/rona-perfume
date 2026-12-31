@@ -132,5 +132,22 @@ export const words: Pack = {
   'pd.units.before': ['Unit per minggu sebelum', 'Unit seminggu sebelum', 'Units a week before'],
   'pd.units.after': ['Unit per minggu sesudah', 'Unit seminggu selepas', 'Units a week after'],
   'pd.left.before': ['Sisa per minggu sebelum', 'Baki seminggu sebelum', 'Money left a week before'],
-  'pd.left.after': ['Sisa per minggu sesudah', 'Baki seminggu selepas', 'Money left a week after']
+  'pd.left.after': ['Sisa per minggu sesudah', 'Baki seminggu selepas', 'Money left a week after'],
+  'ob.open': ['Cetak untuk pemasok', 'Cetak untuk pembekal', 'Print for the supplier'],
+  'ob.back': ['Kembali ke pesanan', 'Kembali ke pesanan', 'Back to the orders'],
+  'ob.title': ['Pesanan pembelian', 'Pesanan belian', 'Purchase order'],
+  'ob.changed': ['Versi {n}, {day}. Menggantikan yang sebelumnya.', 'Versi {n}, {day}. Menggantikan yang sebelumnya.', 'Version {n}, {day}. It replaces the one before.'],
+  'ob.lapsed': ['Persetujuan pemasok ini sudah berakhir. Minta persetujuan baru sebelum mengirim pesanan.', 'Kelulusan pembekal ini sudah tamat. Minta kelulusan baharu sebelum menghantar pesanan.', 'The approval of this supplier has ended. Get a new one before you send the order.'],
+  'ob.noaddress': ['Tempat ini belum punya alamat, jadi hanya namanya yang tercetak.', 'Tempat ini belum ada alamat, jadi hanya namanya yang dicetak.', 'This place has no address yet, so only its name is printed.'],
+  'ob.to': ['Kirim ke', 'Hantar ke', 'Deliver to'],
+  'ob.supplier': ['Pemasok', 'Pembekal', 'Supplier'],
+  'ob.buyer': ['Pembeli', 'Pembeli', 'Buyer'],
+  'ob.taxid': ['Nomor pajak {id}', 'Nombor cukai {id}', 'Tax number {id}'],
+  'ob.items': ['Barang yang dipesan', 'Barang yang dipesan', 'Goods ordered'],
+  'ob.days': ['Hari pengiriman', 'Hari penghantaran', 'Delivery days'],
+  'ob.day': ['{day}: {n} unit', '{day}: {n} unit', '{day}: {n} units'],
+  'ob.unit': ['Harga satuan', 'Harga seunit', 'Unit price'],
+  'ob.sum': ['Jumlah', 'Jumlah', 'Amount'],
+  'ob.units': ['Jumlah unit', 'Jumlah unit', 'Units in all'],
+  'ob.ask': ['Tulis nomor {number} pada surat jalan dan tagihan.', 'Tulis nombor {number} pada nota hantaran dan bil.', 'Please put number {number} on the delivery note and the bill.']
 }

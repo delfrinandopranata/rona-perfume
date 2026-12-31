@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- An open purchase order can be printed or saved as a PDF for its supplier, with prices, delivery days and the place to deliver to, and without anything internal.
 - A guest can say how a store visit was, from one to five, and tick what could be better. Performance shows it for each store once three guests have answered, without names.
 - Staff: whoever leads more than one store sees them all as they are right now: open or closed, sales today, who is at work, and what is broken or gone.
 - Whoever sent a request for a second person can take it back under Approvals while nobody has answered it. The same thing can't be asked for twice while the first request waits, so nobody can agree to it twice.
