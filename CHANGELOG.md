@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Suppliers and partners shows what went back to each supplier in twelve months: units, share of what came, value and reasons. Each time has a note to print that goes with the goods, with lots and room for two signatures.
 - A guest can change how many people come to a booked visit, from the page of the visit or by asking the store. The time and the visit key stay the same, and nobody gets more places than are free.
 - Whoever leads several stores sees on one list which bags, paper and other supplies they are short of, and marks one order for all of them.
 - The checklist shows whoever leads the store which tasks are often left, and a store can take over the list of another.
@@ -13,6 +14,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Before a month closes, its page names usual or budgeted running costs that are not booked in it, such as rent, and those that look booked twice.
 - Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
 - Owners and managers check a store point by point. What needs work is written down and shown again at the next check.
+
+### Fixed
+
+- A refill record names the store that has the bottle. Other stores no longer see it or have it on their list of work, and it is finished in that same store.
 
 ## [0.61.0] - 2026-12-31
 

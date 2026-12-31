@@ -29,6 +29,7 @@ import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { budget } from './budget.ts'
+import { backNote, backRoles, sentBack } from './sent-back.ts'
 import { usualCosts } from './usual-costs.ts'
 import { monthPage } from './month-page.ts'
 import { orderPaper } from './order-paper.ts'
@@ -406,6 +407,8 @@ export const office: Record<string, View> = {
   cash: { wide: true, roles: ['finance', 'owner'], run: cash },
   /** What each trade customer bought, and who buys less than before. */
   'trade.leaves': { wide: true, roles: ['finance', 'owner', 'buyer'], run: quoteLeaves },
+  sentback: { roles: backRoles, run: sentBack },
+  'sentback.note': { roles: backRoles, run: backNote },
   'purchasing.account': { wide: true, roles: ['buyer', 'finance', 'owner'], run: supplierAccount },
   'purchasing.paper': { roles: ['buyer', 'finance', 'owner'], run: orderPaper },
   'trade.paper': { roles: ['manager', 'buyer', 'finance', 'owner'], run: quotePaper },

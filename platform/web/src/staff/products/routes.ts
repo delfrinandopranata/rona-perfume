@@ -9,6 +9,7 @@ export const routes: Route[] = [
   { path: '/staff/partners', nav: { group: 'products', label: 'nav.partners', order: 30 }, roles: ['buyer', 'finance', 'manager', 'warehouse', 'owner'], load: () => import('./Partners.tsx') },
   { path: '/staff/partners/brand/:id', wide: true, roles: ['buyer', 'finance', 'owner'], load: () => import('./BrandReport.tsx') },
   { path: '/staff/partners/order/:id', roles: ['buyer', 'finance', 'owner'], load: () => import('./OrderPaper.tsx') },
+  { path: '/staff/partners/sent-back', roles: ['buyer', 'finance', 'manager', 'warehouse', 'owner'], load: () => import('./BackNote.tsx') },
   { path: '/staff/partners/account/:id', wide: true, roles: ['buyer', 'finance', 'owner'], load: () => import('./SupplierAccount.tsx') },
   { path: '/staff/market-files', nav: { group: 'products', label: 'nav.marketfiles', order: 40 }, roles: ['safety', 'studio', 'buyer', 'owner', 'manager', 'marketing'], load: () => import('./MarketFiles.tsx') },
   { path: '/staff/prices', nav: { group: 'products', label: 'nav.prices', order: 50 }, roles: ['finance', 'owner', 'manager', 'marketing', 'buyer', 'channels'], load: () => import('./Prices.tsx') },

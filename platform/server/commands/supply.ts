@@ -95,7 +95,7 @@ async function careOk(c: Ctx, d: Row) {
   if (d.owner) await c.db.must('OPERATOR', 'SELECT 1 FROM staff WHERE id=? AND entity=?', d.owner, c.entity)
 }
 /** The store a record belongs to: its own field, or the store of its order for a personal label. Undefined when it belongs to the company. */
-export const homeOf = async (c: Ctx, kind: string, data: Row): Promise<string | undefined> => 'location' in kinds[kind].fields ? data.location : kind === 'personal' ? orderAt(c, data.order) : undefined
+export const homeOf = async (c: Ctx, kind: string, data: Row): Promise<string | undefined> => 'location' in kinds[kind].fields ? data.location || (kinds[kind].loose ? undefined : data.location) : kind === 'personal' ? orderAt(c, data.order) : undefined
 define({
   'location.save': {
     // A place keeps its kind and time zone, because its stock rules and business days hang on them.
@@ -226,7 +226,9 @@ define({
     roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
     async run(c, i) {
       const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403); need(!k.wide || c.wide(...k.write), 'COMPANY_ONLY', 403)
-      const data = obj(k.fields)(i.data, 'data') as Row, here = async (d: Row) => { const at = await homeOf(c, i.kind, d); if (at !== undefined) c.at(at, ...k.write) }; await here(data)
+      const data = obj(k.fields)(i.data, 'data') as Row
+      if (i.kind === 'refill_job' && !data.location) { const own = c.places(...k.write); need(own?.length === 1, 'REFILL_STORE'); data.location = own[0] }
+      const here = async (d: Row) => { const at = await homeOf(c, i.kind, d); if (at !== undefined) c.at(at, ...k.write) }; await here(data)
       if (i.kind === 'trade_quote') data.artwork_ok = '' // Only trade.accept records what the buyer signed.
       if (data.receipt) data.receipt = data.receipt.trim().toUpperCase()
       const expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
@@ -237,6 +239,7 @@ define({
       if (i.kind === 'campaign' && data.promotion) await c.db.must('PROMOTION', "SELECT 1 FROM doc WHERE id=? AND entity=? AND kind='promotion'", data.promotion, c.entity)
       if (i.kind === 'season' && data.sku) await skuOf(c, data.sku)
       if (i.kind === 'care') await careOk(c, data)
+      if (i.kind === 'refill_job') await c.db.must('LOCATION', "SELECT 1 FROM location WHERE id=? AND entity=? AND state='active'", data.location, c.entity)
       if (i.kind === 'refill_job' && data.receipt) await c.db.must('ORDER', 'SELECT 1 FROM orders WHERE entity=? AND number=?', c.entity, data.receipt)
       if (i.kind === 'training') need(data.staff === c.actor.staff, 'OWN_PRACTICE', 403)
       if (i.kind === 'routine') need(!data.last_done || data.last_done <= dayIn(c.actor.market, c.now), 'NOT_YET')

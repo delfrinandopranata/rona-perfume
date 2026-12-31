@@ -291,7 +291,7 @@ define({
   'refill.finish': {
     roles: ['adviser', 'manager'], input: { job: id, rev: int(), location: id, pass: bool, reason: s() }, place: i => i.location,
     async run(c, i) {
-      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='refill_job' AND state IN ('open','working')", i.job, c.entity); need(d.rev === i.rev, 'STALE'); const j = JSON.parse(d.data), k = await c.db.must('SKU', "SELECT * FROM sku WHERE id=? AND entity=? AND kind='bottle'", j.sku, c.entity)
+      const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='refill_job' AND state IN ('open','working')", i.job, c.entity); need(d.rev === i.rev, 'STALE'); const j = JSON.parse(d.data); need(!j.location || j.location === i.location, 'REFILL_STORE'); const k = await c.db.must('SKU', "SELECT * FROM sku WHERE id=? AND entity=? AND kind='bottle'", j.sku, c.entity)
       need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND subject=? AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, k.id, c.now, i.location, c.actor.market), 'REFILL_NOT_APPROVED')
       need(j.bottle_brand === 'own' && j.condition === 'good' && j.owner_confirmed && j.bottle_ml * 1000 === k.volume_ul, 'BOTTLE_NOT_ELIGIBLE', 409, { offer: k.id })
       const l = await lotOf(c, j.source_lot), sk = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=?', l.sku); need(sk.kind === 'refill' && sk.scent === k.scent, 'SOURCE_MISMATCH'); need(l.state === 'released', 'LOT_HELD'); need(!l.expiry || l.expiry > c.now, 'LIFE_DATE'); need(i.pass && j.inspection === 'pass', 'INSPECTION')
