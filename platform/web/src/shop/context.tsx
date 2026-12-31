@@ -16,8 +16,8 @@ export interface Shop {
   refuse: (sku: string, store: string, all: boolean) => void
   store: string; storeName: string; setStore: (id: string) => void
   bags: Baskets; setQty: (sku: string, qty: number) => void; clearBag: () => void; sets: string[][]; setSets: (sets: string[][]) => void; /** `bag` offers the way to the bag, for a message about what is in it. */
-  /** Kept for another time. `split` sets how many of a product are in the bag and how many are kept. */
-  later: Line[]; split: (sku: string, bag: number, later: number) => void
+  /** Kept for another time. `split` sets how many of a product are in the bag and how many are kept, and notes the price when it is put aside. */
+  later: Line[]; /** What each kept product cost when it was put aside. */ was: Record<string, number>; split: (sku: string, bag: number, later: number, price?: number) => void
   say: (text: string, act?: Act | 'bag') => void
   /** What was typed at checkout. It lives in memory only, so going back to the bag loses nothing and a closed page keeps nothing. */
   draft: { current: Record<string, any> }
