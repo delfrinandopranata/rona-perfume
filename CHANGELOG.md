@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-31
+
 ### Added
 
 - Whoever leads several stores sees on one list which bags, paper and other supplies they are short of, and marks one order for all of them.
