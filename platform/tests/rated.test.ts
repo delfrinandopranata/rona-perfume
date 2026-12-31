@@ -38,3 +38,11 @@ for (const m of ['ID', 'MY'] as const) test(`[R047] ${m}: the shop shows what th
   if (m === 'ID') await pub.review(t.env, { secret: w.secret, slug: 'pagi' }, '1.1.1.1', t.now); else await t.do(m, 'care', 'customer.erase', { id: (await t.db.one('SELECT customer FROM orders WHERE id=?', w.o.id))!.customer, basis: 'Request' })
   assert.deepEqual(await shop(), []); assert.equal((await row('reply')).state, 'retired'); assert(!/Sela|hear/.test(await left())); await refuses(say('Again', 'care', 2), 'NOT_SHOWN')
 })
+
+test('[R047] older reviews and those with one rating are read in steps of twenty', async () => {
+  for (let i = 0; i < 45; i++) await say('ID', 'pagi', i % 9 ? 5 : 2, 'approved'); await say('ID', 'pagi', 2, 'rejected'); await say('MY', 'pagi', 2, 'approved')
+  const first = (await pub.reviews(t.env, 'ID', 'pagi') as Row).items as Row[], more = async (q: Row) => (await pub.moreReviews(t.env, 'ID', { slug: 'pagi', ...q })).items; assert.equal(first.length, 20)
+  assert.deepEqual([(await more({ from: '20' })).length, (await more({ from: '40' })).length, (await more({ from: '45' })).length], [20, 5, 0]); assert.deepEqual(await more({ from: '0' }), first)
+  const low = await more({ from: '0', rating: '2' }); assert.equal(low.length, 5); assert(low.every(x => x.rating === 2)); assert.equal((await more({ from: '20', rating: '5' })).length, 20); assert.deepEqual(await more({ from: '0', rating: '3' }), [])
+  for (const q of [{ from: '-1' }, { from: 'x' }, { from: '9999' }, { from: '0', rating: '6' }]) await refuses(more(q), 'INPUT')
+})
