@@ -1,6 +1,7 @@
 // A refilled bottle after it left the store: its record stands, and a recall of the liquid finds its owner.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { staff } from '../tools/seed.ts'
 import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import type { Row } from '../server/core.ts'
@@ -32,6 +33,19 @@ test('R103 a finished refill record can no longer be rewritten', async () => {
 test('R103 the order number on a refill belongs to an order of this company', async () => {
   const there = await t.sale('MY', t.w.MY.sku.S01!), number = async (id: string) => (await t.db.one('SELECT number FROM orders WHERE id=?', id))!.number as string
   await refuses(save('ID', job('ID', { receipt: 'NOPE-1' })), 'ORDER'); await refuses(save('ID', job('ID', { receipt: await number(there.id) })), 'ORDER')
+})
+test('R103 a refill belongs to the store that has the bottle, and other stores neither see nor count it', async () => {
+  const w = t.w.ID, crew = async (name: string, at: string[]) => { w.who[name] = await staff(t.env, w.entity, 'id.' + name, at.map(l => ['manager', l] as ['manager', string]), t.now) }; await crew('away', [w.second!]); await crew('both', [w.store, w.second!])
+  const put = (who: string, more: object = {}, id?: string, rev?: number) => t.do('ID', who, 'doc.save', { kind: 'refill_job', data: job('ID', more), ...(id ? { id, rev } : {}) }), sees = async (who: string, id: string) => ((await t.view('ID', who, 'docs', { kind: 'refill_job' })).items as Row[]).some(j => j.id === id), due = async (who: string) => ((await t.view('ID', who, 'work')).work as Row[]).find(j => j.id === 'refill')?.n ?? 0
+  const at = async (id: string) => JSON.parse((await t.db.one('SELECT data FROM doc WHERE id=?', id))!.data).location, was = [await due('manager'), await due('away')]
+  const d = await put('away', { bottle_lot: 'ENG-2' }); assert.equal(await at(d.id), w.second, 'the only store of who writes it')
+  assert.deepEqual([await sees('away', d.id), await sees('manager', d.id), await sees('both', d.id)], [true, false, true]); assert.deepEqual([await due('manager'), await due('away')], [was[0], was[1]! + 1])
+  await refuses(t.view('ID', 'manager', 'doc', { id: d.id }), 'FORBIDDEN'); await refuses(put('manager', { location: w.store }, d.id, 1), 'LOCATION'); await refuses(t.do('ID', 'manager', 'doc.move', { id: d.id, rev: 1, to: 'closed', reason: 'x' }), 'LOCATION')
+  await refuses(t.do('ID', 'both', 'refill.finish', { job: d.id, rev: 1, location: w.store, pass: true, reason: 'Inspected' }), 'REFILL_STORE')
+  await refuses(put('both'), 'REFILL_STORE'); await refuses(put('both', { location: 'lo_nowhere' }), 'LOCATION'); assert.equal(await at((await put('both', { location: w.store })).id), w.store)
+  // A record from before this has no store, so every store can still finish it.
+  const old = await put('manager', { bottle_lot: 'ENG-3' }); await t.db.batch([t.db.q("UPDATE doc SET data=json_remove(data,'$.location') WHERE id=?", old.id)]); assert.deepEqual([await sees('away', old.id), await sees('manager', old.id)], [true, true]); assert.equal(await due('away'), was[1]! + 2)
+  assert.equal((await t.view('ID', 'manager', 'doc', { id: old.id })).data.bottle_lot, 'ENG-3'); await t.do('ID', 'manager', 'refill.finish', { job: old.id, rev: 1, location: w.store, pass: true, reason: 'Inspected' })
 })
 test('R091 a recall of a liquid names each refilled bottle and leads to the order of its owner', async () => {
   for (const m of both) {

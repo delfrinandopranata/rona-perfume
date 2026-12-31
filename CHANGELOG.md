@@ -14,6 +14,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Before a month closes, its page names usual or budgeted running costs that are not booked in it, such as rent, and those that look booked twice.
 - Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
 
+### Fixed
+
+- A refill record names the store that has the bottle. Other stores no longer see it or have it on their list of work, and it is finished in that same store.
+
 ## [0.61.0] - 2026-12-31
 
 ### Added
