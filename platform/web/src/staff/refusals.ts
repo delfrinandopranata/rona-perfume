@@ -52,6 +52,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   DOOR_HOUR: ['Hitungan ini lebih dari dua hari yang lalu atau di masa depan.', 'Kiraan ini lebih dua hari lalu atau pada masa depan.', 'This count is more than two days old or in the future.'],
   DOOR_LOW: ['Hitungan untuk jam ini tidak bisa sebesar itu atau di bawah nol.', 'Kiraan untuk jam ini tidak boleh sebesar itu atau di bawah sifar.', 'The count for this hour can\'t be that high or below zero.'],
   CHORE_GONE: ['Tugas ini sudah dihapus dari daftar.', 'Tugas ini sudah dibuang daripada senarai.', 'This task has been taken off the list.'],
+  CHORE_DAY: ['Tugas ini tidak untuk hari ini.', 'Tugas ini bukan untuk hari ini.', 'This task is not for today.'],
   CHORE_MANY: ['Daftar ini sudah berisi 30 tugas. Hapus satu dulu.', 'Senarai ini sudah ada 30 tugas. Buang satu dahulu.', 'This list has 30 tasks already. Remove one first.'],
   NOTE_GONE: ['Catatan ini sudah dihapus.', 'Nota ini sudah dibuang.', 'This note has been removed already.'],
   NOTE_DAY: ['Pilih hari ini atau hari lain dalam 60 hari ke depan.', 'Pilih hari ini atau hari lain dalam 60 hari akan datang.', 'Choose today or a day within the next 60 days.'],
