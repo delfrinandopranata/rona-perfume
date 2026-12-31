@@ -125,6 +125,8 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   SLOT_TWICE: ['Petugas ini sudah menerima tamu pada jam itu. Pilih jam atau petugas lain.', 'Petugas ini sudah menerima tetamu pada waktu itu. Pilih waktu atau petugas lain.', 'This person already receives visitors at that hour. Choose another hour or person.'],
   OPERATOR: ['Petugas ini tidak menerima tamu di toko ini. Pilih orang lain.', 'Petugas ini tidak menerima tetamu di kedai ini. Pilih orang lain.', 'This person does not receive visitors in this store. Choose someone else.'],
   BOOKING_SAME: ['Tamu ini sudah dipesan untuk waktu itu.', 'Tetamu ini sudah ditempah untuk masa itu.', 'This guest is already booked for that time.'],
+  PARTY_ROOM: ['Tempatnya tidak cukup untuk sebanyak itu. Pilih lebih sedikit orang atau pindahkan waktunya.', 'Tempatnya tidak cukup untuk seramai itu. Pilih lebih sedikit orang atau tukar masanya.', 'There are not enough places for that many. Choose fewer people or move the visit.'],
+  PARTY_SAME: ['Jumlah orangnya sudah begitu.', 'Bilangan orangnya sudah begitu.', 'It is already booked for that many people.'],
   SLOT_FULL: ['Waktu ini baru saja penuh. Pilih waktu lain.', 'Masa ini baru sahaja penuh. Pilih masa lain.', 'That time has just filled up. Choose another.'],
   STOPPED: ['Langkah ini sudah dihentikan dan tidak disimpan. Mulai lagi.', 'Langkah ini sudah dihentikan dan tidak disimpan. Mula semula.', 'This step was stopped and not saved. Start again.'],
   ASK_AGAIN: ['Alamat ini sudah pernah dibuka. Minta lagi.', 'Alamat ini sudah pernah dibuka. Minta sekali lagi.', 'This address was already shown once. Ask for it again.'],
