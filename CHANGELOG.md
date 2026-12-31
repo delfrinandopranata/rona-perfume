@@ -12,6 +12,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order.
 - Stores note which scents customers ask for that Rona does not sell, with one tap for each further person. The buyer sees how often and where, and the answer shows in every store.
 
+### Fixed
+
+- The first steps count a product as ready only when an approved tax rule covers its tax class, and name the classes that have none. Before, only the class for cosmetics was looked at, and the web shop could open with products the till refuses.
+
 ## [0.53.0] - 2026-12-31
 
 ### Added
