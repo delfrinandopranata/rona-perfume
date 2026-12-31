@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The team reports what is broken in a store and whether it stops sales. A manager notes who repairs it and by when, and the list shows what is past its date and what was repaired in the last 12 months.
 - The team writes down what customers left in a store and where it is kept, finds it when somebody asks, and marks how it ended.
 - A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since, and the front page names a lower price once.
 - A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since.
