@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import type { Row } from '../server/core.ts'
-import { hoursOf, level, peak } from '../web/src/staff/finance/busy.ts'
+import { fewest, hoursOf, level, peak, rush } from '../web/src/staff/finance/busy.ts'
 
 let t: Rig
 before(async () => { t = await open() }); after(async () => { await t.close() })
@@ -25,4 +25,13 @@ for (const [m, zone] of [['ID', 7], ['MY', 8]] as const) test(`${m}: receipts st
 test('the picture covers the hours in between and marks the busiest third', () => {
   assert.deepEqual(hoursOf([{ day: 0, hour: 10, n: 1 }, { day: 3, hour: 13, n: 2 }]), [10, 11, 12, 13]); assert.deepEqual(hoursOf([]), []); assert.equal(peak([]), null)
   assert.deepEqual([0, 1, 3, 4, 6, 7, 9].map(n => level(n, 9)), [0, 1, 1, 2, 2, 3, 3]); assert.equal(level(1, 1), 3)
+})
+test('the work plan names the two busiest hours of a weekday and the fewest people planned in them', () => {
+  const of = [{ day: 4, hour: 11, n: 3 }, { day: 4, hour: 17, n: 6 }, { day: 4, hour: 18, n: 5 }, { day: 4, hour: 19, n: 5 }, { day: 5, hour: 12, n: 7 }]
+  assert.deepEqual(rush(of, 4), { from: 17, n: 11 }); assert.equal(rush(of, 5), null, 'seven receipts say nothing'); assert.equal(rush([], 0), null); assert.deepEqual(rush([{ day: 0, hour: 23, n: 8 }], 0), { from: 22, n: 8 }, 'never past midnight')
+  const due = [{ begins: '10:00', until: '18:30' }, { begins: '17:30', until: '24:00' }, { begins: '18:00', until: '19:00' }]
+  assert.equal(fewest(due, 17, 19), 1); assert.equal(fewest(due, 18, 19), 2); assert.equal(fewest(due, 22, 24), 1); assert.equal(fewest([], 17, 19), 0); assert.equal(fewest([{ begins: '10:00', until: '18:00' }], 17, 19), 0, 'one uncovered half hour counts')
+})
+test('the plan says whether the place is a store', async () => {
+  assert.equal((await t.view('ID', 'manager', 'roster', { at: t.w.ID.store })).store, true)
 })

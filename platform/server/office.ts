@@ -23,6 +23,7 @@ import { unpaid } from './unpaid.ts'
 import { kept } from './kept.ts'
 import { leaves } from './leaves.ts'
 import { marketPrice } from './market-price.ts'
+import { payCost } from './pay-cost.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { reaction } from './reaction.ts'
@@ -344,6 +345,8 @@ export const office: Record<string, View> = {
   },
   /** How long the stock lasts at the present pace, and the money beyond three months of sales. */
   cover: { wide: true, roles: ['finance', 'owner'], run: cover },
+  /** What each way of paying costs, from the fees noted beside bank lines, and how long the money takes. */
+  paycost: { wide: true, roles: ['finance', 'owner'], run: (c, p) => payCost(c, span(c, p)) },
   /** What the money in stock earned in 90 days, by brand and product. */
   earns: { wide: true, roles: ['finance', 'owner'], run: earns },
   /** What each marketplace keeps of the sales, from its payout statements. */
