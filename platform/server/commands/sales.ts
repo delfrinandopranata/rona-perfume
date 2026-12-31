@@ -1,4 +1,5 @@
 // Till, payments, orders, dispatch, returns and recall.
+import { owing } from '../owing.ts'
 import { covered, inside } from '../recalled.ts'
 import { DAY, bool, day, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha } from '../core.ts'
 import type { Row } from '../core.ts'
@@ -69,6 +70,7 @@ async function undo(c: Ctx, o: Row, day: string, taken: { line: string; rma: str
   // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
   const member = o.customer ? await memberOf(c, o.customer) : null
   if (member) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, member, taken.at(-1)!.rma, c.now, o.id, base)
+  owing(c, o.id)
 }
 /** Goods inside a live parcel are not on the shelf, so they cannot be freed or swapped. */
 const noParcel = (c: Ctx, where: string, arg: string) => c.guard('PARCEL_OPEN', `NOT EXISTS(SELECT 1 FROM hold h JOIN parcel p ON p.id=h.parcel WHERE ${where} AND h.state IN ('held','picked') AND p.state IN ('packed','label_unknown','labelled'))`, arg)
@@ -203,7 +205,7 @@ define({
       }
       c.object = r
       c.add("INSERT INTO refund(id,entity,order_id,tender,rma,amount,state,reference,reason,shift,day,at) VALUES(?,?,?,?,?,?,'pending',NULL,?,?,?,?)", r, c.entity, o.id, t.id, i.rma ?? null, i.amount, i.reason, i.shift ?? null, await c.day(o.location), c.now)
-      c.guard('REFUND_CEILING', "(SELECT COALESCE(sum(amount),0) FROM refund WHERE order_id=? AND rma IS ? AND state<>'failed')<=?", o.id, i.rma ?? null, ceiling)
+      c.guard('REFUND_CEILING', "(SELECT COALESCE(sum(amount),0) FROM refund WHERE order_id=? AND rma IS ? AND state<>'failed')<=?", o.id, i.rma ?? null, ceiling); owing(c, o.id)
       return { id: r, state: 'pending' }
     }
   },
@@ -214,7 +216,7 @@ define({
       c.guard('REFUND', "EXISTS(SELECT 1 FROM refund WHERE id=? AND state='pending')", r.id)
       // Cash leaves the caller's own till. Everything else belongs to the store that sold the goods.
       if (r.kind !== 'cash' || i.outcome === 'failed') c.at(r.location, 'finance', 'manager', 'cashier')
-      if (i.outcome === 'failed') { need(i.reason, 'REASON', 400); c.add("UPDATE refund SET state='failed' WHERE id=?", r.id); return }
+      if (i.outcome === 'failed') { need(i.reason, 'REASON', 400); c.add("UPDATE refund SET state='failed' WHERE id=?", r.id); owing(c, r.order_id); return }
       if (r.kind === 'cash') { need(i.shift, 'SHIFT', 400); await openShift(c, i.shift); shiftGuard(c, i.shift); inDrawer(c, i.shift, r.amount) } else { need(i.reference || r.kind === 'gift_value', 'REFERENCE_REQUIRED', 400); need(c.has('finance', 'manager'), 'FORBIDDEN', 403) }
       // The day it was paid counts, in the books as in every report. It may have been asked for a month earlier.
       const day = await c.day(r.location); c.add("UPDATE refund SET state='confirmed',reference=?,shift=?,day=? WHERE id=?", i.reference ?? null, i.shift ?? null, day, r.id)

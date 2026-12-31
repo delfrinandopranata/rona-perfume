@@ -7,6 +7,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - A credit made from points is offered at checkout with one tap, and on the front page of the shop. It also works on a bottle of a partner brand.
+- Money that still has to go back to a customer has its own list under Payments, Refunds: paid orders that were cancelled, units taken off and goods brought back. The start page of managers and finance counts them until a refund is requested.
+
+### Fixed
+
+- The refund form of an order with some units cancelled offers the price of those units. It used to offer the whole payment, which was then refused.
 
 ## [0.66.0] - 2026-12-31
 
