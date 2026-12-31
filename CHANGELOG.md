@@ -7,6 +7,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
+- Everybody can ask for days off in the work plan, without a reason, and reads the answer there. A manager of their store says yes or no, sees who is off each day, and can't plan somebody on a day off.
 - Buyers, finance and owners can try a price change before anyone makes it: what each price would leave, and how much sales may fall, or have to rise, for the same money. Nothing is saved, and the list downloads as a file.
 - A customer can read all reviews of a perfume, and only those with one rating. Before, the page stopped at the newest 20.
 - The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too.
@@ -18,6 +19,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- At the till on a phone, only the total and the ways to pay stay in view. Before, they covered more than half of a small screen, and with it the products.
 - A long product name that takes two lines in a staff list no longer lies over the line below it.
 - The page of a product says when no tax rule covers its tax class, or when the rule still waits for approval. Before, it said that the product was cleared for sale while the till refused it. A mistyped tax class can be corrected right there while the product is new.
 - A store that a promotion emptied is filled from its warehouse, and a store in the middle of a promotion is no longer asked to give its goods away. Moving goods now counts sales at a discount too. What to buy still counts sales at full price only.
