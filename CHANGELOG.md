@@ -15,6 +15,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Store visits say when the person who receives the guest does not work then, by the work plan or because of days off. A request for days off says how many guests have booked with that person.
 - Performance says what each way of paying costs: the fees noted beside the bank lines, their share of the money, and how many days it took to arrive.
 - The work plan can show when a store usually sells most on each day, from the receipts of eight weeks, and how many people are planned in those two hours.
+- A trade quote says whether there is enough stock for it: what is ready in its place, in other places and on order, and whether goods have to be moved, awaited or bought.
 
 ## [0.56.0] - 2026-12-31
 
