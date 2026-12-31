@@ -34,3 +34,16 @@ test('a manager of one store writes and removes notes there only', async () => {
   await refuses(t.do('ID', 'boss', 'note.post', note), 'LOCATION'); await refuses(t.do('ID', 'boss', 'note.post', { ...note, location: w.store }), 'LOCATION'); for (const id of [all.id, other.id]) await refuses(t.do('ID', 'boss', 'note.drop', { id }), 'LOCATION')
   await t.do('ID', 'boss', 'note.drop', { id: mine.id }); assert.deepEqual((await read('ID', 'clerk')).includes('Bring the display back'), false)
 })
+test('people confirm a note once, and whoever may remove it sees who has not', async () => {
+  const w = t.w.ID, expires = iso(t.now + DAY), post = (i: Row, who = 'owner') => t.do('ID', who, 'note.post', { note: 'New till rules', expires, ...i }), see = async (who: string, id: string) => ((await t.view('ID', who, 'notes')).items as Row[]).find(n => n.id === id), seen = (who: string, id: string) => t.do('ID', who, 'note.seen', { id }), name = async (who: string) => (await t.db.one('SELECT name FROM staff WHERE id=?', w.who[who].staff))!.name
+  w.who.far = await staff(t.env, w.entity, 'id.far', [['cashier', w.second!]], t.now)
+  const { id } = await post({ location: w.store, confirm: true }), plain = await post({ note: 'Only to know' }), all = await post({ note: 'For everyone', confirm: true })
+  let x = (await see('owner', id))!, n = x.readers as number; assert(n > 1); assert.equal(x.waiting.length, n); assert(x.waiting.includes(await name('cashier'))); assert(!x.waiting.includes(await name('owner')), 'the writer has read it'); assert(!x.waiting.includes(await name('far')), 'works in another store'); assert((await see('owner', all.id))!.waiting.includes(await name('far')))
+  // A reader learns nothing about the others.
+  x = (await see('cashier', id))!; assert.deepEqual([x.confirm, x.seen, x.own, x.waiting, x.readers], [true, null, false, undefined, undefined]); await seen('cashier', id); const first = (await see('cashier', id))!.seen; assert.equal(first, t.now); t.now += 1000; await seen('cashier', id); assert.equal((await see('cashier', id))!.seen, first)
+  x = (await see('manager', id))!; assert.equal(x.readers, n); assert.equal(x.waiting.length, n - 1); assert(!x.waiting.includes(await name('cashier')))
+  // Finance has no store of its own to lead, and confirms like everybody else.
+  await seen('finance', all.id); await refuses(seen('cashier', plain.id), 'NOTE_GONE'); await refuses(seen('far', id), 'LOCATION'); await refuses(t.do('MY', 'cashier', 'note.seen', { id }), 'NOTE_GONE'); assert.equal((await see('owner', plain.id))!.waiting, undefined)
+  await t.db.batch([t.db.q("UPDATE staff SET state='suspended' WHERE id=?", w.who.far.staff)]); assert(!(await see('owner', all.id))!.waiting.includes(await name('far')))
+  await t.do('ID', 'owner', 'note.drop', { id }); assert.equal((await t.db.one('SELECT count(*) n FROM note_seen WHERE note=?', id))!.n, 0); await refuses(seen('cashier', id), 'NOTE_GONE')
+})

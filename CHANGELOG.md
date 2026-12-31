@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Staff: whoever writes a team note can ask everybody to confirm that they read it. The writer sees how many have, and who has not.
 - Trade says what became of the quotes of twelve months: how many each buyer accepted and how fast, which wait for an answer, which ran out, and how far below the store price they were.
 - A buyer can tick in a review when they wear the perfume: at work, on days off, in the evening or on special occasions. The page of the perfume adds it up, and each review shows it.
 - Everybody can save their next planned hours to the calendar of their phone, and print the week of the store as a table for the wall.
