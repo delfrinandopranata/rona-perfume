@@ -90,7 +90,7 @@ function Detail({ secret }: { secret: string }) {
     {pick && <Choose credit={credit!} from={tried} tz={tz} />}
     {o.credits.length > 0 && <Section title={s('credits')}><Credits items={o.credits} currency={o.currency} tz={tz} />{!pick && o.credits.some(c => c.code) && <Button asChild look="plain" className="justify-self-start"><Link href={to('collection', '', 'format=bottle')}>{s('credit_use')}</Link></Button>}</Section>}
     {o.lines.some(l => l.reviewable) && <Section title={s('rv_t')}><p className="max-w-[60ch] text-soft">{s('rv_b')}</p>{o.lines.filter((l, i) => l.reviewable && o.lines.findIndex(x => x.slug === l.slug && x.reviewable) === i).map(l => <ReviewForm key={l.slug} line={l} secret={secret} onDone={got.reload} />)}</Section>}
-    {(back.length > 0 || o.asks.length > 0 || o.returns.length > 0 || o.refunds.length > 0) && <ReturnForm lines={back} asks={o.asks} moved={o} tz={tz} secret={secret} onDone={got.reload} />}
+    {(back.length > 0 || o.asks.length > 0 || o.returns.length > 0 || o.refunds.length > 0) && <ReturnForm lines={back} asks={o.asks} moved={o} here={o.market === market} tz={tz} secret={secret} onDone={got.reload} />}
     {error && <Notice tone="bad">{explain(error)}</Notice>}{open && o.pay === 'unpaid' && <Button look="plain" className="justify-self-start" onClick={() => setAsk(true)}>{s('cancel')}</Button>}
     <Dialog open={ask} onClose={() => setAsk(false)} title={s('cancel')}><p>{s('cancel_sure')}</p><div className="flex flex-wrap gap-3"><Button look="danger" busy={busy} onClick={cancel}>{s('cancel')}</Button><Button look="plain" onClick={() => setAsk(false)}>{s('cancel_no')}</Button></div></Dialog>
   </div></div></article>

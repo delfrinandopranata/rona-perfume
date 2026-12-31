@@ -24,6 +24,8 @@ for (const m of ['ID', 'MY'] as const) {
     assert.deepEqual((await rows())[0], ['received', 1, [{ amount: value, day: null }]]); await t.do(m, 'finance', 'refund.confirm', { id: first.id, outcome: 'failed', reason: 'Wrong account' }); assert.deepEqual((await rows())[0], ['received', 1, []])
     const second = await ask(); await t.do(m, 'finance', 'refund.confirm', { id: second.id, outcome: 'confirmed', reference: 'BACK-0001' }); const day = (await t.db.one('SELECT day FROM refund WHERE id=?', second.id))!.day; assert.deepEqual((await rows())[0], ['received', 1, [{ amount: value, day }]])
     const rest = (await t.db.one("SELECT id FROM rma WHERE order_id=? AND state='requested'", w.o.id))!.id; await t.do(m, 'manager', 'rma.refuse', { id: rest, reason: 'Staff words' }); assert.deepEqual((await rows())[1], ['refused', 1, []])
+    // Another bottle was sold in its place, so the page names that order.
+    const swap = await t.sale(m, t.w[m].sku.S02!, 1, { exchange: a.id }), number = (await t.db.one('SELECT number FROM orders WHERE id=?', swap.id))!.number; assert.deepEqual(((await see(w.secret)).returns as Row[]).map(r => r.swap).filter(Boolean), [number])
     const all = JSON.stringify(await see(w.secret)); assert(!/Staff words|BACK-0001|Wrong account/.test(all)); assert.deepEqual((await see(w.secret)).refunds, []); assert.deepEqual((await see(other.secret)).returns, [])
   })
   test(`[R089] ${m}: a refund without a return stands on its own`, async () => {

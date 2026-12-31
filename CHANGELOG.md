@@ -6,13 +6,13 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
-- The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too. The front page says once when money was paid back, and when the store answered the customer's review.
 - Everybody can ask for days off in the work plan, without a reason, and reads the answer there. A manager of their store says yes or no, sees who is off each day, and can't plan somebody on a day off.
 - Buyers, finance and owners can try a price change before anyone makes it: what each price would leave, and how much sales may fall, or have to rise, for the same money. Nothing is saved, and the list downloads as a file.
 - A customer can read all reviews of a perfume, and only those with one rating. Before, the page stopped at the newest 20.
-- The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too.
+- The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too. The front page says once when money was paid back, and when the store answered the customer's review.
 - A manager plans who works when in each store, week by week, and can copy the week before. Nobody can be planned twice for the same hours, also not in two stores. Everybody sees the plan of their stores and their own next working days.
 - The store can answer a review. The answer stands under the review in the shop once a second person approves it, and goes when the customer changes or removes the review. Ratings by perfume counts the low ones that nobody answered.
+- A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order.
 - The team says with one tap whether the bags, paper and other supplies of a store are enough, run low or are gone, and a manager marks what is ordered. The start page of managers and owners names the supplies to order and the broken things without a repair.
 - Marketplace payouts show what each marketplace keeps of the sales over six months: commission, service, affiliates and shipping, by shop and by month, and whose share went up. The list downloads as a file.
 - The team reports what is broken in a store and whether it stops sales. A manager notes who repairs it and by when, and the list shows what is past its date and what was repaired in the last 12 months.
@@ -31,10 +31,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - The team writes down what customers left in a store and where it is kept, finds it when somebody asks, and marks how it ended.
 - A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since, and the front page names a lower price once.
-- A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since.
 - The search of the collection understands what somebody does not want, as in "floral without jasmine" or "not too strong". It says what it left out, and that this goes by the description, not by the ingredients.
 - Each store has a daily checklist for opening and closing. A manager writes the tasks, the team ticks them off, and the manager sees what was left undone in the last two weeks.
-- A customer can take a product out of the bag and keep it for later on their device, and move it back with one press.
 - Payments ahead shows the usual running costs, such as rent and salaries, of the last three full months, about what they come to in the next eight weeks, and what is left in the bank after them.
 - Care and managers see what visitors ask about each perfume before they buy, how many still wait, the newest questions, and which perfumes have no common question yet.
 - The team counts the people who walk into a store with one tap each. Owners and managers see for each day and hour of the last four weeks how many of them bought something.
