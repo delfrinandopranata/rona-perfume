@@ -15,6 +15,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A trade quote says whether there is enough stock for it: what is ready in its place, in other places and on order, and whether goods have to be moved, awaited or bought.
 - A customer can say that an answer helped, which finishes the question. An answered question about a perfume leaves the work list, is no longer counted as late, and closes by itself after seven days without a reply.
 - A trade quote shows buyers, finance and owners what each line leaves after tax and the cost of the goods, and how far it is below the store price, before it is approved.
+- Staff: the start page shows your own working day: when and where you work and with whom, with one button to start and stop.
 
 ### Fixed
 
