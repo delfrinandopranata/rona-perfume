@@ -13,6 +13,7 @@ import { LOOK, before, crew, leads } from './commands/chores.ts'
 import { KEEP as FIXED } from './commands/faults.ts'
 import { KEEP } from './commands/found.ts'
 import { monday, works } from './commands/roster.ts'
+import { hoursOf, openOn } from './commands/hours.ts'
 import { HOUR, doors } from './commands/footfall.ts'
 import { SLIP, askers, choosers } from './commands/wishes.ts'
 /** How far back the count of a wish goes. */
@@ -135,20 +136,29 @@ export const storeViews: Record<string, View> = {
     const lead = c.places(...leads)
     return { at: on.id, tz: on.tz, leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: await c.db.all("SELECT u.id,u.thing,u.level,u.at,s.name by,u.ordered_at,o.name ordered_by FROM store_supply u INDEXED BY store_supply_place JOIN staff s ON s.id=u.staff LEFT JOIN staff o ON o.id=u.ordered_by WHERE u.entity=? AND u.location=? ORDER BY CASE u.level WHEN 'out' THEN 0 WHEN 'low' THEN 1 ELSE 2 END,u.thing,u.id", c.entity, on.id) }
   } },
+  /** When one store is open: its usual week and the days ahead that differ. */
+  hours: { roles: crew, async run(c, p) {
+    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [] }
+    const lead = c.places(...leads), today = localDay(on.tz, c.now)
+    return { at: on.id, day: today, store: on.kind === 'store', leading: lead === null || lead.includes(on.id), places: places.map(({ id, name }) => ({ id, name })), hours: hoursOf(await c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id), today) }
+  } },
   /** Who works in one store in one week, and when this person works next in any store. Those who lead the store also get the people they can plan, who asks for days off and who is away. Days off are nobody else's business. */
   roster: { roles: crew, async run(c, p) {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [], mine: [], off: [], offers: [] }
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = monday(/^2[01]\d\d-\d\d-\d\d$/.test(p.week ?? '') && Date.parse(p.week!) ? p.week! : today)
-    const last = before(first, -6), [items, mine, offers, off, people, asks, away] = await Promise.all([
+    const last = before(first, -6), [items, mine, offers, off, people, asks, away, open] = await Promise.all([
       c.db.all('SELECT r.id,r.staff,s.name,r.day,r.begins,r.until,r.staff=?5 own,r.offered_at IS NOT NULL offered FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.day<=?4 ORDER BY r.day,r.begins,s.name,r.id', c.entity, on.id, first, last, c.actor.staff),
       c.db.all('SELECT r.id,r.day,r.begins,r.until,l.name place,r.offered_at IS NOT NULL offered,k.name taker FROM roster r INDEXED BY roster_staff JOIN location l ON l.id=r.location LEFT JOIN staff k ON k.id=r.taker WHERE r.staff=? AND r.day>=? AND r.day<=? ORDER BY r.day,r.begins', c.actor.staff, today, before(today, -13)),
       c.db.all('SELECT r.id,r.day,r.begins,r.until,s.name,r.taker,k.name taker_name,r.taker=?4 taking,r.taker<>?4 decide FROM roster r INDEXED BY roster_offered JOIN staff s ON s.id=r.staff LEFT JOIN staff k ON k.id=r.taker WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.offered_at IS NOT NULL AND r.staff<>?4 ORDER BY r.day,r.begins,r.id LIMIT 100', c.entity, on.id, today, c.actor.staff),
       c.db.all('SELECT id,first,last,state FROM day_off INDEXED BY day_off_staff WHERE staff=? AND last>=? ORDER BY first,id', c.actor.staff, today),
       leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id) : [],
       leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last,f.at,(SELECT count(*) FROM roster r WHERE r.staff=f.staff AND r.day>=f.first AND r.day<=f.last) planned FROM day_off f INDEXED BY day_off_open JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.state='pending' AND f.staff<>?3 AND ${works('f.staff', '?2')} ORDER BY f.first,f.at LIMIT 100`, c.entity, on.id, c.actor.staff) : [],
-      leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last FROM day_off f INDEXED BY day_off_last JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.last>=?3 AND f.first<=?4 AND f.state='approved' AND ${works('f.staff', '?2')} ORDER BY s.name,f.id`, c.entity, on.id, first, last) : []])
-    return { at: on.id, day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks, away }
+      leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last FROM day_off f INDEXED BY day_off_last JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.last>=?3 AND f.first<=?4 AND f.state='approved' AND ${works('f.staff', '?2')} ORDER BY s.name,f.id`, c.entity, on.id, first, last) : [],
+      c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id)])
+    const hours = hoursOf(open, first)
+    return { at: on.id, day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks, away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
   } },
   /** What customers asked for in vain, most asked first, counted over 90 days in every store of the company. Only whoever chooses the range sees in which stores. A person who works in no store can read it and count nothing. */
   wishes: { roles: [...askers, 'buyer'], async run(c, p) {

@@ -3,6 +3,7 @@ import type { FocusEvent, KeyboardEvent } from 'react'
 import { shop } from '../../lib/api.ts'
 import type { ApiError, Row } from '../../lib/api.ts'
 import { date, dateTime, money } from '../../lib/format.ts'
+import { openOn } from '../../lib/hours.ts'
 import { Link, go } from '../../lib/router.tsx'
 import { Button, Check, Field, Input, Notice, Select, Textarea } from '../../ui/index.tsx'
 import { asError, explain, useShop } from '../context.tsx'
@@ -25,7 +26,7 @@ const unsure = (e: ApiError) => e.code === 'OFFLINE' || e.status >= 500
 /** Height in pixels of the totals in the summary, kept free while the price is on its way. */
 const SUMS = 130
 export function Checkout() {
-  const { bags, market, scents, store, storeName, currency, route, to, hold, clearBag, cat, sets, draft, reload, refuse } = useShop(), lines = bags[market], tz = cat.stores.find(x => x.id === store)?.tz ?? zone[market]
+  const { bags, market, scents, store, storeName, currency, route, to, hold, clearBag, cat, sets, draft, reload, refuse } = useShop(), lines = bags[market], here = cat.stores.find(x => x.id === store), tz = here?.tz ?? zone[market]
   // The catalogue already names the ways to deliver, so they stand before the first price. The quote has the last word.
   const units = lines.reduce((a, l) => a + l.qty, 0), biggest = Math.max(0, ...lines.map(l => findItem(scents, l.sku)?.ml ?? 0)), lanesNow: Lane[] = (cat.lanes ?? []).filter(l => biggest <= l.max_ml && units <= l.max_units)
   const [quote, setQuote] = useState<Quote | null>(null), [read, setRead] = useState<Quote | null>(null), [error, setError] = useState<ApiError | null>(null), [busy, setBusy] = useState(false), [late, setLate] = useState(false)
@@ -103,6 +104,7 @@ export function Checkout() {
   const mine = usable(useHeld()), offer = mine && !used.credit && !codes.credit && takesCredit(scents, lines.map(l => l.sku)) ? mine : null
   if (!lines.length && !sending) return <EmptyBag />
   const found = Object.entries(bad).filter(x => x[1]), locked = sending || !!open, out = error && !open && gone(error) ? lines.find(l => l.sku === error.detail.sku) : undefined, box = 'grid min-w-0 gap-4 border-t border-line pt-6 disabled:opacity-60', h = `float-left w-full pb-1 ${sub}`, less = quote?.lines.reduce((a, l) => a + l.discount, 0) ?? 0, credit = quote?.lines.reduce((a, l) => a + l.credit, 0) ?? 0
+  const then = quote && here?.hours && openOn(here.hours, quote.promise)
   const option = 'flex min-h-14 cursor-pointer items-start gap-3 rounded-md border border-edge bg-surface p-3 has-checked:border-wine has-checked:ring-1 has-checked:ring-wine has-disabled:cursor-not-allowed has-disabled:bg-wash', radio = 'mt-0.5 size-5 shrink-0 accent-wine'
   return <><Head title={s('co_t')} />
     {/* On a phone the summary is below the form, so the total also stands above it. It keeps its own place and covers nothing. */}
@@ -112,7 +114,7 @@ export function Checkout() {
       <div className="grid min-w-0 gap-8">
         <Faults sent={tried} of={found.map(([k, v]) => ['co-' + k, v])} />
         <fieldset disabled={locked} className={box}><legend className={h}>{s('co_how')}</legend><StorePick />
-          <label className={option}><input type="radio" name="way" className={radio} checked={way.fulfil === 'pickup'} onChange={() => setWay({ fulfil: 'pickup' })} /><span><b className="block">{s('pickup')}, {storeName}</b>{way.fulfil === 'pickup' && <span className="block text-sm">{quote ? s('pickup_b', { x: date(quote.promise) }) : '\u00a0'}</span>}</span></label>
+          <label className={option}><input type="radio" name="way" className={radio} checked={way.fulfil === 'pickup'} onChange={() => setWay({ fulfil: 'pickup' })} /><span><b className="block">{s('pickup')}, {storeName}</b>{way.fulfil === 'pickup' && <span className="block text-sm">{quote ? s('pickup_b', { x: date(quote.promise) }) : '\u00a0'}{quote && then && ' ' + s('oh_on', { a: then[0], b: then[1] })}</span>}</span></label>
           {lanes.length ? lanes.map(l => <label key={l.id} className={option}><input type="radio" name="way" className={radio} checked={way.lane === l.id} onChange={() => setWay({ fulfil: 'delivery', lane: l.id })} /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('delivery_b', { x: `${l.carrier} ${l.service}`, n: l.days, y: money(l.fee, currency) })}</span></span></label>)
             : way.fulfil === 'pickup' && <label className={option}><input type="radio" name="way" className={radio} disabled /><span><b className="block">{s('delivery')}</b><span className="text-sm">{s('no_delivery')}</span></span></label>}
           {quote && <Seasons skus={lines.map(l => l.sku)} by={quote.promise} />}
