@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test'
 import { audit } from '../../../tests/acceptance/lib/browser.mjs'
 import { serve } from '../server.ts'
 
-const require = createRequire(import.meta.url), axe = require.resolve('axe-core/axe.min.js'), trouble = [], shots = process.env.SHOTS
+const require = createRequire(import.meta.url), trouble = [], shots = process.env.SHOTS
 let base = process.env.BASE_URL, browser, server
 before(async () => {
   if (!process.env.BASE_URL) { server = await serve(); base = server.base }
@@ -20,7 +20,7 @@ async function person(role, path, width, market = 'ID', lang = '2') {
   await p.goto(`${base}/__dev/login?as=${role}&market=${market}&to=${encodeURIComponent(path)}`); await p.locator('main h1').waitFor(); return p
 }
 const api = (p, path) => p.evaluate(async x => (await fetch('/api/v1/staff/' + x)).json(), path), button = (p, name) => p.getByRole('button', { name, exact: true }).first(), dialog = p => p.locator('dialog[open]')
-const fits = async (p, name) => { assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' runs off the side'); await p.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().filter(a => a.effect?.getComputedTiming().endTime !== Infinity).map(a => a.finished)), new Promise(r => setTimeout(r, 2000))])); await p.addScriptTag({ path: axe }); const bad = await p.evaluate(async () => (await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map(v => v.id + ' ' + v.nodes[0].html)); assert.deepEqual(bad, [], name); if (shots) await p.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) }
+const fits = async (p, name) => { assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' runs off the side'); await p.evaluate(() => Promise.race([Promise.allSettled(document.getAnimations().filter(a => a.effect?.getComputedTiming().endTime !== Infinity).map(a => a.finished)), new Promise(r => setTimeout(r, 2000))])); assert.deepEqual(await audit(p), [], name); if (shots) await p.screenshot({ path: `${shots}/${name}.png`, fullPage: true }) }
 
 test('a cashier notes what was asked for, takes it back, and the buyer reads it', async () => {
   const p = await person('cashier', '/staff/till', 390); await button(p, 'Count by note and coin').waitFor(); await p.getByLabel('Cash in the drawer').first().fill('0'); await button(p, 'Open the till').click(); await p.locator('#till-find').waitFor()

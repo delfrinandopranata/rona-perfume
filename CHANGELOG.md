@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-31
+
 ### Added
 
 - A task of the daily checklist can belong to certain days of the week. The store is asked for it only then, and a manager sees the other tasks in a list of their own.
