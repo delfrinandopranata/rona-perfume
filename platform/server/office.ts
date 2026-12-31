@@ -44,6 +44,7 @@ import type { Packet } from './filing.ts'
 import { costOf, earned, feesOf, sold } from './channel-views.ts'
 import { approvedValue, giftSums } from './gift-value.ts'
 import { limits, modeFor } from './usage.ts'
+import { betters } from './kinds.ts'
 
 interface View { /** Company figures: a role that is limited to named stores does not open them. */ wide?: boolean; roles: Role[]; run: (c: Ctx, p: Record<string, string>) => Promise<any> }
 const money: Role[] = ['finance', 'owner', 'buyer', 'studio'], reports: Role[] = ['finance', 'owner', 'manager', 'marketing'], carers: Role[] = ['care', 'adviser', 'manager']
@@ -225,11 +226,14 @@ export const office: Record<string, View> = {
     roles: reports, async run(c, p) {
       const { from, to } = span(c, p), w = within(c, reports, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz FROM location l WHERE l.entity=? AND l.kind='store' AND ${w.sql} ORDER BY l.name,l.id`, c.entity, ...w.args)
       const at = places.map(l => { const off = aheadBy(c.now, l.tz) * 3600000; return { id: l.id, off, a: Date.parse(from) - off, b: Math.min(Date.parse(to) + 86400000 - off, c.now) } })
-      const rows = places.length ? await c.db.all(`SELECT location,service,hour,count(*) times,sum(capacity) places,sum(came) came,sum(missed) missed,sum(unsaid) unsaid,sum(cancelled) cancelled FROM (
-        SELECT s.location,s.service,(s.starts+(z.value->>'off'))/3600000%24 hour,s.capacity,sum(COALESCE(b.state='attended',0)) came,sum(COALESCE(b.missed=1,0)) missed,sum(COALESCE(b.state='confirmed',0)) unsaid,sum(COALESCE(b.state='cancelled' AND b.missed=0,0)) cancelled
+      const rows = places.length ? await c.db.all(`SELECT location,service,hour,count(*) times,sum(capacity) places,sum(came) came,sum(missed) missed,sum(unsaid) unsaid,sum(cancelled) cancelled,sum(said) said,sum(felt) felt,${betters.map(k => `sum(${k}) ${k}`).join()} FROM (
+        SELECT s.location,s.service,(s.starts+(z.value->>'off'))/3600000%24 hour,s.capacity,sum(COALESCE(b.state='attended',0)) came,sum(COALESCE(b.missed=1,0)) missed,sum(COALESCE(b.state='confirmed',0)) unsaid,sum(COALESCE(b.state='cancelled' AND b.missed=0,0)) cancelled,
+          sum(b.state='attended' AND b.felt IS NOT NULL) said,sum(CASE WHEN b.state='attended' THEN COALESCE(b.felt,0) ELSE 0 END) felt,${betters.map(k => `sum(CASE WHEN b.state='attended' THEN instr(b.better,'"${k}"')>0 ELSE 0 END) ${k}`).join()}
         FROM slot s INDEXED BY slot_time JOIN json_each(?4) z ON z.value->>'id'=s.location LEFT JOIN booking b INDEXED BY booking_slot ON b.slot=s.id
         WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>=?2 AND s.starts<?3 AND s.starts>=z.value->>'a' AND s.starts<z.value->>'b' AND s.state='open' GROUP BY s.id) GROUP BY 1,2,3`, c.entity, Math.min(...at.map(x => x.a)), Math.max(...at.map(x => x.b)), JSON.stringify(at)) : []
-      const keys = ['times', 'places', 'came', 'missed', 'unsaid', 'cancelled'], join = (by: (r: Row) => string, head: (r: Row) => Row) => { const m = new Map<string, Row>(); for (const r of rows) { const k = by(r), x = m.get(k) ?? { ...head(r), ...Object.fromEntries(keys.map(n => [n, 0])) }; for (const n of keys) x[n] += r[n]; m.set(k, x) } return [...m.values()].map((x): Row => ({ ...x, empty: Math.max(0, x.places - x.came - x.missed - x.unsaid) })) }
+      const keys = ['times', 'places', 'came', 'missed', 'unsaid', 'cancelled', 'said', 'felt', ...betters], join = (by: (r: Row) => string, head: (r: Row) => Row) => { const m = new Map<string, Row>(); for (const r of rows) { const k = by(r), x = m.get(k) ?? { ...head(r), ...Object.fromEntries(keys.map(n => [n, 0])) }; for (const n of keys) x[n] += r[n] ?? 0; m.set(k, x) }
+        // One or two answers would tell the store who gave them.
+        return [...m.values()].map(({ said, felt, welcome, advice, choice, time, place, ...x }): Row => ({ ...x, said, rating: said >= 3 ? Math.round(felt / said * 10) / 10 : null, better: said >= 3 ? Object.entries({ welcome, advice, choice, time, place }).filter(([, n]) => n).sort((a, b) => b[1] - a[1]).map(([id, n]) => ({ id, n })) : [], empty: Math.max(0, x.places - x.came - x.missed - x.unsaid) })) }
       const items = join(r => r.location + r.service, r => ({ id: r.location + ':' + r.service, name: places.find(l => l.id === r.location)!.name, service: r.service })).sort((a, b) => (a.name + a.service < b.name + b.service ? -1 : 1))
       return { from, to, total: join(() => '', () => ({}))[0] ?? null, items, hours: join(r => String(r.hour), r => ({ hour: r.hour })).sort((a, b) => a.hour - b.hour) }
     }

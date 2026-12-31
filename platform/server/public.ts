@@ -12,7 +12,7 @@ import { fillable, receives } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { comes, coming } from './coming.ts'
 import { throttle } from './auth.ts'
-import { claimProblem, replyId, corrections, promises, wears } from './kinds.ts'
+import { claimProblem, replyId, corrections, promises, wears, betters } from './kinds.ts'
 
 const market = oneOf('ID', 'MY')
 /** The company whose web shop serves a country, or served it before it was closed. Orders already placed still belong to it. */
@@ -329,9 +329,9 @@ export async function readdress(env: Env, raw: any, ip: string, now: number) {
 const hosted = (env: Env) => receives('s.operator', 's.location', env.PROFILE === 'synthetic')
 export async function slots(env: Env, m: string, now: number) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await db.all(`SELECT id,service,starts,langs,store,tz,free FROM (SELECT s.id,s.service,s.starts,s.langs,l.name store,l.tz,s.capacity-s.booked free,row_number() OVER (PARTITION BY s.location ORDER BY s.starts,s.id) nth FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND s.booked<s.capacity AND s.state='open' AND ${fillable} AND ${hosted(env)}) WHERE nth<=40 ORDER BY starts,store`, e.id, now) } }
 const visit = async (db: Db, h: string) => {
-  const named = (of: string) => `(SELECT json_group_array(json_object('slug',c.slug,'name',c.name)) FROM json_each(b.${of}) w CROSS JOIN scent c ON c.id=w.value) ${of}`, v = await db.one(`SELECT b.state,s.service,s.starts,l.name store,l.tz,e.market,${named('smell')},${named('tried')} FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?`, h)
-  // What was smelled counts only while the visit counts as held.
-  return v && { ...v, smell: JSON.parse(v.smell), tried: v.state === 'attended' ? JSON.parse(v.tried) : [] } as Row
+  const named = (of: string) => `(SELECT json_group_array(json_object('slug',c.slug,'name',c.name)) FROM json_each(b.${of}) w CROSS JOIN scent c ON c.id=w.value) ${of}`, v = await db.one(`SELECT b.state,s.service,s.starts,l.name store,l.tz,e.market,${named('smell')},${named('tried')},b.felt,b.better FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?`, h)
+  // What was smelled and how it was count only while the visit counts as held.
+  return v && { ...v, smell: JSON.parse(v.smell), ...(v.state === 'attended' ? { tried: JSON.parse(v.tried), better: JSON.parse(v.better) } : { tried: [], felt: null, better: [] }) } as Row
 }
 /** What a guest wants to smell, three at most and in their order. */
 const smells = list(id, 3)
@@ -360,6 +360,12 @@ export async function smell(env: Env, raw: any, ip: string, now: number) {
   const i = obj({ secret: s(100, 40), smell: smells })(raw, ''), db = new Db(env.DB), h = await sha(i.secret); await throttle(db, 'smell:' + await mac(env, 'ip', ip), 20, 600000, now)
   const b = await db.must('BOOKING', 'SELECT b.id,b.entity,b.state,s.starts FROM booking b JOIN slot s ON s.id=b.slot WHERE b.token_hash=?', h); need(b.state === 'confirmed' && b.starts > now, 'VISIT_OVER')
   await db.batch([db.guard('VISIT_OVER', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='confirmed')", b.id), db.q('UPDATE booking SET smell=? WHERE id=?', await scentIds(db, b.entity, i.smell), b.id)]); return await visit(db, h)
+}
+/** How the visit was, until 30 days after it. Without a figure the answer is taken back. */
+export async function felt(env: Env, raw: any, ip: string, now: number) {
+  const i = obj({ secret: s(100, 40), felt: opt(int(1, 5)), better: opt(list(oneOf(...betters), 5), []) })(raw, ''), db = new Db(env.DB), h = await sha(i.secret); await throttle(db, 'felt:' + await mac(env, 'ip', ip), 20, 600000, now)
+  const b = await db.must('BOOKING', 'SELECT b.id,b.state,s.starts FROM booking b JOIN slot s ON s.id=b.slot WHERE b.token_hash=?', h); need(b.state === 'attended' && b.starts > now - 30 * DAY, 'VISIT_OVER')
+  await db.batch([db.guard('VISIT_OVER', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='attended')", b.id), db.q('UPDATE booking SET felt=CAST(? AS INTEGER),better=? WHERE id=?', i.felt ?? null, i.felt ? JSON.stringify([...new Set(i.better)]) : '[]', b.id)]); return await visit(db, h)
 }
 export async function unbook(env: Env, raw: any) { const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB), b = await db.must('BOOKING', 'SELECT * FROM booking WHERE token_hash=?', await sha(i.secret)); if (b.state === 'confirmed') await db.batch([db.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='confirmed')", b.id), db.q("UPDATE booking SET state='cancelled' WHERE id=?", b.id)]); return { state: b.state === 'attended' ? 'attended' : 'cancelled' } }
 

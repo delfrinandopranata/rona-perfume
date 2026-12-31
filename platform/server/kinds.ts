@@ -22,6 +22,8 @@ const review = { draft: ['review', 'retired'], review: ['approved', 'draft', 're
 const caseFlow = { open: ['working', 'closed'], working: ['waiting', 'closed'], waiting: ['working', 'closed'], closed: ['open'] }
 /** The occasions that a buyer can tick beside a review. */
 export const wears = ['work', 'leisure', 'evening', 'special'] as const
+/** What a guest of a store visit says could be better. */
+export const betters = ['welcome', 'advice', 'choice', 'time', 'place'] as const
 const markets = list(oneOf('ID', 'MY'), 2, 1), channels = list(s(40), 20, 1), langs = oneOf(0, 1, 2)
 const doc = (title: string, module: string, write: Role[], reviewers: Role[], fields: Record<string, Check>, more: Partial<Kind> = {}): Kind =>
   ({ title, module, write, review: reviewers, fields, flow: review, reviewed: ['approved'], first: 'draft', ...more })
