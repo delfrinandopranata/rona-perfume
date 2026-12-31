@@ -11,6 +11,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Transfers and counts shows how long goods travel between stores and the warehouse, which shipments take longer than usual, and which units were missing on arrival.
 - After a store visit the adviser notes with one tap whether it ended in a purchase. Performance shows the share for each store. No receipt is linked to the guest.
 - Suppliers and partners shows what went back to each supplier in twelve months: units, share of what came, value and reasons. Each time has a note to print that goes with the goods, with lots and room for two signatures.
+- A customer tells the store with one tap that they have sent the money, and how. Payments lists those orders, the first to lose its stock on top, so somebody looks at the bank in time. The order stays unpaid until the money is seen.
 - A guest can change how many people come to a booked visit, from the page of the visit or by asking the store. The time and the visit key stay the same, and nobody gets more places than are free.
 - Whoever leads several stores sees on one list which bags, paper and other supplies they are short of, and marks one order for all of them.
 - The checklist shows whoever leads the store which tasks are often left, and a store can take over the list of another.

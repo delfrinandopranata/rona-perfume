@@ -21,6 +21,7 @@ import { ReturnForm } from './ReturnForm.tsx'
 import { AddressForm } from './Address.tsx'
 import { GiftCard } from './GiftCard.tsx'
 import { ComingDay } from './Coming.tsx'
+import { Sent } from './Sent.tsx'
 import { AddButton, Copy, Head, Opening, Section, Wait, kindName, saveCalendar, send, storeOf, sub, useTake } from '../parts.tsx'
 import { Band, Thumb, card, onField, onFieldPlain } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
@@ -83,7 +84,7 @@ function Detail({ secret }: { secret: string }) {
         [s('pay_1'), <><span className="flex flex-wrap items-center gap-x-4 gap-y-2"><b className="font-display text-5xl leading-none text-wine sm:text-6xl">{money(o.total, o.currency)}</b><Copy text={o.currency === 'MYR' ? (o.total / 100).toFixed(2) : String(o.total)} label={s('amount_is')} /></span><p className="pt-2 text-sm text-soft">{s('pay_to')}</p>
           <ul className="grid">{o.routes.map(r => <li key={r.kind} className="grid grid-cols-[minmax(0,1fr)_auto] tight:grid-cols-1 tight:gap-2 tight:justify-items-start items-center gap-x-4 border-t border-line py-3"><span><b className="block">{r.label}</b><span className="break-all">{r.reference}</span></span><Copy text={r.reference} label={r.label} /></li>)}</ul></>],
         [s('pay_2'), <span className="flex flex-wrap items-center gap-x-4 gap-y-2"><b className="text-2xl tabular-nums">{o.number}</b><Copy text={o.number} label={s('number_is')} /></span>],
-        [s('pay_3'), <p>{s('pay_3b')}</p>],
+        [s('pay_3'), <><p>{s('pay_3b')}</p>{o.routes.length > 0 && <Sent o={o} tz={tz} secret={secret} done={got.reload} />}</>],
       ] as [string, ReactNode][]).map(([head, body], i) => <li key={i} className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 gap-y-3 tight:grid-cols-1"><span aria-hidden className="grid size-8 place-items-center rounded-full bg-wine font-bold text-paper tabular-nums">{i + 1}</span><h3 className="self-center font-bold">{head}</h3><div className="col-start-2 grid min-w-0 gap-2 tight:col-start-1">{body}</div></li>)}</ol></Section>}
     {open && o.fulfil === 'pickup' && o.market === market && (at => at && (at.place || at.hours) && <Section title={s('oh_at', { x: at.name })}><Opening at={at} bare /></Section>)(storeOf(cat.stores, o.store))}
   </div>
@@ -96,7 +97,7 @@ function Detail({ secret }: { secret: string }) {
     {o.credits.length > 0 && <Section title={s('credits')}><Credits items={o.credits} currency={o.currency} tz={tz} />{!pick && o.credits.some(c => c.code) && <Button asChild look="plain" className="justify-self-start"><Link href={to('collection', '', 'format=bottle')}>{s('credit_use')}</Link></Button>}</Section>}
     {o.lines.some(l => l.reviewable) && <Section title={s('rv_t')}><p className="max-w-[60ch] text-soft">{s('rv_b')}</p>{o.lines.filter((l, i) => l.reviewable && o.lines.findIndex(x => x.slug === l.slug && x.reviewable) === i).map(l => <ReviewForm key={l.slug} line={l} secret={secret} onDone={got.reload} />)}</Section>}
     {(back.length > 0 || o.asks.length > 0 || o.returns.length > 0 || o.refunds.length > 0) && <ReturnForm lines={back} asks={o.asks} moved={o} here={o.market === market} tz={tz} secret={secret} onDone={got.reload} />}
-    {error && <Notice tone="bad">{explain(error)}</Notice>}{open && o.pay === 'unpaid' && <Button look="plain" className="justify-self-start" onClick={() => setAsk(true)}>{s('cancel')}</Button>}
+    {error && <Notice tone="bad">{explain(error)}</Notice>}{open && o.pay === 'unpaid' && !o.sent && <Button look="plain" className="justify-self-start" onClick={() => setAsk(true)}>{s('cancel')}</Button>}
     <Dialog open={ask} onClose={() => setAsk(false)} title={s('cancel')}><p>{s('cancel_sure')}</p><div className="flex flex-wrap gap-3"><Button look="danger" busy={busy} onClick={cancel}>{s('cancel')}</Button><Button look="plain" onClick={() => setAsk(false)}>{s('cancel_no')}</Button></div></Dialog>
   </div></div></article>
 }
