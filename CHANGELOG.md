@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Staff: guides say how the team does a job, step by step, for one store or for everybody. Owners and managers write them, and everybody can search and print them.
 - The list of scents on sale without a tester puts those first that a guest is coming to smell, with the time of the visit, and names what the store has no bottle of.
 - An open purchase order can be printed or saved as a PDF for its supplier, with prices, delivery days and the place to deliver to, and without anything internal.
 - A guest can say how a store visit was, from one to five, and tick what could be better. Performance shows it for each store once three guests have answered, without names.
