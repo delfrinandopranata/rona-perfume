@@ -158,6 +158,7 @@ export const copy = {
   rv_text: ['Ulasan', 'Ulasan', 'Review'],
   rv_open: ['Tulis ulasan', 'Tulis ulasan', 'Write a review'], rv_edit: ['Ubah atau hapus', 'Ubah atau buang', 'Change or remove'],
   rv_answer: ['Jawaban Rona', 'Jawapan Rona', 'Answer from Rona'],
+  rv_shown: ['{n} dari {of} ulasan ditampilkan.', '{n} daripada {of} ulasan dipaparkan.', '{n} of {of} reviews are shown.'], rv_only: ['Hanya {n} dari 5', 'Hanya {n} daripada 5', 'Only {n} out of 5'], rv_all: ['Tampilkan semua ulasan', 'Papar semua ulasan', 'Show all reviews'], rv_each: ['Pilih nilai untuk membaca ulasannya.', 'Pilih penilaian untuk membaca ulasannya.', 'Choose a rating to read its reviews.'],
   rv_need: ['Tulis minimal 10 huruf.', 'Tulis sekurang-kurangnya 10 huruf.', 'Write at least 10 characters.'],
   rv_send: ['Kirim ulasan', 'Hantar ulasan', 'Send review'],
   rv_again: ['Kirim perubahan', 'Hantar perubahan', 'Send changes'],

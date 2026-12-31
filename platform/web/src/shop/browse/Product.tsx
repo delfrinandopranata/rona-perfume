@@ -71,7 +71,7 @@ function Page({ scent }: { scent: Scent }) {
       <Section title={s('details')}><Facts items={[[s('f_family'), s(`fam_${scent.family}`)], [s('intensity'), s(`int_${strength(scent.intensity)}`)], [s('concentration'), scent.concentration], ...(isKey(occ) ? [[s('occasion'), s(occ)] as [string, string]] : []), ...(scent.perfumer ? [[s('perfumer'), scent.perfumer] as [string, string]] : [])]} /></Section>
       <Section title={s('warnings')}><p>{copy.warning}</p></Section>
       {scent.claims.length > 0 && <Section title={s('claims')}><ul className="grid gap-1">{scent.claims.map((c, i) => <li key={i}>{c[l]}</li>)}</ul></Section>}
-      <Section title={s('reviews')}><ReviewList got={told} /></Section>
+      <Section title={s('reviews')}><ReviewList key={route.market + scent.slug} slug={scent.slug} got={told} /></Section>
     </div>
     {common.length > 0 && <section aria-labelledby="common" className="mt-12 grid gap-x-16 gap-y-4 border-t border-line pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"><h2 id="common" className={sub}>{s('common_t')}</h2><Questions items={common} /></section>}
     {remembers && <Ask key={scent.slug} scent={scent} />}

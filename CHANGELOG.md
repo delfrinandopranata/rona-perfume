@@ -8,6 +8,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
 - Buyers, finance and owners can try a price change before anyone makes it: what each price would leave, and how much sales may fall, or have to rise, for the same money. Nothing is saved, and the list downloads as a file.
+- A customer can read all reviews of a perfume, and only those with one rating. Before, the page stopped at the newest 20.
 - The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too.
 - A manager plans who works when in each store, week by week, and can copy the week before. Nobody can be planned twice for the same hours, also not in two stores. Everybody sees the plan of their stores and their own next working days.
 - The store can answer a review. The answer stands under the review in the shop once a second person approves it, and goes when the customer changes or removes the review. Ratings by perfume counts the low ones that nobody answered.
