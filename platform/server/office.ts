@@ -24,6 +24,7 @@ import { kept } from './kept.ts'
 import { leaves } from './leaves.ts'
 import { marketPrice } from './market-price.ts'
 import { payCost } from './pay-cost.ts'
+import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { reaction } from './reaction.ts'
@@ -359,6 +360,8 @@ export const office: Record<string, View> = {
   leaves: { wide: true, roles: ['finance', 'owner', 'buyer'], run: leaves },
   /** The same after a price change that nobody has made. */
   'leaves.try': { wide: true, roles: ['finance', 'owner', 'buyer'], run: tryPrice },
+  /** What past price changes did to the sales and to what is left. */
+  'leaves.did': { wide: true, roles: ['finance', 'owner', 'buyer'], run: priceDid },
   /** The price each product needs on a marketplace to leave as much as in the own shop. */
   'leaves.market': { wide: true, roles: ['finance', 'owner'], run: marketPrice },
   /** Before finance or the owner approves a promotion: what it leaves of each price. */
