@@ -31,7 +31,19 @@ export const launch = () => chromium.launch()
 export async function audit(page) {
   await page.evaluate(axe)
   const {violations} = await page.evaluate(() => axe.run(document, {runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}))
-  return violations.flatMap(v => v.nodes.map(n => `${v.id}: ${n.target.join(' ')}`))
+  const found = violations.flatMap(v => v.nodes.map(n => ({id: v.id, target: n.target})))
+  // A bar that stays in view covers whatever is just below it. What counts is the size once the target is in the middle of the screen.
+  const covered = await page.evaluate(async list => {
+    const at = scrollY, out = []
+    for (const target of list) {
+      const e = target.length === 1 && document.querySelector(target[0])
+      if (!e) continue
+      e.scrollIntoView({block: 'center', behavior: 'instant'})
+      if (!(await axe.run(e, {runOnly: {type: 'rule', values: ['target-size']}})).violations.length) out.push(target.join(' '))
+    }
+    scrollTo({top: at, behavior: 'instant'}); return out
+  }, found.filter(f => f.id === 'target-size').map(f => f.target))
+  return found.filter(f => f.id !== 'target-size' || !covered.includes(f.target.join(' '))).map(f => `${f.id}: ${f.target.join(' ')}`)
 }
 
 export const overflow = page => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
