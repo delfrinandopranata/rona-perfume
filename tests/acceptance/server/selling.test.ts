@@ -62,7 +62,7 @@ check('R058.1 R058.2', 'equal transfers are not matched by amount and an unknown
   const c = await r.web('ID', one(r)); await r.do('ID', 'cashier', 'tender.record', { order: c.o.id, kind: 'transfer', amount: c.q.total, evidence: 'screenshot' }); await refused(r.pay('ID', c.o.id, c.q.total))
 })
 check('R059.1 R059.2', 'partial refunds together stay within the payment and wait for the provider', async r => {
-  const x = await paid(r, one(r)), t = (await r.db.one('SELECT id FROM tender WHERE order_id=?', x.o.id))!.id; await r.do('ID', 'manager', 'order.cancel', { id: x.o.id, reason: 'x' }); const ask = await Promise.all([1, 2, 3].map(() => r.do('ID', 'care', 'refund.request', { order: x.o.id, tender: t, amount: 200000, reason: 'x' }))), out = await race(ask.map(a => r.do('ID', 'finance', 'approval.decide', { id: a.pending, accept: true, reason: 'x' })))
+  const x = await paid(r, one(r)), t = (await r.db.one('SELECT id FROM tender WHERE order_id=?', x.o.id))!.id; await r.do('ID', 'manager', 'order.cancel', { id: x.o.id, reason: 'x' }); const ask = await Promise.all([1, 2, 3].map(n => r.do('ID', 'care', 'refund.request', { order: x.o.id, tender: t, amount: 200000 + n, reason: 'x' }))), out = await race(ask.map(a => r.do('ID', 'finance', 'approval.decide', { id: a.pending, accept: true, reason: 'x' })))
   assert.equal(out.won.length, 1); r.now += 3 * DAY; await sweep(r.env, r.now); assert.equal((await r.db.one('SELECT state FROM refund'))!.state, 'pending'); await refused(r.do('ID', 'finance', 'refund.confirm', { id: (await r.db.one('SELECT id FROM refund'))!.id, outcome: 'confirmed' }), 'no provider reference'); await r.balanced()
 })
 check('R060.1 R060.2', 'a bank line with an unexplained fee stays open and matches once', async r => {

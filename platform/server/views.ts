@@ -103,7 +103,7 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
   })
   // Whoever asked learns who answered, when and why. The trail keeps that. Without an answer in time a request has ended, also before the nightly run marks it.
   const answers = new Map((await c.db.all("SELECT a.correlation id,a.at,a.reason,(SELECT name FROM staff t WHERE t.person=a.person AND t.entity=a.entity LIMIT 1) name FROM audit a WHERE a.entity=?1 AND a.correlation IN (SELECT value FROM json_each(?2)) AND a.op='approval.decide'", c.entity, JSON.stringify(rows.filter((a: Row) => a.approver).map((a: Row) => a.id)))).map(({ id, ...x }) => [id, x]))
-  for (const a of rows as Row[]) { if (answers.has(a.id)) a.answer = answers.get(a.id); if (a.state === 'pending' && a.expires <= c.now) a.state = 'expired' }
+  for (const a of rows as Row[]) { if (answers.has(a.id)) a.answer = answers.get(a.id); if (a.state === 'pending' && a.expires <= c.now) a.state = 'expired'; if (a.state === 'rejected' && !a.approver) a.state = 'withdrawn' }
   // Some requests name only a row. Whoever decides needs what stands in it: the amount, the lot, the shop as it is now.
   const facts: Record<string, [string, string]> = {
     'tender.return': ['id', "SELECT order_id 'order',amount,kind FROM tender WHERE id=? AND entity=?"], 'gift_value.cancel': ['id', 'SELECT g.value amount,t.kind FROM gift_value g JOIN tender t ON t.id=g.tender WHERE g.id=? AND g.entity=?'],
