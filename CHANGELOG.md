@@ -10,6 +10,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - The pages of a product, a lot and a recall say which changes to them wait for a second person, who asked and until when. Amounts stay on the page of approvals.
 - Staff: a task on the daily checklist can point to a guide, which opens from the task.
 - Each supplier has an account: its bills, credit notes and payments for chosen days, with the balance after each, what is overdue and which bills one transfer paid. It prints, and saves as a file to compare with the supplier's own list.
+- Performance shows which scents guests asked for and smelled on store visits, what they asked for and did not smell, and how many bottles of each the tills of those stores sold.
 - Staff: guides say how the team does a job, step by step, for one store or for everybody. Owners and managers write them, and everybody can search and print them.
 - The list of scents on sale without a tester puts those first that a guest is coming to smell, with the time of the visit, and names what the store has no bottle of.
 - An open purchase order can be printed or saved as a PDF for its supplier, with prices, delivery days and the place to deliver to, and without anything internal.
