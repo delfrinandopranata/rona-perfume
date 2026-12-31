@@ -1,7 +1,7 @@
 // The line of a busy store: a guest gets a number, and whoever is free calls the next one.
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { useDo } from '../../lib/api.ts'
+import { useDo, useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, num, wall } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
@@ -13,17 +13,23 @@ import { useStore } from './here.tsx'
 import { LineScreen } from './LineScreen.tsx'
 
 const WANTS = ['advice', 'gift', 'order'], minutes = (n: number | null) => n === null ? '–' : t('ln.min', { n: num(n) })
-export function Line() {
-  // The address says that the screen is open, so a tablet that starts again comes back to it.
-  const { d, choose } = useStore('queue', 60), shown = /[?&]screen=1\b/.test(useUrl())
+/** The address says that the screen is open, so a tablet that starts again comes back to it. The page of the team is not behind it, so only the screen asks. */
+export const Line = () => /[?&]screen=1\b/.test(useUrl()) ? <LineScreen leave={() => go('/staff/visitors?part=line')} /> : <Team />
+function Team() {
+  const { d, choose } = useStore('queue', 60)
   return <Ready of={d}>{x => { if (!x.places.length) return <Notice>{t('ck.nowhere')}</Notice>
     const all = x.items as Row[], of = (...s: string[]) => all.filter(r => s.includes(r.state)), line = of('waiting'), called = of('called'), ended = of('served', 'left').sort((a, b) => b.ended_at - a.ended_at).slice(0, 5)
-    return <>{choose(x)}<div><Link href="/staff/visitors?part=line&screen=1" className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{t('ln.screen')}</Link></div>{shown && <LineScreen key={x.at} at={x.at} leave={() => { go('/staff/visitors?part=line'); d.reload() }} />}<Figures items={[{ label: t('ln.waiting'), value: num(line.length) }, { label: t('ln.usual'), value: minutes(x.usual), sub: x.usual === null ? t('ln.usual.none') : t('ln.usual.what') }]} />
+    return <>{choose(x)}<div><Link href="/staff/visitors?part=line&screen=1" className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{t('ln.screen')}</Link></div><Figures items={[{ label: t('ln.waiting'), value: num(line.length) }, { label: t('ln.usual'), value: minutes(x.usual), sub: x.usual === null ? t('ln.usual.none') : t('ln.usual.what') }]} />
       <Join key={x.at} at={x.at} items={all} done={d.reload} />
       <Section title={t('ln.line')}>{line.length ? <List of={line} side={(r, n) => <><Move r={r} to="called" look={n ? 'plain' : 'primary'} done={d.reload} /><Move r={r} to="left" done={d.reload} /></>} note={r => t('ln.for', { n: num(Math.max(0, Math.floor((x.now - r.at) / 60000))) })} /> : <p className="text-soft">{t('ln.none')}</p>}</Section>
       {called.length > 0 && <Section title={t('ln.called')}><List of={called} side={r => <><Move r={r} to="served" look="plain" done={d.reload} /><Move r={r} to="left" done={d.reload} /><Move r={r} to="waiting" done={d.reload} /></>} note={r => t('ln.by', { name: r.by, at: wall(r.called_at, x.tz).slice(11, 16) })} /></Section>}
       {ended.length > 0 && <Section title={t('ln.ended')}><List of={ended} side={r => <Move r={r} to="waiting" done={d.reload} />} note={r => <Badge tone={r.state === 'left' ? 'warn' : 'good'}>{t(r.state === 'left' ? 'ln.left' : 'ln.served')}</Badge>} /></Section>}
-      {x.days?.length > 0 && <Section title={t('ln.days')}><p className="max-w-prose text-sm text-soft">{t('ln.days.what')}</p><Table caption={t('ln.days')} rows={x.days as Row[]} id={r => r.day} cols={[{ at: 'lead', head: t('ck.day'), cell: r => date(r.day) }, { at: 'side', head: t('ln.wait'), num: true, cell: r => <b>{minutes(r.wait)}</b> }, { at: 'fact', head: t('ln.guests'), num: true, cell: r => num(r.n) }, { at: 'fact', head: t('ln.left'), num: true, cell: r => num(r.gone) }]} /></Section>}</> }}</Ready>
+      {x.leading && <Days key={x.at + 'days'} at={x.at} />}</> }}</Ready>
+}
+/** Read once when the page opens. Asking again every minute would read four weeks each time. */
+function Days({ at }: { at: string }) {
+  const d = useView('queue', { at, days: '1' }), days = (d.data?.days ?? []) as Row[]
+  return days.length > 0 && <Section title={t('ln.days')}><p className="max-w-prose text-sm text-soft">{t('ln.days.what')}</p><Table caption={t('ln.days')} rows={days} id={r => r.day} cols={[{ at: 'lead', head: t('ck.day'), cell: r => date(r.day) }, { at: 'side', head: t('ln.wait'), num: true, cell: r => <b>{minutes(r.wait)}</b> }, { at: 'fact', head: t('ln.guests'), num: true, cell: r => num(r.n) }, { at: 'fact', head: t('ln.left'), num: true, cell: r => num(r.gone) }]} /></Section>
 }
 const List = ({ of, side, note }: { of: Row[]; side: (r: Row, n: number) => ReactNode; note: (r: Row) => ReactNode }) => <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{of.map((r, n) => <li key={r.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3"><b className="min-w-10 text-3xl tabular-nums"><span className="sr-only">{t('ln.number')} </span>{num(r.n)}</b><span className="grid min-w-0 flex-1 basis-40"><span>{t('v.want.' + r.want)} · {t('ln.people', { n: num(r.party) })}</span><span className="text-sm text-soft">{note(r)}</span></span><span className="flex flex-wrap items-center gap-2">{side(r, n)}</span></li>)}</ul>
 function Move({ r, to, look = 'quiet', done }: { r: Row; to: string; look?: 'primary' | 'plain' | 'quiet'; done: () => void }) {
