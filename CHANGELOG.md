@@ -6,6 +6,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too.
+- A manager plans who works when in each store, week by week, and can copy the week before. Nobody can be planned twice for the same hours, also not in two stores. Everybody sees the plan of their stores and their own next working days.
 - The store can answer a review. The answer stands under the review in the shop once a second person approves it, and goes when the customer changes or removes the review. Ratings by perfume counts the low ones that nobody answered.
 - The team says with one tap whether the bags, paper and other supplies of a store are enough, run low or are gone, and a manager marks what is ordered. The start page of managers and owners names the supplies to order and the broken things without a repair.
 - Marketplace payouts show what each marketplace keeps of the sales over six months: commission, service, affiliates and shipping, by shop and by month, and whose share went up. The list downloads as a file.
