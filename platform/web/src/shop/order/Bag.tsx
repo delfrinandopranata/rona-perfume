@@ -1,10 +1,12 @@
+import { useEffect } from 'react'
 import { money } from '../../lib/format.ts'
 import { Link } from '../../lib/router.tsx'
 import { Button, Notice } from '../../ui/index.tsx'
 import { useShop } from '../context.tsx'
 import { s } from '../lang.ts'
-import { maxQty, packed, shift, stale, unpacked } from '../lib/basket.ts'
+import { cheaper, maxQty, packed, shift, stale, unpacked } from '../lib/basket.ts'
 import { findItem, isSet } from '../lib/catalogue.ts'
+import { addLow } from '../lib/device.ts'
 import { sameSet } from '../lib/near.ts'
 import { Elsewhere, Head, Instead, SameSet, Stock, StorePick, kindName, send, sub, useTake } from '../parts.tsx'
 import type { Line } from '../lib/types.ts'
@@ -27,7 +29,9 @@ function Sent({ lines: asked }: { lines: Line[] }) {
 const settle = () => document.getElementById('main')?.focus({ preventScroll: true })
 /** What the customer took out of the bag to buy another time. */
 function Later() {
-  const { later, was, split, bags, market, scents, currency, to, say } = useShop(), mine = bags[market], have = (sku: string) => mine.find(l => l.sku === sku)?.qty ?? 0; if (!later.length) return null
+  const { later, was, split, bags, market, scents, currency, to, say } = useShop(), mine = bags[market], have = (sku: string) => mine.find(l => l.sku === sku)?.qty ?? 0, low = Object.fromEntries(cheaper(scents, later, was).map(x => [x.item.id, x.item.price])), told = JSON.stringify(low)
+  useEffect(() => { addLow(localStorage, low) }, [told])
+  if (!later.length) return null
   const back = (l: Line, name: string) => { const next = shift(later, mine, l.sku), was = have(l.sku); if (!next) return say(s('la_full')); split(l.sku, next.to, 0); settle(); say(s('added', { x: name }), { label: s('undo'), run: () => split(l.sku, was, l.qty) }) }
   return <section aria-labelledby="later" className="mt-12 grid gap-4 lg:mr-[25.5rem] border-t border-line pt-6"><h2 id="later" className={sub}>{s('la_t')}</h2><p className="text-sm text-soft">{s('la_b')}</p>
     <ul>{later.map(l => { const i = findItem(scents, l.sku), x = i && scents.find(y => y.slug === i.slug), name = i ? `${i.name}, ${kindName(i)}` : s('gone'), change = i && was[l.sku] ? i.price - was[l.sku]! : 0; return <li key={l.sku} className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-4 gap-y-1 border-t border-line py-4 sm:grid-cols-[6rem_minmax(0,1fr)_auto]">{x ? <Thumb scent={x} kind={i.kind} className="self-start max-sm:row-span-2" /> : <span className="max-sm:row-span-2" />}
