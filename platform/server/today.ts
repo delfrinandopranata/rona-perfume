@@ -5,6 +5,7 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
+import { awaits } from './sent.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
 import { workplace } from './commands/roster.ts'
 
@@ -71,6 +72,8 @@ export const jobs: Job[] = [
   // Goods with a price that no till can sell, mostly because of a word typed differently.
   { id: 'taxnone', href: '/staff/records/tax', who: ['finance'], from: `sku k INDEXED BY sku_tax WHERE k.entity=?1 AND k.tax_class IN (${untaxed}) AND k.state='active' AND k.kind IN ('bottle','partner','vial','kit') AND EXISTS(SELECT 1 FROM price p WHERE p.entity=k.entity AND p.sku=k.id AND p.state='approved' AND p.starts<=?2 AND (p.ends IS NULL OR p.ends>?2))`, late: '1' },
   { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3 AND NOT EXISTS(SELECT 1 FROM approval a WHERE a.entity=t.entity AND a.op='tender.return' AND a.state='pending' AND a.expires>?2 AND a.object=t.id)", since: 't.at' },
+  // The stock of such an order is let go at its time, so the money has to be looked for before.
+  { id: 'sent', href: '/staff/payments', who: ['finance', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${awaits('o')} AND json_extract(o.gift,'$.sent.at') IS NOT NULL`, late: `o.expires<?2+${DAY / 6}`, since: "json_extract(o.gift,'$.sent.at')" },
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   // Cash leaves a drawer, so only people with a till can pay it out.
   { id: 'payback', href: '/staff/till', who: ['cashier', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
