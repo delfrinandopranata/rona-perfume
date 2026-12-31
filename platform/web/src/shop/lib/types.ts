@@ -33,6 +33,8 @@ export interface Slot { id: string; service: 'consultation' | 'refill'; starts: 
 export interface Visit { state: 'confirmed' | 'cancelled' | 'attended'; service: Slot['service']; starts: number; store: string; tz: string; market: Market }
 /** A question from the page of a perfume. */
 export interface Question { state: 'open' | 'working' | 'waiting' | 'closed'; note: string; answer: string; answered: number | null }
+/** `day` is when it was paid back. While it is on its way there is none. */
+export interface Refund { amount: number; day: string | null }
 export interface Order {
   sets: string[][]; gift: { recipient: string; wrap: boolean } | null; gift_code: string | null; gift_address: 'waiting' | 'given' | null; movable: boolean
   number: string; market: Market; seller: string; store: string; state: 'open' | 'held' | 'cancelled' | 'expired' | 'done'
@@ -40,6 +42,7 @@ export interface Order {
   day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
   lines: { slug: string; reviewable: boolean; review: Review | null; name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
   asks: { state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean; answer: string }[]
+  returns: { name: string; ml: number; qty: number; state: 'waiting' | 'received' | 'lost' | 'refused'; /** The last day to bring it, while the store waits for it. */ due: number | null; refunds: Refund[] }[]; /** Money that went back without a return. */ refunds: Refund[]
   /** When the store last answered this customer. */ answered: number | null
   parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]
 }
