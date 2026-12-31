@@ -41,6 +41,14 @@ const chain: Role[] = ['owner', 'safety', 'studio']
 export const whereabouts = (c: Ctx) => ['m.from_loc', 'm.to_loc', 'o.location'].map(col => c.has(...chain) ? { sql: '(1=1 OR ?=0)', arg: '' } : within(c, ['manager', 'warehouse'], col))
 const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], shelfRoles: Role[] = ['manager', 'cashier', 'adviser', 'marketing', 'owner'], planners: Role[] = ['manager', 'marketing', 'owner', 'finance', 'buyer', 'channels'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], lossRoles: Role[] = readers, buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
+/** What one settlement with a supplier paid for, or what the next one will. Without a word about who bought it, so it can be sent to them. */
+export async function settledItems(c: Ctx, p: Record<string, string>) {
+  const st = p.statement ? await c.db.must('STATEMENT', 'SELECT id,day,amount,gross,commission FROM consign_statement WHERE id=? AND entity=? AND supplier=?', p.statement, c.entity, p.supplier ?? '') : null
+  const items = await c.db.all(`SELECT i.lot,l.code,k.code sku_code,k.volume_ul,z.name,a.day corrects,sum(COALESCE(h.qty,t.qty,0)) sold,sum(COALESCE(r.qty,b.qty,0)) back,sum(i.gross) gross,sum(i.commission) commission,sum(i.amount) amount
+    FROM consign_item i INDEXED BY consign_due JOIN lot l ON l.id=i.lot JOIN sku k ON k.id=l.sku JOIN scent z ON z.id=k.scent LEFT JOIN hold h ON h.id=i.ref LEFT JOIN trade_parcel t ON t.id=i.ref LEFT JOIN rma r ON r.id=i.ref LEFT JOIN trade_back b ON b.id=i.ref LEFT JOIN consign_statement a ON a.id=i.adjusts
+    WHERE i.entity=?1 AND i.supplier=?2 AND i.statement IS ?3 GROUP BY i.lot,i.adjusts ORDER BY a.day IS NOT NULL,z.name,k.volume_ul,l.code,a.day LIMIT 2000`, c.entity, p.supplier ?? '', st?.id ?? null), sum = (k: string) => items.reduce((n, r) => n + (r[k] as number), 0)
+  return { items, day: st?.day ?? null, amount: st?.amount ?? sum('amount'), gross: st?.gross ?? sum('gross'), commission: st?.commission ?? sum('commission') }
+}
 /** What came for an order, and what went back to the supplier, at what each lot cost. Consigned goods are paid by settlement instead. */
 export const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
 export const worth = (po: string, units: string) => `COALESCE((SELECT sum(l.unit_cost*(${units})) FROM lot l WHERE l.po=${po} AND l.ownership<>'consignment'),0)`
@@ -450,16 +458,7 @@ export const storeViews: Record<string, View> = {
       return { now: c.now, items: rows.slice(0, 500).map((r): Row => ({ ...r, agreed: !!r.agreed, places: JSON.parse(r.places) })), ...(rows.length > 500 ? { more: true } : {}) }
     }
   },
-  /** What one settlement with a supplier paid for, or what the next one will. Without a word about who bought it, so it can be sent to them. */
-  'consign.items': {
-    roles: ['finance', 'owner', 'buyer'], async run(c, p) {
-      const st = p.statement ? await c.db.must('STATEMENT', 'SELECT id,day,amount,gross,commission FROM consign_statement WHERE id=? AND entity=? AND supplier=?', p.statement, c.entity, p.supplier ?? '') : null
-      const items = await c.db.all(`SELECT i.lot,l.code,k.code sku_code,k.volume_ul,z.name,a.day corrects,sum(COALESCE(h.qty,t.qty,0)) sold,sum(COALESCE(r.qty,b.qty,0)) back,sum(i.gross) gross,sum(i.commission) commission,sum(i.amount) amount
-        FROM consign_item i INDEXED BY consign_due JOIN lot l ON l.id=i.lot JOIN sku k ON k.id=l.sku JOIN scent z ON z.id=k.scent LEFT JOIN hold h ON h.id=i.ref LEFT JOIN trade_parcel t ON t.id=i.ref LEFT JOIN rma r ON r.id=i.ref LEFT JOIN trade_back b ON b.id=i.ref LEFT JOIN consign_statement a ON a.id=i.adjusts
-        WHERE i.entity=?1 AND i.supplier=?2 AND i.statement IS ?3 GROUP BY i.lot,i.adjusts ORDER BY a.day IS NOT NULL,z.name,k.volume_ul,l.code,a.day LIMIT 2000`, c.entity, p.supplier ?? '', st?.id ?? null), sum = (k: string) => items.reduce((n, r) => n + (r[k] as number), 0)
-      return { items, day: st?.day ?? null, amount: st?.amount ?? sum('amount'), gross: st?.gross ?? sum('gross'), commission: st?.commission ?? sum('commission') }
-    }
-  },
+  'consign.items': { roles: ['finance', 'owner', 'buyer'], run: settledItems },
   // The last order of each product from a supplier that may still sell, however old it is.
   bought: {
     roles: buyRoles, async run(c, p) {

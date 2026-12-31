@@ -30,6 +30,7 @@ import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { budget } from './budget.ts'
 import { sentRoles, tradeSent } from './trade-sent.ts'
+import { consignPaper } from './consign-paper.ts'
 import { gatherRoles, tradeGather } from './trade-gather.ts'
 import { stockThen } from './stock-then.ts'
 import { onTheRoad, roadNote, roadRoles } from './on-the-road.ts'
@@ -419,6 +420,7 @@ export const office: Record<string, View> = {
   sentback: { roles: backRoles, run: sentBack },
   'sentback.note': { roles: backRoles, run: backNote },
   'purchasing.account': { wide: true, roles: ['buyer', 'finance', 'owner'], run: supplierAccount },
+  'consign.paper': { roles: ['buyer', 'finance', 'owner'], run: consignPaper },
   'purchasing.paper': { roles: ['buyer', 'finance', 'owner'], run: orderPaper },
   'trade.paper': { roles: ['manager', 'buyer', 'finance', 'owner'], run: quotePaper },
   'trade.stock': { roles: ['manager', 'warehouse', 'buyer', 'finance', 'owner'], run: quoteStock },
