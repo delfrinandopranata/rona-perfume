@@ -33,10 +33,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - The team writes down what customers left in a store and where it is kept, finds it when somebody asks, and marks how it ended.
 - A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since, and the front page names a lower price once.
-- A customer can take a product out of the bag and keep it for later on their device, and move it back with one press. The list says when the price has changed since.
 - The search of the collection understands what somebody does not want, as in "floral without jasmine" or "not too strong". It says what it left out, and that this goes by the description, not by the ingredients.
 - Each store has a daily checklist for opening and closing. A manager writes the tasks, the team ticks them off, and the manager sees what was left undone in the last two weeks.
-- A customer can take a product out of the bag and keep it for later on their device, and move it back with one press.
 - Payments ahead shows the usual running costs, such as rent and salaries, of the last three full months, about what they come to in the next eight weeks, and what is left in the bank after them.
 - Care and managers see what visitors ask about each perfume before they buy, how many still wait, the newest questions, and which perfumes have no common question yet.
 - The team counts the people who walk into a store with one tap each. Owners and managers see for each day and hour of the last four weeks how many of them bought something.
