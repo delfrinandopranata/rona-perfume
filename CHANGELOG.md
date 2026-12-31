@@ -6,6 +6,9 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The pages of a product, a lot and a recall say which changes to them wait for a second person, who asked and until when. Amounts stay on the page of approvals.
+- Staff: a task on the daily checklist can point to a guide, which opens from the task.
+- Each supplier has an account: its bills, credit notes and payments for chosen days, with the balance after each, what is overdue and which bills one transfer paid. It prints, and saves as a file to compare with the supplier's own list.
 - Staff: guides say how the team does a job, step by step, for one store or for everybody. Owners and managers write them, and everybody can search and print them.
 - The list of scents on sale without a tester puts those first that a guest is coming to smell, with the time of the visit, and names what the store has no bottle of.
 - An open purchase order can be printed or saved as a PDF for its supplier, with prices, delivery days and the place to deliver to, and without anything internal.
@@ -15,7 +18,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - After a store visit the adviser notes which scents the guest smelled. A guest who booked online finds them on the page of their visit, with a way to each scent and a comparison.
 - Staff: the start page shows your own working day: when and where you work and with whom, with one button to start and stop.
 - An approved trade quote can be printed or saved as a PDF for its buyer, with prices, terms and a place to sign, and without anything internal.
-- Staff: a task on the daily checklist can point to a guide, which opens from the task.
 
 ## [0.59.0] - 2026-12-31
 

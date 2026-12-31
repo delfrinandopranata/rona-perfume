@@ -9,6 +9,7 @@ import { earned, sold } from './channel-views.ts'
 import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
 import { aside, readers } from './aside.ts'
+import { asking } from './asking.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads, dueOn } from './commands/chores.ts'
 import { KEEP as FIXED } from './commands/faults.ts'
@@ -89,6 +90,7 @@ export const storeViews: Record<string, View> = {
     }
   },
   /** Units on hold, by what they wait for. */
+  asking: { roles: all, run: async (c, p) => ({ items: await asking(c, String(p.id ?? ''), all) }) },
   aside: { roles: readers, run: c => aside(c, within(c, readers, 's.location'), c.has(...costRoles)) },
   /** Units that left stock without a sale in the last 30, 60 or 90 days, with the cause, and units that are missing now. Longer ago is not offered, because old movements can lie in the archive. A receipt that was typed wrong is no loss. */
   losses: {

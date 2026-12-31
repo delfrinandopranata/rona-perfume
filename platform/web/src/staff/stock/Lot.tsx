@@ -10,6 +10,7 @@ import { Away, say, useGrown } from '../office/parts.tsx'
 import { Button, Dialog, Facts, Field, Input, More, Notice, Outcome, Page, Ready, Section, State, Table, fieldName, thumb } from '../../ui/index.tsx'
 import { Records } from '../core/Records.tsx'
 import { show } from '../../ui/form.tsx'
+import { Asking } from '../core/Asking.tsx'
 import { useMe } from '../me.ts'
 import { tooLate } from './Lots.tsx'
 import { Act, Dyed, Parts, Row2, To, dayOf, one, partOf, ref, text, useChoices, volume, whole, why } from '../parts/index.tsx'
@@ -19,6 +20,7 @@ export default function Lot({ params }: { params: Params }) {
   useLang(); const me = useMe(), part = partOf(useUrl()), d = useGrown('lot', { id: params.id }, 'orders'), pick = useChoices(), base = '/staff/lots/' + params.id, reads = (k: string) => me.kinds.some(x => x.kind === k)
   return <Ready of={d}>{x => { const file = x.ownership === 'own' ? 'lotfile' : 'authenticity', live = (x.stock as Row[]).filter(s => !['sold', 'consumed', 'disposed', 'supplier_return', 'never'].includes(s.bucket)), gone = (x.stock as Row[]).filter(s => !live.includes(s)); return <Page title={x.code} lead={<><Dyed field={x.field}><To href={'/staff/variants/' + x.sku}>{x.name} {volume(x.volume_ul)}</To></Dyed> · {t('v.ownership.' + x.ownership)}</>} action={<Row2><State of={x.state} />
     {x.state !== 'recalled' && <Act op="recall.open" label={t('rcl.open')} look="plain" shapes={why} fixed={{ lot: x.id }} warn={t('rcl.open.what')} done={r => me.grants.some(g => ['safety', 'owner', 'manager'].includes(g.role)) ? go('/staff/recalls/' + r.id) : d.reload()} />}</Row2>}>
+    <Asking of={x.id} />
     <Parts base={base} on={part} label={x.code} items={[{ id: '', label: t('lot.where') }, ...(x.deep ? [{ id: 'trace', label: t('lot.trace') }] : []), ...(reads(file) ? [{ id: 'file', label: t('kind.' + file) }] : [])]} />
     {part === '' && <><Decision x={x} file={file} reads={reads(file)} base={base} done={d.reload} />{['quarantine', 'held'].includes(x.state) && (x.contains as Row[]).some(p => p.state !== 'released') && <Notice tone="warn" title={t('lot.part')}>{(x.contains as Row[]).filter(p => p.state !== 'released').map((p, i) => <span key={p.id}>{i > 0 && ', '}<To href={'/staff/lots/' + p.id}>{p.code}</To></span>)}</Notice>}{x.state === 'recalled' && <Notice tone="bad">{t('lot.recalled')}</Notice>}{x.state === 'released' && tooLate(x) && live.some(s => s.bucket === 'available') && <Notice tone="warn">{t('lot.late')}</Notice>}
       <Facts items={[[t('f.received'), dateTime(x.received_at)], [t('f.expiry'), date(x.expiry)], ...(x.return_by ? [[t('pt.back'), date(x.return_by)] as [string, string]] : []), ...('unit_cost' in x ? [[t('f.unit_cost'), money(x.unit_cost, me.currency)] as [string, string]] : [])]} />
