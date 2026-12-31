@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { money } from '../../lib/format.ts'
+import { money, num } from '../../lib/format.ts'
 import { Link, go } from '../../lib/router.tsx'
 import { Button, Notice, cn } from '../../ui/index.tsx'
 import { useShop } from '../context.tsx'
@@ -23,6 +23,7 @@ export function Compare() {
   const facts: [string, (x: Scent) => ReactNode][] = [
     [s('opening'), x => x.copy[l]!.opening], [s('heart'), x => x.copy[l]!.heart], [s('drydown'), x => x.copy[l]!.drydown],
     [s('f_family'), x => s(`fam_${x.family}`)], [s('intensity'), x => <>{s(`int_${strength(x.intensity)}`)}<Meter n={x.intensity} /></>], [s('occasion'), x => { const k = 'occ_' + x.occasion; return isKey(k) ? s(k) : '–' }],
+    ...(rows.some(x => x.rated) ? [[s('reviews'), x => (x.rated ? s('reviews_sum', { x: num(x.rated.average), n: x.rated.n }) : s('unrated'))] as [string, (x: Scent) => ReactNode]] : []),
     [s('cmp_try'), x => { const v = x.items.find(i => i.kind === 'vial'); return v ? s('yes_vial', { x: money(v.price, currency) }) : s('no_vial') }],
     [s('cmp_sizes'), x => <ul className="grid gap-3">{x.items.map(i => <li key={i.id}>{kindName(i)}<b className="block text-lg leading-tight tabular-nums">{money(i.price, currency)}</b><PerMl item={i} /></li>)}</ul>],
     [s('store'), x => <Stock item={x.items[0]!} />],
