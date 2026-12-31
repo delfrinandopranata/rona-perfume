@@ -223,7 +223,7 @@ define({
   'price.retire': { roles: ['finance', 'owner', 'manager'], input: { id, reason: s() }, async run(c, i) { const p = await c.db.must('PRICE', "SELECT location,sku,amount FROM price WHERE id=? AND entity=? AND state='approved'", i.id, c.entity); c.at(p.location, 'finance', 'owner', 'manager'); c.guard('PRICE', "EXISTS(SELECT 1 FROM price WHERE id=? AND state='approved')", i.id); c.add("UPDATE price SET state='retired',ends=min(COALESCE(ends,?1),?1) WHERE id=?2", c.now, i.id) } },
 
   'doc.save': {
-    roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
+    roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v }, quiet: i => Object.hasOwn(kinds, i.kind) ? kinds[i.kind].quiet ?? [] : [],
     async run(c, i) {
       const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403); need(!k.wide || c.wide(...k.write), 'COMPANY_ONLY', 403)
       const data = obj(k.fields)(i.data, 'data') as Row
