@@ -146,7 +146,7 @@ export const storeViews: Record<string, View> = {
   } },
   /** Who works in one store in one week, and when this person works next in any store. Those who lead the store also get the people they can plan, who asks for days off and who is away. Days off are nobody else's business. */
   roster: { roles: crew, async run(c, p) {
-    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [], mine: [], off: [], offers: [] }
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = monday(/^2[01]\d\d-\d\d-\d\d$/.test(p.week ?? '') && Date.parse(p.week!) ? p.week! : today)
     const last = before(first, -6), [items, mine, offers, off, people, asks, away, open] = await Promise.all([
@@ -159,7 +159,7 @@ export const storeViews: Record<string, View> = {
       leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last FROM day_off f INDEXED BY day_off_last JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.last>=?3 AND f.first<=?4 AND f.state='approved' AND ${works('f.staff', '?2')} ORDER BY s.name,f.id`, c.entity, on.id, first, last) : [],
       c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id)])
     const hours = hoursOf(open, first)
-    return { at: on.id, day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks, away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
+    return { at: on.id, store: on.kind === 'store', day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), items, mine, offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks, away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
   } },
   /** Who worked in one store in one week, beside the plan. Everybody sees their own hours, and those who lead the store see everybody's and the starts that nobody stopped. */
   attendance: { roles: crew, async run(c, p) {
