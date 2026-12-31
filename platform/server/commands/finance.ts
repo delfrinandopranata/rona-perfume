@@ -6,6 +6,7 @@ import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { post } from '../books.ts'
 import { IN_TILLS } from './sales.ts'
+import { budgeted } from '../profit.ts'
 
 const chart = ['cash', 'safe', 'bank', 'inventory', 'cogs', 'revenue', 'revenue:trade', 'tax_payable', 'tax_withheld', 'shipping_income', 'discounts', 'deposits', 'unallocated', 'suspense', 'sales_returns', 'sampling', 'write_off', 'cash_variance', 'expense:petty', 'expense:rent', 'expense:salary', 'expense:utilities', 'expense:marketing', 'expense:other', 'income:other', 'owner_funds',
   'payable:supplier', 'payable:consignment', 'receivable:dispute', 'marketplace_reserve', 'fees:merchant', 'fees:carrier', 'fees:commission', 'fees:service', 'fees:affiliate', 'clearing:transfer', 'clearing:qris', 'clearing:duitnow', 'clearing:marketplace', 'benefit_liability', 'gift_liability', 'opening_balance']
@@ -69,6 +70,14 @@ define({
         return book('bank:' + b.id, [['bank', n], ['safe', -first], ['cash', first - n]])
       }
       const to = (n > 0 ? bankIn : bankOut)[i.as]; need(to, 'BANK_SIDE'); need(i.note, 'NOTE', 400); book('bank:' + b.id, [['bank', n], [to, -n]])
+    }
+  },
+  /** From this month on, until the same cost gets another budget. The months before keep theirs. */
+  'budget.set': {
+    roles: ['finance', 'owner'], wide: true, input: { account: s(80), since: s(7, 7), amount: int() },
+    async run(c, i) {
+      need(isMonth(i.since), 'INPUT', 400, { field: 'since' }); need(i.since >= marketDay(c).slice(0, 7), 'BUDGET_PAST'); need(budgeted(i.account) && (await accountsOf(c.db, c.entity)).includes(i.account), 'ACCOUNT', 409, { account: i.account }); c.object = i.account
+      c.add('INSERT INTO cost_budget(entity,account,since,amount,person,at) VALUES(?,?,?,?,?,?) ON CONFLICT(entity,account,since) DO UPDATE SET amount=excluded.amount,person=excluded.person,at=excluded.at', c.entity, i.account, i.since, i.amount, c.actor.person, c.now)
     }
   },
   'journal.adjust': {

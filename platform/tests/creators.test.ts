@@ -33,6 +33,18 @@ for (const m of markets) test(`R114 ${m}: a creator's orders are those with thei
   for (const who of ['cashier', 'manager', 'warehouse']) await refuses(read(id, {}, who), 'FORBIDDEN'); await refuses(t.view(m === 'ID' ? 'MY' : 'ID', 'marketing', 'creator.sales', { id, ym }), 'CREATOR')
 })
 
+for (const m of markets) test(`R114 ${m}: a creator earns their share of the sales, at the share that was agreed and in force`, async () => {
+  const w = t.w[m], id = await agree(m, { affiliate: 'pay10', share_bp: 750 }), of = 'c' + n, far = await t.sale(m, w.sku.S02), l = (await t.db.one('SELECT id,net,tax FROM order_line WHERE order_id=?', far.id))!, conn = (await t.db.one('SELECT id FROM connection WHERE entity=? LIMIT 1', w.entity))!.id, ym = (await t.db.one('SELECT day FROM orders WHERE id=?', far.id))!.day.slice(0, 7), read = (of = id, month = ym) => t.view(m, 'marketing', 'creator.sales', { id: of, ym: month })
+  await t.db.batch([t.db.q("INSERT INTO ext_line(entity,namespace,shop,ext_order,ext_line,connection,origin,order_id,line,fingerprint,revision,state,attribution) VALUES(?,'t','s','P1','1',?,'shopee',?,?,'x',1,'accepted','PAY10')", w.entity, conn, far.id, l.id)])
+  const x = await read(), sales = l.net - l.tax; assert.deepEqual([x.sales, x.share_bp, x.earned], [sales, 750, Math.floor(sales * 750 / 10000)])
+  const go = async (to: string, who = 'marketing') => t.do(m, who, 'doc.move', { id, rev: (await t.db.one('SELECT rev FROM doc WHERE id=?', id))!.rev, to, reason: 'Checked' })
+  await t.do(m, 'marketing', 'doc.save', { id, kind: 'creator', subject: of, rev: 1, data: deal({ affiliate: 'pay10', share_bp: 2000 }) }); assert.equal((await read()).share_bp, 750, 'a higher share that nobody agreed to pays nothing more')
+  await go('review'); await go('approved', 'editor'); assert.deepEqual([(await read()).share_bp, (await read()).earned], [2000, Math.floor(sales * 2000 / 10000)]); await go('suspended'); assert.equal((await read()).share_bp, 2000, 'what was earned is still owed')
+  // A share agreed in a later month leaves the months before as they were.
+  await t.db.batch([t.db.q("UPDATE doc_rev SET at=at+? WHERE id=? AND rev=2", 40 * DAY, id)]); assert.equal((await read()).share_bp, 750)
+  const plain = await read(await agree(m, { affiliate: 'pay10' })); assert.deepEqual([plain.sales, plain.share_bp, plain.earned], [sales, undefined, undefined]); await refuses(agree(m, { share_bp: 10001 }), 'INPUT')
+})
+
 for (const m of markets) test(`R114 ${m}: a takedown closes without proof only while the agreement is approved again`, async () => {
   const id = await agree(m), move = async (doc: string, to: string, who = 'marketing') => t.do(m, who, 'doc.move', { id: doc, rev: (await t.db.one('SELECT rev FROM doc WHERE id=?', doc))!.rev, to, reason: 'Checked' })
   await move(id, 'suspended'); await t.do(m, 'marketing', 'doc.save', { id, kind: 'creator', subject: 'c' + n, rev: 1, data: deal({ expires: day(90) }) }); const down = (await t.db.one("SELECT id FROM doc WHERE kind='takedown' AND subject=?", id))!.id, seen = async () => ((await t.view(m, 'marketing', 'docs', { kind: 'takedown' })).items as Row[]).find(r => r.id === down)!
