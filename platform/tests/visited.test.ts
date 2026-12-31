@@ -39,3 +39,8 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: guests say how a visit was, a
     assert.equal(await code(say(3, {}, ip + '1')), 'done'); assert.equal(await code(pub.felt(t.env, { secret: 'q'.repeat(40), felt: 3 }, ip, t.now)), 'BOOKING'); t.now = base + 31 * DAY; assert.equal(await code(say(3, { felt: 5 })), 'VISIT_OVER', 'a month later')
   } finally { t.now = was }
 })
+for (const m of ['ID', 'MY'] as const) test(`${m}: everybody who came with a booking counts`, async () => {
+  const w = t.w[m], off = m === 'ID' ? 7 : 8, was = t.now, base = Math.ceil(t.now / DAY) * DAY + 25 * DAY + (10 - off) * HOUR, day = iso(base + off * HOUR), slot = (await t.do(m, 'manager', 'slot.save', { location: w.store, service: 'consultation', starts: base, langs: '0', operator: w.who.adviser!.staff, capacity: 8 })).id as string, guest = async (party: number) => (await t.do(m, 'manager', 'booking.make', { slot, name: 'Guest Name', party })).id as string
+  const [a, b] = [await guest(3), await guest(2)]; await guest(1)
+  try { t.now = base + HOUR; await t.do(m, 'adviser', 'booking.attend', { id: a }); await t.do(m, 'adviser', 'booking.missed', { id: b }); const { places, came, missed, unsaid, empty } = (await t.view(m, 'manager', 'visited', { from: day, to: day })).total as Row; assert.deepEqual([places, came, missed, unsaid, empty], [8, 3, 2, 1, 2]) } finally { t.now = was }
+})
