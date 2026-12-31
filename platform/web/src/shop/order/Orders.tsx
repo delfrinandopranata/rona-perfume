@@ -22,6 +22,7 @@ import { AddressForm } from './Address.tsx'
 import { GiftCard } from './GiftCard.tsx'
 import { ComingDay } from './Coming.tsx'
 import { Sent } from './Sent.tsx'
+import { NewDay } from './NewDay.tsx'
 import { AddButton, Copy, Head, Opening, Section, Wait, kindName, saveCalendar, send, storeOf, sub, useTake } from '../parts.tsx'
 import { Band, Thumb, card, onField, onFieldPlain } from '../stage.tsx'
 import { ReviewForm } from './ReviewForm.tsx'
@@ -78,6 +79,7 @@ function Detail({ secret }: { secret: string }) {
       {['open', 'done'].includes(o.state) && <Steps o={o} />}{open && o.gift && (o.gift_code ?? o.pickup) && <Button look="plain" className={onFieldPlain} onClick={pass}>{s('gf_pass')}</Button>}{open && o.pay === 'paid' && !o.ready && !o.parcels.length && <p>{s('nx_wait')}</p>}{loose && <div className="grid justify-items-start gap-3"><p className="max-w-[46ch] text-sm">{remembers ? <>{s('keep_b')} {s('key_shared')}</> : s('keep_no')}</p>{remembers && <Button look="plain" className={onFieldPlain} onClick={() => { hold(secret, o.market, true); say(s('key_kept')) }}>{s('key_keep')}</Button>}</div>}{again && <Button className={onField} onClick={() => take(same, o.lines.length - same.length)}>{s('again')}</Button>}</Band>
     <div className="grid gap-x-14 gap-y-8 pt-10 lg:grid-cols-[minmax(0,1fr)_24rem] lg:grid-rows-[auto_1fr] lg:pt-14"><div className="grid min-w-0 content-start gap-8 empty:hidden">{got.error && <Notice tone="warn">{explain(got.error)}</Notice>}
     {o.gift_code && <div className="grid gap-2 bg-wash p-5"><b>{s('gc_t')}</b><span className="flex flex-wrap items-center gap-3"><code className="font-sans text-xl font-bold tracking-wider break-all">{o.gift_code}</code><Copy text={o.gift_code} label={s('gc_t')} /></span><p className="text-sm">{s(o.gift_address === 'given' ? 'gc_given' : 'gc_wait')}</p></div>}
+    {o.delay && !o.ready && o.promise && <NewDay o={o} />}
     {o.coming && <ComingDay at={o.coming} store={o.store} secret={secret} done={got.reload} />}
     {due && <Section title={s('pay_t')}>{cat.synthetic && <Notice tone="warn">{s('pay_demo')}</Notice>}{o.expires && <p className="text-lg font-bold">{s('pay_by', { x: dateTime(o.expires, tz) })}</p>}
       <ol className="grid gap-6">{([

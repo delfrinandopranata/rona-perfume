@@ -49,7 +49,7 @@ export interface Order {
   sets: string[][]; gift: { recipient: string; wrap: boolean; message: string } | null; /** Nothing is prepared yet, so the gift card can still change. */ cardable: boolean; /** What the customer said about the money they sent. The store has not seen it yet. */ sent: { at: number; kind: string } | null; gift_code: string | null; gift_address: 'waiting' | 'given' | null; movable: boolean
   number: string; market: Market; seller: string; store: string; state: 'open' | 'held' | 'cancelled' | 'expired' | 'done'
   pay: 'unpaid' | 'part' | 'paid' | 'review' | 'external'; fulfil: 'pickup' | 'delivery'; total: number; tax: number; fee: number; currency: string
-  day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
+  day: string; expires: number | null; promise: string | null; /** The store moved the promised day. */ delay: { at: number; was: string; cause: string } | null; ready: boolean; pickup: string | null
   lines: { slug: string; reviewable: boolean; review: Review | null; name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
   asks: (Talk & { id: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean; /** 'money', 'other' or the name of a product. */ want?: string })[]
   returns: { name: string; ml: number; qty: number; state: 'waiting' | 'received' | 'lost' | 'refused'; /** The last day to bring it, while the store waits for it. */ due: number | null; /** The number of the order that replaced it. */ swap?: string; refunds: Refund[] }[]; /** Money that went back without a return. */ refunds: Refund[]

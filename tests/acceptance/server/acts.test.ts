@@ -50,6 +50,7 @@ check('R006.3', 'orders, payments, returns and parcels of another store cannot b
     { op: 'order.cancel_units', input: { id: c.id, line: rf.id, qty: 1, reason: 'Fewer wanted' } },
     { op: 'order.cancel', input: { id: c.id, reason: 'Not wanted' } },
     { op: 'order.collect', input: { code: e.code } }, { op: 'order.collect', input: { order: g.id, exception: 'Phone broken' }, by: 'manager' },
+    { op: 'order.delay', input: { order: y.o.id, day: new Date(r.now + 6 * 86400000).toISOString().slice(0, 10), cause: 'stock' } },
     { op: 'order.readdress', input: { order: y.o.id, address: 'Jalan Contoh 14, Jakarta', reason: 'Moved' } }, { op: 'order.address', input: { order: y.o.id } }, { op: 'parcel.pack', input: { order: y.o.id, holds: [hd.id], lane: way, documents: 'Form 1' } }, { op: 'parcel.update', input: parcel },
     { op: 'receipt.reprint', input: { id: s.id } }, /* rma.open is left out: goods may come back to any store. */
     { op: 'rma.receive', input: { id: q1.rma, lot: q1.lot, location: store, seal: 'sealed' } }, { op: 'rma.refuse', input: { id: q2.rma, reason: 'Too late' } }, { op: 'rma.close', input: { id: q3.rma, disposition: 'dispose', location: store, reason: 'Damaged box' } }])

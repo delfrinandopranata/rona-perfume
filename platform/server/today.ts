@@ -6,6 +6,7 @@ import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
 import { awaits } from './sent.ts'
+import { unready } from './delay.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
 import { workplace } from './commands/roster.ts'
 
@@ -61,6 +62,8 @@ export const jobs: Job[] = [
   { id: 'oversell', href: '/staff/channels?tab=exceptions', who: ['manager', 'channels'], place: 'v.location', from: "oversell v WHERE v.entity=?1 AND v.state='open'", late: '1', since: 'v.at' },
   { id: 'held', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: "orders o WHERE o.entity=?1 AND o.state='held'", since: 'o.at' },
   { id: 'pick', href: '/staff/dispatch', who: ['warehouse', 'cashier', 'manager', 'adviser'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND ${held}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2 OR o.expires<?2', since: 'o.at' },
+  // The customer was told a day. They hear of a new one from the page of the order.
+  { id: 'newday', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${unready} AND json_extract(o.gift,'$.promise')<?6`, late: '1', since: 'o.at' },
   { id: 'pack', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND o.fulfil IN ('delivery','marketplace') AND NOT ${held} AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='picked' AND h.parcel IS NULL)`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2', since: 'o.at' },
   { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: "parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND p.state IN ('label_unknown','failed','claim') AND json_extract(p.evidence,'$.lost') IS NULL", since: 'p.at' },
   { id: 'till', href: '/staff/till', who: ['cashier', 'manager'], from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff=?4 AND s.day<?6", late: '1', since: 's.opened' },
