@@ -41,8 +41,8 @@ export interface Order {
   pay: 'unpaid' | 'part' | 'paid' | 'review' | 'external'; fulfil: 'pickup' | 'delivery'; total: number; tax: number; fee: number; currency: string
   day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
   lines: { slug: string; reviewable: boolean; review: Review | null; name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
-  asks: { state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean; answer: string }[]
-  returns: { name: string; ml: number; qty: number; state: 'waiting' | 'received' | 'lost' | 'refused'; /** The last day to bring it, while the store waits for it. */ due: number | null; refunds: Refund[] }[]; /** Money that went back without a return. */ refunds: Refund[]
+  asks: { state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean; answer: string; /** 'money', 'other' or the name of a product. */ want?: string }[]
+  returns: { name: string; ml: number; qty: number; state: 'waiting' | 'received' | 'lost' | 'refused'; /** The last day to bring it, while the store waits for it. */ due: number | null; /** The number of the order that replaced it. */ swap?: string; refunds: Refund[] }[]; /** Money that went back without a return. */ refunds: Refund[]
   /** When the store last answered this customer. */ answered: number | null
   parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]
 }
