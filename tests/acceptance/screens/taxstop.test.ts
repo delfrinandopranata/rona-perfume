@@ -25,3 +25,9 @@ for (const [market, size, lang, title, job] of [['ID', undefined, 0, 'Belum ada 
   const sku = (await act(b, 'sku.save', { scent, code: 'TR-1', kind: 'bottle', volume_ul: 10000, edition: 'travel', tax_class: 'cosmetics' })).id, asked = await act(p, 'price.set', { sku, amount: 50000, reason: 'New size' }); if (asked.pending) await act(o, 'approval.decide', { id: asked.pending, accept: true, reason: 'Agreed' })
   await p.goto(x.base + '/staff'); await p.getByRole('link', { name: new RegExp(job) }).click(); await p.waitForURL('**/staff/records/tax'); await p.getByText(title).waitFor(); await p.getByText('Pagi 10 ml TR-1', { exact: false }).waitFor(); assert.deepEqual(await sound(p, 'products without a tax rule'), []); await shot(p, market + '-none')
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`[R043] ${market}: a buyer reads on the product that its tax class has no rule, and corrects the word there`, async () => {
+  const p = await x.staff('buyer', market, '/staff', size), scent = (await view(p, 'catalogue')).items.find((k: Row) => k.code === 'S01').scent; await setLang(p, 2)
+  const sku = (await act(p, 'sku.save', { scent, code: 'TR-2', kind: 'bottle', volume_ul: 10000, edition: 'gift', tax_class: 'cosmetik' })).id; await p.goto(x.base + '/staff/variants/' + sku)
+  const said = p.getByText('No tax rule is in force for its tax class, cosmetik.', { exact: false }); await said.waitFor(); assert.deepEqual(await sound(p, 'a product without a tax rule'), []); await shot(p, market + '-variant')
+  await p.getByRole('button', { name: 'Edit', exact: true }).click(); const d = p.locator('dialog[open]'); await d.getByLabel('Tax class').fill('cosmetic'); await d.getByRole('button', { name: 'Save' }).click(); await said.waitFor({ state: 'detached' }); assert.equal((await view(p, 'sku?id=' + sku)).tax_class, 'cosmetic')
+})
