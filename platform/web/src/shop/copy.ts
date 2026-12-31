@@ -157,6 +157,7 @@ export const copy = {
   rv_of: ['{n} dari 5', '{n} daripada 5', '{n} out of 5'],
   rv_text: ['Ulasan', 'Ulasan', 'Review'],
   rv_open: ['Tulis ulasan', 'Tulis ulasan', 'Write a review'], rv_edit: ['Ubah atau hapus', 'Ubah atau buang', 'Change or remove'],
+  rv_answer: ['Jawaban Rona', 'Jawapan Rona', 'Answer from Rona'],
   rv_need: ['Tulis minimal 10 huruf.', 'Tulis sekurang-kurangnya 10 huruf.', 'Write at least 10 characters.'],
   rv_send: ['Kirim ulasan', 'Hantar ulasan', 'Send review'],
   rv_again: ['Kirim perubahan', 'Hantar perubahan', 'Send changes'],

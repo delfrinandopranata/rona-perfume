@@ -84,7 +84,7 @@ const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHER
 /** The parts of the business by which the audit trail is narrowed, and the acts that belong to each. */
 export const auditAreas: Record<string, string[]> = {
   sell: ['chore', 'door', 'fault', 'found', 'supplies', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
-  products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
+  products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'review', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
   finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['note', 'staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
 }
 /** A search by person, work or day has no index, so each step looks through this many entries and says how far back it got. */
@@ -454,8 +454,8 @@ export const office: Record<string, View> = {
   /** What buyers think of each perfume. A refused or unread review counts too, so the store sees more than the shop shows. What a customer took back is gone. */
   rated: {
     roles: ['care', 'marketing', 'manager'], async run(c) {
-      const rows = await c.db.all(`SELECT s.id,s.name,s.house,count(*) n,avg(q.rating) average,sum(q.rating<=2) low,sum(q.state='review') waiting,sum(q.state='rejected') refused,sum(q.state='approved') shown,avg(CASE WHEN q.state='approved' THEN q.rating END) public
-        FROM (SELECT d.subject,d.state,d.data->>'rating' rating FROM doc d INDEXED BY doc_kind WHERE d.entity=? AND d.kind='review' AND d.state IN ('review','approved','rejected')) q JOIN scent s ON s.id=q.subject GROUP BY s.id ORDER BY average,n DESC,s.name LIMIT 201`, c.entity), one = (x: number | null) => x === null ? null : Math.round(x * 10) / 10
+      const rows = await c.db.all(`SELECT s.id,s.name,s.house,count(*) n,avg(q.rating) average,sum(q.rating<=2) low,sum(q.state='review') waiting,sum(q.state='rejected') refused,sum(q.state='approved') shown,sum(q.state='approved' AND q.rating<=2 AND NOT EXISTS(SELECT 1 FROM doc a WHERE a.id='ra_'||q.id AND a.state IN ('review','approved'))) open,avg(CASE WHEN q.state='approved' THEN q.rating END) public
+        FROM (SELECT d.id,d.subject,d.state,d.data->>'rating' rating FROM doc d INDEXED BY doc_kind WHERE d.entity=? AND d.kind='review' AND d.state IN ('review','approved','rejected')) q JOIN scent s ON s.id=q.subject GROUP BY s.id ORDER BY average,n DESC,s.name LIMIT 201`, c.entity), one = (x: number | null) => x === null ? null : Math.round(x * 10) / 10
       return { more: rows.length > 200, items: rows.slice(0, 200).map(r => ({ ...r, average: one(r.average), public: one(r.public) })) }
     }
   },
