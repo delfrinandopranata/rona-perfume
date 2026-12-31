@@ -1,4 +1,5 @@
 // Till, payments, orders, dispatch, returns and recall.
+import { covered, inside } from '../recalled.ts'
 import { DAY, bool, day, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
@@ -424,8 +425,9 @@ define({
     async run(c, i) {
       await lotOf(c, i.lot)
       // Worked out inside every write, so a set assembled a moment ago is recalled with its vial.
-      const IN = '(WITH RECURSIVE a(id) AS (SELECT ? UNION SELECT p.parent FROM lot_component p JOIN a ON a.id=p.child) SELECT id FROM a)'
+      const IN = covered('?')
       const js = i.lot as string, r = newId('rc'), lots = (await c.db.one(`SELECT count(*) n FROM lot WHERE id IN ${IN}`, js))!.n as number
+      c.guard('RECALLED', `NOT EXISTS(SELECT 1 FROM recall WHERE entity=? AND state='open' AND lot IN ${inside('?')})`, c.entity, js)
       c.add("INSERT INTO recall(id,entity,lot,reason,state,affected,at) VALUES(?,?,?,?,'open',0,?)", r, c.entity, i.lot, i.reason, c.now)
       c.add(`UPDATE lot SET state='recalled',rev=rev+1 WHERE entity=? AND id IN ${IN}`, c.entity, js)
       c.add(`INSERT INTO recall_item(recall,kind,target,qty,state) SELECT ?,'lot',s.lot||'@'||s.location||'#'||s.bucket,s.qty,'open' FROM stock s WHERE s.entity=? AND s.qty>0 AND s.bucket NOT IN ('sold','consumed','disposed') AND s.lot IN ${IN}`, r, c.entity, js)
