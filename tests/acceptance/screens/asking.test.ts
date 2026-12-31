@@ -20,5 +20,6 @@ for (const [market, size, lang, said] of [['ID', undefined, 0, { wait: 'Menunggu
   await w.goto(`${x.base}/staff/variants/${sku}`); await box(w).waitFor(); assert.equal(await box(w).getByRole('link').count(), 0, 'who may not read the request gets no link'); assert.ok(!/90\.000|32\.00/.test(await box(w).innerText()))
   const lot = ((await view(s, 'lots')).items as Row[]).find(l => l.state === 'released' && l.stock.some((q: Row) => q.bucket === 'available' && q.qty > 5))!, r = await act(s, 'recall.open', { lot: lot.id, reason: 'Loose cap' }), row = (await view(s, 'recall?id=' + r.id)).now.rows.find((q: Row) => q.bucket === 'recall' && q.qty > 2)
   await act(w, 'stock.move', { lot: row.lot, location: row.location, from: 'recall', to: 'disposed', qty: 2, reason: 'Destroyed' })
-  for (const path of ['/staff/recalls/' + r.id, '/staff/lots/' + lot.id]) { await s.goto(x.base + path); await box(s).filter({ hasText: said.units }).waitFor(); assert.deepEqual(await sound(s, path), []) } await shot(s, market + '-askinglot')
+  // The units may be of a set that holds the recalled lot. The recall says so as well.
+  for (const path of ['/staff/recalls/' + r.id, '/staff/lots/' + row.lot]) { await s.goto(x.base + path); await box(s).filter({ hasText: said.units }).waitFor(); assert.deepEqual(await sound(s, path), []) } await shot(s, market + '-askinglot')
 })

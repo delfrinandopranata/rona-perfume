@@ -40,6 +40,8 @@ export interface Command {
   wide?: boolean | 'asker'
   /** Returns the location the caller must be allowed to act in. */
   place?: (i: Row, c: Ctx) => string | undefined | Promise<string | undefined>
+  /** Fields with words about a customer. An erasure takes them out of the records, but the trail keeps everything, so it never gets them. */
+  quiet?: string[] | ((i: Row) => string[])
   run: (c: Ctx, i: Row) => Promise<Row | void>
 }
 export const registry: Record<string, Command> = Object.create(null)
@@ -52,6 +54,11 @@ export function redact(v: any): any {
   if (Array.isArray(v)) return v.length > 20 ? `[${v.length}]` : v.map(redact)
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, privateKeys.test(k) ? '[redacted]' : redact(x)]))
   return typeof v === 'string' ? scrub(v.length > 160 ? v.slice(0, 160) + '…' : v) : v
+}
+/** What the trail and a request for a second person say of the input. */
+function logged(op: string, input: Row) {
+  const q = registry[op].quiet, keys = typeof q === 'function' ? q(input) : q ?? [], hush = (o: Row) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, keys.includes(k) && v ? '[redacted]' : v]))
+  return redact(keys.length ? { ...hush(input), ...(input.data ? { data: hush(input.data) } : {}) } : input)
 }
 
 export async function run(env: Env, actor: Actor, op: string, raw: any, key: string, now = Date.now(), approval?: Row): Promise<Row> {
@@ -84,7 +91,7 @@ export async function run(env: Env, actor: Actor, op: string, raw: any, key: str
   if (!approval) c.stmts.unshift(c.db.guard('SESSION', "EXISTS(SELECT 1 FROM session s JOIN staff t ON t.id=s.staff JOIN entity e ON e.id=t.entity WHERE s.hash=? AND s.revoked=0 AND s.expires>? AND t.state='active' AND e.state='active')", actor.session, now))
   c.add('INSERT INTO idem(scope,op,k,digest,result,at) VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), now)
   c.add('INSERT INTO audit(id,at,entity,person,op,correlation,object,reason,revision,detail) VALUES(?,?,?,?,?,?,?,?,?,?)', newId('a'), now, actor.entity, actor.person, op, c.correlation, c.object || String(input.id ?? result.id ?? ''),
-    scrub(String(input.reason ?? input.note ?? '')).slice(0, 300), c.revision ?? null, JSON.stringify({ input: redact(input), ...redact(c.detail), ...(approval ? { approval: approval.id, approver: approval.by } : {}) }))
+    scrub(String(input.reason ?? input.note ?? '')).slice(0, 300), c.revision ?? null, JSON.stringify({ input: logged(op, input), ...redact(c.detail), ...(approval ? { approval: approval.id, approver: approval.by } : {}) }))
   try { await c.db.batch(c.stmts) } catch (e) { return again(translate(e)) }
   return result
 }
@@ -122,9 +129,9 @@ async function ask(c: Ctx, op: string, input: Row, digest: string, key: string, 
   await c.db.batch([
     c.db.guard('ASKED', "NOT EXISTS(SELECT 1 FROM approval WHERE entity=? AND state='pending' AND digest=? AND expires>?)", c.entity, digest, c.now),
     c.db.q("INSERT INTO approval(id,entity,op,object,digest,input,summary,requester,requester_staff,state,created,expires) VALUES(?,?,?,?,?,?,?,?,?,'pending',?,?)", id, c.entity, op, String(input.id ?? ''), digest, JSON.stringify(input),
-      JSON.stringify({ approvers, place, input: redact(input) }), c.actor.person, c.actor.staff, c.now, c.now + 3 * 86400000),
+      JSON.stringify({ approvers, place, input: logged(op, input) }), c.actor.person, c.actor.staff, c.now, c.now + 3 * 86400000),
     c.db.q('INSERT INTO idem(scope,op,k,digest,result,at) VALUES(?,?,?,?,?,?)', scope, op, key, digest, JSON.stringify(result), c.now),
-    c.db.q('INSERT INTO audit(id,at,entity,person,op,correlation,object,reason,detail) VALUES(?,?,?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, c.actor.person, 'approval.request', id, id, op, JSON.stringify({ input: redact(input) }))
+    c.db.q('INSERT INTO audit(id,at,entity,person,op,correlation,object,reason,detail) VALUES(?,?,?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, c.actor.person, 'approval.request', id, id, op, JSON.stringify({ input: logged(op, input) }))
   ])
   return result
 }
@@ -165,7 +172,7 @@ define({
       c.stmts.push(...inner.stmts)
       c.add("UPDATE approval SET state='used',approver=?,result=? WHERE id=?", c.actor.person, JSON.stringify(result), a.id)
       c.add('INSERT INTO audit(id,at,entity,person,op,correlation,object,reason,revision,detail) VALUES(?,?,?,?,?,?,?,?,?,?)', newId('a'), c.now, c.entity, a.requester, a.op, a.id, inner.object || String(input.id ?? result.id ?? ''), scrub(String(input.reason ?? '')), inner.revision ?? null,
-        JSON.stringify({ input: redact(input), approval: a.id, approver: c.actor.person }))
+        JSON.stringify({ input: logged(a.op, input), approval: a.id, approver: c.actor.person }))
       return { id: a.id, state: 'used', result }
     }
   }

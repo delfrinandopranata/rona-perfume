@@ -40,6 +40,20 @@ test('R093 a merge also moves points that are owed back, private notes where all
   const saved = (await me(b.secret)).saved; assert.equal(saved.length, 1); assert.equal(saved[0].note, 'Bright'); assert.equal(saved[0].remind_at, null, 'the kept profile never allowed reminders')
   const p = await t.view('ID', 'care', 'customer', { id: b.id }); assert.deepEqual(p.joined.map((x: Row) => x.id), [a.id]); assert.equal(p.asks.length, 1); assert.equal(p.asks[0].note, 'Which one is lighter?')
 })
+test('R093 joined points keep the day they were earned, so joining never makes them last longer', async () => {
+  const e = t.w.ID.entity, a = await joins('early'), b = await joins('late'), add = (id: string, n: number, days: number, ref: string) => t.db.q("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,?,?,?)", e, id, n, n > 0 ? 'earned' : 'spent', ref, t.now - days * DAY), own = await has(a.id) + await has(b.id)
+  await t.db.batch([t.db.q("INSERT INTO setting(entity,key,value) VALUES(?,'points_days','30') ON CONFLICT(entity,key) DO UPDATE SET value='30'", e), add(a.id, 100, 28, 'old1'), add(a.id, 50, 10, 'old2'), add(a.id, -70, 5, 'old3')])
+  await merge(a.id, b.id); assert.equal(await has(a.id), 0); assert.equal(await has(b.id), own + 80); const next = (await me(b.secret)).wallet.next; assert.deepEqual([next.n, next.at], [30, t.now + 2 * DAY], 'what is left of the oldest points ends first')
+  t.now += 3 * DAY; await pub.expirePoints(t.db, t.now); assert.equal(await has(b.id), own + 50); t.now += 18 * DAY; await pub.expirePoints(t.db, t.now); assert.equal(await has(b.id), own); assert.equal(await has(a.id), 0)
+  // Joined once more, the days still stay.
+  for (const p of Object.values(t.w.ID.who)) p.stepUp = t.now + 3600000
+  const c = await joins('last'), mine = await has(c.id); await t.db.batch([add(b.id, 20, 29, 'old4')]); await merge(b.id, c.id); assert.equal(await has(c.id), own + mine + 20); t.now += 2 * DAY; await pub.expirePoints(t.db, t.now); assert.equal(await has(c.id), own + mine)
+})
+test('R093 credits come along to the kept profile, also one from an order that is collected later', async () => {
+  const a = await joins('holds'), b = await joins('keeps'), trio = await joins('waits', false, 'D01'); await give(a.id, 5000); const r = await t.do('ID', 'cashier', 'points.redeem', { customer: a.id }), code = (await me(a.secret)).credits[0].code; assert(code)
+  await merge(a.id, b.id); await refuses(me(a.secret), 'PROFILE'); assert.deepEqual((await me(b.secret)).credits.map((c: Row) => [c.state, c.code]), [['granted', code]], 'the customer still sees the code'); assert.deepEqual((await t.view('ID', 'care', 'customer', { id: b.id })).benefits.map((x: Row) => x.id), [r.id])
+  await merge(trio.id, b.id); await collect(trio); const made = await t.db.all("SELECT customer FROM benefit WHERE source_order=?", trio.o.id); assert(made.length > 0); assert(made.every(x => x.customer === b.id))
+})
 test('R093 private notes stay behind when the kept profile does not allow them', async () => {
   const a = await joins('writes'), b = await joins('silent'); await me(a.secret, 'consent', { purpose: 'journal', channel: 'none', grant: true }); await me(a.secret, 'save', { slug: 'pagi', note: 'Bright' })
   await merge(a.id, b.id); assert.equal((await me(b.secret)).saved.length, 0); assert.equal((await t.db.one("SELECT customer FROM wear_note WHERE note='Bright'"))!.customer, a.id)

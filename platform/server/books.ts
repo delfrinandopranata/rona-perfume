@@ -156,9 +156,11 @@ export const CREDIT_LIFE = 60 * DAY
 async function grantCredit(c: Ctx, o: Row, l: Row, units: number) {
   const value = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='discovery_value'", c.entity))?.value ?? 0)
   if (!value) return
+  // A profile that was joined with another since the order shows its credits there.
+  const holder = o.customer ? await memberOf(c, o.customer) ?? o.customer : null
   for (let n = l.fulfilled + 1; n <= l.fulfilled + units; n++) {
     const id = newId('bn')
-    c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'discovery',?,?,?,1,?,?,?,?,?,'granted',NULL)", id, c.entity, o.currency, value, await sha(await creditCode(c.env, id)), o.id, l.id, n, o.customer ?? null, c.now + CREDIT_LIFE)
+    c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'discovery',?,?,?,1,?,?,?,?,?,'granted',NULL)", id, c.entity, o.currency, value, await sha(await creditCode(c.env, id)), o.id, l.id, n, holder, c.now + CREDIT_LIFE)
     c.add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', id, 'granted', o.id, c.now)
   }
 }

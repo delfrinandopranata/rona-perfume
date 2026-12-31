@@ -23,7 +23,7 @@ export function Parcels({ rows, done }: { rows: Row[]; done: () => void }) {
 }
 /** Marketplace orders that are picked in full need no carrier choice here, so they are packed as whole orders, one parcel each. */
 export function PackMany({ rows, done }: { rows: Row[]; done: () => void }) {
-  const me = useMe(), [open, set] = useState(false), ready = rows.filter(o => o.fulfil === 'marketplace' && o.loose.length <= 60 && may(me, 'parcel.pack', o.location)), shut = () => { set(false); done() }
+  const me = useMe(), [open, set] = useState(false), ready = rows.filter(o => o.fulfil === 'marketplace' && o.label !== 'waiting' && o.loose.length <= 60 && may(me, 'parcel.pack', o.location)), shut = () => { set(false); done() }
   return <>{ready.length > 1 && <Button look="plain" className="justify-self-start" onClick={() => set(true)}>{t('pz.pack')} ({num(ready.length)})</Button>}<Dialog open={open} onClose={shut} title={t('pz.pack')}>{open && <Many job="pack" first={ready} close={n => { say(t('pz.saved', { n: num(n) })); shut() }} />}</Dialog></>
 }
 function Many({ job, first, close }: { job: Job; first: Row[]; close: (n: number) => void }) {

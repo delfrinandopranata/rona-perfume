@@ -49,11 +49,16 @@ define({
       // Two merges at the same moment could point two profiles at each other, or hand the same points on twice.
       c.guard('CUSTOMER', "(SELECT count(*) FROM customer WHERE id IN (?,?) AND state='active')=2", i.from, i.into)
       // Receipts and permissions stay on the original profile. Points move as visible entries, also when more was taken back than was left.
+      // What is left of each entry keeps the day it was earned, the oldest used first, so points never last longer because two profiles were joined.
       c.add("UPDATE customer SET state='merged',merged_into=?,token_hash=NULL WHERE id=?", i.into, i.from)
       const n = (await c.db.one('SELECT COALESCE(sum(delta),0) n FROM points WHERE entity=? AND customer=?', c.entity, i.from))!.n
       c.guard('STALE', 'COALESCE((SELECT sum(delta) FROM points WHERE entity=? AND customer=?),0)=?', c.entity, i.from, n)
-      const ref = 'merge:' + i.from, [out, into] = n > 0 ? ['spent', 'earned'] : ['earned', 'spent']
-      if (n) c.add('INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,?,?,?),(?,?,?,?,?,?)', c.entity, i.from, -n, out, ref, c.now, c.entity, i.into, n, into, ref, c.now)
+      const ref = 'merge:' + i.from, row = 'INSERT INTO points(entity,customer,delta,kind,ref,at) '
+      if (n > 0) c.add(`${row}SELECT ?1,?3,had,'earned',?4||':'||seq,at FROM (SELECT seq,at,min(delta,sum(delta) OVER (ORDER BY at,seq)+(SELECT COALESCE(sum(delta),0) FROM points WHERE entity=?1 AND customer=?2 AND delta<0)) had FROM points WHERE entity=?1 AND customer=?2 AND delta>0) WHERE had>0 ORDER BY at,seq`, c.entity, i.from, i.into, ref)
+        .add(`${row}VALUES(?,?,?,'spent',?,?)`, c.entity, i.from, -n, ref, c.now)
+      if (n < 0) c.add(`${row}VALUES(?,?,?,'earned',?,?),(?,?,?,'spent',?,?)`, c.entity, i.from, -n, ref, c.now, c.entity, i.into, n, ref, c.now)
+      // The page of the old profile is closed now, and it is the only place that shows the customer the code of a credit.
+      c.add('UPDATE benefit SET customer=? WHERE customer=? AND entity=?', i.into, i.from, c.entity)
       // Private notes follow only where the kept profile allows them, and a reminder only where it allows reminders on its own channel.
       const may = (p: string, ch: string) => `(SELECT state FROM consent WHERE customer=?2 AND purpose='${p}' AND channel=${ch} ORDER BY seq DESC LIMIT 1)='granted'`
       c.add(`UPDATE OR IGNORE wear_note SET customer=?2,remind_at=CASE WHEN ${may('reminder', '(SELECT contact_kind FROM customer WHERE id=?2)')} THEN remind_at END WHERE customer=?1 AND state='saved' AND ${may('journal', "'none'")}`, i.from, i.into)
@@ -92,7 +97,7 @@ define({
   },
   // No sender is connected, so the answer waits in the shop, where only the holder of the key reads it.
   'care.answer': {
-    roles: ['care', 'manager', 'adviser'], input: { id, answer: s(1000), close: opt(bool, false) },
+    roles: ['care', 'manager', 'adviser'], input: { id, answer: s(1000), close: opt(bool, false) }, quiet: ['answer'],
     async run(c, i) {
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='care'", i.id, c.entity), j = JSON.parse(d.data); c.at(j.location, 'care', 'manager', 'adviser'); need(d.state !== 'closed', 'CLOSED'); need(j.topic.startsWith('Customer: '), 'NOT_ASKED'); need(!claimProblem(i.answer), 'CLAIM_REFUSED')
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
@@ -103,7 +108,7 @@ define({
   },
   // Every visitor of the shop can read it, so it waits for a second person, also when only a word changed.
   'review.answer': {
-    roles: ['care', 'marketing', 'manager'], input: { id, rev: int(), answer: s(600) },
+    roles: ['care', 'marketing', 'manager'], input: { id, rev: int(), answer: s(600) }, quiet: ['answer'],
     async run(c, i) {
       const d = await c.db.must('DOC', "SELECT rev,state,subject FROM doc WHERE id=? AND entity=? AND kind='review'", i.id, c.entity); need(d.rev === i.rev, 'STALE'); need(d.state === 'approved', 'NOT_SHOWN'); need(!claimProblem(i.answer), 'CLAIM_REFUSED')
       c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='approved')", i.id, d.rev)

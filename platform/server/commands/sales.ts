@@ -7,7 +7,7 @@ import type { Ctx } from '../bus.ts'
 import { priceQuote, promoCounts } from '../policy.ts'
 import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
-import { handled, leftOpen } from '../today.ts'
+import { handled, leftOpen, unlabelled } from '../today.ts'
 import { delay } from '../delay.ts'
 import { openDay, openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
@@ -54,6 +54,8 @@ async function unblock(c: Ctx, orderId: string | null, tenderId: string) {
   if (!x.open) bump(c, o, { pay: x.paid >= o.total ? 'paid' : x.paid ? 'part' : 'unpaid' })
 }
 /** A product whose market dossier is no longer approved stays in the building, even when it is already paid. */
+/** Goods leave with the personal label the customer asked for. A label that nobody wants any more is put away first. */
+const labelled = (c: Ctx, orderId: string) => c.guard('LABEL_WAITING', `NOT ${unlabelled('?', '?')}`, c.entity, orderId)
 const cleared = (c: Ctx, orderId: string) => c.guard('DOSSIER_BLOCKED', "NOT EXISTS(SELECT 1 FROM order_line x WHERE x.order_id=?1 AND x.cancelled+x.fulfilled<x.qty AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=x.entity AND d.subject=x.sku AND d.kind='dossier.'||?2 AND d.state='approved' AND d.expires>?3))", orderId, c.actor.market, c.now)
 /** What a line's returns took so far, as units:value. Param: line */
 const OPEN = "(SELECT COALESCE(sum(qty),0)||':'||COALESCE(sum(value),0) FROM rma WHERE line=? AND state<>'refused')"
@@ -281,7 +283,7 @@ define({
       let p: Row
       if (i.code) p = await c.db.must('PICKUP_CODE', 'SELECT * FROM pickup WHERE hash=? AND entity=?', await sha(i.code.toUpperCase()), c.entity)
       else { need(i.order && i.exception, 'PICKUP_CODE', 400); p = await c.db.must('PICKUP_CODE', 'SELECT * FROM pickup WHERE order_id=? AND entity=?', i.order, c.entity) }
-      need(!p.used, 'PICKUP_USED'); const o = await order(c, p.order_id); if (i.code) c.at(o.location, 'cashier', 'manager', 'adviser'); else need(c.near(o.location, 'manager'), 'FORBIDDEN', 403); need(o.state === 'open', 'ORDER_HELD'); cleared(c, o.id)
+      need(!p.used, 'PICKUP_USED'); const o = await order(c, p.order_id); if (i.code) c.at(o.location, 'cashier', 'manager', 'adviser'); else need(c.near(o.location, 'manager'), 'FORBIDDEN', 403); need(o.state === 'open', 'ORDER_HELD'); cleared(c, o.id); labelled(c, o.id)
       c.guard('PICKUP_USED', 'EXISTS(SELECT 1 FROM pickup WHERE order_id=? AND used=0)', o.id)
       c.add('UPDATE pickup SET used=1,method=?,note=? WHERE order_id=?', i.code ? 'token' : 'manual', i.exception ?? '', o.id)
       const holds = await c.db.all("SELECT * FROM hold WHERE order_id=? AND state IN ('held','picked')", o.id); need(holds.every(h => h.state === 'picked'), 'NOT_READY')
@@ -313,7 +315,7 @@ define({
         c.guard('LANE_LIMIT', "EXISTS(SELECT 1 FROM doc d WHERE d.id=?1 AND json_extract(d.data,'$.max_units')>=(SELECT sum(qty) FROM hold WHERE id IN (SELECT value FROM json_each(?2))) AND json_extract(d.data,'$.max_ml')*1000>=(SELECT max(k.volume_ul) FROM hold h JOIN order_line x ON x.id=h.line JOIN sku k ON k.id=x.sku WHERE h.id IN (SELECT value FROM json_each(?2))))", i.lane, JSON.stringify(i.holds))
       }
       need(o.fulfil !== 'delivery' || !JSON.parse(o.gift ?? '{}').ask_address || JSON.parse(o.gift).address, 'ADDRESS_WAITING')
-      cleared(c, o.id)
+      cleared(c, o.id); labelled(c, o.id)
       const p = newId('pa'); c.add("INSERT INTO parcel(id,entity,order_id,lane,state,evidence,at) VALUES(?,?,?,?,'packed',?,?)", p, c.entity, o.id, i.lane ?? null, JSON.stringify({ documents: i.documents }), c.now)
       for (const h of i.holds) { c.guard('PICK_CHANGED', "EXISTS(SELECT 1 FROM hold h JOIN lot l ON l.id=h.lot WHERE h.id=? AND h.order_id=? AND h.state='picked' AND h.parcel IS NULL AND l.state='released')", h, o.id); c.add('UPDATE hold SET parcel=? WHERE id=?', p, h) }
       bump(c, o); c.object = p; return { id: p }

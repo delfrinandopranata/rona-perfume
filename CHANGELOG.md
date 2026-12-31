@@ -6,13 +6,42 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- When a paid order takes longer, the store moves its day and chooses the reason. The customer reads the new day, the old one and why on their order page. The list of orders to do names those whose promised day has passed.
+
+### Fixed
+
+- When two customer profiles are joined, the credits move too, so the customer still sees their codes. Joined points keep the day they were earned and end when they would have ended before.
+- A product typed with another tax class spelling, such as "Cosmetic", now joins the class that has the tax rule and can be sold. The product form offers only tax classes that have a rule.
+
+## [0.65.0] - 2026-12-31
+
+### Fixed
+
+- A personal label that is still a draft stands on the start page of the store, as late once everything else of the order is ready. Packers are no longer sent to an order that waits for its label.
+- An order can't be packed or handed over while its personal label is not printed. It goes on once the label is printed or put away, also when many orders are packed at once.
+- A sample keeps the store that gave it away. A store sees only its own samples in the history, whoever looks after several sees which one, and a recall names it.
+
+## [0.64.0] - 2026-12-31
+
+### Added
+
 - Goods for a trade customer have a delivery note to print for each day, with lots, what still has to come and room for two signatures, and without prices.
 - Whoever leads a store gives a task for one day to everybody or to one person. It stands on their start page until somebody ticks it off.
 - A customer tells the store with one tap that they have sent the money, and how. Payments lists those orders, the first to lose its stock on top, so somebody looks at the bank in time. The order stays unpaid until the money is seen.
+
+### Fixed
+
+- A recall says that units wait for approval to be destroyed, also when they are of another lot, such as a set that holds the recalled one.
+- A sample given with an order now belongs to that order: a wrong order number is refused beside its field, a recall of the vial leads to the order, and the margin report counts what the same customer buys later as bought after a sample.
+- After the number of days set for personal data, the text on personal labels of finished orders is removed too. The change log no longer records what a label says, or the words and answers of a care request.
+
+## [0.63.0] - 2026-12-31
+
+### Added
+
 - A busy store gives guests a number and calls the next one, without writing down names. Whoever leads the store sees how long guests waited and how many left.
 - Goods sent to a store or the warehouse have a delivery note to print, with lots, a space to write what arrived, and room for the driver and two signatures.
 - Stock value shows the stock as it stood at the end of each of the last twelve months, by place, beside the books, with a file for the accountant.
-- When a paid order takes longer, the store moves its day and chooses the reason. The customer reads the new day, the old one and why on their order page. The list of orders to do names those whose promised day has passed.
 - What a store check found stands on the checklist and the start page of the team until somebody has put it right. What comes back at the next check is counted.
 - A customer can change the card and wrapping of a gift, or make an order a gift after all, until it is prepared. The order page tells the store when that happened.
 - Owners and managers check a store point by point. What needs work is written down and shown again at the next check.

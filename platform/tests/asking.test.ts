@@ -17,6 +17,7 @@ for (const m of ['ID', 'MY'] as const) test(`R007 ${m}: what waits for a second 
   assert.deepEqual((await see(m, 'finance', sku)).map(a => [a.mine, a.open]), [[true, true]]); assert.equal((await see(m, 'owner', sku))[0].open, true); assert.deepEqual(await see(m === 'ID' ? 'MY' : 'ID', 'owner', sku), [])
   const r = await t.do(m, 'safety', 'recall.open', { lot, reason: 'Leak' }), a = await t.do(m, 'warehouse', 'stock.move', { lot, location: w.store, from: 'recall', to: 'disposed', qty: 2, reason: 'Destroyed' })
   for (const id of [lot, r.id + ',' + lot]) assert.deepEqual((await see(m, 'safety', id)).map(a => [a.op, a.qty]), [['stock.move', 2]])
+  assert.equal((await see(m, 'safety', [...Array.from({ length: 30 }, (_, n) => 'lt_other' + n), lot].join())).length, 1, 'a recall can hold many lots')
   await t.do(m, 'safety', 'approval.decide', { id: a.pending, accept: true, reason: 'Seen' }); assert.deepEqual(await see(m, 'safety', lot), []); await t.do(m, 'finance', 'approval.withdraw', { id: p.pending }); assert.deepEqual(await see(m, 'warehouse', sku), [])
   await t.do(m, 'finance', 'price.set', { sku, amount: 3400, reason: 'Again' }); t.now += 4 * DAY; assert.deepEqual(await see(m, 'warehouse', sku), [], 'one that ran out waits for nobody')
 })
