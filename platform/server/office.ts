@@ -18,6 +18,7 @@ import { uncounted } from './uncounted.ts'
 import { unpaid } from './unpaid.ts'
 import { kept } from './kept.ts'
 import { leaves } from './leaves.ts'
+import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
@@ -341,6 +342,8 @@ export const office: Record<string, View> = {
   costs: { wide: true, roles: ['buyer', 'finance', 'owner'], run: costs },
   /** What each price in force leaves after tax and the goods, the lowest first. */
   leaves: { wide: true, roles: ['finance', 'owner', 'buyer'], run: leaves },
+  /** The same after a price change that nobody has made. */
+  'leaves.try': { wide: true, roles: ['finance', 'owner', 'buyer'], run: tryPrice },
   /** Before finance or the owner approves a promotion: what it leaves of each price. */
   'promo.leaves': { wide: true, roles: ['finance', 'owner'], run: promoLeaves },
   /** What each month left over, from the books. */

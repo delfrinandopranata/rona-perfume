@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Buyers, finance and owners can try a price change before anyone makes it: what each price would leave, and how much sales may fall, or have to rise, for the same money. Nothing is saved, and the list downloads as a file.
 - A customer can read all reviews of a perfume, and only those with one rating. Before, the page stopped at the newest 20.
 - The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too.
 - A manager plans who works when in each store, week by week, and can copy the week before. Nobody can be planned twice for the same hours, also not in two stores. Everybody sees the plan of their stores and their own next working days.
@@ -16,6 +17,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- A long product name that takes two lines in a staff list no longer lies over the line below it.
 - The page of a product says when no tax rule covers its tax class, or when the rule still waits for approval. Before, it said that the product was cleared for sale while the till refused it. A mistyped tax class can be corrected right there while the product is new.
 - A store that a promotion emptied is filled from its warehouse, and a store in the middle of a promotion is no longer asked to give its goods away. Moving goods now counts sales at a discount too. What to buy still counts sales at full price only.
 
