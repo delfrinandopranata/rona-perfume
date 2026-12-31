@@ -385,6 +385,24 @@ test('an opened gift stands on the colour of what is inside, and a partner scent
   await open(); assert.equal(await ground(), 'fresh'); assert.equal(await page.locator('main li img[alt]:not([alt=""])').count(), 3); await sound(page, 'gift-three@320')
   items = [{ name: 'Ember 04', qty: 1 }]; await open(); assert.equal(await ground(), 'house'); assert.equal(await page.locator('main li img').count(), 0, 'no Rona bottle for a partner scent'); await sound(page, 'gift-partner@320'); assert.deepEqual(wrong, []); await ctx.close()
 })
+test('a guest takes a scent from its page to a store visit, adds others and changes them later', { skip }, async () => {
+  for (const [m, code, l, width] of [['ID', 'id/id', 0, 320], ['MY', 'my/ms', 1, 390], ['MY', 'my/en', 2, 1440]] as const) {
+    // A time of its own, the last one on the page: the test beside this one takes the example time.
+    const like = (await x.rig.db.one("SELECT * FROM slot WHERE entity=? AND service='consultation' AND state='open' ORDER BY starts LIMIT 1", x.rig.w[m].entity))!; x.rig.now = Date.now(); const own = (await x.rig.do(m, 'manager', 'slot.save', { location: like.location, service: like.service, starts: like.starts + 50 * 3600000, langs: like.langs, operator: like.operator, capacity: 1 })).id
+    const { ctx, page, wrong } = await visit(width), s = say(l), button = (name: string) => page.getByRole('button', { name, exact: true }), chosen = page.locator('form fieldset li b')
+    await page.goto(`${x.base}/${code}/scent/pagi`); await ready(page); await button(s('shortlist_add')).click(); await page.goto(`${x.base}/${code}/scent/sela`); await ready(page); await button(s('shortlist_add')).click(); await page.getByRole('link', { name: s('vi_sm_go'), exact: true }).click()
+    const pick = page.getByLabel(s('vi_sm_pick'), { exact: true }); await pick.waitFor(); assert.deepEqual(await chosen.allTextContents(), ['Sela']); assert.deepEqual(await pick.locator(`optgroup[label="${s('vi_sm_saved')}"] option`).allTextContents(), ['Pagi'], 'saved ones first')
+    await pick.selectOption('pagi'); await button(s('vi_sm_add')).click(); assert.deepEqual(await chosen.allTextContents(), ['Sela', 'Pagi']); assert.equal(await page.evaluate('document.activeElement.id'), 'visit-smell'); await sound(page, `${code.replace('/', '-')}-visit-scents@${width}`)
+    await page.getByRole('button', { name: `${s('remove')}: Sela`, exact: true }).click(); assert.deepEqual(await chosen.allTextContents(), ['Pagi']); assert.equal(await page.evaluate('document.activeElement.id'), 'visit-smell')
+    // The one that is chosen but not added counts as well.
+    await pick.selectOption('bara'); await page.locator('main input[type=radio]').last().check(); await page.getByLabel(s('name'), { exact: true }).fill('Example'); await button(s('vi_book')).click(); await page.locator('article').getByText('Pagi, Bara', { exact: true }).waitFor(); assert(!page.url().includes('sela'))
+    await sound(page, `${code.replace('/', '-')}-visit-with-scents@${width}`); await button(s('vi_sm_edit')).click(); const box = page.getByRole('dialog'); await box.getByLabel(s('vi_sm_pick'), { exact: true }).selectOption('sela'); await box.getByRole('button', { name: s('vi_sm_add'), exact: true }).click()
+    assert.equal(await box.locator('option').count(), 1, 'three is the most'); assert.equal(await box.locator('option').textContent(), s('vi_sm_full')); await sound(page, `${code.replace('/', '-')}-visit-scents-change@${width}`)
+    await box.getByRole('button', { name: `${s('remove')}: Pagi`, exact: true }).click(); await box.getByRole('button', { name: s('save'), exact: true }).click(); await box.waitFor({ state: 'detached' }); await page.locator('article').getByText('Bara, Sela', { exact: true }).waitFor(); await page.getByText(s('vi_sm_ok')).first().waitFor()
+    await button(s('vi_cancel')).click(); await box.getByRole('button', { name: s('vi_cancel'), exact: true }).click(); await page.getByText(s('vs_cancelled'), { exact: true }).waitFor(); assert.equal(await button(s('vi_sm_edit')).count(), 0); await x.rig.do(m, 'manager', 'slot.drop', { id: own, booked: 0, reason: 'Example over' })
+    await page.goto(`${x.base}/${code}/compare`); await ready(page); const both = page.getByRole('link', { name: s('vi_sm_these'), exact: true }); assert((await both.getAttribute('href'))!.endsWith('/visit?s=' + ['pagi', 'sela'].join(','))); assert.deepEqual(wrong, []); await ctx.close()
+  }
+})
 test('book, find and cancel a store visit in each language', { skip }, async () => {
   for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 1440], ['MY', 'my/en', 2, 390]] as const) {
     for (const at of await x.rig.db.all("SELECT id FROM location WHERE entity=? AND kind='store'", x.rig.w[m].entity)) await x.rig.do(m, 'owner', 'hours.place', { location: at.id, ...place }); await x.rig.db.batch([x.rig.db.q('DELETE FROM shop_page')])
