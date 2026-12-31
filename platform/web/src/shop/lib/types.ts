@@ -36,7 +36,9 @@ export interface Reviews { /** Common questions with their answers, each in the 
 export interface Slot { id: string; service: 'consultation' | 'refill'; starts: number; langs: string; store: string; tz: string; free: number }
 export interface Visit { state: 'confirmed' | 'cancelled' | 'attended'; service: Slot['service']; starts: number; store: string; tz: string; market: Market }
 /** A question from the page of a perfume. */
-export interface Question { state: 'open' | 'working' | 'waiting' | 'closed'; note: string; answer: string; answered: number | null }
+/** What was said after a question: the store's answer that stands now, and before it each earlier answer followed by what the customer wrote back. */
+export interface Talk { answer: string; talk: string[]; /** The customer can write back. */ more: boolean }
+export interface Question extends Talk { state: 'open' | 'working' | 'waiting' | 'closed'; note: string; answered: number | null }
 /** `day` is when it was paid back. While it is on its way there is none. */
 export interface Refund { amount: number; day: string | null; /** When it was asked for. The device remembers it as told by this. */ at: number }
 export interface Order {
@@ -45,7 +47,7 @@ export interface Order {
   pay: 'unpaid' | 'part' | 'paid' | 'review' | 'external'; fulfil: 'pickup' | 'delivery'; total: number; tax: number; fee: number; currency: string
   day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
   lines: { slug: string; reviewable: boolean; review: Review | null; name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
-  asks: { state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean; answer: string; /** 'money', 'other' or the name of a product. */ want?: string }[]
+  asks: (Talk & { id: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean; /** 'money', 'other' or the name of a product. */ want?: string })[]
   returns: { name: string; ml: number; qty: number; state: 'waiting' | 'received' | 'lost' | 'refused'; /** The last day to bring it, while the store waits for it. */ due: number | null; /** The number of the order that replaced it. */ swap?: string; refunds: Refund[] }[]; /** Money that went back without a return. */ refunds: Refund[]
   /** When the store last answered this customer. */ answered: number | null
   /** A paid order that is collected: the day the customer will come, and the days on which they can. */ coming?: { day: string | null; shut: boolean; days: { day: string; open: [string, string] | null }[] }
@@ -59,7 +61,7 @@ export interface Profile {
   consents: { purpose: Purpose; channel: ContactKind | 'none'; state: 'granted' | 'withdrawn'; at: number }[]
   saved: { scent: string; slug: string; name: string; note: string; remind_at: number | null }[]
   answered: number | null
-  requests: { topic: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number; answer: string }[]
+  requests: (Talk & { id: string; topic: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number })[]
 }
 export interface Article { slug: string; type: string; title: Text; body: Text; corrections: Text | null; updated: number }
 export interface GiftView { store: string; message: string; recipient: string; ready: boolean; fulfil: 'pickup' | 'delivery'; address: 'waiting' | 'given' | null; open: boolean; state: 'preparing' | 'sent' | 'delivered' | 'closed'; items: { name: string; qty: number }[] }
