@@ -14,6 +14,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A buyer can tick in a review when they wear the perfume: at work, on days off, in the evening or on special occasions. The page of the perfume adds it up, and each review shows it.
 - Everybody can save their next planned hours to the calendar of their phone, and print the week of the store as a table for the wall.
 - Managers and owners read one day of a store on one page: sales beside the week before, visitors, hours worked, tills, tasks left undone, what is broken and what customers asked for in vain. It prints on one or two sheets.
+- After a store visit the adviser notes which scents the guest smelled. A guest who booked online finds them on the page of their visit, with a way to each scent and a comparison.
 - A trade quote says whether there is enough stock for it: what is ready in its place, in other places and on order, and whether goods have to be moved, awaited or bought.
 - A customer can say that an answer helped, which finishes the question. An answered question about a perfume leaves the work list, is no longer counted as late, and closes by itself after seven days without a reply.
 - A trade quote shows buyers, finance and owners what each line leaves after tax and the cost of the goods, and how far it is below the store price, before it is approved.

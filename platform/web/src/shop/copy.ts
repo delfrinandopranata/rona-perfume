@@ -209,6 +209,7 @@ export const copy = {
   e_WISH_GONE: ['Salah satu aroma baru saja tidak dijual lagi. Muat ulang halaman ini lalu pilih lagi.', 'Salah satu haruman baru sahaja tidak dijual lagi. Muat semula halaman ini dan pilih semula.', 'One of these scents has just left the shop. Reload this page and choose again.'],
   vi_sm_pick: ['Pilih aroma', 'Pilih haruman', 'Choose a scent'], vi_sm_add: ['Tambah', 'Tambah', 'Add'], vi_sm_full: ['Sudah tiga. Hapus satu untuk memilih yang lain.', 'Sudah tiga. Buang satu untuk memilih yang lain.', 'That is three. Remove one to choose another.'],
   vi_sm_saved: ['Tersimpan', 'Disimpan', 'Saved'], vi_sm_rest: ['Aroma lain', 'Haruman lain', 'Other scents'], vi_sm_ok: ['Pilihan aromamu tersimpan.', 'Pilihan haruman anda disimpan.', 'Your scents are saved.'],
+  vi_tried: ['Yang kamu coba', 'Yang anda cuba', 'What you smelled'], vi_tried_go: ['Bandingkan', 'Bandingkan', 'Compare them'],
   vi_sm_set: ['Pilih aroma untuk dicoba', 'Pilih haruman untuk dicuba', 'Choose scents to smell'], vi_sm_edit: ['Ubah pilihan aroma', 'Tukar pilihan haruman', 'Change the scents'],
   vi_sm_go: ['Coba aroma ini di toko', 'Cuba haruman ini di kedai', 'Smell it in a store'], vi_sm_these: ['Coba aroma ini di toko', 'Cuba haruman ini di kedai', 'Smell these in a store'],
   vi_find: ['Buka kunjungan dengan kunci', 'Buka lawatan dengan kunci', 'Open a visit with its key'],
