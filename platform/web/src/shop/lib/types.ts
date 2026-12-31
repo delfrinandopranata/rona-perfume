@@ -1,4 +1,6 @@
 // What the server sends to customers. Amounts are whole rupiah or sen and are never converted.
+import type { Hours } from '../../lib/hours.ts'
+
 export type Market = 'ID' | 'MY'
 /** 0 Bahasa Indonesia, 1 Bahasa Melayu, 2 English. The same order the server uses. */
 export type Lang = 0 | 1 | 2
@@ -15,7 +17,8 @@ export interface Item {
 }
 /** Days are "2026-12-28". Without `sku` it is about everything in the shop. The notes are one sentence in each of the three languages. */
 export interface Season { event: string; sku: string | null; cutoff: string; promise: string; notes: string[] }
-export interface Store { id: string; name: string; tz: string }
+/** The days name only those of the next four weeks that differ from the week. */
+export interface Store { id: string; name: string; tz: string; hours?: Hours }
 export interface Catalogue { market: Market; currency: string; seller: string; synthetic: boolean; at: number; stores: Store[]; items: Item[]; checkout: boolean; /** The web shop is not open in this country. Orders already placed can still be read. */ closed?: boolean; /** Approved gift seasons, the one that closes first in front. */ seasons?: Season[]; lanes: (Lane & { max_ml: number; max_units: number })[] }
 /** One fragrance with the formats sold in this country. */
 export interface Scent extends Omit<Item, 'id' | 'code' | 'kind' | 'ml' | 'edition' | 'price' | 'stock'> { items: Item[] }
