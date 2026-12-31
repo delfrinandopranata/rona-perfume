@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-31
+
 ### Fixed
 
 - A personal label that is still a draft stands on the start page of the store, as late once everything else of the order is ready. Packers are no longer sent to an order that waits for its label.
