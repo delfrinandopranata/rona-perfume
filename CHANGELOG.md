@@ -4,8 +4,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.61.0] - 2026-12-31
-
 ### Added
 
 - Whoever leads several stores sees on one list which bags, paper and other supplies they are short of, and marks one order for all of them.
@@ -13,6 +11,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - A guest can book a store visit for up to four people and then sees only times with enough places. The schedule says how many come, and every person counts as one place.
 - Before a month closes, its page names usual or budgeted running costs that are not booked in it, such as rent, and those that look booked twice.
 - Whoever leads a store sees which guides each person knows, what they still have to learn, and which jobs only one person or nobody can do.
+
+## [0.61.0] - 2026-12-31
+
+### Added
+
 - Staff: when a scent is sold out, or a guest wants something like it, "Similar scents" shows the closest ones in stock in the store, how they differ and whether a tester is open. The till leads there when there is not enough of a product.
 - People say which guides they know. A changed guide asks them again, and whoever leads sees who can do the job and who can't yet.
 - Finance and owners set a monthly budget for each running cost, such as rent, salaries or marketing, and see what is spent, what is left and what is over, for the month and the year so far.
