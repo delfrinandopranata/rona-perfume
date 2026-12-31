@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Hours worked in a month for each person in a store, beside the plan, with the days that were not recorded and a file to download. Everybody finds their own.
 - Performance shows which scents guests asked for and smelled on store visits, what they asked for and did not smell, and how many bottles of each the tills of those stores sold.
 - A guest who finds no visit time that suits can tell the store when they could come. The schedule shows advisers and managers which hours were asked for in the last 28 days.
 - The pages of a product, a lot and a recall say which changes to them wait for a second person, who asked and until when. Amounts stay on the page of approvals.
