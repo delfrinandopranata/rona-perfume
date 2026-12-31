@@ -31,6 +31,6 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: a customer says when they wil
 })
 test('an order that was cancelled is not collected', async () => { const o = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }]); await cancel(t.env, { secret: o.secret }, t.now); await refuses(come(t.env, { secret: o.secret, day: localDay('Asia/Jakarta', t.now) }, '1', t.now), 'COME_CLOSED') })
 test('a customer who is refused reads why', async () => {
-  const { copy } = await import('../web/src/shop/copy.ts'), { readFileSync } = await import('node:fs'), codes = new Set([...readFileSync(new URL('../server/coming.ts', import.meta.url), 'utf8').matchAll(/'(COME_[A-Z]+)'/g)].map(x => x[1]))
+  const { copy } = await import('../web/src/shop/copy.ts'), { readFileSync } = await import('node:fs'), codes = new Set([...readFileSync(import.meta.dirname + '/../server/coming.ts', 'utf8').matchAll(/'(COME_[A-Z]+)'/g)].map(x => x[1]))
   assert.equal(codes.size, 2); for (const c of codes) assert.equal((copy as Record<string, unknown[]>)['e_' + c]?.length, 3, c)
 })
