@@ -18,6 +18,9 @@ export function hoursOf(rows: Row[], today: string): Hours | null {
 /** The hours of one date: its own when it has some, else those of its weekday. */
 export const openOn = (h: Hours, on: string): Span => { const own = h.days.find(d => d.day === on); return own ? own.open : h.week[(new Date(on).getUTCDay() + 6) % 7] }
 
+/** A number that a telephone can call. */
+export const callable = (phone: string) => /^\+?[\d ()-]{6,23}$/.test(phone) && phone.replace(/\D/g, '').length >= 6
+
 define({
   /** The whole week at once, Monday first, each day as "10:00-22:00" or empty. */
   'hours.week': { roles: leads, input: { location: id, week: list(s(11, 0), 7, 7) }, place: i => i.location, async run(c, i) {
@@ -32,7 +35,7 @@ define({
   } },
   /** What customers read to find the store. It goes to the shop at once, so it may not promise anything about a scent. */
   'hours.place': { roles: leads, input: { location: id, street: s(200), near: opt(s(160)), phone: opt(s(24)) }, place: i => i.location, async run(c, i) {
-    const l = await c.location(i.location); need(!i.phone || /^\+?[\d ()-]{6,23}$/.test(i.phone) && i.phone.replace(/\D/g, '').length >= 6, 'PLACE_PHONE'); need(!claimProblem(`${i.street} | ${i.near ?? ''}`), 'CLAIM_REFUSED')
+    const l = await c.location(i.location); need(!i.phone || callable(i.phone), 'PLACE_PHONE'); need(!claimProblem(`${i.street} | ${i.near ?? ''}`), 'CLAIM_REFUSED')
     c.object = l.id; c.add('INSERT INTO store_place(entity,location,street,near,phone,staff,at) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO UPDATE SET street=excluded.street,near=excluded.near,phone=excluded.phone,staff=excluded.staff,at=excluded.at', c.entity, l.id, i.street, i.near ?? null, i.phone ?? null, c.actor.staff, c.now)
   } },
   'hours.drop': { roles: leads, input: { location: id, day }, place: i => i.location, async run(c, i) { const l = await c.location(i.location); c.object = l.id; c.add('DELETE FROM open_hours WHERE entity=? AND location=? AND day=?', c.entity, l.id, i.day) } }

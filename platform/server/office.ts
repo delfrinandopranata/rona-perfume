@@ -27,6 +27,7 @@ import { payCost } from './pay-cost.ts'
 import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
+import { monthPage } from './month-page.ts'
 import { quoteFate } from './quote-fate.ts'
 import { quoteLeaves } from './quote-leaves.ts'
 import { quoteStock } from './quote-stock.ts'
@@ -95,7 +96,7 @@ async function named(c: Ctx, typed: string) {
 const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHERE ${['orders', 'shift', 'stock_count', 'tester', 'slot', 'trade_parcel'].map(x => `EXISTS(SELECT 1 FROM ${x} x WHERE x.id=a.object AND x.location=q.v)`).join(' OR ')} OR ${['rma', 'parcel', 'tender', 'refund'].map(x => `EXISTS(SELECT 1 FROM ${x} x JOIN orders o ON o.id=x.order_id WHERE x.id=a.object AND o.location=q.v)`).join(' OR ')} OR EXISTS(SELECT 1 FROM transfer x WHERE x.id=a.object AND q.v IN (x.from_loc,x.to_loc)) OR EXISTS(SELECT 1 FROM doc x WHERE x.id=a.object AND json_extract(x.data,'$.location')=q.v))`
 /** The parts of the business by which the audit trail is narrowed, and the acts that belong to each. */
 export const auditAreas: Record<string, string[]> = {
-  sell: ['attend', 'chore', 'dayoff', 'door', 'fault', 'found', 'hours', 'roster', 'supplies', 'wish', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
+  sell: ['attend', 'chore', 'dayoff', 'door', 'fault', 'found', 'helper', 'hours', 'roster', 'supplies', 'wish', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
   products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'review', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
   finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['note', 'staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
 }
@@ -373,6 +374,8 @@ export const office: Record<string, View> = {
   reaction: { roles: ['safety'], run: reaction },
   /** What each month left over, from the books. */
   profit: { wide: true, roles: ['finance', 'owner'], run: profit },
+  /** One month on one page, to print. */
+  monthpage: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPage(c, p, tradeSales) },
   /** Goods that nobody has counted for a while, in the places this person reads. A counter does not see this list, because counts stay blind. */
   uncounted: { roles: counters, run: (c, p) => uncounted(c, p, within(c, counters, 'n.id')) },
   /** What became of the discovery sets: a bottle, an open credit or nothing. */

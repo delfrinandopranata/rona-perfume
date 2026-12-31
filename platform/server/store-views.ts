@@ -138,6 +138,13 @@ export const storeViews: Record<string, View> = {
     const lead = c.places(...leads), rows = await c.db.all('SELECT f.id,f.thing,f.wrong,f.stops,f.at,s.name by,f.repair,f.ready,f.fixed_at,e.name fixed_by FROM fault f INDEXED BY fault_place JOIN staff s ON s.id=f.staff LEFT JOIN staff e ON e.id=f.fixed_by WHERE f.entity=?1 AND f.location=?2 AND (f.fixed_at IS NULL OR f.fixed_at>=?3) ORDER BY f.fixed_at IS NOT NULL,f.fixed_at DESC,f.stops DESC,f.at,f.id LIMIT 300', c.entity, on.id, c.now - FIXED)
     return { at: on.id, tz: on.tz, day: localDay(on.tz, c.now), leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: rows.map(r => ({ ...r, days: r.fixed_at ? Math.round((Date.parse(localDay(on.tz, r.fixed_at)) - Date.parse(localDay(on.tz, r.at))) / DAY) : null })) }
   } },
+  /** Whom one store calls when it needs help. The whole team reads it; whoever leads the store keeps it. */
+  helpers: { roles: crew, async run(c, p) {
+    const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    if (!on) return { places: [], items: [] }
+    const lead = c.places(...leads)
+    return { at: on.id, leading: lead === null || lead.includes(on.id), places, items: await c.db.all('SELECT id,helps,name,phone,note FROM helper INDEXED BY helper_place WHERE entity=? AND location=? ORDER BY helps COLLATE NOCASE,name,id', c.entity, on.id) }
+  } },
   /** What one store uses up besides its goods: what ran out first, then what runs low. Each of the person's stores says how much still has to be ordered there. */
   supplies: { roles: crew, async run(c, p) {
     const at = within(c, crew, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz,(SELECT count(*) FROM store_supply u INDEXED BY store_supply_place WHERE u.entity=l.entity AND u.location=l.id AND u.level<>'enough' AND u.ordered_at IS NULL) n FROM location l WHERE l.entity=? AND l.state='active' AND ${at.sql} ORDER BY l.kind<>'store',l.name,l.id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)

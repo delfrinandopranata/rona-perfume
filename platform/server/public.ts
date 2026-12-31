@@ -328,12 +328,22 @@ export async function readdress(env: Env, raw: any, ip: string, now: number) {
 /** A visit needs somebody who receives it. On a site with example data nobody has to have signed in first, because nobody comes. */
 const hosted = (env: Env) => receives('s.operator', 's.location', env.PROFILE === 'synthetic')
 export async function slots(env: Env, m: string, now: number) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await db.all(`SELECT id,service,starts,langs,store,tz,free FROM (SELECT s.id,s.service,s.starts,s.langs,l.name store,l.tz,s.capacity-s.booked free,row_number() OVER (PARTITION BY s.location ORDER BY s.starts,s.id) nth FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND s.booked<s.capacity AND s.state='open' AND ${fillable} AND ${hosted(env)}) WHERE nth<=40 ORDER BY starts,store`, e.id, now) } }
-const visit = async (db: Db, h: string) => db.one('SELECT b.state,s.service,s.starts,l.name store,l.tz,e.market FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?', h)
+const visit = async (db: Db, h: string) => {
+  const v = await db.one("SELECT b.state,s.service,s.starts,l.name store,l.tz,e.market,(SELECT json_group_array(json_object('slug',c.slug,'name',c.name)) FROM json_each(b.smell) w CROSS JOIN scent c ON c.id=w.value) smell FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?", h)
+  return v && { ...v, smell: JSON.parse(v.smell) } as Row
+}
+/** What a guest wants to smell, three at most and in their order. */
+const smells = list(id, 3)
+async function scentIds(db: Db, entity: string, slugs: string[]) {
+  const want = [...new Set(slugs)]; if (!want.length) return '[]'
+  const rows = await db.all("SELECT id,slug FROM scent WHERE entity=? AND state='published' AND slug IN (SELECT value FROM json_each(?))", entity, JSON.stringify(want)); need(rows.length === want.length, 'WISH_GONE', 404)
+  return JSON.stringify(want.map(x => rows.find(r => r.slug === x)!.id))
+}
 /** Books a time, or shows the booking this key already holds. */
 export async function book(env: Env, raw: any, ip: string, now: number) {
-  const i = obj({ slot: opt(id), name: opt(s(80)), secret: s(100, 40) })(raw, ''), db = new Db(env.DB), h = await sha(i.secret); await throttle(db, (i.slot ? 'book:' : 'visit:') + await mac(env, 'ip', ip), i.slot ? 10 : 60, 600000, now)
-  const was = await visit(db, h); if (was) return { ...was, replay: true }; need(i.slot, 'BOOKING', 404); need(i.name, 'INPUT', 400, { field: 'name' }); const x = await db.must('SLOT', `SELECT s.* FROM slot s WHERE s.id=? AND s.state='open' AND s.starts>? AND ${fillable} AND ${hosted(env)}`, i.slot, now); await selling(env, now, x.entity)
-  try { await db.batch([db.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", x.id), db.q("INSERT INTO booking(id,entity,slot,token_hash,name,state,at) VALUES(?,?,?,?,?,'confirmed',?)", newId('bo'), x.entity, x.id, h, await seal(env, 'contact', i.name), now)]) } catch (e) { const twice = await visit(db, h); if (twice) return { ...twice, replay: true }; throw e instanceof Fail && e.code === 'INVARIANT' ? new Fail('SLOT_FULL') : e } return await visit(db, h)
+  const i = obj({ slot: opt(id), name: opt(s(80)), secret: s(100, 40), smell: opt(smells, []) })(raw, ''), db = new Db(env.DB), h = await sha(i.secret); await throttle(db, (i.slot ? 'book:' : 'visit:') + await mac(env, 'ip', ip), i.slot ? 10 : 60, 600000, now)
+  const was = await visit(db, h); if (was) return { ...was, replay: true }; need(i.slot, 'BOOKING', 404); need(i.name, 'INPUT', 400, { field: 'name' }); const x = await db.must('SLOT', `SELECT s.* FROM slot s WHERE s.id=? AND s.state='open' AND s.starts>? AND ${fillable} AND ${hosted(env)}`, i.slot, now); await selling(env, now, x.entity); const smell = await scentIds(db, x.entity, i.smell)
+  try { await db.batch([db.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", x.id), db.q("INSERT INTO booking(id,entity,slot,token_hash,name,state,at,smell) VALUES(?,?,?,?,?,'confirmed',?,?)", newId('bo'), x.entity, x.id, h, await seal(env, 'contact', i.name), now, smell)]) } catch (e) { const twice = await visit(db, h); if (twice) return { ...twice, replay: true }; throw e instanceof Fail && e.code === 'INVARIANT' ? new Fail('SLOT_FULL') : e } return await visit(db, h)
 }
 /** The guest takes another time of the same service, in any store of this seller. The key stays, and the old time is only given up once the new one is theirs. */
 export async function rebook(env: Env, raw: any, ip: string, now: number) {
@@ -343,6 +353,12 @@ export async function rebook(env: Env, raw: any, ip: string, now: number) {
   try { await db.batch([db.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND slot=? AND state='confirmed')", b.id, b.slot), db.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", i.slot), db.q('UPDATE booking SET slot=? WHERE id=?', i.slot, b.id), db.q('UPDATE slot SET booked=booked-1 WHERE id=?', b.slot), db.q('UPDATE slot SET booked=booked+1 WHERE id=?', i.slot)]) }
   catch (e) { const is = await db.one('SELECT slot,state FROM booking WHERE id=?', b.id); if (is?.state === 'confirmed' && is.slot === i.slot) return await visit(db, h); throw e instanceof Fail && e.code === 'INVARIANT' ? new Fail(is?.state === 'confirmed' && is.slot === b.slot ? 'SLOT_FULL' : 'VISIT_MOVED') : e }
   return await visit(db, h)
+}
+/** The guest changes what they want to smell until the visit begins. An empty list takes it back. */
+export async function smell(env: Env, raw: any, ip: string, now: number) {
+  const i = obj({ secret: s(100, 40), smell: smells })(raw, ''), db = new Db(env.DB), h = await sha(i.secret); await throttle(db, 'smell:' + await mac(env, 'ip', ip), 20, 600000, now)
+  const b = await db.must('BOOKING', 'SELECT b.id,b.entity,b.state,s.starts FROM booking b JOIN slot s ON s.id=b.slot WHERE b.token_hash=?', h); need(b.state === 'confirmed' && b.starts > now, 'VISIT_OVER')
+  await db.batch([db.guard('VISIT_OVER', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='confirmed')", b.id), db.q('UPDATE booking SET smell=? WHERE id=?', await scentIds(db, b.entity, i.smell), b.id)]); return await visit(db, h)
 }
 export async function unbook(env: Env, raw: any) { const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB), b = await db.must('BOOKING', 'SELECT * FROM booking WHERE token_hash=?', await sha(i.secret)); if (b.state === 'confirmed') await db.batch([db.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND state='confirmed')", b.id), db.q("UPDATE booking SET state='cancelled' WHERE id=?", b.id)]); return { state: b.state === 'attended' ? 'attended' : 'cancelled' } }
 
