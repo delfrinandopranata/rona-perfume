@@ -14,6 +14,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
 - Stores note which scents customers ask for that Rona does not sell, with one tap for each further person. The buyer sees how often and where, and the answer shows in every store.
 - Each store has opening hours for the week and for single days, such as a holiday. The shop shows them on its help page and at checkout, and an order is never ready for collection on a day the store is closed. The work plan shows a manager the open hours in which nobody works.
+- Each store has an address, directions and a phone number that its manager writes. A customer reads them, with a link to the map, on the help page, at checkout, with an order to collect and with a store visit, and the calendar entry of a visit names the address.
 
 ## [0.53.0] - 2026-12-31
 
