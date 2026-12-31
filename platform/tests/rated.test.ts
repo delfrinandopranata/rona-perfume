@@ -28,6 +28,7 @@ for (const m of ['ID', 'MY'] as const) test(`[R047] ${m}: the shop shows what th
   // Nobody approves their own words, and nothing shows before that.
   await say(); assert.equal(await open(), 0); assert.equal((await shop())[0]!.answer, undefined); assert.equal((await mine()).answer, undefined); await refuses(move('reply', 'approved', 'care'), 'SELF_APPROVAL')
   await move('reply', 'approved'); assert.equal((await shop())[0]!.answer, 'Thank you. Sela is drier.'); assert.equal((await mine()).answer, 'Thank you. Sela is drier.')
+  assert.equal((await mine()).answered, (await row('reply')).updated); assert.equal((await shop())[0]!.answered, undefined)
   // A changed answer is read again. A refused one can be written again.
   await say('Thank you. Try Sela.', 'marketing'); assert.equal((await shop())[0]!.answer, undefined); await move('reply', 'rejected', 'manager'); assert.equal(await open(), 1); await say('Thank you. Sela is drier.'); await move('reply', 'approved'); assert.equal((await shop())[0]!.answer, 'Thank you. Sela is drier.')
   // The store answered other words, so a changed review stands alone.
