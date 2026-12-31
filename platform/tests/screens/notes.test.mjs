@@ -464,3 +464,13 @@ for (const [market, lang, width, comes, missed, long] of [['ID', '0', 320, 'Data
   await p.reload(); await row.getByText(new RegExp('^' + missed)).waitFor(); await row.scrollIntoViewIfNeeded(); await fits(p, `coming-missed-${market}-${lang}-${width}`); await p.goto(base + '/staff/orders/' + o.id); await p.getByText(new RegExp('^' + long)).waitFor(); await fits(p, `coming-order-${market}-${lang}-${width}`); await p.context().close()
 })
 test('no script error', () => assert.deepEqual(trouble, []))
+for (const [market, lang, width, title, start, stop, alone] of [['ID', '0', 320, 'Hari kerja Anda', 'Mulai bekerja', 'Selesai bekerja', 'Belum ada orang lain'], ['MY', '1', 390, 'Hari kerja anda', 'Mula bekerja', 'Tamat bekerja', 'Belum ada orang lain'], ['ID', '2', 1280, 'Your working day', 'Start work', 'Stop work', 'Nobody else']]) test(`${market} ${lang} ${width}: the own working day on the start page`, async () => {
+  const p = await person('adviser', '/staff', width, market, lang), box = p.getByRole('region', { name: title }); assert.equal((await api(p, 'myday')).now, null)
+  const next = { location: (await api(p, 'attendance')).at, place: 'Senopati', day: '2027-01-04', begins: '10:00', until: '18:30', today: true, beside: ['Ratna Sari', 'Dewi Anggraini', 'Muhammad Faiz bin Abdullah'] }; let given = { now: null, next }
+  const mock = u => u.pathname.startsWith('/api/') && u.pathname.endsWith('/myday'); await p.route(mock, async r => { const real = await (await r.fetch()).json(); return r.fulfill({ json: { ...given, now: real.now } }) })
+  await p.reload(); await box.getByText('10:00–18:30').waitFor(); await box.getByText('Dewi Anggraini').waitFor(); await fits(p, `myday-${market}-${lang}-${width}`)
+  await button(p, start).click(); await dialog(p).locator('button[type=submit]').click(); await dialog(p).waitFor({ state: 'detached' }); await box.getByRole('button', { name: stop }).waitFor(); await fits(p, `myday-on-${market}-${lang}-${width}`)
+  await box.getByRole('button', { name: stop }).click(); await dialog(p).locator('button[type=submit]').click(); await dialog(p).waitFor({ state: 'detached' }); await box.getByRole('button', { name: start }).waitFor()
+  given = { now: null, next: { ...next, beside: [] } }; await p.reload(); await box.getByText(alone).waitFor(); given = { now: null, next: { ...next, today: false } }; await p.reload(); await box.getByText('10:00–18:30').waitFor(); assert.equal(await box.getByRole('button').count(), 0); await fits(p, `myday-next-${market}-${lang}-${width}`)
+  given = { now: null, next: null }; await p.reload(); await p.locator('main h2').first().waitFor(); assert.equal(await box.count(), 0); await p.context().close()
+})
