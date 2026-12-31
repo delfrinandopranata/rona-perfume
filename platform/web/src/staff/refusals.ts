@@ -45,6 +45,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   SUPPLY_MANY: ['Daftar ini memuat paling banyak 60 barang.', 'Senarai ini memuatkan paling banyak 60 barang.', 'This list holds at most 60 things.'],
   FAULT_GONE: ['Barang ini sudah ditandai berfungsi lagi.', 'Barang ini sudah ditanda berfungsi semula.', 'This is marked as working again already.'],
   FAULT_DAY: ['Pilih hari ini atau hari sesudahnya.', 'Pilih hari ini atau hari selepasnya.', 'Choose today or a later day.'],
+  HELPER_GONE: ['Nomor ini sudah dihapus.', 'Nombor ini sudah dibuang.', 'This number has already been removed.'], HELPER_MANY: ['Sudah ada 50 nomor di daftar ini. Hapus beberapa dulu.', 'Sudah ada 50 nombor dalam senarai ini. Buang beberapa dahulu.', 'There are 50 numbers on this list already. Remove some first.'],
   FAULT_MANY: ['Sudah ada 100 kerusakan di daftar ini. Selesaikan beberapa dulu.', 'Sudah ada 100 kerosakan dalam senarai ini. Selesaikan beberapa dahulu.', 'There are 100 broken things on this list already. Close some first.'],
   FOUND_GONE: ['Barang ini sudah ditandai selesai.', 'Barang ini sudah ditanda selesai.', 'This item has been closed already.'],
   FOUND_MANY: ['Sudah ada 200 barang di daftar ini. Selesaikan beberapa dulu.', 'Sudah ada 200 barang dalam senarai ini. Selesaikan beberapa dahulu.', 'There are 200 items on this list already. Close some first.'],
