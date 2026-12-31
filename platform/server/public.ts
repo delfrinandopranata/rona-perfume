@@ -12,7 +12,7 @@ import { fillable, receives } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { comes, coming } from './coming.ts'
 import { throttle } from './auth.ts'
-import { claimProblem, replyId, corrections, promises } from './kinds.ts'
+import { claimProblem, replyId, corrections, promises, wears } from './kinds.ts'
 
 const market = oneOf('ID', 'MY')
 /** The company whose web shop serves a country, or served it before it was closed. Orders already placed still belong to it. */
@@ -195,7 +195,7 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
     db.all(`SELECT r.id,r.line,r.qty,r.state,r.disposition,r.due,(SELECT x.number FROM orders x INDEXED BY orders_exchange WHERE x.exchange_of=r.id AND x.entity=r.entity AND x.state<>'cancelled') swap,l.snapshot,k.volume_ul FROM order_line l JOIN rma r ON r.line=l.id JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY r.at,r.id`, o.id), db.all("SELECT rma,amount,state,day,at FROM refund WHERE order_id=? AND state<>'failed' ORDER BY at,id", o.id)])
   const asks = (await db.all(`SELECT id,state,updated at,json_extract(data,'$.topic') topic,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer,json_extract(data,'$.talk') talk FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map((x, _, all) => ({ id: x.id, state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note) && !x.talk, answer: x.answer, talk: talkOf(x), ends: canEnd(x), more: canWrite(x) && !(x.state === 'closed' && all.some(y => y.state !== 'closed')), ...wanted(x.note) }))
   const mine = await db.all(`SELECT d.subject,d.state,d.data,${answer},(SELECT updated FROM doc WHERE id='ra_'||d.id) told FROM doc d WHERE d.entity=? AND d.kind='review' AND d.id IN (SELECT value FROM json_each(?))`, o.entity, JSON.stringify(await Promise.all([...new Set(lines.map(l => l.scent as string))].map(x => reviewId(o.id, x)))))
-  const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text, ...(x.state === 'approved' && x.answer ? { answer: x.answer, answered: x.told } : {}) } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
+  const own = (scent: string) => { const x = mine.find(m => m.subject === scent); if (!x) return null; const d = JSON.parse(x.data); return { state: x.state, rating: d.rating, text: d.text, wear: d.wear ?? [], ...(x.state === 'approved' && x.answer ? { answer: x.answer, answered: x.told } : {}) } }, called = (sku: string) => { const l = lines.find(x => x.sku === sku); return l ? JSON.parse(l.snapshot).name : '' }
   return { sets: ((g.sets ?? []) as string[][]).map(x => x.map(called)), gift: g.message || g.recipient || g.wrap ? { recipient: g.recipient ?? '', wrap: !!g.wrap } : null,
     // The sender learns that an address arrived, never what it is.
     gift_code: g.ask_address && o.state === 'open' ? await giftCode(env, o) : null, gift_address: g.ask_address ? (g.address ? 'given' : 'waiting') : null, movable: o.state === 'open' && o.fulfil === 'delivery' && !g.ask_address && !parcels.some(p => p.state !== 'cancelled'),
@@ -226,11 +226,11 @@ export async function deliveryAddress(env: Env, entity: string, order: string) {
 const reviewId = async (order: string, scent: string) => 'rv_' + (await sha(order + '|' + scent)).slice(0, 24)
 /** One review for one scent on one order, only after the goods were received. Nothing shows until a person has read it. */
 export async function review(env: Env, raw: any, ip: string, now: number) {
-  const i = obj({ secret: s(100, 40), slug: id, rating: opt(int(1, 5)), text: opt(s(600, 10)), lang: opt(oneOf(0, 1, 2), 0) })(raw, ''), db = new Db(env.DB); await throttle(db, 'review:' + await mac(env, 'ip', ip), 20, 600000, now)
+  const i = obj({ secret: s(100, 40), slug: id, rating: opt(int(1, 5)), text: opt(s(600, 10)), wear: opt(list(oneOf(...wears), 4), []), lang: opt(oneOf(0, 1, 2), 0) })(raw, ''), db = new Db(env.DB); await throttle(db, 'review:' + await mac(env, 'ip', ip), 20, 600000, now)
   const o = await db.must('ORDER', 'SELECT id,entity FROM orders WHERE lookup_hash=?', await sha(i.secret)), x = await db.must('NOT_BOUGHT', `SELECT c.id FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? AND c.slug=? AND ${received} LIMIT 1`, o.id, i.slug), key = await reviewId(o.id, x.id)
   if (!i.text) { await db.batch([db.q("UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id=?", now, key), db.q("UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id=?", key), db.q("UPDATE doc SET state='retired',live_rev=NULL,data=json_set(data,'$.text',''),updated=? WHERE id=?", now, replyId(key)), db.q("UPDATE doc_rev SET data=json_set(data,'$.text','') WHERE id=?", replyId(key))]); return { state: 'retired' } }
   need(i.rating, 'INPUT', 400, { field: 'rating' }); need(!/@|(?:\d[\s-]?){8,}|https?:|www\./i.test(i.text), 'REVIEW_CONTACT', 400); need(!claimProblem(i.text), 'REVIEW_CLAIM', 400)
-  await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'review',?,'review',1,NULL,?,NULL,'customer',NULL,?) ON CONFLICT(id) DO UPDATE SET state='review',rev=rev+1,live_rev=NULL,data=excluded.data,reviewer=NULL,updated=excluded.updated", key, o.entity, x.id, JSON.stringify({ rating: i.rating, text: i.text, lang: i.lang, order: o.id }), now),
+  await db.batch([db.q("INSERT INTO doc(id,entity,kind,subject,state,rev,live_rev,data,expires,editor,reviewer,updated) VALUES(?,?,'review',?,'review',1,NULL,?,NULL,'customer',NULL,?) ON CONFLICT(id) DO UPDATE SET state='review',rev=rev+1,live_rev=NULL,data=excluded.data,reviewer=NULL,updated=excluded.updated", key, o.entity, x.id, JSON.stringify({ rating: i.rating, text: i.text, ...(i.wear.length ? { wear: wears.filter(w => i.wear.includes(w)) } : {}), lang: i.lang, order: o.id }), now),
     // The store answered other words, so its answer goes until it is written again.
     db.q("UPDATE doc SET state='retired',live_rev=NULL,updated=? WHERE id=? AND state<>'retired'", now, replyId(key))])
   return { state: 'review' }
@@ -292,7 +292,7 @@ const commonOf = async (db: Db, entity: string, slug = '') => (await db.all("SEL
 export async function help(env: Env, m: string) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await commonOf(db, e.id) } }
 const ofScent = "FROM doc d JOIN scent c ON c.id=d.subject WHERE d.entity=? AND d.kind='review' AND d.state='approved' AND c.entity=d.entity AND c.state='published' AND c.slug=?"
 /** Twenty reviews, the newest first, from a place in the list on. */
-const written = async (db: Db, entity: string, slug: string, from = 0, rating = 0) => (await db.all(`SELECT d.data,d.updated,${answer} ${ofScent} AND (?3=0 OR json_extract(d.data,'$.rating')=?3) ORDER BY d.updated DESC,d.id LIMIT 20 OFFSET ?4`.replace('entity=?', 'entity=?1').replace('slug=?', 'slug=?2'), entity, slug, rating, from)).map(x => { const d = JSON.parse(x.data); return { rating: d.rating, text: d.text, lang: d.lang, at: x.updated, ...(x.answer ? { answer: x.answer } : {}) } })
+const written = async (db: Db, entity: string, slug: string, from = 0, rating = 0) => (await db.all(`SELECT d.data,d.updated,${answer} ${ofScent} AND (?3=0 OR json_extract(d.data,'$.rating')=?3) ORDER BY d.updated DESC,d.id LIMIT 20 OFFSET ?4`.replace('entity=?', 'entity=?1').replace('slug=?', 'slug=?2'), entity, slug, rating, from)).map(x => { const d = JSON.parse(x.data); return { rating: d.rating, text: d.text, ...(d.wear ? { wear: d.wear } : {}), lang: d.lang, at: x.updated, ...(x.answer ? { answer: x.answer } : {}) } })
 /** Older reviews, or those with one rating. */
 export async function moreReviews(env: Env, m: string, q: Row) {
   const i = obj({ slug: id, from: int(0, 2000), rating: opt(int(0, 5), 0) })({ slug: q.slug, from: Number(q.from), rating: Number(q.rating ?? 0) }, ''), db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await written(db, e.id, i.slug, i.from, i.rating) }
@@ -301,8 +301,8 @@ export async function moreReviews(env: Env, m: string, q: Row) {
 export async function reviews(env: Env, m: string, slug: string) {
   const db = new Db(env.DB), e = await seller(db, market(m, 'market')), a = [e.id, id(slug, 'slug')]
   const common = await commonOf(db, e.id, a[1]!)
-  const sum = (await db.one(`SELECT count(*) n,avg(json_extract(d.data,'$.rating')) average,${[1, 2, 3, 4, 5].map(n => `sum(json_extract(d.data,'$.rating')=${n}) n${n}`)} ${ofScent}`, ...a))!
-  return { common, count: sum.n, average: sum.n ? Math.round(sum.average * 10) / 10 : null, /** How many gave 1, 2, 3, 4 and 5. */ spread: [1, 2, 3, 4, 5].map(n => (sum['n' + n] ?? 0) as number), items: await written(db, e.id, a[1]!) }
+  const sum = (await db.one(`SELECT count(*) n,avg(json_extract(d.data,'$.rating')) average,${[1, 2, 3, 4, 5].map(n => `sum(json_extract(d.data,'$.rating')=${n}) n${n}`)},sum(json_type(d.data,'$.wear') IS NOT NULL) told,${wears.map(w => `sum(EXISTS(SELECT 1 FROM json_each(d.data,'$.wear') WHERE value='${w}')) ${w}`)} ${ofScent}`, ...a))!
+  return { common, count: sum.n, average: sum.n ? Math.round(sum.average * 10) / 10 : null, /** How many gave 1, 2, 3, 4 and 5. */ spread: [1, 2, 3, 4, 5].map(n => (sum['n' + n] ?? 0) as number), /** How many buyers said when they wear it, and how many ticked each occasion. */ worn: { told: sum.told ?? 0, of: wears.map(w => [w, sum[w] ?? 0]) }, items: await written(db, e.id, a[1]!) }
 }
 /** Oldest points go first. Runs once a day for a seller that set `points_days`; without that setting points never expire. */
 export async function expirePoints(db: Db, now: number) {
