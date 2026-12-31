@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- What prices leave works out the price each product needs on a marketplace to leave as much as in the own shop.
 - Each store has an address, directions and a phone number that its manager writes. A customer reads them, with a link to the map, on the help page, at checkout, with an order to collect and with a store visit, and the calendar entry of a visit names the address.
 - The collection and the comparison show what buyers gave each perfume and how many reviewed it, and the collection can be sorted by rating.
 - Payments ahead works out what it would cost to buy everything on What to buy, by supplier, and what then stays in the bank.
