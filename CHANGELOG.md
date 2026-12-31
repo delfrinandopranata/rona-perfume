@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Payments ahead works out what it would cost to buy everything on What to buy, by supplier, and what then stays in the bank.
 - Each store has opening hours for the week and for single days, such as a holiday. The shop shows them on its help page and at checkout, and an order is never ready for collection on a day the store is closed. The work plan shows a manager the open hours in which nobody works.
 - Performance says why products came back: how many for each reason, for each product as well, and how many were exchanged. A reason that somebody typed is counted and never shown.
 - Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
@@ -14,7 +15,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Somebody who can't work their planned hours can offer them to the colleagues of the store. One of them takes the hours, and they change hands once a manager agrees.
 - Profit by month says how much a month has to sell before anything is left, at the running costs and margin of the last three full months, and how much this month still needs.
 - Stores note which scents customers ask for that Rona does not sell, with one tap for each further person. The buyer sees how often and where, and the answer shows in every store.
-- Payments ahead works out what it would cost to buy everything on What to buy, by supplier, and what then stays in the bank.
 - What prices leave works out the price each product needs on a marketplace to leave as much as in the own shop.
 
 ### Fixed
