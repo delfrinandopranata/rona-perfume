@@ -11,6 +11,7 @@ import { pickupCode } from './commands/sales.ts'
 import { fillable, receives } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { comes, coming } from './coming.ts'
+import { sentOf } from './sent.ts'
 import { throttle } from './auth.ts'
 import { claimProblem, replyId, corrections, promises, wears, betters, dayParts } from './kinds.ts'
 
@@ -200,7 +201,7 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
     // The sender learns that an address arrived, never what it is.
     gift_code: g.ask_address && o.state === 'open' ? await giftCode(env, o) : null, gift_address: g.ask_address ? (g.address ? 'given' : 'waiting') : null, movable: o.state === 'open' && o.fulfil === 'delivery' && !g.ask_address && !parcels.some(p => p.state !== 'cancelled'),
     number: o.number, market: o.market, seller: o.seller, store: o.store, state: o.state, pay: o.pay, fulfil: o.fulfil, total: o.total, tax: o.tax, fee: o.fee, currency: o.currency, day: o.day, expires: o.expires, promise: g.promise, ready: !!o.ready_at, pickup: o.fulfil === 'pickup' && o.ready_at && o.pay === 'paid' && o.state === 'open' ? await pickupCode(env, o.id) : null,
-    lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, asks, ...(comes(o) ? { coming: await coming(db, o, now) } : {}), ...moneyBack(back, money), answered: await answeredAt(db, o.entity, o.customer), routes: o.pay === 'paid' ? [] : pays, credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))) }
+    lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, asks, ...(comes(o) ? { coming: await coming(db, o, now) } : {}), ...moneyBack(back, money), answered: await answeredAt(db, o.entity, o.customer), routes: o.pay === 'paid' ? [] : pays, sent: sentOf(o), credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))) }
 }
 /** Opens one delivery gift. It names the order and proves itself, so nothing extra is stored. */
 const giftCode = async (env: Env, o: Row) => `${o.market}-${o.number}-${(await mac(env, 'gift', o.id)).slice(0, 12).toUpperCase()}`
@@ -314,7 +315,7 @@ export async function expirePoints(db: Db, now: number) {
 }
 export async function cancel(env: Env, raw: any, now: number) {
   const i = obj({ secret: s(100, 40) })(raw, ''), db = new Db(env.DB), o = await db.must('ORDER', 'SELECT o.*,e.market em,e.currency ec FROM orders o JOIN entity e ON e.id=o.entity WHERE o.lookup_hash=?', await sha(i.secret))
-  need(o.state === 'open' && ['unpaid'].includes(o.pay) && !(await db.one("SELECT 1 FROM tender WHERE order_id=? AND state='review'", o.id)), 'ASK_STORE'); const c = systemCtx(env, { id: o.entity, market: o.em, currency: o.ec }, now); await closeOrder(c, o, 'cancelled', 'customer cancel'); c.add("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'customer','order.cancel',?)", newId('a'), now, o.entity, o.id); await db.batch(c.stmts); return { state: 'cancelled' }
+  need(o.state === 'open' && o.pay === 'unpaid' && !sentOf(o) && !(await db.one("SELECT 1 FROM tender WHERE order_id=? AND state='review'", o.id)), 'ASK_STORE'); const c = systemCtx(env, { id: o.entity, market: o.em, currency: o.ec }, now); await closeOrder(c, o, 'cancelled', 'customer cancel'); c.add("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'customer','order.cancel',?)", newId('a'), now, o.entity, o.id); await db.batch(c.stmts); return { state: 'cancelled' }
 }
 /** The customer moved or made a typing mistake. Open until the parcel is packed; a gift address belongs to whoever receives the gift. The old address is never shown. */
 export async function readdress(env: Env, raw: any, ip: string, now: number) {
