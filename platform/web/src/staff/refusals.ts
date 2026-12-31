@@ -59,6 +59,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   NOTE_GONE: ['Catatan ini sudah dihapus.', 'Nota ini sudah dibuang.', 'This note has been removed already.'],
   NOTE_DAY: ['Pilih hari ini atau hari lain dalam 60 hari ke depan.', 'Pilih hari ini atau hari lain dalam 60 hari akan datang.', 'Choose today or a day within the next 60 days.'],
   NOTE_MANY: ['Sudah ada 10 catatan di sini. Hapus satu dulu.', 'Sudah ada 10 nota di sini. Buang satu dahulu.', 'There are 10 notes here already. Remove one first.'],
+  BUDGET_PAST: ['Anggaran bulan yang sudah lewat tidak dapat diubah.', 'Belanjawan bulan yang sudah lepas tidak boleh diubah.', 'The budget of a month that is over cannot be changed.'],
   GOAL_PAST: ['Target bulan yang sudah lewat tidak dapat diubah.', 'Sasaran bulan yang sudah lepas tidak boleh diubah.', 'The target of a month that is over cannot be changed.'],
   GOAL_STORE: ['Hanya toko yang punya target, bukan gudang.', 'Hanya kedai yang mempunyai sasaran, bukan gudang.', 'Only stores have a target, not warehouses.'],
   PLACE_KIND: ['Hubungkan sebuah gudang ke sebuah toko.', 'Pautkan sebuah gudang kepada sebuah kedai.', 'Link a warehouse to a store.'],

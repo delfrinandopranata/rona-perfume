@@ -28,6 +28,7 @@ import { payCost } from './pay-cost.ts'
 import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
+import { budget } from './budget.ts'
 import { monthPage } from './month-page.ts'
 import { orderPaper } from './order-paper.ts'
 import { supplierAccount } from './supplier-account.ts'
@@ -103,7 +104,7 @@ const ofStores = `EXISTS(SELECT 1 FROM (SELECT value v FROM json_each(?)) q WHER
 export const auditAreas: Record<string, string[]> = {
   sell: ['attend', 'chore', 'dayoff', 'door', 'fault', 'found', 'helper', 'hours', 'roster', 'supplies', 'wish', 'order', 'basket', 'wanted', 'goal', 'receipt', 'pos', 'pick', 'parcel', 'shipment', 'rma'], stock: ['lot', 'lots', 'count', 'transfer', 'stock', 'tester', 'kit', 'recall', 'sample', 'refill', 'po', 'consign'],
   products: ['sku', 'scent', 'house', 'alias', 'price', 'recipe'], channels: ['connection', 'listing', 'offer', 'allocation', 'outbox', 'oversell', 'import', 'shopreturn'], customers: ['customer', 'care', 'review', 'points', 'reminder', 'campaign', 'booking', 'slot', 'label', 'trade'],
-  finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['note', 'guide', 'staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
+  finance: ['tender', 'refund', 'bank', 'period', 'journal', 'statement', 'variance', 'budget', 'shift', 'till', 'filing', 'gift_value', 'merchant'], settings: ['note', 'guide', 'staff', 'session', 'setting', 'location', 'onboard', 'switch', 'shop', 'audit', 'data', 'push', 'ops', 'archive', 'entity'], records: ['doc', 'approval']
 }
 /** A search by person, work or day has no index, so each step looks through this many entries and says how far back it got. */
 const auditStep = 5000
@@ -391,6 +392,7 @@ export const office: Record<string, View> = {
   /** What each month left over, from the books. */
   profit: { wide: true, roles: ['finance', 'owner'], run: profit },
   /** One month on one page, to print. */
+  budget: { wide: true, roles: ['finance', 'owner'], run: budget },
   monthpage: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPage(c, p, tradeSales) },
   /** Goods that nobody has counted for a while, in the places this person reads. A counter does not see this list, because counts stay blind. */
   uncounted: { roles: counters, run: (c, p) => uncounted(c, p, within(c, counters, 'n.id')) },
