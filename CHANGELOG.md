@@ -13,6 +13,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - What prices leave works out the price each product needs on a marketplace to leave as much as in the own shop.
 - Each store has an address, directions and a phone number that its manager writes. A customer reads them, with a link to the map, on the help page, at checkout, with an order to collect and with a store visit, and the calendar entry of a visit names the address.
 - The work plan can show when a store usually sells most on each day, from the receipts of eight weeks, and how many people are planned in those two hours.
+- Store visits say when the person who receives the guest does not work then, by the work plan or because of days off. A request for days off says how many guests have booked with that person.
 
 ### Fixed
 
