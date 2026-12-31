@@ -39,3 +39,13 @@ test('each person sees and ticks the lists of their own stores only', async () =
   await refuses(t.view('ID', 'near', 'chores', { at: away }), 'LOCATION'); await refuses(t.do('ID', 'near', 'chore.tick', { id: theirs.id, done: true }), 'LOCATION'); await refuses(t.do('ID', 'boss', 'chore.add', { location: w.store, part: 'open', task: 'x' }), 'LOCATION')
   await t.do('ID', 'clerk', 'chore.tick', { id: theirs.id, done: true }); assert(((await t.view('ID', 'boss', 'chores', {})).items as Row[])[0].done); await t.do('ID', 'boss', 'chore.drop', { id: theirs.id })
 })
+test('a task for some days of the week is asked for only then', async () => {
+  const w = t.w.MY, was = t.now, tz = 'Asia/Kuala_Lumpur', week = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], at = (n: number) => week[(new Date(localDay(tz, was + n * DAY)).getUTCDay() + 6) % 7], see = (who = 'manager') => t.view('MY', who, 'chores', { at: w.store }), tick = (id: string) => t.do('MY', 'cashier', 'chore.tick', { id, done: true })
+  await t.db.batch([t.db.q('DELETE FROM chore_tick WHERE entity=?', w.entity), t.db.q('DELETE FROM chore WHERE entity=?', w.entity)]); const add = (task: string, weekdays?: string[]) => t.do('MY', 'manager', 'chore.add', { location: w.store, part: 'open', task, weekdays })
+  const today = await add('Today', [at(0)]), next = await add('Tomorrow', [at(1), at(1)]), daily = await add('Daily', week); await add('Also daily', []); await refuses(add('x', ['monday']), 'INPUT')
+  let x = await see(); assert.deepEqual((x.items as Row[]).map(i => i.task).sort(), ['Also daily', 'Daily', 'Today']); assert.deepEqual((x.others as Row[]).map(i => [i.id, i.days]), [[next.id, String(week.indexOf(at(1)))]]); assert.equal((x.items as Row[]).find(i => i.id === daily.id)!.days, null, 'all seven days are every day'); assert.deepEqual((await see('cashier')).others, [])
+  await refuses(tick(next.id), 'CHORE_DAY'); await tick(today.id)
+  try { t.now = was + DAY; await t.db.batch([t.db.q('UPDATE session SET expires=?', t.now + 90 * DAY)]); x = await see(); assert((x.items as Row[]).some(i => i.id === next.id)); assert.deepEqual((x.others as Row[]).map(i => i.id), [today.id]); await refuses(tick(today.id), 'CHORE_DAY'); await tick(next.id)
+    // Yesterday counts only what was due yesterday.
+    assert.deepEqual([x.past[0].due, (x.past[0].left as Row[]).map(l => l.task).sort()], [3, ['Also daily', 'Daily']]) } finally { t.now = was }
+})

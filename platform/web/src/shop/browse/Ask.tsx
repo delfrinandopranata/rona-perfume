@@ -10,6 +10,7 @@ import type { Asked } from '../lib/device.ts'
 import { href } from '../lib/route.ts'
 import type { Question, Scent } from '../lib/types.ts'
 import { sub } from '../parts.tsx'
+import { Said } from '../Said.tsx'
 
 /** A question to the chosen store before buying. The key to the answer stays on this device, so nobody has to give a name or a contact. */
 export function Ask({ scent }: { scent: Scent }) {
@@ -30,5 +31,5 @@ export function Ask({ scent }: { scent: Scent }) {
       {full ? <><p>{s('qa_full')}</p><ul className="flex flex-wrap gap-x-5">{[...new Map(all.map(a => [a.market + a.slug, a])).values()].map(a => <li key={a.market + a.slug}><Link href={href({ market: a.market, lang: lang() }, 'scent', a.slug, 'ask')} className="inline-flex min-h-11 items-center font-bold text-wine underline underline-offset-4">{scents.find(x => x.slug === a.slug)?.name ?? a.slug}{a.market !== market && `, ${s(a.market)}`}</Link></li>)}</ul></> : <form className="grid max-w-2xl gap-4" onSubmit={e => { e.preventDefault(); send() }}><Field label={s('question')}><Textarea autoComplete="off" rows={3} maxLength={500} value={note} onChange={e => setNote(e.target.value)} /></Field><Button type="submit" className="justify-self-start" disabled={!note.trim() || !store} busy={busy === 'send'}>{s('send')}</Button></form>}
       {error && <Notice tone="bad">{error}</Notice>}{got.error && <Notice tone="warn">{explain(got.error)}</Notice>}</div>
     {rows.length > 0 && <ul className="grid content-start gap-4">{rows.map(({ a, q }) => <li key={a.key} className="grid gap-2 border-t border-line pt-3 lg:first:border-0 lg:first:pt-0"><div className="flex flex-wrap items-start justify-between gap-3"><p className="min-w-0 flex-1 break-words whitespace-pre-line">{q.note.slice(scent.name.length + 2)}</p><Badge tone={q.answer || q.state === 'closed' ? 'good' : 'warn'}>{s(q.answer ? 'qa_done' : `q_${q.state}`)}</Badge></div>
-      {q.answer && <p className="border-l-2 border-wine pl-3 break-words whitespace-pre-line"><b className="block text-sm">{s('q_answer')}</b>{q.answer}</p>}<Button look="plain" size="sm" className="min-h-11 justify-self-start" busy={busy === a.key} onClick={() => drop(a)}>{s('qa_drop')}</Button></li>)}</ul>}</section>
+      <Said of={q} secret={a.key} about={q.note.slice(scent.name.length + 2)} done={got.reload} /><Button look="plain" size="sm" className="min-h-11 justify-self-start" busy={busy === a.key} onClick={() => drop(a)}>{s('qa_drop')}</Button></li>)}</ul>}</section>
 }
