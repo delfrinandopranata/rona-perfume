@@ -13,6 +13,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Performance says why products came back: how many for each reason, for each product as well, and how many were exchanged. A reason that somebody typed is counted and never shown.
 - Stock value says what the money in stock earned in 90 days, by brand and by product, and puts what falls furthest behind the average first.
 - A customer who asks for a return can say whether they want the money back or another product, and which one. The store reads it in the request. After an exchange the order page names the new order. At the counter the cashier sees it when the goods come back, and the till starts the exchange with that product.
+- People say when they start and stop work, next to the work plan. A manager sees the hours of each person beside the planned ones, writes down what was forgotten and can download the week. A correction shows who made it and keeps the times before it. The start page tells a manager about work that nobody stopped.
 
 ### Fixed
 
