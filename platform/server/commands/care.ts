@@ -92,7 +92,7 @@ define({
   },
   // No sender is connected, so the answer waits in the shop, where only the holder of the key reads it.
   'care.answer': {
-    roles: ['care', 'manager', 'adviser'], input: { id, answer: s(1000), close: opt(bool, false) },
+    roles: ['care', 'manager', 'adviser'], input: { id, answer: s(1000), close: opt(bool, false) }, quiet: ['answer'],
     async run(c, i) {
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='care'", i.id, c.entity), j = JSON.parse(d.data); c.at(j.location, 'care', 'manager', 'adviser'); need(d.state !== 'closed', 'CLOSED'); need(j.topic.startsWith('Customer: '), 'NOT_ASKED'); need(!claimProblem(i.answer), 'CLAIM_REFUSED')
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
@@ -103,7 +103,7 @@ define({
   },
   // Every visitor of the shop can read it, so it waits for a second person, also when only a word changed.
   'review.answer': {
-    roles: ['care', 'marketing', 'manager'], input: { id, rev: int(), answer: s(600) },
+    roles: ['care', 'marketing', 'manager'], input: { id, rev: int(), answer: s(600) }, quiet: ['answer'],
     async run(c, i) {
       const d = await c.db.must('DOC', "SELECT rev,state,subject FROM doc WHERE id=? AND entity=? AND kind='review'", i.id, c.entity); need(d.rev === i.rev, 'STALE'); need(d.state === 'approved', 'NOT_SHOWN'); need(!claimProblem(i.answer), 'CLAIM_REFUSED')
       c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='approved')", i.id, d.rev)
