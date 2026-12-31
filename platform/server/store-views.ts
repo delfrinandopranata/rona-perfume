@@ -277,10 +277,12 @@ export const storeViews: Record<string, View> = {
       c.db.all("SELECT DISTINCT json_extract(data,'$.creator') name FROM doc WHERE entity=?1 AND kind='creator' AND id<>?2 AND state NOT IN ('retired','rejected') AND upper(trim(json_extract(data,'$.affiliate')))=?3 AND json_extract(data,'$.starts')<=?5 AND json_extract(data,'$.expires')>=?4 ORDER BY 1 LIMIT 10", c.entity, d.id, code, x.starts, x.expires)])
     const found = from > to ? [] : await c.db.all(`SELECT o.id,o.number,o.day,o.origin FROM orders o INDEXED BY orders_day WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND (EXISTS(SELECT 1 FROM ext_line e WHERE e.order_id=o.id AND upper(trim(e.attribution))=?4)
       OR EXISTS(SELECT 1 FROM order_line l JOIN json_each(l.snapshot,'$.parts') e WHERE l.order_id=o.id AND json_extract(e.value,'$.id') IN (SELECT value FROM json_each(?5)))) AND EXISTS(SELECT 1 FROM order_line l WHERE l.order_id=o.id AND l.fulfilled>0) ORDER BY o.day DESC,o.at DESC LIMIT ${cap + 1}`, c.entity, from, to, code, JSON.stringify(promos.map(r => r.id)))
+    // A month is paid at the share that was agreed to last by its end, so a new version neither counts before it is approved nor changes earlier months.
+    const terms = await c.db.all("SELECT at,json_extract(data,'$.share_bp') share FROM doc_rev WHERE id=? AND state='approved' ORDER BY at,rev", d.id), share = (terms.filter(r => dayIn(c.actor.market, r.at).slice(0, 7) <= ym).at(-1) ?? terms[0])?.share as number | null | undefined
     const { items: orders, more } = cut(found, cap), sums = new Map(orders.map((o): [string, Row] => [o.id, { ...o, units: 0, returned: 0, sales: 0 }]))
     if (orders.length) for (const r of await c.db.all(sold + ' AND o.id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(orders.map(o => o.id)))) { const s = sums.get(r.order_id)!; s.units += r.fulfilled; s.returned += r.returned; s.sales += earned(r).sales }
     const items = [...sums.values()], sum = (k: string) => items.reduce((a, r) => a + r[k], 0)
-    return { ...base, code, promotion: promos.length > 0, shared: others.map(r => r.name), orders: items.length, units: sum('units'), returned: sum('returned'), sales: sum('sales'), items, more }
+    return { ...base, code, promotion: promos.length > 0, shared: others.map(r => r.name), orders: items.length, units: sum('units'), returned: sum('returned'), sales: sum('sales'), ...(share ? { share_bp: share, ...(more ? {} : { earned: Math.max(0, Math.floor(sum('sales') * share / 10000)) }) } : {}), items, more }
   } },
   scent: {
     roles: all, async run(c, p) {
