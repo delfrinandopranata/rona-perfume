@@ -5,9 +5,12 @@ import './commands/roster.ts'
 import './commands/helpers.ts'
 import './commands/guides.ts'
 import './commands/inspect.ts'
+import './commands/queue.ts'
+import './commands/errands.ts'
 import './commands/attendance.ts'
 import './commands/hours.ts'
 import { come } from './coming.ts'
+import { sent } from './sent.ts'
 import { helped, writeBack } from './writeback.ts'
 import './commands/sales.ts'
 import './commands/channels.ts'
@@ -98,7 +101,7 @@ export async function handle(req: Request, env: Env, now = Date.now(), later: (p
       throw new Fail('NOT_FOUND', 404)
     }
     const b = await body(req)
-    if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') { const out = await pub.submit(env, b, ip, now); later(tell(env, now, out.id)); return reply(out) } if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now)); if (act === 'come') return reply(await come(env, b, ip, now)); if (act === 'again') return reply(await writeBack(env, b, ip, now)); if (act === 'helped') return reply(await helped(env, b, ip, now)); if (act === 'readdress') return reply(await pub.readdress(env, b, ip, now))
+    if (act === 'quote') return reply(await pub.quote(env, b, ip, now)); if (act === 'order') { const out = await pub.submit(env, b, ip, now); later(tell(env, now, out.id)); return reply(out) } if (act === 'lookup') return reply(await pub.lookup(env, b, ip, now)); if (act === 'cancel') return reply(await pub.cancel(env, b, now)); if (act === 'sent') return reply(await sent(env, b, ip, now)); if (act === 'come') return reply(await come(env, b, ip, now)); if (act === 'again') return reply(await writeBack(env, b, ip, now)); if (act === 'helped') return reply(await helped(env, b, ip, now)); if (act === 'readdress') return reply(await pub.readdress(env, b, ip, now))
     if (act === 'gift') { await auth.throttle(new Db(env.DB), 'gift:' + ip, 20, 600000, now); return reply(await pub.giftView(env, b, now)) }
     if (act === 'review') return reply(await pub.review(env, b, ip, now))
     if (act === 'ask') return reply(await pub.ask(env, b, ip, now)); if (act === 'asked') return reply(await pub.answers(env, b, ip, now)); if (act === 'unask') return reply(await pub.unask(env, b, ip, now))

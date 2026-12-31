@@ -5,8 +5,9 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
+import { awaits } from './sent.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
-import { workplace } from './commands/roster.ts'
+import { workplace, works } from './commands/roster.ts'
 
 export interface Task { id: string; n: number; /** How many of them are past their time. */ late: number; /** When the oldest one began. */ since: number | null; /** When the newest order to pack came in, so a store can be told. */ newest?: number; href: string; kind?: string }
 interface Job {
@@ -71,6 +72,8 @@ export const jobs: Job[] = [
   // Goods with a price that no till can sell, mostly because of a word typed differently.
   { id: 'taxnone', href: '/staff/records/tax', who: ['finance'], from: `sku k INDEXED BY sku_tax WHERE k.entity=?1 AND k.tax_class IN (${untaxed}) AND k.state='active' AND k.kind IN ('bottle','partner','vial','kit') AND EXISTS(SELECT 1 FROM price p WHERE p.entity=k.entity AND p.sku=k.id AND p.state='approved' AND p.starts<=?2 AND (p.ends IS NULL OR p.ends>?2))`, late: '1' },
   { id: 'payment', href: '/staff/payments', who: ['finance'], from: "tender t WHERE t.entity=?1 AND t.state='review' AND t.note<>'returned' AND t.person<>?3 AND NOT EXISTS(SELECT 1 FROM approval a WHERE a.entity=t.entity AND a.op='tender.return' AND a.state='pending' AND a.expires>?2 AND a.object=t.id)", since: 't.at' },
+  // The stock of such an order is let go at its time, so the money has to be looked for before.
+  { id: 'sent', href: '/staff/payments', who: ['finance', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${awaits('o')} AND json_extract(o.gift,'$.sent.at') IS NOT NULL`, late: `o.expires<?2+${DAY / 6}`, since: "json_extract(o.gift,'$.sent.at')" },
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   // Cash leaves a drawer, so only people with a till can pay it out.
   { id: 'payback', href: '/staff/till', who: ['cashier', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
@@ -98,6 +101,8 @@ export const jobs: Job[] = [
   { id: 'unstopped', href: '/staff/roster?part=worked', who: ['manager', 'owner'], place: 'x.location', from: `attendance x INDEXED BY attendance_open WHERE x.entity=?1 AND x.left_at IS NULL AND x.came<=?2-${LONGEST} AND x.came>?2-${BACK * DAY} AND x.staff<>?4`, since: 'x.came' },
   { id: 'dayoff', href: '/staff/roster', who: ['manager', 'owner'], place: workplace('x.staff', '?7'), from: "day_off x INDEXED BY day_off_open WHERE x.entity=?1 AND x.state='pending' AND x.staff<>?4", late: "x.first<=date(?6,'+7 days')", since: 'x.at' },
   { id: 'supplies', href: '/staff/checklist?part=supplies', who: ['manager', 'owner'], place: 'x.location', from: "store_supply x INDEXED BY store_supply_short WHERE x.entity=?1 AND x.level<>'enough' AND x.ordered_at IS NULL", late: "x.level='out'", since: 'x.at' },
+  // A task for one person is their own work. When they no longer work there, it is everybody's again.
+  { id: 'errand', href: '/staff/checklist?part=errands', who: ['manager', 'owner', 'cashier', 'adviser', 'warehouse'], place: 'x.location', from: `errand x INDEXED BY errand_open WHERE x.entity=?1 AND x.done_at IS NULL AND x.due<=?6 AND (x.staff IS NULL OR x.staff=?4 OR NOT ${works('x.staff', 'x.location')})`, late: 'x.due<?6', since: 'x.at' },
   { id: 'putright', href: '/staff/checklist', who: ['manager', 'owner', 'cashier', 'adviser'], place: 'x.location', from: 'check_poor x INDEXED BY check_poor_open WHERE x.entity=?1 AND x.righted IS NULL', late: 'x.times>1', since: 'x.at' },
   { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND NOT ${handled('?3')}`, since: 's.closed' },
   { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },

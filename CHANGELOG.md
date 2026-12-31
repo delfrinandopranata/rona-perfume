@@ -6,6 +6,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Goods for a trade customer have a delivery note to print for each day, with lots, what still has to come and room for two signatures, and without prices.
+- Whoever leads a store gives a task for one day to everybody or to one person. It stands on their start page until somebody ticks it off.
+- A customer tells the store with one tap that they have sent the money, and how. Payments lists those orders, the first to lose its stock on top, so somebody looks at the bank in time. The order stays unpaid until the money is seen.
+- A busy store gives guests a number and calls the next one, without writing down names. Whoever leads the store sees how long guests waited and how many left.
+- Goods sent to a store or the warehouse have a delivery note to print, with lots, a space to write what arrived, and room for the driver and two signatures.
 - Stock value shows the stock as it stood at the end of each of the last twelve months, by place, beside the books, with a file for the accountant.
 - What a store check found stands on the checklist and the start page of the team until somebody has put it right. What comes back at the next check is counted.
 - A customer can change the card and wrapping of a gift, or make an order a gift after all, until it is prepared. The order page tells the store when that happened.

@@ -76,6 +76,8 @@ check('R006.3', 'stock, counts, tills and visits of another store cannot be chan
   const bags = await r.do(m, 'manager', 'supplies.add', { location: store, thing: 'Small bags' })
   await r.do(m, 'manager', 'supplies.level', { id: bags.id, level: 'low' }); const rolls = await r.do(m, 'manager', 'supplies.add', { location: store, thing: 'Rolls' }); await r.do(m, 'manager', 'supplies.level', { id: rolls.id, level: 'out' })
   const wrap = await r.do(m, 'manager', 'guide.add', { location: store, title: 'Wrap a gift', steps: 'Fold\nTie' })
+  const soon = new Date(r.now + 3 * DAY).toISOString().slice(0, 10), job = await r.do(m, 'manager', 'errand.add', { location: store, task: 'New display', due: soon })
+  const guest = await r.do(m, 'manager', 'queue.join', { location: store, want: 'gift', party: 2 })
   const clean = await r.do(m, 'owner', 'inspect.add', { point: 'Clean display' })
   await r.do(m, 'manager', 'inspect.save', { location: store, marks: [{ id: clean.id, fine: false, note: 'Dusty' }] })
   const guard = await r.do(m, 'manager', 'helper.add', { location: store, helps: 'Doors', name: 'Guard', phone: '021 555 0100' })
@@ -86,6 +88,8 @@ check('R006.3', 'stock, counts, tills and visits of another store cannot be chan
   const seen = await attempt(r, [
     { op: 'price.load', input: { location: store, channel: 'pos', reason: 'Store list', rows: [{ sku: sku.S01, amount: 405000 }] } }, { op: 'price.set', input: { sku: sku.S01, location: store, channel: 'pos', amount: 410000, reason: 'Store price' } }, { op: 'price.set', input: { sku: sku.S01, amount: 420000, reason: 'Everywhere' } }, { op: 'price.retire', input: { id: price.id, reason: 'Ended' } },
     { op: 'lot.load', input: { location: store, po: (await r.do(m, 'buyer', 'po.save', { supplier: (await r.view(m, 'buyer', 'purchasing')).suppliers.find((x: any) => x.state === 'approved').id, lines: [{ sku: sku.S01, ordered: 2, unit_cost: 1000 }] })).id, rows: [{ sku: sku.S01, code: 'ACTS-0', good: 1 }] } }, { op: 'lot.receive', input: { location: store, sku: sku.S01, code: 'ACTS-1', ownership: 'own', unit_cost: 1000, expiry: '2028-01-01', good: 1, damaged: 0 } }, { op: 'stock.move', input: { lot: lot.S01, location: store, from: 'available', to: 'damaged', qty: 1, reason: 'Dropped' } },
+    { op: 'errand.add', input: { location: store, task: 'Paint', due: soon } }, { op: 'errand.plan', input: { id: job.id, due: soon } }, { op: 'errand.done', input: { id: job.id, done: true } }, { op: 'errand.drop', input: { id: job.id } },
+    { op: 'queue.join', input: { location: store, want: 'advice', party: 1 } }, { op: 'queue.move', input: { id: guest.id, to: 'called' } },
     { op: 'inspect.right', input: { location: store, point: clean.id, done: true } },
     { op: 'count.submit', input: { location: store, lot: lot.S01, counted: 3 } }, { op: 'count.approve', input: { id: count.id, accept: false, reason: 'Count again' }, by: 'manager' },
     { op: 'kit.split', input: { lot: kit.id, location: store, units: 1, reason: 'Season is over' } }, { op: 'sample.give', input: { location: store, sku: sku.V01, ref: 'acts-1', subject: 'guest-1' }, by: 'adviser' }, { op: 'tester.open', input: { lot: lot.S01, location: store, check_days: 30 } }, { op: 'tester.close', input: { id: tester.id, outcome: 'Empty' } },

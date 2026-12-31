@@ -115,5 +115,20 @@ export const words: Pack = {
   'qp.sign.what': ['Kami menyetujui penawaran {ref} dan desain label {edition}.', 'Kami bersetuju dengan sebut harga {ref} dan reka bentuk label {edition}.', 'We accept quote {ref} and label artwork {edition}.'],
   'qp.name': ['Nama', 'Nama', 'Name'],
   'qp.day': ['Tanggal', 'Tarikh', 'Date'],
-  'qp.signature': ['Tanda tangan', 'Tandatangan', 'Signature']
+  'qp.signature': ['Tanda tangan', 'Tandatangan', 'Signature'],
+  'tz.title': ['Surat jalan', 'Nota hantaran', 'Delivery note'],
+  'tz.day': ['Hari pengiriman', 'Hari penghantaran', 'Day of delivery'],
+  'tz.day.row': ['{day}: {n} unit', '{day}: {n} unit', '{day}: {n} units'],
+  'tz.none': ['Belum ada barang yang dikirim.', 'Belum ada barang yang dihantar.', 'Nothing has been sent yet.'],
+  'tz.old': ['{n} unit dikirim sudah lama. Harinya ada di arsip dan tidak bisa dicetak lagi.', '{n} unit dihantar sudah lama. Harinya ada dalam arkib dan tidak dapat dicetak lagi.', '{n} units left long ago. Their days are in the archive and can no longer be printed.'],
+  'tz.goods': ['Barang yang dikirim', 'Barang yang dihantar', 'Goods sent'],
+  'tz.progress': ['Seluruh pesanan', 'Keseluruhan pesanan', 'The whole order'],
+  'tz.progress.what': ['Keadaan pada saat dicetak.', 'Keadaan semasa dicetak.', 'As it stands at the time of printing.'],
+  'tz.ref': ['Untuk penawaran {ref}', 'Untuk sebut harga {ref}', 'For quote {ref}'],
+  'tz.ordered': ['Dipesan', 'Dipesan', 'Ordered'],
+  'tz.sent': ['Dikirim', 'Dihantar', 'Sent'],
+  'tz.back': ['Dikembalikan', 'Dipulangkan', 'Sent back'],
+  'tz.left': ['Belum dikirim', 'Belum dihantar', 'Still to come'],
+  'tz.gave': ['Diserahkan oleh, nama dan tanggal', 'Diserahkan oleh, nama dan tarikh', 'Handed over by, name and date'],
+  'tz.took': ['Diterima oleh, nama dan tanggal', 'Diterima oleh, nama dan tarikh', 'Received by, name and date']
 }
