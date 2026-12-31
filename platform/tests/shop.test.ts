@@ -7,7 +7,7 @@ import { open } from './rig.ts'
 import type { Rig } from './rig.ts'
 import * as pub from '../server/public.ts'
 import { bestStore, findItem, group, isSet } from '../web/src/shop/lib/catalogue.ts'
-import { emptyBaskets, join, maxLines, packed, quoteChanges, setQty, shift, stale, unpacked } from '../web/src/shop/lib/basket.ts'
+import { cheaper, emptyBaskets, join, maxLines, packed, quoteChanges, setQty, shift, stale, unpacked } from '../web/src/shop/lib/basket.ts'
 import * as device from '../web/src/shop/lib/device.ts'
 import { perMl } from '../web/src/shop/lib/money.ts'
 import { answered, recommend } from '../web/src/shop/lib/quiz.ts'
@@ -178,4 +178,9 @@ test('a line moves between the bag and later, adds up to nine and never pushes a
   const full = Array.from({ length: maxLines }, (_, i) => ({ sku: 'x' + i, qty: 1 })), a = [{ sku: 'a', qty: 6 }]
   assert.deepEqual(shift(a, [], 'a'), { from: 0, to: 6 }); assert.deepEqual(shift(a, [{ sku: 'a', qty: 5 }], 'a'), { from: 0, to: 9 }); assert.equal(shift(a, full, 'a'), null); assert.deepEqual(shift([{ sku: 'x1', qty: 2 }], full, 'x1'), { from: 0, to: 3 }); assert.equal(shift(a, [], 'b'), null)
   const s = memory({ 'rona.later.v1': JSON.stringify({ ID: [{ sku: 'a', qty: 2 }, { sku: 'a', qty: 1 }, { sku: 'b', qty: 99 }], MY: 'x' }) }); assert.deepEqual(device.loadLater(s), { ID: [{ sku: 'a', qty: 2 }], MY: [] }); device.forget(s); assert.deepEqual(device.loadLater(s), { ID: [], MY: [] })
+  // The price goes with the product, and junk is no price.
+  device.saveWas(s, { a: 100, b: 200 }, { ID: [{ sku: 'a', qty: 1 }], MY: [] }); assert.deepEqual(device.loadWas(s), { a: 100 }); assert.deepEqual(device.loadWas(memory({ 'rona.was.v1': '{"a":-1,"b":"9","c":1.5,"d":7}' })), { d: 7 }); assert.deepEqual(device.loadWas(memory({ 'rona.was.v1': '[1]' })), {})
+  // A lower price is told once. A price that falls further is news again.
+  const i = all.ID.find(x => x.slug === 'pagi')!.items[0]!, kept = [{ sku: i.id, qty: 1 }], by = (was: number, read = {}) => cheaper(all.ID, kept, { [i.id]: was }, read).map(x => x.by)
+  assert.deepEqual([by(i.price + 5), by(i.price), by(i.price - 5), by(i.price + 5, { [i.id]: i.price }), by(i.price + 5, { [i.id]: i.price + 1 })], [[5], [], [], [], [5]]); device.addLow(s, { a: 5 }); device.addLow(s, { b: 6 }); assert.deepEqual(device.loadLow(s), { a: 5, b: 6 })
 })

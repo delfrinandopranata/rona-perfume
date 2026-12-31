@@ -1,25 +1,29 @@
 // What a store does every day when it opens and closes. The team ticks it off, and whoever leads the store sees what was left.
-import { useState } from 'react'
-import { useDo, useView } from '../../lib/api.ts'
+import { useDo } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { date, num, wall } from '../../lib/format.ts'
 import { t, useLang } from '../../lib/lang.ts'
+import { useUrl } from '../../lib/router.tsx'
 import { Notice, Page, Ready, Section, Table, problem } from '../../ui/index.tsx'
-import { Act, Places, one, text } from '../parts/index.tsx'
+import { Act, Parts, one, partOf, text } from '../parts/index.tsx'
+import { Found } from './Found.tsx'
+import { useStore } from './here.tsx'
 
 const PARTS = ['open', 'close'] as const
 export default function Checklist() {
-  useLang(); const [at, set] = useState(() => localStorage.getItem('rona.place') ?? ''), [lost, setLost] = useState(false), d = useView('chores', { at: lost ? '' : at })
-  // The store that this device remembers may be one the person does not work in.
-  if (d.error?.code === 'LOCATION' && at && !lost) setLost(true)
-  return <Page title={t('nav.checklist')} lead={t('ck.lead')}><Ready of={d}>{x => { const places = x.places as Row[], items = x.items as Row[]
+  useLang(); const part = partOf(useUrl())
+  return <Page title={t('nav.checklist')} lead={t(part === 'found' ? 'lf.lead' : 'ck.lead')}><Parts base="/staff/checklist" on={part} label={t('nav.checklist')} items={[{ id: '', label: t('ck.tasks') }, { id: 'found', label: t('lf.title') }]} />{part === 'found' ? <Found /> : <Day />}</Page>
+}
+function Day() {
+  const { d, choose } = useStore('chores')
+  return <Ready of={d}>{x => { const places = x.places as Row[], items = x.items as Row[]
     if (!places.length) return <Notice>{t('ck.nowhere')}</Notice>
-    return <>{places.length > 1 && <Places of={places.map(l => ({ value: l.id, label: l.name }))} value={x.at} onChange={v => { if (v) { localStorage.setItem('rona.place', v); setLost(false); set(v) } }} />}
+    return <>{choose(x)}
       {!items.length && <Notice>{t('ck.none')}{!x.leading && ' ' + t('ck.none.crew')}</Notice>}
       {PARTS.map(p => { const mine = items.filter(i => i.part === p); return mine.length > 0 && <Section key={p} title={t('ck.' + p)}><p className="text-sm text-soft" role="status">{t('ck.count', { n: num(mine.filter(i => i.done).length), of: num(mine.length) })}</p>
         <ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{mine.map(i => <Task key={x.at + x.day + i.id} i={i} x={x} done={d.reload} />)}</ul></Section> })}
       {x.leading && <div><Act op="chore.add" where={x.at} label={t('ck.add')} submit={t('ck.add')} about={t('ck.add.what')} shapes={{ part: one([...PARTS]), task: text(160) }} fixed={{ location: x.at }} done={d.reload} /></div>}
-      {x.past.length > 0 && <Section title={t('ck.past')}><p className="text-sm text-soft">{t('ck.past.what')}</p><Table caption={t('ck.past')} rows={x.past as Row[]} id={r => r.day} cols={[{ at: 'lead', head: t('ck.day'), cell: r => date(r.day) }, { at: 'side', head: t('ck.done'), num: true, cell: r => t('ck.of', { n: num(r.due - r.left.length), of: num(r.due) }) }, { at: 'note', head: t('ck.left'), cell: r => r.left.length ? (r.left as Row[]).map(l => l.task).join(' · ') : t('ck.all') }]} /></Section>}</> }}</Ready></Page>
+      {x.past.length > 0 && <Section title={t('ck.past')}><p className="text-sm text-soft">{t('ck.past.what')}</p><Table caption={t('ck.past')} rows={x.past as Row[]} id={r => r.day} cols={[{ at: 'lead', head: t('ck.day'), cell: r => date(r.day) }, { at: 'side', head: t('ck.done'), num: true, cell: r => t('ck.of', { n: num(r.due - r.left.length), of: num(r.due) }) }, { at: 'note', head: t('ck.left'), cell: r => r.left.length ? (r.left as Row[]).map(l => l.task).join(' · ') : t('ck.all') }]} /></Section>}</> }}</Ready>
 }
 /** The box shows the new state at once and goes back when the server refuses it. */
 function Task({ i, x, done }: { i: Row; x: Row; done: () => void }) {
