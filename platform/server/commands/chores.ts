@@ -24,6 +24,14 @@ define({
     if (i.guide) fits(c, i.guide, l.id)
     tidy(c, l.id, today); c.object = n; c.add('INSERT INTO chore(id,entity,location,part,task,since,staff,at,days,guide) VALUES(?,?,?,?,?,?,?,?,?,?)', n, c.entity, l.id, i.part, i.task, today, c.actor.staff, c.now, days && days.length < 7 ? days : null, i.guide ?? null); return { id: n }
   } },
+  /** The list of another store, for a store that starts or wants the same. What is on the list already stays, and a guide comes along only when this store can read it. */
+  'chore.copy': { roles: leads, input: { location: id, from: id }, place: i => i.location, async run(c, i) {
+    const l = await c.location(i.location), today = localDay(l.tz, c.now); need(i.from !== i.location, 'CHORE_SAME'); await c.location(i.from); c.at(i.from, ...leads)
+    const rows = await c.db.all('SELECT h.part,h.task,h.days,(SELECT g.id FROM guide g WHERE g.id=h.guide AND g.location IS NULL) guide FROM chore h INDEXED BY chore_place WHERE h.entity=?1 AND h.location=?2 AND h.ended IS NULL AND NOT EXISTS(SELECT 1 FROM chore o INDEXED BY chore_place WHERE o.entity=?1 AND o.location=?3 AND o.ended IS NULL AND o.part=h.part AND lower(o.task)=lower(h.task)) ORDER BY h.at,h.id', c.entity, i.from, l.id)
+    need(rows.length, 'CHORE_SAME'); c.guard('CHORE_MANY', '(SELECT count(*) FROM chore WHERE entity=?1 AND location=?2 AND ended IS NULL)<=?3', c.entity, l.id, 30 - rows.length); tidy(c, l.id, today); c.object = l.id
+    // The list is read in the order of time, so each task is a moment later than the one before it.
+    rows.forEach((r, n) => c.add('INSERT INTO chore(id,entity,location,part,task,since,staff,at,days,guide) VALUES(?,?,?,?,?,?,?,?,?,?)', newId('ch'), c.entity, l.id, r.part, r.task, today, c.actor.staff, c.now + n, r.days, r.guide)); return { copied: rows.length }
+  } },
   /** From today on nobody is asked for it. What was done or left on earlier days stays as it was. */
   'chore.drop': { roles: leads, input: { id }, async run(c, i) {
     const x = await c.db.must('CHORE_GONE', 'SELECT h.location,l.tz FROM chore h JOIN location l ON l.id=h.location WHERE h.id=? AND h.entity=? AND h.ended IS NULL', i.id, c.entity), today = localDay(x.tz, c.now); c.at(x.location, ...leads)

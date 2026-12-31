@@ -29,6 +29,7 @@ import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { budget } from './budget.ts'
+import { usualCosts } from './usual-costs.ts'
 import { monthPage } from './month-page.ts'
 import { orderPaper } from './order-paper.ts'
 import { supplierAccount } from './supplier-account.ts'
@@ -239,7 +240,7 @@ export const office: Record<string, View> = {
       const { from, to } = span(c, p), w = within(c, reports, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz FROM location l WHERE l.entity=? AND l.kind='store' AND ${w.sql} ORDER BY l.name,l.id`, c.entity, ...w.args)
       const at = places.map(l => { const off = aheadBy(c.now, l.tz) * 3600000; return { id: l.id, off, a: Date.parse(from) - off, b: Math.min(Date.parse(to) + 86400000 - off, c.now) } })
       const scents = await cameFor(c, from, to, at), rows = places.length ? await c.db.all(`SELECT location,service,hour,count(*) times,sum(capacity) places,sum(came) came,sum(missed) missed,sum(unsaid) unsaid,sum(cancelled) cancelled,sum(said) said,sum(felt) felt,${betters.map(k => `sum(${k}) ${k}`).join()} FROM (
-        SELECT s.location,s.service,(s.starts+(z.value->>'off'))/3600000%24 hour,s.capacity,sum(COALESCE(b.state='attended',0)) came,sum(COALESCE(b.missed=1,0)) missed,sum(COALESCE(b.state='confirmed',0)) unsaid,sum(COALESCE(b.state='cancelled' AND b.missed=0,0)) cancelled,
+        SELECT s.location,s.service,(s.starts+(z.value->>'off'))/3600000%24 hour,s.capacity,sum(COALESCE((b.state='attended')*b.party,0)) came,sum(COALESCE((b.missed=1)*b.party,0)) missed,sum(COALESCE((b.state='confirmed')*b.party,0)) unsaid,sum(COALESCE((b.state='cancelled' AND b.missed=0)*b.party,0)) cancelled,
           sum(b.state='attended' AND b.felt IS NOT NULL) said,sum(CASE WHEN b.state='attended' THEN COALESCE(b.felt,0) ELSE 0 END) felt,${betters.map(k => `sum(CASE WHEN b.state='attended' THEN instr(b.better,'"${k}"')>0 ELSE 0 END) ${k}`).join()}
         FROM slot s INDEXED BY slot_time JOIN json_each(?4) z ON z.value->>'id'=s.location LEFT JOIN booking b INDEXED BY booking_slot ON b.slot=s.id
         WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>=?2 AND s.starts<?3 AND s.starts>=z.value->>'a' AND s.starts<z.value->>'b' AND s.state='open' GROUP BY s.id) GROUP BY 1,2,3`, c.entity, Math.min(...at.map(x => x.a)), Math.max(...at.map(x => x.b)), JSON.stringify(at)) : []
@@ -392,6 +393,7 @@ export const office: Record<string, View> = {
   /** What each month left over, from the books. */
   profit: { wide: true, roles: ['finance', 'owner'], run: profit },
   /** One month on one page, to print. */
+  costcheck: { wide: true, roles: ['finance', 'owner'], run: usualCosts },
   budget: { wide: true, roles: ['finance', 'owner'], run: budget },
   monthpage: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPage(c, p, tradeSales) },
   /** Goods that nobody has counted for a while, in the places this person reads. A counter does not see this list, because counts stay blind. */

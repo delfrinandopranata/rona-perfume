@@ -19,6 +19,6 @@ export async function idle(c: Ctx, slots: Row[]): Promise<Set<string>> {
 /** How many guests are booked with this person (staff) from the first to the last of these days, on the clock of this zone. */
 export const guests = async (c: Ctx, asks: Row[], tz: string): Promise<Map<string, number>> => {
   if (!asks.length) return new Map(); const last = asks.map(a => a.last as string).sort().at(-1)!
-  const rows = await c.db.all("SELECT s.operator,s.starts,count(*) n FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE s.entity=? AND s.service IN ('consultation','refill') AND s.starts>? AND s.starts<? AND s.state='open' AND b.state='confirmed' AND s.operator IN (SELECT value FROM json_each(?)) GROUP BY s.id", c.entity, c.now, Date.parse(last) + 86400000, JSON.stringify([...new Set(asks.map(a => a.staff))]))
+  const rows = await c.db.all("SELECT s.operator,s.starts,sum(b.party) n FROM slot s INDEXED BY slot_time CROSS JOIN booking b INDEXED BY booking_slot ON b.slot=s.id WHERE s.entity=? AND s.service IN ('consultation','refill') AND s.starts>? AND s.starts<? AND s.state='open' AND b.state='confirmed' AND s.operator IN (SELECT value FROM json_each(?)) GROUP BY s.id", c.entity, c.now, Date.parse(last) + 86400000, JSON.stringify([...new Set(asks.map(a => a.staff))]))
   const at = rows.map(r => ({ ...r, day: localDay(tz, r.starts) }) as Row); return new Map(asks.map(a => [a.id as string, at.filter(r => r.operator === a.staff && r.day >= a.first && r.day <= a.last).reduce((n, r) => n + r.n, 0)]))
 }

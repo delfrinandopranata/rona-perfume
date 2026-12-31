@@ -201,6 +201,7 @@ export const copy = {
   vi_cal_b: ['Toko bisa mengubah waktunya. Cek dengan kunci kunjunganmu di toko online RONA.', 'Kedai boleh mengubah masanya. Semak dengan kunci lawatan anda di kedai dalam talian RONA.', 'The store can change the time. Check it with your visit key in the RONA online shop.'],
   vi_moved: ['Toko memindahkan kunjunganmu dari {x} ke {y}. Perbarui juga kalendermu.', 'Kedai memindahkan lawatan anda dari {x} ke {y}. Kemas kini juga kalendar anda.', 'The store moved your visit from {x} to {y}. Update your calendar too.'],
   vi_none: ['Belum ada waktu yang tersedia di negara ini.', 'Belum ada masa yang tersedia di negara ini.', 'No times are open in this country yet.'],
+  vi_party: ['Berapa orang yang datang?', 'Berapa orang yang datang?', 'How many people are coming?'], vi_people: ['{n} orang', '{n} orang', '{n} people'], vi_one: ['1 orang', '1 orang', '1 person'], vi_few: ['Tidak ada waktu dengan {n} tempat kosong di sini. Pilih toko lain atau pesan untuk lebih sedikit orang.', 'Tiada masa dengan {n} tempat kosong di sini. Pilih kedai lain atau tempah untuk lebih sedikit orang.', 'No time here has {n} free places. Choose another store or book for fewer people.'],
   vi_all: ['Semua toko', 'Semua kedai', 'All stores'], vi_pick: ['Pilih waktu', 'Pilih masa', 'Choose a time'],
   vi_consultation: ['Konsultasi aroma', 'Konsultasi haruman', 'Scent consultation'],
   vi_refill: ['Isi ulang', 'Isi semula', 'Refill'],

@@ -19,6 +19,7 @@ import { monday, works } from './commands/roster.ts'
 import { DAYS_BACK, aheadOf, daypage } from './daypage.ts'
 import { hourly } from './hourly.ts'
 import { monthHours } from './month-hours.ts'
+import { skills } from './skills.ts'
 import { storesNow } from './stores-now.ts'
 import { guests } from './idle.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
@@ -122,13 +123,21 @@ export const storeViews: Record<string, View> = {
   guides: { roles: all, async run(c, p) {
     const at = within(c, all, 'g.location'), own = within(c, leads, 'id'), everyone = c.wide(...leads), ask = (p.q ?? '').trim().toLowerCase().slice(0, 80).split(/\s+/).filter(Boolean)
     const [rows, places] = await Promise.all([
-      c.db.all(`SELECT g.id,g.title,g.steps,l.name store FROM guide g INDEXED BY guide_place LEFT JOIN location l ON l.id=g.location WHERE g.entity=? AND (g.location IS NULL OR ${at.sql}) ORDER BY g.title COLLATE NOCASE,g.id`, c.entity, at.arg),
+      c.db.all(`SELECT g.id,g.title,g.steps,l.name store,CASE WHEN k.rev=g.rev THEN 'now' WHEN k.rev IS NOT NULL THEN 'old' END known FROM guide g INDEXED BY guide_place LEFT JOIN location l ON l.id=g.location LEFT JOIN guide_known k ON k.guide=g.id AND k.staff=? WHERE g.entity=? AND (g.location IS NULL OR ${at.sql}) ORDER BY g.title COLLATE NOCASE,g.id`, c.actor.staff, c.entity, at.arg),
       c.has(...leads) ? c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${own.sql} ORDER BY name,id`, c.entity, own.arg) : []])
     return { items: rows.filter(g => ask.every(w => `${g.title}\n${g.steps}`.toLowerCase().includes(w))).map(({ steps, ...g }) => ({ ...g, n: steps.split('\n').length })), everyone, places }
   } },
   guide: { roles: all, async run(c, p) {
     const g = await c.db.must('GUIDE_GONE', 'SELECT g.id,g.location,g.title,g.steps,g.rev,g.at,s.name author,l.name store FROM guide g JOIN staff s ON s.id=g.staff LEFT JOIN location l ON l.id=g.location WHERE g.id=? AND g.entity=?', p.id ?? '', c.entity), lead = c.places(...leads)
-    if (g.location) c.at(g.location, ...all); return { ...g, mine: g.location ? lead === null || lead.includes(g.location) : c.wide(...leads) }
+    if (g.location) c.at(g.location, ...all); const mine = g.location ? lead === null || lead.includes(g.location) : c.wide(...leads), /* Whoever leads one store sees the people of that store, also for a guide that is for everybody. */ of = g.location ? mine ? [g.location] : [] : lead
+    const known = await c.db.one('SELECT rev,at FROM guide_known WHERE guide=? AND staff=?', g.id, c.actor.staff)
+    const people = of && !of.length ? [] : await c.db.all(`SELECT x.name,CASE WHEN k.rev=?3 THEN 'now' WHEN k.rev IS NOT NULL THEN 'old' ELSE 'no' END known FROM staff x LEFT JOIN guide_known k ON k.guide=?2 AND k.staff=x.id WHERE x.entity=?1 AND x.state='active' AND x.id<>?4 AND EXISTS(SELECT 1 FROM staff_grant r WHERE r.staff=x.id AND (?5 IS NULL OR r.location IN (SELECT value FROM json_each(?5)) OR r.location='*' AND r.role IN ('cashier','adviser','warehouse'))) ORDER BY x.name,x.id LIMIT 500`, c.entity, g.id, g.rev, c.actor.staff, of && JSON.stringify(of))
+    return { ...g, mine, known: known && { now: known.rev === g.rev, at: known.at }, people }
+  } },
+  /** What the people of one store can do, guide by guide, for whoever leads it. */
+  skills: { roles: leads, async run(c, p) {
+    const at = within(c, leads, 'id'), places = await c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
+    return on ? { at: on.id, places, ...await skills(c, on.id) } : { places: [], guides: [], people: [] }
   } },
   /** The checklist of one store for today, and for those who lead it what was left on the days before. Without a place it is the first one the person works in. */
   chores: { roles: crew, async run(c, p) {
@@ -140,7 +149,10 @@ export const storeViews: Record<string, View> = {
       c.db.all('SELECT k.day,k.chore,k.at,s.name FROM chore_tick k JOIN staff s ON s.id=k.staff WHERE k.entity=? AND k.location=? AND k.day>=?', c.entity, on.id, leading ? first : today),
       leading ? c.db.all('SELECT id,title FROM guide INDEXED BY guide_place WHERE entity=? AND (location IS NULL OR location=?) ORDER BY title COLLATE NOCASE,id', c.entity, on.id) : []])
     const did = new Map(ticks.map(k => [k.day + k.chore, k])), past = !leading ? [] : Array.from({ length: LOOK }, (_, n) => before(today, n + 1)).flatMap(day => { const due = all.filter(h => h.since <= day && (!h.ended || h.ended > day) && dueOn(h.days, day)), left = due.filter(h => !did.has(day + h.id)); return due.length ? [{ day, due: due.length, left: left.map(h => ({ part: h.part, task: h.task })) }] : [] })
-    return { at: on.id, tz: on.tz, day: today, leading, places: places.map(({ id, name }) => ({ id, name })), any: all.some(h => !h.ended), others: leading ? all.filter(h => !h.ended && !dueOn(h.days, today)).map(({ id, part, task, days, guide }) => ({ id, part, task, days, guide })) : [], guides, items: all.filter(h => !h.ended && dueOn(h.days, today)).map(h => { const k = did.get(today + h.id); return { id: h.id, part: h.part, task: h.task, days: h.days, guide: h.guide, done: k ? { at: k.at, by: k.name } : null } }), past }
+    // What stays undone most often, among the tasks that are still on the list.
+    const often = !leading ? [] : all.filter(h => !h.ended).map(h => { const due = Array.from({ length: LOOK }, (_, n) => before(today, n + 1)).filter(day => h.since <= day && dueOn(h.days, day)); return { id: h.id, part: h.part, task: h.task, due: due.length, left: due.filter(day => !did.has(day + h.id)).length } }).filter(h => h.left > 1).sort((a, b) => b.left / b.due - a.left / a.due || b.left - a.left).slice(0, 5)
+    const near = places.filter(l => leading && l.id !== on.id && (lead === null || lead.includes(l.id))), full = near.length ? new Set((await c.db.all('SELECT DISTINCT location FROM chore INDEXED BY chore_place WHERE entity=? AND location IN (SELECT value FROM json_each(?)) AND ended IS NULL', c.entity, JSON.stringify(near.map(l => l.id)))).map(r => r.location)) : new Set()
+    return { at: on.id, tz: on.tz, day: today, leading, places: places.map(({ id, name }) => ({ id, name })), any: all.some(h => !h.ended), others: leading ? all.filter(h => !h.ended && !dueOn(h.days, today)).map(({ id, part, task, days, guide }) => ({ id, part, task, days, guide })) : [], guides, often, sources: near.filter(l => full.has(l.id)).map(({ id, name }) => ({ id, name })), items: all.filter(h => !h.ended && dueOn(h.days, today)).map(h => { const k = did.get(today + h.id); return { id: h.id, part: h.part, task: h.task, days: h.days, guide: h.guide, done: k ? { at: k.at, by: k.name } : null } }), past }
   } },
   /** What customers left in one store: everything still there, and what left it in the last 90 days. */
   found: { roles: crew, async run(c, p) {
@@ -167,7 +179,14 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz,(SELECT count(*) FROM store_supply u INDEXED BY store_supply_place WHERE u.entity=l.entity AND u.location=l.id AND u.level<>'enough' AND u.ordered_at IS NULL) n FROM location l WHERE l.entity=? AND l.state='active' AND ${at.sql} ORDER BY l.kind<>'store',l.name,l.id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [] }
     const lead = c.places(...leads)
-    return { at: on.id, tz: on.tz, leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: await c.db.all("SELECT u.id,u.thing,u.level,u.at,s.name by,u.ordered_at,o.name ordered_by FROM store_supply u INDEXED BY store_supply_place JOIN staff s ON s.id=u.staff LEFT JOIN staff o ON o.id=u.ordered_by WHERE u.entity=? AND u.location=? ORDER BY CASE u.level WHEN 'out' THEN 0 WHEN 'low' THEN 1 ELSE 2 END,u.thing,u.id", c.entity, on.id) }
+    return { at: on.id, tz: on.tz, leading: lead === null || lead.includes(on.id), many: places.filter(l => lead === null || lead.includes(l.id)).length > 1, places: places.map(({ id, name, n }) => ({ id, name, n })), items: await c.db.all("SELECT u.id,u.thing,u.level,u.at,s.name by,u.ordered_at,o.name ordered_by FROM store_supply u INDEXED BY store_supply_place JOIN staff s ON s.id=u.staff LEFT JOIN staff o ON o.id=u.ordered_by WHERE u.entity=? AND u.location=? ORDER BY CASE u.level WHEN 'out' THEN 0 WHEN 'low' THEN 1 ELSE 2 END,u.thing,u.id", c.entity, on.id) }
+  } },
+  /** What every store of a lead is short of, the same thing in one row. Stores write their lists themselves, so only the case of the letters and the spaces are overlooked. */
+  needs: { roles: leads, async run(c) {
+    const at = within(c, leads, 'l.id'), rows = await c.db.all(`SELECT u.id,u.thing,u.level,u.ordered_at,l.name store FROM location l CROSS JOIN store_supply u INDEXED BY store_supply_place ON u.entity=l.entity AND u.location=l.id WHERE l.entity=? AND l.state='active' AND ${at.sql} AND u.level<>'enough' ORDER BY u.thing COLLATE NOCASE,l.name,u.id`, c.entity, at.arg), of = new Map<string, Row>()
+    for (const { thing, ...r } of rows) { const k = thing.trim().replace(/\s+/g, ' ').toLowerCase(), g = of.get(k) ?? { thing, stores: [] }; g.stores.push(r); of.set(k, g) }
+    const items = [...of.values()], left = (g: Row) => g.stores.filter((r: Row) => !r.ordered_at), rank = (g: Row) => !left(g).length ? 2 : left(g).some((r: Row) => r.level === 'out') ? 0 : 1
+    return { items: items.sort((a, b) => rank(a) - rank(b)) }
   } },
   /** When one store is open: its usual week and the days ahead that differ. */
   hours: { roles: crew, async run(c, p) {
@@ -301,12 +320,12 @@ export const storeViews: Record<string, View> = {
       // The last moment of that day on the store's clock. What differs from today needs a new card, and today what differs from a week ago.
       const ends = asked ? [7, 8, 9].map(h => Date.parse(asked) + DAY - 1 - h * 3600000).find(x => localDay(store.tz, x) === asked && localDay(store.tz, x + 1) !== asked)! : c.now, before = asked ? c.now : c.now - 7 * DAY
       const may = (channel: string) => RELEASED.replaceAll('?1', 'k0.id').replaceAll('?3', `'${channel}'`)
-      const rows = await c.db.all(`SELECT k0.id,k0.kind,k0.volume_ul,s0.id scent,s0.name,s0.slug,s0.concentration,h0.name house,${ground('s0')},(${may('web')}) web FROM sku k0 JOIN scent s0 ON s0.id=k0.scent JOIN house h0 ON h0.id=s0.house WHERE k0.entity=?2 AND k0.state='active' AND k0.kind IN ${sellable} AND ${freeUnits('?2', '?1', 'k0.id')}>0 AND (${may('pos')}) ORDER BY h0.kind,s0.name,k0.volume_ul LIMIT ${RANGE}`.replaceAll('?4', '?3').replaceAll('?5', '?4'), store.id, c.entity, c.actor.market, c.now)
-      const [prices, copy] = await Promise.all([pricesFor(c.db, c.entity, rows.map(r => r.id)), c.db.all('SELECT scent,lang,opening,heart,drydown FROM scent_copy WHERE scent IN (SELECT value FROM json_each(?)) ORDER BY scent,lang', JSON.stringify([...new Set(rows.map(r => r.scent))]))]), of = new Map<string, Row[]>(), items = new Map<string, Row>()
+      const rows = await c.db.all(`SELECT k0.id,k0.kind,k0.volume_ul,s0.id scent,s0.name,s0.slug,s0.concentration,s0.family,s0.intensity,s0.brightness,s0.warmth,h0.name house,${ground('s0')},(${may('web')}) web FROM sku k0 JOIN scent s0 ON s0.id=k0.scent JOIN house h0 ON h0.id=s0.house WHERE k0.entity=?2 AND k0.state='active' AND k0.kind IN ${sellable} AND ${freeUnits('?2', '?1', 'k0.id')}>0 AND (${may('pos')}) ORDER BY h0.kind,s0.name,k0.volume_ul LIMIT ${RANGE}`.replaceAll('?4', '?3').replaceAll('?5', '?4'), store.id, c.entity, c.actor.market, c.now)
+      const [prices, open, copy] = await Promise.all([pricesFor(c.db, c.entity, rows.map(r => r.id)), c.db.all("SELECT DISTINCT k.scent FROM tester x INDEXED BY tester_open JOIN lot l ON l.id=x.lot JOIN sku k ON k.id=l.sku WHERE x.entity=? AND x.state='open' AND x.location=? AND l.state='released'", c.entity, store.id), c.db.all('SELECT scent,lang,opening,heart,drydown FROM scent_copy WHERE scent IN (SELECT value FROM json_each(?)) ORDER BY scent,lang', JSON.stringify([...new Set(rows.map(r => r.scent))]))]), of = new Map<string, Row[]>(), items = new Map<string, Row>()
       for (const x of prices) of.set(x.sku, [...of.get(x.sku) ?? [], x])
       for (const r of rows) {
         const mine = of.get(r.id) ?? [], price = choosePrice(mine, r.id, store.id, 'pos', ends); if (!price) continue
-        const x = items.get(r.scent) ?? { id: r.scent, name: r.name, slug: r.slug, house: r.house, concentration: r.concentration, field: r.field, web: false, copy: copy.filter(y => y.scent === r.scent).map(({ scent, lang, ...y }) => y), sizes: [] }
+        const x = items.get(r.scent) ?? { id: r.scent, name: r.name, slug: r.slug, house: r.house, concentration: r.concentration, family: r.family, intensity: r.intensity, brightness: r.brightness, warmth: r.warmth, tester: open.some(y => y.scent === r.scent), field: r.field, web: false, copy: copy.filter(y => y.scent === r.scent).map(({ scent, lang, ...y }) => y), sizes: [] }
         x.sizes.push({ id: r.id, kind: r.kind, volume_ul: r.volume_ul, price: price.amount, changed: choosePrice(mine, r.id, store.id, 'pos', before)?.amount !== price.amount }); x.web ||= !!r.web && x.copy.length === 3 && !!choosePrice(mine, r.id, '*', 'web', c.now); items.set(r.scent, x)
       }
       return { stores, store: store.id, day: asked || today, today, currency: c.actor.currency, items: [...items.values()] }

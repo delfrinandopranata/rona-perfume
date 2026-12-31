@@ -223,12 +223,12 @@ define({
   },
   /** For a visitor who calls or walks in. A slot that has just begun can still be filled. */
   'booking.make': {
-    roles: ['adviser', 'manager', 'care'], input: { slot: id, name: s(80) },
+    roles: ['adviser', 'manager', 'care'], input: { slot: id, name: s(80), party: opt(int(1, 4), 1) },
     async run(c, i) {
       const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND state='open' AND starts>?", i.slot, c.entity, c.now - 3600000), b = newId('bo'); fits(c, i.slot); c.at(x.location, 'adviser', 'manager', 'care')
-      c.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", i.slot)
+      c.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked+?<=capacity)", i.slot, i.party)
       // Nobody holds a link to this booking, so its secret is drawn and forgotten. The store changes it.
-      c.add("INSERT INTO booking(id,entity,slot,token_hash,name,state,at) VALUES(?,?,?,?,?,'confirmed',?)", b, c.entity, i.slot, await sha(newId('bk') + newId('bk')), await seal(c.env, 'contact', i.name.trim()), c.now); c.object = b; return { id: b }
+      c.add("INSERT INTO booking(id,entity,slot,token_hash,name,state,at,party) VALUES(?,?,?,?,?,'confirmed',?,CAST(? AS INTEGER))", b, c.entity, i.slot, await sha(newId('bk') + newId('bk')), await seal(c.env, 'contact', i.name.trim()), c.now, i.party); c.object = b; return { id: b }
     }
   },
   /** `undo` takes back an arrival recorded by mistake. */
@@ -252,9 +252,9 @@ define({
   'booking.missed': {
     roles: ['adviser', 'manager'], input: { id, undo: opt(bool, false) },
     async run(c, i) {
-      const from = i.undo ? "state='cancelled' AND missed=1" : "state='confirmed'", b = await c.db.must('BOOKING', `SELECT b.slot,s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.${from} AND s.starts<=?`, i.id, c.entity, c.now); c.at(b.location, 'adviser', 'manager')
+      const from = i.undo ? "state='cancelled' AND missed=1" : "state='confirmed'", b = await c.db.must('BOOKING', `SELECT b.slot,b.party,s.location FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.${from} AND s.starts<=?`, i.id, c.entity, c.now); c.at(b.location, 'adviser', 'manager')
       c.guard('BOOKING', `EXISTS(SELECT 1 FROM booking WHERE id=? AND ${from})`, i.id)
-      if (i.undo) c.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", b.slot).add('UPDATE slot SET booked=booked+1 WHERE id=?', b.slot)
+      if (i.undo) c.guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked+?<=capacity)", b.slot, b.party).add('UPDATE slot SET booked=booked+CAST(? AS INTEGER) WHERE id=?', b.party, b.slot)
       c.add('UPDATE booking SET state=?,missed=? WHERE id=?', i.undo ? 'confirmed' : 'cancelled', i.undo ? 0 : 1, i.id)
     }
   },
@@ -262,10 +262,10 @@ define({
   'booking.move': {
     roles: ['adviser', 'manager', 'care'], input: { id, slot: id },
     async run(c, i) {
-      const b = await c.db.must('BOOKING', "SELECT b.slot,s.location,s.service FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager', 'care'); need(b.slot !== i.slot, 'BOOKING_SAME')
+      const b = await c.db.must('BOOKING', "SELECT b.slot,b.party,s.location,s.service FROM booking b JOIN slot s ON s.id=b.slot WHERE b.id=? AND b.entity=? AND b.state='confirmed'", i.id, c.entity); c.at(b.location, 'adviser', 'manager', 'care'); need(b.slot !== i.slot, 'BOOKING_SAME')
       const x = await c.db.must('SLOT', "SELECT location FROM slot WHERE id=? AND entity=? AND service=? AND state='open' AND starts>?", i.slot, c.entity, b.service, c.now - 3600000); c.at(x.location, 'adviser', 'manager', 'care'); fits(c, i.slot); c.detail = { was: { slot: b.slot } }
-      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND slot=? AND state='confirmed')", i.id, b.slot).guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked<capacity)", i.slot)
-      c.add('UPDATE booking SET slot=? WHERE id=?', i.slot, i.id).add('UPDATE slot SET booked=booked-1 WHERE id=?', b.slot).add('UPDATE slot SET booked=booked+1 WHERE id=?', i.slot); return { id: i.id }
+      c.guard('BOOKING', "EXISTS(SELECT 1 FROM booking WHERE id=? AND slot=? AND state='confirmed')", i.id, b.slot).guard('SLOT_FULL', "EXISTS(SELECT 1 FROM slot WHERE id=? AND state='open' AND booked+?<=capacity)", i.slot, b.party)
+      c.add('UPDATE booking SET slot=? WHERE id=?', i.slot, i.id).add('UPDATE slot SET booked=booked-CAST(? AS INTEGER) WHERE id=?', b.party, b.slot).add('UPDATE slot SET booked=booked+CAST(? AS INTEGER) WHERE id=?', b.party, i.slot); return { id: i.id }
     }
   },
   /** For a guest who calls or writes to the store. The place is free again at once. */
