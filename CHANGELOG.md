@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- People say which guides they know. A changed guide asks them again, and whoever leads sees who can do the job and who can't yet.
 - Finance and owners set a monthly budget for each running cost, such as rent, salaries or marketing, and see what is spent, what is left and what is over, for the month and the year so far.
 - A guest without a booking can take home the scents they smelled. The adviser or cashier chooses them, and the guest scans a code that opens them side by side in the shop, or takes a printed slip with notes and prices. Nothing about the guest is kept.
 - A creator agreement can hold the creator's share of the sales. The orders brought in then say what the creator earned each month, at the share that was approved by the end of that month.

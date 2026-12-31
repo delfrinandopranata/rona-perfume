@@ -122,13 +122,16 @@ export const storeViews: Record<string, View> = {
   guides: { roles: all, async run(c, p) {
     const at = within(c, all, 'g.location'), own = within(c, leads, 'id'), everyone = c.wide(...leads), ask = (p.q ?? '').trim().toLowerCase().slice(0, 80).split(/\s+/).filter(Boolean)
     const [rows, places] = await Promise.all([
-      c.db.all(`SELECT g.id,g.title,g.steps,l.name store FROM guide g INDEXED BY guide_place LEFT JOIN location l ON l.id=g.location WHERE g.entity=? AND (g.location IS NULL OR ${at.sql}) ORDER BY g.title COLLATE NOCASE,g.id`, c.entity, at.arg),
+      c.db.all(`SELECT g.id,g.title,g.steps,l.name store,CASE WHEN k.rev=g.rev THEN 'now' WHEN k.rev IS NOT NULL THEN 'old' END known FROM guide g INDEXED BY guide_place LEFT JOIN location l ON l.id=g.location LEFT JOIN guide_known k ON k.guide=g.id AND k.staff=? WHERE g.entity=? AND (g.location IS NULL OR ${at.sql}) ORDER BY g.title COLLATE NOCASE,g.id`, c.actor.staff, c.entity, at.arg),
       c.has(...leads) ? c.db.all(`SELECT id,name FROM location WHERE entity=? AND state='active' AND ${own.sql} ORDER BY name,id`, c.entity, own.arg) : []])
     return { items: rows.filter(g => ask.every(w => `${g.title}\n${g.steps}`.toLowerCase().includes(w))).map(({ steps, ...g }) => ({ ...g, n: steps.split('\n').length })), everyone, places }
   } },
   guide: { roles: all, async run(c, p) {
     const g = await c.db.must('GUIDE_GONE', 'SELECT g.id,g.location,g.title,g.steps,g.rev,g.at,s.name author,l.name store FROM guide g JOIN staff s ON s.id=g.staff LEFT JOIN location l ON l.id=g.location WHERE g.id=? AND g.entity=?', p.id ?? '', c.entity), lead = c.places(...leads)
-    if (g.location) c.at(g.location, ...all); return { ...g, mine: g.location ? lead === null || lead.includes(g.location) : c.wide(...leads) }
+    if (g.location) c.at(g.location, ...all); const mine = g.location ? lead === null || lead.includes(g.location) : c.wide(...leads), /* Whoever leads one store sees the people of that store, also for a guide that is for everybody. */ of = g.location ? mine ? [g.location] : [] : lead
+    const known = await c.db.one('SELECT rev,at FROM guide_known WHERE guide=? AND staff=?', g.id, c.actor.staff)
+    const people = of && !of.length ? [] : await c.db.all(`SELECT x.name,CASE WHEN k.rev=?3 THEN 'now' WHEN k.rev IS NOT NULL THEN 'old' ELSE 'no' END known FROM staff x LEFT JOIN guide_known k ON k.guide=?2 AND k.staff=x.id WHERE x.entity=?1 AND x.state='active' AND x.id<>?4 AND EXISTS(SELECT 1 FROM staff_grant r WHERE r.staff=x.id AND (?5 IS NULL OR r.location IN (SELECT value FROM json_each(?5)) OR r.location='*' AND r.role IN ('cashier','adviser','warehouse'))) ORDER BY x.name,x.id LIMIT 500`, c.entity, g.id, g.rev, c.actor.staff, of && JSON.stringify(of))
+    return { ...g, mine, known: known && { now: known.rev === g.rev, at: known.at }, people }
   } },
   /** The checklist of one store for today, and for those who lead it what was left on the days before. Without a place it is the first one the person works in. */
   chores: { roles: crew, async run(c, p) {
