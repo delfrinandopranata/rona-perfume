@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Everybody can ask for days off in the work plan, without a reason, and reads the answer there. A manager of their store says yes or no, sees who is off each day, and can't plan somebody on a day off.
 - Buyers, finance and owners can try a price change before anyone makes it: what each price would leave, and how much sales may fall, or have to rise, for the same money. Nothing is saved, and the list downloads as a file.
 - A customer can read all reviews of a perfume, and only those with one rating. Before, the page stopped at the newest 20.
 - The order page shows a customer where a return stands: what the store waits for and until when, what it has, and how much money went back on which day. A refund for a cancelled order shows there too.
