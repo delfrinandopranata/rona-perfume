@@ -29,6 +29,7 @@ import { priceDid } from './price-did.ts'
 import { tryPrice } from './try-price.ts'
 import { promoLeaves } from './promo-leaves.ts'
 import { budget } from './budget.ts'
+import { usualCosts } from './usual-costs.ts'
 import { monthPage } from './month-page.ts'
 import { orderPaper } from './order-paper.ts'
 import { supplierAccount } from './supplier-account.ts'
@@ -392,6 +393,7 @@ export const office: Record<string, View> = {
   /** What each month left over, from the books. */
   profit: { wide: true, roles: ['finance', 'owner'], run: profit },
   /** One month on one page, to print. */
+  costcheck: { wide: true, roles: ['finance', 'owner'], run: usualCosts },
   budget: { wide: true, roles: ['finance', 'owner'], run: budget },
   monthpage: { wide: true, roles: ['finance', 'owner'], run: (c, p) => monthPage(c, p, tradeSales) },
   /** Goods that nobody has counted for a while, in the places this person reads. A counter does not see this list, because counts stay blind. */
