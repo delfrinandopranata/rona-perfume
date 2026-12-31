@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-31
+
 ### Added
 
 - A guest who books a store visit can name up to three scents they want to smell, also straight from the page of a scent, and change them until the visit begins. The adviser sees them on the schedule, with those that have no tester in that store.
