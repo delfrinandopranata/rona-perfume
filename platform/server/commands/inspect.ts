@@ -1,7 +1,7 @@
 // Checking a store point by point: the owner writes what to look at, and whoever leads a store says what is good and what is not.
 import { bool, id, list, localDay, need, newId, obj, opt, s } from '../core.ts'
 import { define } from '../bus.ts'
-import { before, leads } from './chores.ts'
+import { before, crew, leads } from './chores.ts'
 
 /** How long a check is kept, in days. */
 export const KEPT = 365
@@ -19,6 +19,15 @@ define({
     const l = await c.location(i.location), today = localDay(l.tz, c.now), n = newId('sk'), points = await c.db.all('SELECT id,point FROM check_point INDEXED BY check_point_entity WHERE entity=? ORDER BY at,id', c.entity), of = new Map((i.marks as { id: string; fine: boolean; note?: string }[]).map(m => [m.id, m]))
     need(i.marks.length === points.length && points.every(p => of.has(p.id)), 'INSPECT_CHANGED'); const marks = points.map(p => { const m = of.get(p.id)!; need(m.fine || m.note, 'INSPECT_NOTE'); return { id: p.id, point: p.point, fine: m.fine, note: m.note ?? null } }), fine = marks.filter(m => m.fine).length
     c.add('DELETE FROM store_check WHERE entity=? AND location=? AND day<?', c.entity, l.id, before(today, KEPT)); c.object = n
+    // What was wrong the last time as well counts one time more, so that a lead sees what keeps coming back.
+    const again = new Map((await c.db.all('SELECT id,times FROM check_poor WHERE entity=? AND location=?', c.entity, l.id)).map(r => [r.id, r.times as number])); c.add('DELETE FROM check_poor WHERE entity=? AND location=?', c.entity, l.id)
+    for (const m of marks) if (!m.fine) c.add('INSERT INTO check_poor(entity,location,id,point,note,at,times) VALUES(?,?,?,?,?,?,?)', c.entity, l.id, m.id, m.point, m.note, c.now, (again.get(m.id) ?? 0) + 1)
     c.add('INSERT INTO store_check(id,entity,location,day,staff,at,fine,points,marks) VALUES(?,?,?,?,?,?,?,?,?)', n, c.entity, l.id, today, c.actor.staff, c.now, fine, marks.length, JSON.stringify(marks)); return { id: n, fine, of: marks.length }
+  } },
+  /** Whoever works in the store says that something found in the last check is in order again, or that it is not after all. The first one who says so stands. */
+  'inspect.right': { roles: crew, input: { location: id, point: id, done: bool }, place: i => i.location, async run(c, i) {
+    await c.location(i.location); c.object = i.point; c.guard('INSPECT_NEWER', 'EXISTS(SELECT 1 FROM check_poor WHERE entity=? AND location=? AND id=?)', c.entity, i.location, i.point)
+    if (i.done) c.add('UPDATE check_poor SET staff=?,righted=? WHERE entity=? AND location=? AND id=? AND righted IS NULL', c.actor.staff, c.now, c.entity, i.location, i.point)
+    else c.add('UPDATE check_poor SET staff=NULL,righted=NULL WHERE entity=? AND location=? AND id=?', c.entity, i.location, i.point)
   } }
 })

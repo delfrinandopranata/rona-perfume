@@ -24,3 +24,21 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: every point is answered, and 
     t.now = was + 366 * DAY; await save([good(glass)]); assert.deepEqual(((await see()).past as Row[]).map(k => k.points), [1, 2]); for (let n = 1; n < 40; n++) await add('Point ' + n); await refuses(add('One more'), 'INSPECT_MANY')
   } finally { t.now = was }
 })
+
+for (const m of ['ID', 'MY'] as const) test(`${m}: what a check found is put right by whoever works in the store`, async () => {
+  const w = t.w[m], was = t.now, ids: string[] = []; t.now += 400 * DAY; for (const x of Object.values(t.w[m].who) as Row[]) x.stepUp = t.now + DAY
+  const list = async (who = 'cashier', at = w.store) => (await t.view(m, who, 'chores', { at })).fix as Row[], right = (point: string, done = true, who = 'cashier', location = w.store) => t.do(m, who, 'inspect.right', { location, point, done }), points = async () => (await t.view(m, 'manager', 'inspect', { at: w.store })).points as Row[], waits = async (who = 'cashier') => ((await t.view(m, who, 'console')).work as Row[]).find(x => x.id === 'putright')
+  try {
+    for (const q of await points()) await t.do(m, 'owner', 'inspect.drop', { id: q.id }); for (const point of ['Glass', 'Testers', 'Lights']) { ids.push((await t.do(m, 'owner', 'inspect.add', { point })).id as string); t.now++ }
+    const [glass, testers, lights] = ids as [string, string, string], save = (...bad: string[]) => t.do(m, 'manager', 'inspect.save', { location: w.store, marks: ids.map(id => ({ id, fine: !bad.includes(id), ...(bad.includes(id) ? { note: 'Wrong ' + id } : {}) })) })
+    assert.equal(await waits(), undefined); await save(glass, testers); assert.deepEqual((await list()).map(f => [f.id, f.note, f.times, f.righted]), [[glass, 'Wrong ' + glass, 1, null], [testers, 'Wrong ' + testers, 1, null]]); for (const who of ['cashier', 'adviser', 'manager', 'owner']) { const j = await waits(who); assert.deepEqual([j?.n, j?.late], [2, 0], who) }
+    // The first one who says so stands, a wrong tap is taken back, and what is in order is not on the list.
+    const at = t.now; await right(glass); t.now += 1000; await right(glass, true, 'manager'); assert.deepEqual((await list()).map(f => [f.id, f.righted]), [[testers, null], [glass, at]]); assert.equal((await waits())?.n, 1); let q = (await points()).find(x => x.id === glass)!; assert.equal(q.right.at, at); assert.equal(q.last, 'Wrong ' + glass)
+    await right(glass, false); assert.equal((await waits())?.n, 2); await right(glass); await refuses(right(lights), 'INSPECT_NEWER')
+    // After a day it leaves the list of the store. Found again, it counts as the second time, also when it was put right in between.
+    t.now += DAY + 1; assert.deepEqual((await list()).map(f => f.id), [testers]); await save(glass, lights); assert.deepEqual((await list()).map(f => [f.id, f.times, f.righted]), [[glass, 2, null], [lights, 1, null]]); { const j = await waits(); assert.deepEqual([j?.n, j?.late], [2, 1]) } q = (await points()).find(x => x.id === testers)!; assert.deepEqual([q.last, q.right, q.times], [null, null, 0]); await refuses(right(testers), 'INSPECT_NEWER')
+    await save(); assert.deepEqual(await list(), []); assert.equal(await waits(), undefined); await save(glass); assert.equal((await list())[0]!.times, 1)
+    // Each store has its own list.
+    await refuses(right(glass, true, 'owner', t.w[m === 'ID' ? 'MY' : 'ID'].store), 'LOCATION'); await refuses(right(glass, true, 'finance'), 'FORBIDDEN'); if (w.second) { assert.deepEqual(await list('owner', w.second), []); await refuses(right(glass, true, 'cashier', w.second), 'LOCATION'); await refuses(right(glass, true, 'owner', w.second), 'INSPECT_NEWER') }
+  } finally { t.now = was }
+})
