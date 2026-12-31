@@ -418,7 +418,11 @@ export const storeViews: Record<string, View> = {
         c.db.all("SELECT id,line,qty FROM rma WHERE order_id=? AND state='requested' ORDER BY at", o.id)]) : [[], [], []]
       const lines = rows.map((l): Row => { const waiting = asked.filter(r => r.line === l.id).map(({ id, qty }) => ({ id, qty })); return { ...l, left: l.left - waiting.reduce((a, r) => a + r.qty, 0), waiting, lots: lots.filter(x => x.line === l.id && x.qty > 0).map(({ lot, code, qty }) => ({ lot, code, qty })) } }).filter(l => l.lots.length && (l.left > 0 || l.waiting.length))
       if (!o || !lines.length) throw new Fail('NO_RETURN', 404)
-      return { order: o.id, number: o.number, day: o.day, location: o.location, store: o.store, lines }
+      // What the customer asked for in the shop. The reason and their own words stay with the store that sold it.
+      const ask = await c.db.one("SELECT json_extract(data,'$.note') note FROM doc WHERE entity=? AND kind='care' AND json_extract(data,'$.order')=? AND json_extract(data,'$.topic')='Customer: return' AND json_extract(data,'$.note') NOT LIKE 'withdrawn. %' ORDER BY updated DESC LIMIT 1", c.entity, o.id)
+      const m = /^(.+?ml)\. (?:sealed|opened)\. \w+\. \{wants: ([^}]+)\}/.exec(ask?.note ?? ''), of = m && /^(.+), ([\d.]+) ml$/.exec(m[2]!)
+      const goods = of ? await c.db.all(`SELECT (SELECT a.value FROM alias a INDEXED BY alias_target WHERE a.entity=k.entity AND a.target=k.id AND a.kind='barcode' AND a.state='active' LIMIT 1) barcode FROM scent s JOIN sku k ON k.scent=s.id WHERE s.entity=? AND s.name=? AND k.volume_ul=? AND k.state='active' AND k.kind IN ${sellable} LIMIT 2`, c.entity, of[1], Math.round(Number(of[2]) * 1000)) : []
+      return { order: o.id, number: o.number, day: o.day, location: o.location, store: o.store, lines, ...(m ? { wish: { of: m[1], want: m[2], ...(goods.length === 1 && goods[0]!.barcode ? { scan: goods[0]!.barcode } : {}) } } : {}) }
     }
   },
   /** What to count at one place. It names the lots and leaves the quantities out, so the count stays blind. */
