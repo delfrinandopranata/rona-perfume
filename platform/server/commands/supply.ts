@@ -709,7 +709,7 @@ define({
       const l = await lotOf(c, got.picks[0].lot)
       c.guard('SAMPLE_CAP', '(SELECT count(*) FROM sample_event WHERE entity=? AND subject=? AND day=?)<?', c.entity, subject, d, cap)
       // One giveaway per consultation reference and vial, however often the form is sent.
-      c.add('INSERT INTO sample_event(id,entity,lot,ref,subject,campaign,cost,day) VALUES(?,?,?,?,?,?,?,?)', `${c.entity}:${ref}:${i.sku}`, c.entity, l.id, ref, subject, i.campaign, l.unit_cost, d)
+      c.add('INSERT INTO sample_event(id,entity,lot,ref,subject,campaign,cost,day,location) VALUES(?,?,?,?,?,?,?,?,?)', `${c.entity}:${ref}:${i.sku}`, c.entity, l.id, ref, subject, i.campaign, l.unit_cost, d, i.location)
       move(c, l.id, 1, [i.location, 'available'], [i.location, 'consumed'], 'giveaway', ref); keepPromised(c, i.sku, i.location, 'pos'); post(c, d, `sample:${ref}:${i.sku}`, 'Sample giveaway', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]])
     }
   },
