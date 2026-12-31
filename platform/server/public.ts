@@ -9,6 +9,7 @@ import { closeOrder, creditCode, placeOrder } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
 import { fillable, receives } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
+import { comes, coming } from './coming.ts'
 import { throttle } from './auth.ts'
 import { claimProblem, replyId, corrections, promises } from './kinds.ts'
 
@@ -198,7 +199,7 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
     // The sender learns that an address arrived, never what it is.
     gift_code: g.ask_address && o.state === 'open' ? await giftCode(env, o) : null, gift_address: g.ask_address ? (g.address ? 'given' : 'waiting') : null, movable: o.state === 'open' && o.fulfil === 'delivery' && !g.ask_address && !parcels.some(p => p.state !== 'cancelled'),
     number: o.number, market: o.market, seller: o.seller, store: o.store, state: o.state, pay: o.pay, fulfil: o.fulfil, total: o.total, tax: o.tax, fee: o.fee, currency: o.currency, day: o.day, expires: o.expires, promise: g.promise, ready: !!o.ready_at, pickup: o.fulfil === 'pickup' && o.ready_at && o.pay === 'paid' && o.state === 'open' ? await pickupCode(env, o.id) : null,
-    lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, asks, ...moneyBack(back, money), answered: await answeredAt(db, o.entity, o.customer), routes: o.pay === 'paid' ? [] : pays, credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))) }
+    lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, asks, ...(comes(o) ? { coming: await coming(db, o, now) } : {}), ...moneyBack(back, money), answered: await answeredAt(db, o.entity, o.customer), routes: o.pay === 'paid' ? [] : pays, credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))) }
 }
 /** Opens one delivery gift. It names the order and proves itself, so nothing extra is stored. */
 const giftCode = async (env: Env, o: Row) => `${o.market}-${o.number}-${(await mac(env, 'gift', o.id)).slice(0, 12).toUpperCase()}`
