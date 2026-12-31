@@ -19,17 +19,23 @@ function Steps({ done, close }: { done: () => void; close: () => void }) {
   const [sale, setSale] = useState<Row | null>(null), [miss, setMiss] = useState(''), [busy, setBusy] = useState(false), [took, setTook] = useState(''), [rest, setRest] = useState(false)
   const find = async (number: string) => { setBusy(true); setMiss(''); try { setSale(await staff.view('bringback', { number })) } catch (e) { setMiss(problem(e instanceof ApiError ? e : new ApiError('UNAVAILABLE'))) } setBusy(false) }
   if (!sale) return <><p className="text-sm">{t('bb.what')}</p><ScanBox raw does={t('scan.find')} busy={busy} label={t('bb.number')} onCode={find} onProblem={setMiss} />{miss && <Notice tone="bad">{miss}</Notice>}</>
-  if (took) return <><Notice tone="good" title={t('bb.done')}><Refund sale={sale} /></Notice><Next sale={sale} rma={took} /><Row2>{rest && <Button look="plain" onClick={() => { setTook(''); setSale(null); find(sale.number) }}>{t('bb.same')}</Button>}<Button look="plain" onClick={() => { setTook(''); setSale(null) }}>{t(rest ? 'bb.other' : 'bb.next')}</Button><Button look="quiet" onClick={close}>{t('close')}</Button></Row2></>
+  if (took) return <><Notice tone="good" title={t('bb.done')}><Refund sale={sale} /></Notice><Wish sale={sale} /><Next sale={sale} rma={took} /><Row2>{rest && <Button look="plain" onClick={() => { setTook(''); setSale(null); find(sale.number) }}>{t('bb.same')}</Button>}<Button look="plain" onClick={() => { setTook(''); setSale(null) }}>{t(rest ? 'bb.other' : 'bb.next')}</Button><Button look="quiet" onClick={close}>{t('close')}</Button></Row2></>
   return <Take key={sale.number} sale={sale} back={() => setSale(null)} done={(id, more) => { setTook(id); setRest(more); done() }} />
 }
 function Refund({ sale }: { sale: Row }) {
   const me = useMe()
   return near(me, sale.location, 'cashier', 'manager') ? <>{t('bb.refund.here')} <To href={'/staff/orders/' + sale.order}>{sale.number}</To></> : <>{t('bb.refund', { store: sale.store })}</>
 }
-/** What the customer usually wants next: the money or another bottle. */
+/** What the customer asked for in the shop, before they came. */
+function Wish({ sale }: { sale: Row }) {
+  const w = sale.wish; return w ? <Notice title={t('bb.wish')}>{w.of}. {w.want === 'money' || w.want === 'other' ? t('ca.want.' + w.want) : t('ca.want.this', { x: w.want })}</Notice> : null
+}
+/** What the customer usually wants next: the money or another bottle. What they asked for comes first. */
 function Next({ sale, rma }: { sale: Row; rma: string }) {
-  const me = useMe(), pays = may(me, 'refund.request', sale.location), sells = me.can.includes('pos.sale')
-  return pays || sells ? <div className="grid gap-2 sm:grid-cols-2">{pays && <Button asChild><Link href={`/staff/orders/${sale.order}?do=refund&rma=${rma}`}>{t('rf.ask')}</Link></Button>}{sells && <Button asChild look={pays ? 'plain' : 'primary'}><Link href={'/staff/till?exchange=' + rma}>{t('rt.exchange')}</Link></Button>}</div> : null
+  const me = useMe(), pays = may(me, 'refund.request', sale.location), sells = me.can.includes('pos.sale'), swap = sells && !!sale.wish && sale.wish.want !== 'money'
+  const refund = pays && <Button key="refund" asChild look={swap ? 'plain' : 'primary'}><Link href={`/staff/orders/${sale.order}?do=refund&rma=${rma}`}>{t('rf.ask')}</Link></Button>
+  const sell = sells && <Button key="sell" asChild look={pays && !swap ? 'plain' : 'primary'}><Link href={'/staff/till?exchange=' + rma + (sale.wish?.scan ? '&scan=' + encodeURIComponent(sale.wish.scan) : '')}>{t('rt.exchange')}</Link></Button>
+  return pays || sells ? <div className="grid gap-2 sm:grid-cols-2">{swap ? [sell, refund] : [refund, sell]}</div> : null
 }
 /** Opens the return and receives the goods. If the second half fails, the return that was opened is used again. */
 function Take({ sale, back, done }: { sale: Row; back: () => void; done: (rma: string, more: boolean) => void }) {
@@ -43,7 +49,7 @@ function Take({ sale, back, done }: { sale: Row; back: () => void; done: (rma: s
     if (!id) { const r = await open.run('rma.open', { order: sale.order, line: c!.line.id, qty: n, reason: reason.trim(), seal }); if (!r) return; id = r.id; setMade({ ...made, [form]: id }) }
     last.current = id!; await take.run('rma.receive', { id, lot: from, location: here, seal, ...(n < (c!.asked ? c!.n : n) ? { qty: n } : {}) })
   }
-  return <form noValidate className="grid gap-4" onSubmit={e => { e.preventDefault(); if (ready && !busy) send() }}><p className="text-sm text-soft">{t('bb.sold', { number: sale.number, day: date(sale.day), store: sale.store })}</p>
+  return <form noValidate className="grid gap-4" onSubmit={e => { e.preventDefault(); if (ready && !busy) send() }}><p className="text-sm text-soft">{t('bb.sold', { number: sale.number, day: date(sale.day), store: sale.store })}</p><Wish sale={sale} />
     <fieldset className="grid gap-2"><legend className="pb-2 text-sm font-bold">{t('bb.which')}</legend>{choices.map(x => <label key={x.id} className="flex min-h-14 cursor-pointer items-center gap-3 rounded-md border border-line bg-surface px-3 has-checked:border-wine has-checked:bg-wash"><input type="radio" name="bb" className="size-5 shrink-0 accent-wine" checked={on === x.id} onChange={() => { setOn(x.id); setQty(x.asked ? String(x.n) : '1'); setLot('') }} /><span className="grid min-w-0 flex-1"><Dyed field={x.line.field}><b>{skuName(x.line)}</b></Dyed><span className="text-sm text-soft">{t(x.asked ? 'bb.asked' : 'bb.left', { n: num(x.n) })}</span></span></label>)}</fieldset>
     {c && <>{c.n > 1 && <Field label={t('f.units')} hint={c.asked ? t('rt.part') : undefined} error={n > c.n ? t('bb.left', { n: num(c.n) }) : over ? t('bb.over', { n: num(at!.qty), lot: at!.code }) : undefined}><Input inputMode="numeric" autoComplete="off" value={qty} onChange={e => setQty(e.target.value.replace(/\D/g, '').slice(0, 3))} /></Field>}
       <Chips name="lot" label={t('f.lot')} hint={t('rt.receive.what')} value={from} onChange={setLot} of={lots.map(l => ({ value: l.lot, label: l.code }))} />
