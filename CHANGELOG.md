@@ -12,6 +12,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - Owners and managers check a store point by point. What needs work is written down and shown again at the next check.
 - Transfers and counts shows how long goods travel between stores and the warehouse, which shipments take longer than usual, and which units were missing on arrival.
 - After a store visit the adviser notes with one tap whether it ended in a purchase. Performance shows the share for each store. No receipt is linked to the guest.
+- A busy store gives guests a number and calls the next one, without writing down names. Whoever leads the store sees how long guests waited and how many left.
 
 ### Fixed
 
