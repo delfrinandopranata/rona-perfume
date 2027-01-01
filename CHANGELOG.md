@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.79.0] - 2027-01-01
+
 ### Added
 
 - Finance can move products that already have stock or sales to another tax class, one from its page or several from the tax rules. A second person agrees first, and past sales keep their tax.

@@ -7,7 +7,7 @@ const SHOWN = 300
 /** The same units as "Stock on hold" on the start page: all of these states, and goods on the shelf whose lot may not be sold or ends too soon. */
 const HELD = "s.bucket IN ('available','quarantine','damaged','recall','exception') AND s.qty>0 AND NOT (s.bucket='available' AND l.state='released' AND (l.expiry IS NULL OR l.expiry>unixepoch()*1000+2592000000))"
 export const NEXT = `CASE WHEN s.bucket='exception' THEN 'find' WHEN s.bucket='recall' OR l.state='recalled' THEN 'recall'
-  WHEN s.bucket='quarantine' AND EXISTS(SELECT 1 FROM rma r INDEXED BY rma_open CROSS JOIN movement b INDEXED BY movement_ref ON b.entity=r.entity AND b.ref=r.id AND b.reason='return' AND b.to_loc=s.location WHERE r.entity=s.entity AND r.state IN ('requested','received') AND r.state='received' AND r.lot=s.lot) THEN 'return'
+  WHEN s.bucket='quarantine' AND EXISTS(SELECT 1 FROM rma r INDEXED BY rma_lot CROSS JOIN movement b INDEXED BY movement_ref ON b.entity=r.entity AND b.ref=r.id AND b.reason='return' AND b.to_loc=s.location WHERE r.entity=s.entity AND r.state='received' AND r.lot=s.lot) THEN 'return'
   WHEN s.bucket='damaged' OR l.state='rejected' THEN 'away' WHEN l.state='quarantine' THEN 'check' WHEN l.state='held' THEN 'held' WHEN s.bucket='available' THEN 'late' ELSE 'look' END`
 
 /** `at` is the filter of the places this person works in, on s.location, with ?2 as its value. */
