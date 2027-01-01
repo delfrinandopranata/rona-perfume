@@ -1,5 +1,5 @@
 // When people really worked, beside what was planned.
-import { DAY, id, localDay, need, newId, time } from '../core.ts'
+import { DAY, id, localDay, need, newId, s, time } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { before, crew, leads } from './chores.ts'
@@ -17,7 +17,7 @@ define({
   'attend.start': { roles: crew, input: { location: id }, place: i => i.location, async run(c, i) {
     const l = await c.location(i.location), today = localDay(l.tz, c.now), n = newId('at')
     c.guard('ATTEND_ON', 'NOT EXISTS(SELECT 1 FROM attendance INDEXED BY attendance_staff WHERE staff=? AND came>? AND left_at IS NULL)', c.actor.staff, c.now - LONGEST)
-    c.add('DELETE FROM attendance WHERE entity=? AND location=? AND day<?', c.entity, l.id, before(today, KEEP))
+    for (const old of ['attendance', 'attendance_gone']) c.add(`DELETE FROM ${old} WHERE entity=? AND location=? AND day<?`, c.entity, l.id, before(today, KEEP))
     c.object = n; c.add('INSERT INTO attendance(id,entity,location,staff,day,came) VALUES(?,?,?,?,?,?)', n, c.entity, l.id, c.actor.staff, today, c.now); return { id: n }
   } },
   'attend.stop': { roles: crew, input: { id }, async run(c, i) {
@@ -35,5 +35,11 @@ define({
     const x = await c.db.must('ATTEND_GONE', 'SELECT a.location,a.staff,a.came,l.tz FROM attendance a JOIN location l ON l.id=a.location WHERE a.id=? AND a.entity=?', i.id, c.entity)
     c.at(x.location, ...leads); need(x.staff !== c.actor.staff, 'ATTEND_SELF'); need(x.came > c.now - BACK * DAY, 'ATTEND_OLD'); span(c, i.came, i.left); free(c, x.staff, i.came, i.left, i.id)
     c.add('UPDATE attendance SET first_came=CASE WHEN fixed_by IS NULL THEN came ELSE first_came END,first_left=CASE WHEN fixed_by IS NULL THEN left_at ELSE first_left END,day=?,came=?,left_at=?,fixed_by=?,fixed_at=? WHERE id=?', localDay(x.tz, i.came), i.came, i.left, c.actor.staff, c.now, i.id)
+  } },
+  /** For hours that nobody worked, such as a start by accident. They count nowhere any more, and the person sees what was there, who took it off and why. */
+  'attend.drop': { roles: leads, input: { id, reason: s(300) }, async run(c, i) {
+    const x = await c.db.must('ATTEND_GONE', 'SELECT location,staff,came FROM attendance WHERE id=? AND entity=?', i.id, c.entity); c.at(x.location, ...leads); need(x.staff !== c.actor.staff, 'ATTEND_SELF'); need(x.came > c.now - BACK * DAY, 'ATTEND_OLD')
+    c.object = i.id; c.guard('ATTEND_GONE', 'EXISTS(SELECT 1 FROM attendance WHERE id=?)', i.id)
+    c.add('INSERT INTO attendance_gone(id,entity,location,staff,day,came,left_at,reason,gone_by,gone_at) SELECT id,entity,location,staff,day,came,left_at,?2,?3,?4 FROM attendance WHERE id=?1', i.id, i.reason, c.actor.staff, c.now).add('DELETE FROM attendance WHERE id=?', i.id)
   } }
 })
