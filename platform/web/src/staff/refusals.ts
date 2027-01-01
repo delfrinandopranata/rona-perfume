@@ -72,6 +72,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   CHORE_SAME: ['Semua tugas toko itu sudah ada di daftar ini.', 'Semua tugas kedai itu sudah ada dalam senarai ini.', 'Everything on the list of that store is on this list already.'],
   CHORE_DAY: ['Tugas ini tidak untuk hari ini.', 'Tugas ini bukan untuk hari ini.', 'This task is not for today.'],
   CHORE_MANY: ['Daftar ini sudah berisi 30 tugas. Hapus satu dulu.', 'Senarai ini sudah ada 30 tugas. Buang satu dahulu.', 'This list has 30 tasks already. Remove one first.'],
+  ORDER_NOTES: ['Pesanan ini sudah punya 20 catatan. Hapus yang tidak diperlukan lagi.', 'Pesanan ini sudah ada 20 nota. Buang yang tidak diperlukan lagi.', 'This order already has 20 notes. Remove what nobody needs any more.'],
   NOTE_GONE: ['Catatan ini sudah dihapus.', 'Nota ini sudah dibuang.', 'This note has been removed already.'],
   NOTE_DAY: ['Pilih hari ini atau hari lain dalam 60 hari ke depan.', 'Pilih hari ini atau hari lain dalam 60 hari akan datang.', 'Choose today or a day within the next 60 days.'],
   NOTE_MANY: ['Sudah ada 10 catatan di sini. Hapus satu dulu.', 'Sudah ada 10 nota di sini. Buang satu dahulu.', 'There are 10 notes here already. Remove one first.'],

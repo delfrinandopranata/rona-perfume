@@ -321,6 +321,15 @@ define({
   'order.expect': expect,
   // The address itself is added to the answer after this is recorded, so it never reaches the log.
   'order.address': { roles: ['warehouse', 'manager'], input: { order: id, reason: opt(s(), 'Packing') }, async run(c, i) { const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && o.fulfil === 'delivery', 'ORDER_STATE'); c.object = o.id; return { id: o.id } } },
+  // For the next shift and for whoever packs. It can name a person, so the trail only says that a note was written.
+  'order.note': {
+    roles: ['cashier', 'adviser', 'warehouse', 'manager', 'care', 'finance', 'owner'], input: { order: id, words: s(300) }, quiet: ['words'], place: async (i, c) => (await order(c, i.order)).location,
+    async run(c, i) { const n = newId('on'); c.object = i.order; c.guard('ORDER_NOTES', '(SELECT count(*) FROM order_note WHERE order_id=?)<20', i.order).add('INSERT INTO order_note(id,entity,order_id,text,staff,at) VALUES(?,?,?,?,?,?)', n, c.entity, i.order, i.words.trim(), c.actor.staff, c.now); return { id: n } }
+  },
+  'order.unnote': {
+    roles: ['cashier', 'adviser', 'warehouse', 'manager', 'care', 'finance', 'owner'], input: { id },
+    async run(c, i) { const n = await c.db.must('NOTE_GONE', 'SELECT n.staff,n.order_id,o.location FROM order_note n JOIN orders o ON o.id=n.order_id WHERE n.id=? AND n.entity=?', i.id, c.entity); need(n.staff === c.actor.staff || c.near(n.location, 'manager', 'owner'), 'FORBIDDEN', 403); c.object = n.order_id; c.add('DELETE FROM order_note WHERE id=?', i.id) }
+  },
   // The customer moved or made a typing mistake. The way of delivery and its fee stay as they were paid.
   'order.readdress': {
     roles: ['care', 'manager'], input: { order: id, address: s(400, 12), name: opt(s(80)), reason: s() },
