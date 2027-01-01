@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.80.0] - 2027-01-01
+
 ### Added
 
 - A buyer or the owner can discontinue a product and bring it back. It leaves the shop, the till and the choices of staff once nothing is open for it, and the screen names what still is. Sales, files and prices stay.
