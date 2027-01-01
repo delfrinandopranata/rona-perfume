@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.89.0] - 2027-01-01
+
 ### Added
 
 - Finance can open a bank line again that was matched or booked wrongly. Its entry is reversed, and the payment or bill behind it waits again.
