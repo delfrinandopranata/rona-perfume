@@ -203,17 +203,17 @@ export const office: Record<string, View> = {
       return { from, to, orders: all.n, several: all.several, items: two.map(r => { const [a, b] = [one(r.a), one(r.b)].sort((x, y) => x.orders - y.orders); return { a, b, n: r.n } }) }
     }
   },
-  /** Units sold in the chosen days that customers brought back, by product. A parcel that got lost was never with the customer, so it is not counted. */
+  /** Units sold in the chosen days that customers brought back, by product. A parcel that got lost or came back undelivered was never with the customer, so it is not counted. */
   broughtback: {
     roles: reports, async run(c, p) {
       const { from, to } = span(c, p), w = within(c, reports, 'o.location')
-      const rows = await c.db.all(`WITH r AS MATERIALIZED (SELECT r.line,sum(r.qty) back,sum(CASE WHEN r.seal='opened' THEN r.qty ELSE 0 END) opened FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id CROSS JOIN rma r ON r.line=l.id WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.returned>0 AND r.state IN ('received','closed') AND COALESCE(r.disposition,'')<>'lost' GROUP BY r.line)
+      const rows = await c.db.all(`WITH r AS MATERIALIZED (SELECT r.line,sum(r.qty) back,sum(CASE WHEN r.seal='opened' THEN r.qty ELSE 0 END) opened FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id CROSS JOIN rma r ON r.line=l.id WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.returned>0 AND r.state IN ('received','closed') AND COALESCE(r.disposition,'')<>'lost' AND r.parcel IS NULL GROUP BY r.line)
         SELECT l.sku id,sum(l.fulfilled) units,COALESCE(sum(r.back),0) back,COALESCE(sum(r.opened),0) opened FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id LEFT JOIN r ON r.line=l.id WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.fulfilled>0 AND ${w.sql.replace('?', '?4')} GROUP BY 1`, c.entity, from, to, ...w.args)
       const most = rows.filter(r => r.back).sort((a, b) => b.back - a.back || a.units - b.units).slice(0, 10), sum = (k: string) => rows.reduce((a, r) => a + r[k], 0)
       const names = new Map((await c.db.all(`SELECT k.id,k.kind,k.volume_ul,s.name,${field} field FROM sku k JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.id IN (SELECT value FROM json_each(?))`, JSON.stringify(most.map(r => r.id)))).map(k => [k.id, k]))
       // Why they came back, and how many were exchanged. Read only when something did.
       const told = sum('back') ? await c.db.all(`SELECT l.sku,r.reason,sum(r.qty) n,sum(CASE WHEN EXISTS(SELECT 1 FROM orders x INDEXED BY orders_exchange WHERE x.exchange_of=r.id AND x.entity=r.entity AND x.state<>'cancelled') THEN r.qty ELSE 0 END) swapped FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id CROSS JOIN rma r ON r.line=l.id
-        WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.returned>0 AND r.state IN ('received','closed') AND COALESCE(r.disposition,'')<>'lost' AND ${w.sql.replace('?', '?4')} GROUP BY 1,2`, c.entity, from, to, ...w.args) : []
+        WHERE o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.returned>0 AND r.state IN ('received','closed') AND COALESCE(r.disposition,'')<>'lost' AND r.parcel IS NULL AND ${w.sql.replace('?', '?4')} GROUP BY 1,2`, c.entity, from, to, ...w.args) : []
       const count = (rows: Row[]) => { const m = new Map<string, number>(); for (const r of rows) { const k = whyBack(r.reason); m.set(k, (m.get(k) ?? 0) + r.n) } return [...m].map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n || +(a.id === 'else') - +(b.id === 'else') || (a.id < b.id ? -1 : 1)) }
       return { from, to, units: sum('units'), back: sum('back'), swapped: told.reduce((a, r) => a + r.swapped, 0), why: count(told), items: most.map(r => ({ ...names.get(r.id), ...r, why: count(told.filter(x => x.sku === r.id)) })) }
     }

@@ -5,7 +5,7 @@ import type { Db, Row } from './core.ts'
 /** What an order holds about a person. The words must match the index `orders_private`, or every order is read. */
 const held = "COALESCE(json_extract(gift,'$.address'),json_extract(gift,'$.name'),json_extract(gift,'$.to'),NULLIF(json_extract(gift,'$.recipient'),''),NULLIF(json_extract(gift,'$.message'),'')) IS NOT NULL"
 /** Somebody may still need the address or the person: the goods are on their way, or on their way back. */
-const busy = (o: string) => `(${o}.state IN ('open','held') OR EXISTS(SELECT 1 FROM rma r WHERE r.order_id=${o}.id AND r.state NOT IN ('closed','refused')) OR EXISTS(SELECT 1 FROM parcel p WHERE p.order_id=${o}.id AND p.state NOT IN ('delivered','cancelled') AND json_extract(p.evidence,'$.lost') IS NULL))`
+const busy = (o: string) => `(${o}.state IN ('open','held') OR EXISTS(SELECT 1 FROM rma r WHERE r.order_id=${o}.id AND r.state NOT IN ('closed','refused')) OR EXISTS(SELECT 1 FROM parcel p WHERE p.order_id=${o}.id AND p.state NOT IN ('delivered','cancelled') AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL))`
 const STEP = 40
 /** Takes the words out of a request or a personal label. What it was about stays when the shop wrote it. */
 export const wordless = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' OR json_extract(data,'$.topic')='Erasure request' THEN json_remove(json_set(data,'$.note','-'),'$.answer','$.talk') ELSE json_remove(json_set(data,'$.note','-','$.topic','-'),'$.answer','$.talk') END"
