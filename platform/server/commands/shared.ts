@@ -15,8 +15,9 @@ export async function openIssue(c: Ctx, topic: string, ref: string) {
 export const banked = "(COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0)-COALESCE((SELECT sum(amount) FROM bank_offset WHERE target=s.id),0))"
 /** The entries of one bank line: the first, and those that follow after it was opened again (`bank:<id>:2` and on). `id` is an SQL expression. Their sum is what the line stands for now. */
 export const bankRefs = (id: string, j = 'j') => `${j}.ref>='bank:'||${id} AND ${j}.ref<'bank:'||${id}||';'`
-/** An entry is there once for good, so each later one of the same bank line gets a number. */
-export async function bankRef(c: Ctx, id: string) { const n = (await c.db.one(`SELECT count(*) n FROM journal_ref j WHERE j.entity=?1 AND ${bankRefs('?2')}`, c.entity, id))!.n as number; return n ? `bank:${id}:${n + 1}` : 'bank:' + id }
+/** An entry is there once for good, so each later one of the same name gets a number. */
+export async function nextRef(c: Ctx, name: string) { const n = (await c.db.one("SELECT count(*) n FROM journal_ref WHERE entity=?1 AND ref>=?2 AND ref<?2||';'", c.entity, name))!.n as number; return n ? `${name}:${n + 1}` : name }
+export const bankRef = (c: Ctx, id: string) => nextRef(c, 'bank:' + id)
 /** The entry that stands for the answer to difference `v` now: made since payout paper `s` was booked, and not taken back. */
 const moved = "journal e WHERE e.entity=?1 AND e.ref>='explain:'||v.id AND e.ref<'explain:'||v.id||';' AND e.reverses IS NULL AND e.at>=COALESCE((SELECT p.at FROM journal p WHERE p.entity=?1 AND p.ref='statement:'||s.id),0) AND NOT EXISTS(SELECT 1 FROM journal r WHERE r.entity=?1 AND r.ref>='explain:'||v.id AND r.ref<'explain:'||v.id||';' AND r.reverses=e.id)"
 /** Differences of one current payout paper that somebody has explained, its stated total first. Params: entity, paper, one difference or null */
