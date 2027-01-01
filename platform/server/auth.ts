@@ -4,6 +4,7 @@ import { Db, Fail, id, int, list, mac, need, newId, oneOf, opt, s, seal, secret,
 import type { Env, Row } from './core.ts'
 import { define, loadActor, roles } from './bus.ts'
 import type { Actor, Ctx } from './bus.ts'
+import { leave } from './commands/roster.ts'
 
 const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 export function base32(bytes: Uint8Array) { let bits = 0, v = 0, out = ''; for (const b of bytes) { v = (v << 8) | b; bits += 8; while (bits >= 5) { out += alphabet[(v >>> (bits - 5)) & 31]; bits -= 5 } v &= 255 } if (bits) out += alphabet[(v << (5 - bits)) & 31]; return out }
@@ -142,7 +143,7 @@ define({
     async run(c, i) {
       const t = await c.db.must('STAFF', 'SELECT * FROM staff WHERE id=? AND entity=?', i.id, c.entity)
       need(t.person !== c.actor.person, 'SELF', 403); const owns = await c.db.one("SELECT 1 FROM staff_grant WHERE staff=? AND role='owner'", i.id); need(c.has('owner') || !owns, 'FORBIDDEN', 403)
-      c.add("UPDATE staff SET state='suspended',key_hash=NULL WHERE id=?", i.id).add('UPDATE session SET revoked=1 WHERE staff=?', i.id).add('UPDATE invite SET used=1 WHERE staff=?', i.id)
+      c.add("UPDATE staff SET state='suspended',key_hash=NULL WHERE id=?", i.id).add('UPDATE session SET revoked=1 WHERE staff=?', i.id).add('UPDATE invite SET used=1 WHERE staff=?', i.id); leave(c, i.id)
       if (owns) anOwner(c)
       return { id: i.id }
     }
@@ -155,7 +156,7 @@ define({
       const had = new Set((await c.db.all('SELECT role,location FROM staff_grant WHERE staff=?', i.id)).map(g => g.role + '@' + g.location)); for (const g of i.grants) if (g.location !== '*' && !had.has(g.role + '@' + g.location)) await c.location(g.location)
       c.add('DELETE FROM staff_grant WHERE staff=?', i.id)
       for (const g of i.grants) c.add('INSERT INTO staff_grant(staff,role,location) VALUES(?,?,?)', i.id, g.role, g.location)
-      anOwner(c); return { id: i.id }
+      leave(c, i.id); anOwner(c); return { id: i.id }
     }
   },
   'entity.state': {

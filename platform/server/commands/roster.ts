@@ -12,6 +12,13 @@ export const monday = (d: string) => before(d, (new Date(Date.parse(d)).getUTCDa
 const roles = crew.map(r => `'${r}'`).join(',')
 /** Whether this account (staff) works in this store (location), or will once the person has signed in. */
 export const works = (staff: string, location: string) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state IN ('active','invited') AND g.role IN (${roles}) AND g.location IN ('*',${location}))`
+/** Whether this account (staff) still works in any store. */
+export const employed = (staff: string) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state IN ('active','invited') AND g.role IN (${roles}))`
+/** Goes after a change of somebody's access. Hours they can no longer work go on offer to their colleagues, hours they were to take over are free for somebody else, and a request for days off that nobody needs to answer any more goes away. */
+export const leave = (c: Ctx, staff: string) => { const today = dayIn(c.actor.market, c.now); return c
+  .add(`UPDATE roster SET offered_at=? WHERE staff=? AND day>=? AND offered_at IS NULL AND NOT ${works('roster.staff', 'roster.location')}`, c.now, staff, today)
+  .add(`UPDATE roster SET taker=NULL,taken_at=NULL WHERE entity=? AND day>=? AND taker IS NOT NULL AND taker=? AND NOT ${works('roster.taker', 'roster.location')}`, c.entity, today, staff)
+  .add(`DELETE FROM day_off WHERE staff=? AND state='pending' AND NOT ${employed('day_off.staff')}`, staff) }
 /** Whether this person (staff) has this day off. */
 export const away = (staff: string, day: string) => `EXISTS(SELECT 1 FROM day_off f INDEXED BY day_off_staff WHERE f.staff=${staff} AND f.last>=${day} AND f.first<=${day} AND f.state='approved')`
 /** The first of these stores (a list as JSON, or nothing for all) in which this person (staff) works. */
