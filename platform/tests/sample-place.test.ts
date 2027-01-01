@@ -26,3 +26,11 @@ test('[R091] samples from before get their store from the stock move, and stay w
   await t.db.batch([t.db.q("UPDATE sample_event SET location=NULL"), t.db.q("UPDATE sample_event SET lot='lot_other' WHERE ref='v-gone'")])
   await t.db.batch(statements(readFileSync(migrations + '0088_sample_place.sql', 'utf8')).filter(s => /UPDATE/.test(s)).map(s => t.db.q(s))); assert.equal(await place('v-old'), w.store); assert.equal(await place('v-gone'), null)
 })
+test('[R091] the form knows what each store can still give away, without recalled vials and those kept for a marketplace', async () => {
+  const w = t.w.MY, sku = w.sku.V03!, left = async () => ((await t.view('MY', 'adviser', 'discovery')).vials as Row[]).find(v => v.id === sku)!.left[w.store] as number, give = (ref: string) => t.do('MY', 'adviser', 'sample.give', { location: w.store, sku, ref, subject: ref }), was = await left(); assert.ok(was > 2, 'vials to give: ' + was)
+  await give('v-left'); assert.equal(await left(), was - 1)
+  await t.db.batch([t.db.q("INSERT INTO allocation(entity,sku,location,slice,target,confirmed,updated) VALUES(?,?,?,'kept',?,0,?)", w.entity, sku, w.store, was - 2, t.now)]); assert.equal(await left(), 1)
+  await give('v-last'); assert.equal(await left(), 0); await assert.rejects(give('v-none'), (e: Row) => e.code === 'ALLOCATED'); await t.db.batch([t.db.q("DELETE FROM allocation WHERE slice='kept'")]); assert.equal(await left(), was - 2)
+  for (const l of await t.db.all("SELECT id FROM lot WHERE sku=? AND state='released'", sku)) await t.do('MY', 'safety', 'recall.open', { lot: l.id, reason: 'Wrong oil' })
+  assert.equal(await left(), 0); await assert.rejects(give('v-recalled'), (e: Row) => e.code === 'SHORT')
+})
