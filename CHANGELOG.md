@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.84.0] - 2027-01-01
+
 ### Added
 
 - Everybody who works on an order can leave a short note on it for the team. It stands on top of the order and in the forms for picking and packing, and Prepare orders marks such an order. The customer does not see it, and it goes with the personal data of the order.
