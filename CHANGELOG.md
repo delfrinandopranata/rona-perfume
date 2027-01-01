@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.68.0] - 2027-01-01
+
 ### Added
 
 - Prepare orders lists paid orders that nobody collects: ready for more than three days, or the customer did not come on the day they named. The start page counts them. Staff write down the day the customer names, and the customer sees it on their order page.
