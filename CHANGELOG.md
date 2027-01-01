@@ -4,12 +4,15 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.88.0] - 2027-01-01
-
 ### Added
 
 - Staff can undo a sample that they recorded by mistake, on the same day. The vial goes back into stock and no longer counts for the visitor.
 - A manager can change a team note: its words, its last day and whether people confirm it. New words are read again by everybody, and a new last day alone is not.
+
+## [0.88.0] - 2027-01-01
+
+### Added
+
 - A manager can change a task on the daily checklist: its wording, opening or closing, and its days. Its place, its guide and today's tick stay, and earlier days keep the old task.
 
 ## [0.87.0] - 2027-01-01
