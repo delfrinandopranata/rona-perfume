@@ -4,18 +4,21 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.79.0] - 2027-01-01
-
 ### Added
 
 - Finance can move products that already have stock or sales to another tax class, one from its page or several from the tax rules. A second person agrees first, and past sales keep their tax.
 - Whoever decides on a request about several products reads which products they are.
-- Damaged, rejected and missing units, units in quarantine that nobody inspected, and goods in their last 30 days on the shelf are on the start page of the warehouse and the store manager until somebody decides. Goods past their last day count as late.
-- Trade accounts, consignment terms, refill approvals, the approval of digital gift value and marketplace papers are on the start page of whoever writes them from 30 days before they end. Lists of records and of trade accounts start with the one that ends first.
 
 ### Fixed
 
 - A product list keeps the tax class of each row. Before, every product from a list went into the class cosmetic. The screen names the classes before anything is made, and says which ones no tax rule covers.
+
+## [0.79.0] - 2027-01-01
+
+### Added
+
+- Damaged, rejected and missing units, units in quarantine that nobody inspected, and goods in their last 30 days on the shelf are on the start page of the warehouse and the store manager until somebody decides. Goods past their last day count as late.
+- Trade accounts, consignment terms, refill approvals, the approval of digital gift value and marketplace papers are on the start page of whoever writes them from 30 days before they end. Lists of records and of trade accounts start with the one that ends first.
 
 ## [0.78.0] - 2027-01-01
 
