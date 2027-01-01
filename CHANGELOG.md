@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.77.0] - 2027-01-01
+
 ### Added
 
 - A trade quote that a buyer accepted is on the start page of the warehouse and the manager until every unit has a parcel. While its deposit is not paid, finance sees it instead. The list of quotes marks both and shows them first.
