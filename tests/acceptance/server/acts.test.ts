@@ -38,6 +38,7 @@ check('R006.3', 'orders, payments, returns and parcels of another store cannot b
   const hp = await one("SELECT h.id,h.lot,l.code FROM hold h JOIN lot l ON l.id=h.lot WHERE h.order_id=?", d.id), bar = await one("SELECT value FROM alias WHERE target=? AND kind='barcode'", sku.S02), rf = await one("SELECT id FROM order_line WHERE order_id=?", c.id)
   const shot = async (o: string) => (await r.do(m, 'cashier', 'tender.record', { order: o, kind: 'transfer', amount: 1000, evidence: 'screenshot' })).id as string, u = await fresh(), us = await shot(u.id)
   for (const x of [b, f]) await r.do(m, 'manager', 'order.cancel', { id: x.id, reason: 'Not wanted' })
+  const loose = (await one('SELECT id FROM tender WHERE order_id=?', (await fresh('paid')).id)).id as string
   const pend = (await r.dual(m, 'cashier', 'finance', 'refund.request', { order: f.id, tender: (await one('SELECT id FROM tender WHERE order_id=?', f.id)).id, amount: f.total, reason: 'Cancelled gift' })) as Row, ask = await r.do(m, 'cashier', 'refund.request', { order: b.id, tender: t.id, amount: t.amount, reason: 'Cancelled gift' })
   const parcel = async () => ({ id: (await one('SELECT id FROM parcel WHERE order_id=?', y.o.id)).id, to: 'labelled', tracking: 'TRK-9', evidence: 'Label seen' })
   const seen = await attempt(r, [
@@ -45,6 +46,7 @@ check('R006.3', 'orders, payments, returns and parcels of another store cannot b
     { op: 'tender.record', input: { order: a.id, kind: 'transfer', amount: 1000, reference: 'ACTS-1', evidence: 'provider_confirmed' } },
     { op: 'tender.match', input: { id: us, order: u.id, reference: 'ACTS-2', reason: 'Seen at the bank' } },
     { op: 'refund.request', input: { order: b.id, tender: t.id, amount: t.amount, reason: 'Cancelled gift' } },
+    { op: 'tender.release', input: { id: loose, reason: 'For another order' } },
     { op: 'refund.confirm', input: { id: pend.id, outcome: 'confirmed', reference: 'ACTS-3' } },
     { op: 'pick.confirm', input: { order: d.id, items: [{ hold: hp.id, lot_code: hp.code, barcode: bar.value, seal_ok: true, leak_ok: true }] } },
     { op: 'order.cancel_units', input: { id: c.id, line: rf.id, qty: 1, reason: 'Fewer wanted' } },

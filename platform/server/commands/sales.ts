@@ -10,7 +10,7 @@ import { priceQuote, promoCounts } from '../policy.ts'
 import { JOIN_LIFE, RETURN_LIFE, bump, cancelUnits, closeOrder, earn, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { handled, leftOpen, unlabelled } from '../today.ts'
-import { openDay, openIssue, variance } from './shared.ts'
+import { nextRef, openDay, openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
 export const kindsOfTender = oneOf('cash', 'transfer', 'qris', 'duitnow')
@@ -197,7 +197,21 @@ define({
       c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note<>'returned')", t.id)
       if (t.order_id !== o.id) await unblock(c, t.order_id, t.id)
       c.add("UPDATE tender SET state='confirmed',order_id=?,reference=COALESCE(reference,?),note='matched' WHERE id=?", o.id, i.reference ?? null, t.id)
-      post(c, await c.day(o.location), 'match:' + t.id, 'Payment matched', [[t.note === 'unverified' ? account(t.kind) : 'unallocated', t.amount], ['deposits', -t.amount]])
+      post(c, await c.day(o.location), await nextRef(c, 'match:' + t.id), 'Payment matched', [[t.note === 'unverified' ? account(t.kind) : 'unallocated', t.amount], ['deposits', -t.amount]])
+    }
+  },
+  /** A payment that was put on the wrong order waits for its own one again. The wrong order asks for its money once more, and keeps its goods for at least a day. Once goods, units or money have moved, a refund is the way. */
+  'tender.release': {
+    roles: ['finance'], place: async (i, c) => orderAt(c, (await c.db.one('SELECT order_id FROM tender WHERE id=? AND entity=?', i.id, c.entity))?.order_id ?? ''), step: true, input: { id, reason: s() },
+    async run(c, i) {
+      const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='confirmed' AND order_id IS NOT NULL", i.id, c.entity), o = await order(c, t.order_id)
+      const moved = "(EXISTS(SELECT 1 FROM order_line WHERE order_id=?1 AND (fulfilled>0 OR cancelled>0 AND ?3)) OR EXISTS(SELECT 1 FROM refund WHERE tender=?2 AND state<>'failed'))", live = ['open', 'held'].includes(o.state)
+      need(!['cash', 'gift_value'].includes(t.kind) && !(await c.db.one(`SELECT ${moved} x`, o.id, t.id, live ? 1 : 0))!.x, 'TENDER_KEPT')
+      const x = (await c.db.one("SELECT COALESCE(sum(CASE WHEN state='confirmed' THEN amount END),0) paid,COALESCE(sum(state='review' AND note<>'returned'),0) open FROM tender WHERE order_id=? AND id<>?", o.id, t.id))!
+      noParcel(c, 'h.order_id=?', o.id); c.guard('TENDER_KEPT', 'NOT ' + moved, o.id, t.id, live ? 1 : 0); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='confirmed' AND order_id=?)", t.id, o.id)
+      bump(c, o, { pay: x.open ? 'review' : x.paid >= o.total ? 'paid' : x.paid ? 'part' : 'unpaid', ...(live && o.expires ? { expires: Math.max(o.expires, c.now + DAY) } : {}) }); c.object = t.id
+      c.add("UPDATE tender SET state='review',note='released',order_id=NULL WHERE id=?", t.id); owing(c, o.id)
+      post(c, await c.day(o.location), await nextRef(c, 'release:' + t.id), 'Payment taken off an order', [['deposits', t.amount], ['unallocated', -t.amount]])
     }
   },
   'tender.dismiss': { roles: ['finance'], wide: true, input: { id, reason: s() }, async run(c, i) { const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note='unverified'", i.id, c.entity); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note='unverified')", t.id); c.add('DELETE FROM tender WHERE id=?', t.id) } },
