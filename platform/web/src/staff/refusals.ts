@@ -77,6 +77,8 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   RETURN_DAY: ['Pilih tanggal setelah batas sekarang, paling lambat 90 hari setelah retur diminta.', 'Pilih tarikh selepas tempoh sekarang, selewat-lewatnya 90 hari selepas pemulangan diminta.', 'Choose a day after the present one, at most 90 days after the return was asked for.'],
   CHORE_SAME_TASK: ['Belum ada yang diubah.', 'Belum ada yang diubah.', 'Nothing is changed yet.'],
   NO_MEMBER: ['Pesanan ini tidak punya keanggotaan. Keanggotaan dimulai dari pesanan di situs yang memakai kontak.', 'Pesanan ini tiada keahlian. Keahlian bermula dengan pesanan di laman yang ada maklumat hubungan.', 'This order has no membership. A membership starts with an order on the site that has contact details.'],
+  NOTE_SAME: ['Belum ada yang diubah.', 'Belum ada yang diubah.', 'Nothing is changed yet.'],
+  NOTE_NEW: ['Catatan ini baru saja diubah. Muat ulang halaman dan baca lagi.', 'Nota ini baru sahaja diubah. Muat semula halaman dan baca lagi.', 'This note has just been changed. Reload the page and read it again.'],
   NOTE_GONE: ['Catatan ini sudah dihapus.', 'Nota ini sudah dibuang.', 'This note has been removed already.'],
   NOTE_DAY: ['Pilih hari ini atau hari lain dalam 60 hari ke depan.', 'Pilih hari ini atau hari lain dalam 60 hari akan datang.', 'Choose today or a day within the next 60 days.'],
   NOTE_MANY: ['Sudah ada 10 catatan di sini. Hapus satu dulu.', 'Sudah ada 10 nota di sini. Buang satu dahulu.', 'There are 10 notes here already. Remove one first.'],

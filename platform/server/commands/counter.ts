@@ -1,5 +1,5 @@
 // What a store notes about its own trade: products asked for and not there, and what it wants to sell in a month.
-import { DAY, bool, day, id, int, need, newId, opt, s } from '../core.ts'
+import { DAY, bool, day, id, int, need, newId, opt, s, time } from '../core.ts'
 import { define, roles } from '../bus.ts'
 import { freeUnits } from '../policy.ts'
 import { marketDay } from './finance.ts'
@@ -31,13 +31,21 @@ define({
     c.add('DELETE FROM note_seen WHERE note IN (SELECT id FROM team_note INDEXED BY team_note_until WHERE entity=? AND until<?)', c.entity, last(-30)).add('DELETE FROM team_note WHERE entity=? AND until<?', c.entity, last(-30)); c.guard('NOTE_MANY', '(SELECT count(*) FROM team_note WHERE entity=?1 AND until>=?2 AND location IS ?3)<10', c.entity, today, i.location ?? null)
     c.object = n; c.add('INSERT INTO team_note(id,entity,location,text,until,staff,at,confirm) VALUES(?,?,?,?,?,?,?,?)', n, c.entity, i.location ?? null, i.note.trim(), i.expires, c.actor.staff, c.now, i.confirm ? 1 : 0); return { id: n }
   } },
+  /** Other words are a new note to its readers: whoever confirmed the old ones is asked again, and the person who changed them is the writer. Another last day asks nobody again. */
+  'note.edit': { roles: ['owner', 'manager'], input: { id, note: s(300), expires: day, confirm: opt(bool) }, async run(c, i) {
+    const today = marketDay(c), n = await c.db.must('NOTE_GONE', 'SELECT * FROM team_note WHERE id=? AND entity=? AND until>=?', i.id, c.entity, today), text = i.note.trim(), confirm = i.confirm ? 1 : 0, fresh = text !== n.text
+    if (n.location) c.at(n.location, 'owner', 'manager'); else need(c.wide('owner', 'manager'), 'LOCATION', 403)
+    need(i.expires >= today && i.expires <= new Date(Date.parse(today) + 60 * DAY).toISOString().slice(0, 10), 'NOTE_DAY', 400, { field: 'expires' }); need(fresh || i.expires !== n.until || confirm !== n.confirm, 'NOTE_SAME')
+    c.guard('STALE', 'EXISTS(SELECT 1 FROM team_note WHERE id=? AND text=? AND at=?)', i.id, n.text, n.at); if (fresh) c.add('DELETE FROM note_seen WHERE note=?', i.id)
+    c.add('UPDATE team_note SET text=?,until=?,confirm=?,staff=?,at=? WHERE id=?', text, i.expires, confirm, fresh ? c.actor.staff : n.staff, fresh ? c.now : n.at, i.id)
+  } },
   'note.drop': { roles: ['owner', 'manager'], input: { id }, async run(c, i) {
     const n = await c.db.must('NOTE_GONE', 'SELECT location FROM team_note WHERE id=? AND entity=?', i.id, c.entity); if (n.location) c.at(n.location, 'owner', 'manager'); else need(c.wide('owner', 'manager'), 'LOCATION', 403)
     c.add('DELETE FROM note_seen WHERE note=?', i.id).add('DELETE FROM team_note WHERE id=? AND entity=?', i.id, c.entity)
   } },
-  /** Somebody confirms that they have read a note. A second time changes nothing, so the first moment stays. */
-  'note.seen': { roles, input: { id }, async run(c, i) {
-    const n = await c.db.must('NOTE_GONE', 'SELECT location FROM team_note WHERE id=? AND entity=? AND until>=? AND confirm=1', i.id, c.entity, marketDay(c)); if (n.location) c.at(n.location, ...roles)
-    c.guard('NOTE_GONE', 'EXISTS(SELECT 1 FROM team_note WHERE id=?)', i.id).add('INSERT OR IGNORE INTO note_seen(note,staff,at) VALUES(?,?,?)', i.id, c.actor.staff, c.now)
+  /** Somebody confirms that they have read a note. A second time changes nothing, so the first moment stays. With the moment of writing, words that changed since are not taken as read. */
+  'note.seen': { roles, input: { id, at: opt(time) }, async run(c, i) {
+    const n = await c.db.must('NOTE_GONE', 'SELECT location,at FROM team_note WHERE id=? AND entity=? AND until>=? AND confirm=1', i.id, c.entity, marketDay(c)); if (n.location) c.at(n.location, ...roles)
+    need(i.at === undefined || i.at === n.at, 'NOTE_NEW'); c.guard('NOTE_GONE', 'EXISTS(SELECT 1 FROM team_note WHERE id=? AND at=?)', i.id, n.at).add('INSERT OR IGNORE INTO note_seen(note,staff,at) VALUES(?,?,?)', i.id, c.actor.staff, c.now)
   } }
 })
