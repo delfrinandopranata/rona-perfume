@@ -604,13 +604,15 @@ define({
       c.add("UPDATE transfer SET received=0,state='received' WHERE id=?", t.id); return { back: t.sent }
     }
   },
+  // `received` is everything that came, and `damaged` how many of those are broken.
   'transfer.receive': {
-    roles: ['warehouse', 'manager'], input: { id, received: int() }, place: async (i, c) => (await c.db.one('SELECT to_loc FROM transfer WHERE id=? AND entity=?', i.id, c.entity))?.to_loc,
+    roles: ['warehouse', 'manager'], input: { id, received: int(), damaged: opt(int(), 0) }, place: async (i, c) => (await c.db.one('SELECT to_loc FROM transfer WHERE id=? AND entity=?', i.id, c.entity))?.to_loc,
     async run(c, i) {
-      const t = await c.db.must('TRANSFER', "SELECT * FROM transfer WHERE id=? AND entity=? AND state='sent'", i.id, c.entity); need(i.received <= t.sent, 'OVER_RECEIVED')
-      const l = await lotOf(c, t.lot)
+      const t = await c.db.must('TRANSFER', "SELECT * FROM transfer WHERE id=? AND entity=? AND state='sent'", i.id, c.entity); need(i.received <= t.sent, 'OVER_RECEIVED'); need(i.damaged <= i.received, 'QUANTITY')
+      const l = await lotOf(c, t.lot), good = i.received - i.damaged, recalled = l.state === 'recalled'
       c.guard('TRANSFER', "EXISTS(SELECT 1 FROM transfer WHERE id=? AND state='sent')", t.id).guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev)
-      if (i.received) move(c, t.lot, i.received, [t.to_loc, 'transit'], [t.to_loc, l.state === 'released' ? 'available' : l.state === 'recalled' ? 'recall' : 'quarantine'], 'transfer', t.id)
+      if (good) move(c, t.lot, good, [t.to_loc, 'transit'], [t.to_loc, l.state === 'released' ? 'available' : recalled ? 'recall' : 'quarantine'], 'transfer', t.id)
+      if (i.damaged) move(c, t.lot, i.damaged, [t.to_loc, 'transit'], [t.to_loc, recalled ? 'recall' : 'damaged'], 'transfer', t.id)
       if (i.received < t.sent) { move(c, t.lot, t.sent - i.received, [t.to_loc, 'transit'], [t.to_loc, 'exception'], 'transfer short', t.id); await openIssue(c, `Transfer short by ${t.sent - i.received}`, 'transfer:' + t.id) }
       c.add('UPDATE transfer SET received=?,state=? WHERE id=?', i.received, i.received < t.sent ? 'exception' : 'received', t.id)
       return { short: t.sent - i.received }
