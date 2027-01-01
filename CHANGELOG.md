@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.69.0] - 2027-01-01
+
 ### Fixed
 
 - The shop no longer offers visit times with somebody who has an approved day off. Staff can't open times for that person on that day, and opening hours for several days leaves it out. A visit that was already booked stays, is counted on the start page, and offers “Choose someone else”.
