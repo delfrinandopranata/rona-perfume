@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.76.0] - 2027-01-01
+
 ### Added
 
 - Lots on hold are on the start page of safety, late after a week. The page of such a lot says who put it on hold, when and why.
