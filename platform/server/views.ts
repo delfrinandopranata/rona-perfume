@@ -25,6 +25,7 @@ import { channelViews } from './channel-views.ts'
 import { asksOf } from './asks.ts'
 import { ahead } from './ahead.ts'
 import { idle } from './idle.ts'
+import { shortName } from './same-hand.ts'
 import { leftAt, todo, unheld, receives, fillable, shutThen, unanswered } from './today.ts'
 import { rests } from './asks.ts'
 
@@ -286,8 +287,8 @@ export const views: Record<string, View> = {
   /** Whose membership an earlier order belongs to. The customer names the order, so nobody looks through names, and the screen shows only enough of the name to ask whether it is right. */
   member: { roles: ['cashier', 'manager'], async run(c, p) {
     const typed = (p.number ?? '').trim().toUpperCase(), digits = /^(?:R-?)?(\d{1,12})$/.exec(typed)?.[1], o = await c.db.must('ORDER', 'SELECT customer FROM orders WHERE entity=? AND number=?', c.entity, digits ? 'R-' + digits.padStart(6, '0') : typed)
-    const id = o.customer ? await memberOf(c, o.customer) : null; need(id, 'NO_MEMBER', 404); const x = (await c.db.one('SELECT m.name,(SELECT COALESCE(sum(delta),0) FROM points WHERE entity=m.entity AND customer=m.id) points FROM customer m WHERE m.id=?', id))!, [first = '', ...more] = (x.name as string).trim().split(/\s+/)
-    return { id, name: more.length ? `${first} ${[...more.at(-1)!][0]}.` : first, points: x.points as number }
+    const id = o.customer ? await memberOf(c, o.customer) : null; need(id, 'NO_MEMBER', 404); const x = (await c.db.one('SELECT m.name,(SELECT COALESCE(sum(delta),0) FROM points WHERE entity=m.entity AND customer=m.id) points FROM customer m WHERE m.id=?', id))!
+    return { id, name: shortName(x.name), points: x.points as number }
   } },
   scan: { roles: ['cashier', 'manager', 'warehouse', 'adviser'], async run(c, p) { const k = await resolveScan(c, p.code ?? ''); return { id: k.id, code: k.code, volume_ul: k.volume_ul, name: (await c.db.one('SELECT name FROM scent WHERE id=?', k.scent))!.name } } },
   price: { roles: ['cashier', 'manager'], async run(c, p) { const sh = await c.db.must('SHIFT', "SELECT * FROM shift WHERE entity=? AND staff=? AND state='open'", c.entity, c.actor.staff), asked = JSON.parse(p.lines ?? '[]'); let benefit = null; if (p.credit) { const { sha } = await import('./core.ts'); benefit = await c.db.must('CREDIT', "SELECT * FROM benefit WHERE entity=? AND code_hash=? AND state='granted' AND expires>?", c.entity, await sha(p.credit.trim().toUpperCase()), c.now) } const q = await priceQuote(c.db, { entity: c.entity, market: c.actor.market, currency: c.actor.currency, location: sh.location, channel: 'pos', lines: asked, counterDiscount: +(p.discount ?? 0), benefit, promo: p.promo, now: c.now, day: await c.day(sh.location) }); if (p.promo) await promoCounts(c.db, c.entity, p.promo, q.lines); const free = await c.db.all(`SELECT w.value sku,${freeUnits('?1', '?2', 'w.value')} qty FROM json_each(?3) w`, c.entity, sh.location, JSON.stringify(q.lines.map(l => l.sku))); const lines = q.lines.map(({ price, taxRule, parts, ...l }) => ({ ...l, free: (free.find(f => f.sku === l.sku)?.qty ?? 0) as number })), short = lines.filter(l => l.free < l.qty)
