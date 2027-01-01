@@ -13,6 +13,8 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   HOURS_DAY: ['Pilih hari ini atau hari dalam satu tahun ke depan.', 'Pilih hari ini atau hari dalam setahun akan datang.', 'Choose today or a day in the next year.'],
   HOURS_WEEK: ['Isi dulu jam buka untuk satu minggu.', 'Isi dahulu waktu buka untuk satu minggu.', 'Fill in the usual week first.'],
   ROSTER_HOURS: ['Jam selesai harus sesudah jam mulai.', 'Waktu tamat mesti selepas waktu mula.', 'The end must be after the start.'],
+  ROSTER_SAME: ['Jamnya masih sama. Ubah dulu.', 'Waktunya masih sama. Ubah dahulu.', 'The hours are still the same. Change them first.'],
+  ROSTER_WAITS: ['Seorang rekan ingin mengambil jam ini. Jawab dulu permintaannya.', 'Seorang rakan sekerja mahu mengambil waktu ini. Jawab permintaannya dahulu.', 'A colleague wants to take these hours. Answer them first.'],
   ROSTER_DAY: ['Pilih hari ini atau hari dalam tiga bulan ke depan.', 'Pilih hari ini atau hari dalam tiga bulan akan datang.', 'Choose today or a day in the next three months.'],
   ROSTER_STAFF: ['Orang ini tidak bekerja di toko ini.', 'Orang ini tidak bekerja di kedai ini.', 'This person does not work in this store.'],
   ROSTER_TWICE: ['Orang ini sudah bekerja pada jam itu, mungkin di toko lain.', 'Orang ini sudah bekerja pada waktu itu, mungkin di kedai lain.', 'This person already works at that time, perhaps in another store.'],

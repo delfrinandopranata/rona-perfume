@@ -28,8 +28,9 @@ const closed = (location: string, day: string) => `COALESCE((SELECT h.begins IS 
 const half = /^([01]\d|2[0-3]):[03]0$/
 /** The hours (r) that are not over yet, with the store's own day. */
 const hours = async (c: Ctx, n: string) => { const x = await c.db.must('ROSTER_GONE', 'SELECT r.location,r.staff,r.day,r.begins,r.until,r.taker,l.tz FROM roster r JOIN location l ON l.id=r.location WHERE r.id=? AND r.entity=?', n, c.entity); need(x.day >= localDay(x.tz, c.now), 'ROSTER_OVER'); return x }
-/** Nobody works twice at once or on a day off, also not on hours they take over. */
-const free = (c: Ctx, staff: string, x: Row) => c.guard('ROSTER_TWICE', 'NOT EXISTS(SELECT 1 FROM roster WHERE staff=? AND day=? AND begins<? AND until>?)', staff, x.day, x.until, x.begins).guard('ROSTER_OFF', `NOT ${away('?1', '?2')}`, staff, x.day)
+const span = (i: Row) => need(half.test(i.begins) && (half.test(i.until) || i.until === '24:00') && i.until > i.begins, 'ROSTER_HOURS')
+/** Nobody works twice at once or on a day off, also not on hours they take over. `own` are the hours that are being changed. */
+const free = (c: Ctx, staff: string, x: Row, own = '') => c.guard('ROSTER_TWICE', 'NOT EXISTS(SELECT 1 FROM roster WHERE staff=? AND day=? AND begins<? AND until>? AND id<>?)', staff, x.day, x.until, x.begins, own).guard('ROSTER_OFF', `NOT ${away('?1', '?2')}`, staff, x.day)
 const tidy = (c: Ctx, location: string, today: string) => c.add('DELETE FROM roster WHERE entity=? AND location=? AND day<?', c.entity, location, before(today, KEEP)).add('DELETE FROM roster_news WHERE entity=? AND location=? AND day<?', c.entity, location, today)
 /** Tells the people of these planned hours (r) that somebody else gave or took them. `which` is SQL with its values from ?3 on. Hours that come and go before they are read are no news. */
 export const tell = (c: Ctx, kind: 'added' | 'removed', which: string, ...args: unknown[]) => {
@@ -41,10 +42,16 @@ export const tell = (c: Ctx, kind: 'added' | 'removed', which: string, ...args: 
 define({
   'roster.add': { roles: leads, input: { location: id, staff: id, day, begins: s(5, 5), until: s(5, 5) }, place: i => i.location, async run(c, i) {
     const l = await c.location(i.location), today = localDay(l.tz, c.now), n = newId('rs')
-    need(half.test(i.begins) && (half.test(i.until) || i.until === '24:00') && i.until > i.begins, 'ROSTER_HOURS'); need(i.day >= today && i.day <= before(today, -AHEAD), 'ROSTER_DAY')
+    span(i); need(i.day >= today && i.day <= before(today, -AHEAD), 'ROSTER_DAY')
     need(await c.db.one(`SELECT 1 FROM staff x WHERE x.id=?1 AND x.entity=?2 AND ${works('x.id', '?3')}`, i.staff, c.entity, l.id), 'ROSTER_STAFF')
     free(c, i.staff, i); tidy(c, l.id, today)
     c.object = n; c.add('INSERT INTO roster(id,entity,location,staff,day,begins,until,planned_by,at) VALUES(?,?,?,?,?,?,?,?,?)', n, c.entity, l.id, i.staff, i.day, i.begins, i.until, c.actor.staff, c.now); tell(c, 'added', 'r.id=?3', n); return { id: n }
+  } },
+  /** Other hours for the same person on the same day. A colleague who wants the hours agreed to the old ones, so they get their answer first. */
+  'roster.edit': { roles: leads, input: { id, begins: s(5, 5), until: s(5, 5) }, async run(c, i) {
+    const x = await hours(c, i.id); c.at(x.location, ...leads); span(i); need(i.begins !== x.begins || i.until !== x.until, 'ROSTER_SAME')
+    c.guard('ROSTER_GONE', 'EXISTS(SELECT 1 FROM roster WHERE id=? AND staff=? AND begins=? AND until=?)', i.id, x.staff, x.begins, x.until).guard('ROSTER_WAITS', 'EXISTS(SELECT 1 FROM roster WHERE id=? AND taker IS NULL)', i.id); free(c, x.staff, { ...i, day: x.day }, i.id)
+    tell(c, 'removed', 'r.id=?3', i.id).add('UPDATE roster SET begins=?,until=?,planned_by=?,at=? WHERE id=?', i.begins, i.until, c.actor.staff, c.now, i.id); tell(c, 'added', 'r.id=?3', i.id)
   } },
   /** A day that is over stays as it was planned. */
   'roster.drop': { roles: leads, input: { id }, async run(c, i) {
