@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.74.0] - 2027-01-01
+
 ### Added
 
 - A form that refuses a text says why: how many characters it needs, or which signs a code may have. Before, it only named the field.
