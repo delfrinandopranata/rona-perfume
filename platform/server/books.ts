@@ -1,4 +1,5 @@
 // Stock and money postings shared by every sales path.
+import { owing } from './owing.ts'
 import { bp, need, newId, sha, mac, DAY, localDay } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
@@ -147,7 +148,7 @@ export async function cancelUnits(c: Ctx, o: Row, line: string, qty: number) {
   if (lines.every(x => !x.fulfilled) && lines.reduce((a, x) => a + x.qty - x.cancelled, 0) === qty) { await closeOrder(c, o, 'cancelled', 'cancel'); return 'cancelled' }
   await release(c, o, new Map([[line, qty]]), 'cancel units')
   const after = lines.map(x => x.id === line ? { ...x, cancelled: x.cancelled + qty } : x), finished = after.every(x => x.fulfilled + x.cancelled === x.qty)
-  bump(c, o, finished ? { state: 'done' } : {})
+  bump(c, o, finished ? { state: 'done' } : {}); owing(c, o.id)
   if (finished) { post(c, await c.day(o.location), 'finish:' + o.id, 'Delivery charge earned', [['deposits', o.fee], ['shipping_income', -o.fee]]); await earn(c, o, after) }
   return finished ? 'done' : o.state as string
 }
@@ -163,6 +164,15 @@ async function grantCredit(c: Ctx, o: Row, l: Row, units: number) {
     c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'discovery',?,?,?,1,?,?,?,?,?,'granted',NULL)", id, c.entity, o.currency, value, await sha(await creditCode(c.env, id)), o.id, l.id, n, holder, c.now + CREDIT_LIFE)
     c.add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', id, 'granted', o.id, c.now)
   }
+}
+/** How long a credit made from points can be used. */
+export const REWARD_LIFE = 90 * DAY
+/** Points become one credit. The guard comes last, so two requests at the same moment never take more than there is. */
+export async function reward(env: Ctx['env'], e: { id: string; currency: string }, customer: string, rule: { points: number; value: number }, now: number) {
+  const id = newId('bn')
+  return { id, rows: [["INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?)", e.id, customer, -rule.points, id, now],
+    ["INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'reward',?,?,?,0,'points',?,1,?,?,'granted',NULL)", id, e.id, e.currency, rule.value, await sha(await creditCode(env, id)), id, customer, now + REWARD_LIFE]] as [string, ...unknown[]][],
+    enough: ['POINTS', '(SELECT sum(delta) FROM points WHERE entity=? AND customer=?)>=0', e.id, customer] as [string, string, ...unknown[]] }
 }
 /** Codes are recomputed from the key when the holder looks up the order, never stored. */
 export const creditCode = async (env: Ctx['env'], id: string) => (await mac(env, 'credit', id)).slice(0, 20).toUpperCase()
@@ -193,7 +203,7 @@ export async function closeOrder(c: Ctx, o: Row, state: 'cancelled' | 'expired',
   const lines = await c.db.all('SELECT * FROM order_line WHERE order_id=?', o.id)
   need(lines.every(l => l.fulfilled === 0), 'ALREADY_HANDED_OVER')
   await release(c, o, new Map(lines.filter(l => l.qty > l.cancelled).map(l => [l.id, l.qty - l.cancelled])), reason)
-  bump(c, o, { state })
+  bump(c, o, { state }); if (o.pay !== 'unpaid') owing(c, o.id)
   for (const b of await c.db.all("SELECT * FROM benefit WHERE used_order=? AND state='redeemed'", o.id)) {
     c.add("UPDATE benefit SET state=?,used_order=NULL WHERE id=?", b.expires > c.now ? 'granted' : 'expired', b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, b.expires > c.now ? 'reissued' : 'expired', o.id, c.now)
   }

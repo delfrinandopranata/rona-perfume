@@ -12,7 +12,7 @@ import { quoteChanges } from '../lib/basket.ts'
 import * as device from '../lib/device.ts'
 import { zone } from '../lib/money.ts'
 import { findItem } from '../lib/catalogue.ts'
-import { takesCredit, usable } from '../lib/credit.ts'
+import { fitting } from '../lib/credit.ts'
 import { useHeld } from '../lib/held.ts'
 import type { ContactKind, Lane, Quote } from '../lib/types.ts'
 import { EmptyBag } from './Bag.tsx'
@@ -101,7 +101,7 @@ export function Checkout() {
       ...(gift.on ? { gift: { wrap: gift.wrap, ...(theirs ? { ask_address: true } : {}), ...(gift.message.trim() ? { message: gift.message.trim() } : {}), ...(gift.recipient.trim() ? { recipient: gift.recipient.trim() } : {}) } } : {}),
     })
   }
-  const mine = usable(useHeld()), offer = mine && !used.credit && !codes.credit && takesCredit(scents, lines.map(l => l.sku)) ? mine : null
+  const held = useHeld(), offer = used.credit || codes.credit ? null : fitting(held, scents, lines.map(l => l.sku))
   if (!lines.length && !sending) return <EmptyBag />
   const found = Object.entries(bad).filter(x => x[1]), locked = sending || !!open, out = error && !open && gone(error) ? lines.find(l => l.sku === error.detail.sku) : undefined, box = 'grid min-w-0 gap-4 border-t border-line pt-6 disabled:opacity-60', h = `float-left w-full pb-1 ${sub}`, less = quote?.lines.reduce((a, l) => a + l.discount, 0) ?? 0, credit = quote?.lines.reduce((a, l) => a + l.credit, 0) ?? 0
   const then = quote && here?.hours && openOn(here.hours, quote.promise)
@@ -131,7 +131,7 @@ export function Checkout() {
         </fieldset>
         {/* Most buyers have no code, so the fields stay folded and an empty one costs nobody a thought. */}
         <fieldset disabled={locked} className={box}><legend className="sr-only">{s('codes')}</legend>
-          {offer && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 bg-wash p-4"><p><b className="block">{s('cr_have', { x: money(offer.value, currency) })}</b><span className="text-sm">{s('cr_until', { x: date(offer.expires, tz) })}</span></p><Button onClick={() => { const c = { ...typed, credit: offer.code! }; setCodes(c); setUsed(c); document.getElementById('co-codes')?.focus() }}>{s('cr_use')}</Button></div>}
+          {offer && <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 bg-wash p-4"><p><b className="block">{s('cr_have', { x: money(offer.value, currency) })}</b><span className="text-sm">{s(offer.any ? 'cr_any' : 'cr_until', { x: date(offer.expires, tz) })}</span></p><Button onClick={() => { const c = { ...typed, credit: offer.code! }; setCodes(c); setUsed(c); document.getElementById('co-codes')?.focus() }}>{s('cr_use')}</Button></div>}
           <details className="group"><summary id="co-codes" className="flex min-h-11 cursor-pointer items-center gap-2 font-bold text-wine"><span aria-hidden className="text-xl group-open:rotate-45">+</span>{s('codes')}</summary><div className="grid pt-3 items-start gap-4 sm:grid-cols-[1fr_1fr_auto]"><Field label={s('promo')} optional error={refused === 'promo' ? explain(error!) : undefined}><Input id="co-promo" onKeyDown={enter} autoComplete="off" maxLength={40} value={codes.promo} onChange={e => setCodes({ ...codes, promo: e.target.value })} /></Field><Field label={s('credit_code')} optional error={refused === 'credit' ? explain(error!) : undefined}><Input id="co-credit" onKeyDown={enter} autoComplete="off" maxLength={40} value={codes.credit} onChange={e => setCodes({ ...codes, credit: e.target.value })} /></Field><Button look="plain" className="sm:mt-[1.625rem]" onClick={() => setUsed(typed)}>{s('apply')}</Button></div></details><p role="status" className="empty:hidden font-bold text-good">{quote && !busy && !unused && (used.promo || used.credit) ? s('code_on', { x: money(quote.total, currency) }) : ''}</p></fieldset>
       </div>
       <section aria-labelledby="sum" className="grid min-w-0 gap-4 bg-wash p-5 sm:p-6 lg:sticky lg:top-4"><h2 id="sum" tabIndex={-1} className={`scroll-mt-6 ${sub}`}>{s('summary')}</h2>

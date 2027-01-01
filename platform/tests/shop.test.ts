@@ -1,5 +1,5 @@
 // Customer rules that run in the browser, checked against the catalogue the real server sends.
-import { takesCredit, usable } from '../web/src/shop/lib/credit.ts'
+import { fitting, takesCredit, usable } from '../web/src/shop/lib/credit.ts'
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { remindOn, reminder } from '../web/src/shop/lib/calendar.ts'
@@ -101,6 +101,8 @@ test('a returning customer is offered the credit that ends first, and only for a
   const credit = (expires: number, state = 'granted', code: string | null = 'C' + expires) => ({ value: 1, state, expires, code }), of = (...credits: any[]) => ({ credits }) as any
   assert.equal(usable([of(credit(900)), of(credit(500), credit(100))], 200)?.code, 'C500'); assert.equal(usable([of(credit(500, 'redeemed'), credit(500, 'granted', null))], 200), null)
   const id = (own: boolean, kind: string) => all.ID.flatMap(x => x.items).find(i => i.own === own && i.kind === kind)!.id; assert(takesCredit(all.ID, [id(true, 'vial'), id(true, 'bottle')])); assert(!takesCredit(all.ID, [id(true, 'vial'), id(true, 'kit'), id(false, 'partner')]))
+  // One made from points also fits a partner's bottle, and the one that ends first steps aside when it does not fit the bag.
+  const both = [{ credits: [credit(500)], spare: [{ ...credit(900), any: true }] }] as any; assert.equal(usable(both, 200)?.code, 'C500'); assert.equal(fitting(both, all.ID, [id(true, 'bottle')], 200)?.code, 'C500'); assert.equal(fitting(both, all.ID, [id(false, 'partner')], 200)?.code, 'C900'); assert.equal(fitting(both, all.ID, [id(true, 'vial'), id(true, 'kit')], 200), null)
 })
 test('three vials that are also a ready-made set are offered as that set, and nothing else is', () => {
   for (const m of ['ID', 'MY'] as const) {

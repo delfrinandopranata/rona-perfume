@@ -1,4 +1,5 @@
 // Staff reads. Every query is bound to the session's entity, then to the outlets its role covers.
+import { unasked } from './owing.ts'
 import { heldUnits, recalled } from './recalled.ts'
 import { banked, unusedSku } from './commands/shared.ts'
 import { pushState } from './push.ts'
@@ -302,6 +303,7 @@ export const views: Record<string, View> = {
         ...(review.length > n ? { more: true } : {}), /** `asked`: someone asked to send it back, and a second person has not answered yet. */ review: review.slice(0, n).map((r): Row => ({ ...r, asked: asked.has(r.id) })),
         /** Open orders that the customer says are paid, the first to lose its stock on top. */ said: await c.db.all(`SELECT o.id,o.number,l.name store,l.tz,o.total-COALESCE((SELECT sum(t.amount) FROM tender t WHERE t.order_id=o.id AND t.state='confirmed'),0) due,o.expires,json_extract(o.gift,'$.sent.kind') kind,json_extract(o.gift,'$.sent.at') at FROM orders o INDEXED BY orders_open JOIN location l ON l.id=o.location WHERE o.entity=? AND ${awaits('o')} AND json_extract(o.gift,'$.sent.at') IS NOT NULL AND (${f.sql}) ORDER BY o.expires LIMIT 100`, c.entity, f.arg),
         refunds: await c.db.all(`SELECT r.*,o.number,o.location,t.kind FROM refund r JOIN orders o ON o.id=r.order_id JOIN tender t ON t.id=r.tender WHERE r.entity=? AND r.state='pending' AND (${f.sql})`, c.entity, f.arg),
+        /** Money that has to go back and that nobody has asked a refund for, the longest wait first. */ unasked: await c.db.all(`SELECT * FROM (SELECT o.id,o.number,l.name store,l.tz,${unasked('?2')} amount,o.owing_at at,CASE WHEN o.state IN ('cancelled','expired') THEN 'cancelled' WHEN EXISTS(SELECT 1 FROM rma r WHERE r.order_id=o.id AND r.state IN ('received','closed')) THEN 'return' ELSE 'units' END why FROM orders o INDEXED BY orders_owing JOIN location l ON l.id=o.location WHERE o.entity=?1 AND o.owing>0 AND (${f.sql.replace('?', '?3')}) ORDER BY o.owing_at LIMIT 200) WHERE amount>0`, c.entity, c.now, f.arg),
         unbanked: await c.db.all(`SELECT t.id,t.kind,t.amount-t.banked amount,t.reference,t.day FROM tender t LEFT JOIN orders o ON o.id=t.order_id WHERE t.entity=? AND t.state='confirmed' AND t.kind NOT IN ('cash','gift_value') AND t.banked<t.amount AND (${f.sql}) ORDER BY t.at LIMIT ${p.all === '1' ? 2000 : 300}`, c.entity, f.arg)
       }
     }

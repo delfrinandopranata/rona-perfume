@@ -68,7 +68,7 @@ function Waiting() {
   if (low[0]) return <Foot title={s('la_low', { x: `${low[0].item.name}, ${kindName(low[0].item)}`, y: money(low[0].by, currency) })} text={`${s('la_low_b')}${low.length > 1 ? ` ${s('la_low_n', { n: low.length - 1 })}` : ''}`} href={to('bag')} go={s('la_see')} />
   if (!o && !c) return null
   return o ? <Foot title={s(statusOf(o))} text={`${s('or_wait')} ${o.number}${o.delay && o.promise && !o.ready ? `. ${s('nd_home', { x: date(o.promise) })}` : ''}${o.pay === 'unpaid' && o.expires ? `. ${s('pay_by', { x: dateTime(o.expires, zone[o.market]) })}` : ''}`} href={to('order', '', nthOf(o.nth))} go={s('or_see')} />
-    : <Foot title={s('cr_have', { x: money(c!.value, currency) })} text={s('cr_until', { x: date(c!.expires, zone[market]) })} href={to('collection', '', 'format=bottle')} go={s('cr_pick')} />
+    : <Foot title={s('cr_have', { x: money(c!.value, currency) })} text={s(c!.any ? 'cr_any' : 'cr_until', { x: date(c!.expires, zone[market]) })} href={to('collection', '', 'format=bottle')} go={s('cr_pick')} />
 }
 export function Home() {
   const { scents, to, route, currency, cat } = useShop(), own = scents.filter(x => x.own && !isSet(x)).sort((a, b) => b.brightness - a.brightness), other = scents.filter(x => !x.own), few = taste(other), set = scents.find(x => x.own && isSet(x)), kit = set?.items[0], families = facets(own.concat(other)).families.filter(f => f !== 'mixed')

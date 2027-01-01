@@ -7,6 +7,8 @@ import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
 import { awaits } from './sent.ts'
 import { unready } from './delay.ts'
+import { unasked } from './owing.ts'
+import { uncollected } from './uncollected.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
 import { workplace, works } from './commands/roster.ts'
 
@@ -64,9 +66,10 @@ export const jobs: Job[] = [
   { id: 'oversell', href: '/staff/channels?tab=exceptions', who: ['manager', 'channels'], place: 'v.location', from: "oversell v WHERE v.entity=?1 AND v.state='open'", late: '1', since: 'v.at' },
   { id: 'held', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: "orders o WHERE o.entity=?1 AND o.state='held'", since: 'o.at' },
   { id: 'pick', href: '/staff/dispatch', who: ['warehouse', 'cashier', 'manager', 'adviser'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND ${held}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2 OR o.expires<?2', since: 'o.at' },
-  // The customer was told a day. They hear of a new one from the page of the order.
-  { id: 'newday', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${unready} AND json_extract(o.gift,'$.promise')<?6`, late: '1', since: 'o.at' },
+  // The customer was told a day. They hear of a new one from the page of the order. A held order has its own line above.
+  { id: 'newday', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND o.state='open' AND ${unready} AND json_extract(o.gift,'$.promise')<?6`, late: '1', since: 'o.at' },
   { id: 'pack', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND o.fulfil IN ('delivery','marketplace') AND NOT ${held} AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='picked' AND h.parcel IS NULL) AND NOT ${unlabelled('o.entity', 'o.id')}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2', since: 'o.at' },
+  { id: 'uncollected', href: '/staff/dispatch?part=collect', who: ['cashier', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${uncollected('?2', '?6')}`, late: `o.ready_at<?2-${14 * DAY}`, since: 'o.ready_at' },
   { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: "parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND p.state IN ('label_unknown','failed','claim') AND json_extract(p.evidence,'$.lost') IS NULL", since: 'p.at' },
   { id: 'till', href: '/staff/till', who: ['cashier', 'manager'], from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff=?4 AND s.day<?6", late: '1', since: 's.opened' },
   { id: 'left', href: '/staff/shifts', who: ['manager'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff<>?4 AND ${leftOpen('?6')}`, late: '1', since: 's.opened' },
@@ -80,6 +83,8 @@ export const jobs: Job[] = [
   // The stock of such an order is let go at its time, so the money has to be looked for before.
   { id: 'sent', href: '/staff/payments', who: ['finance', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${awaits('o')} AND json_extract(o.gift,'$.sent.at') IS NOT NULL`, late: `o.expires<?2+${DAY / 6}`, since: "json_extract(o.gift,'$.sent.at')" },
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
+  // Money of a cancelled order or a return that nobody has asked a refund for. Without this it shows on that order alone.
+  { id: 'unasked', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_owing WHERE o.entity=?1 AND o.owing>0 AND ${unasked('?2')}>0`, since: 'o.owing_at' },
   // Cash leaves a drawer, so only people with a till can pay it out.
   { id: 'payback', href: '/staff/till', who: ['cashier', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>?2-${unanswered} AND s.starts<=?2+${DAY / 2}`, late: 's.starts<?2-3600000' },
