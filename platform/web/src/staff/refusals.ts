@@ -73,6 +73,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   CHORE_DAY: ['Tugas ini tidak untuk hari ini.', 'Tugas ini bukan untuk hari ini.', 'This task is not for today.'],
   CHORE_MANY: ['Daftar ini sudah berisi 30 tugas. Hapus satu dulu.', 'Senarai ini sudah ada 30 tugas. Buang satu dahulu.', 'This list has 30 tasks already. Remove one first.'],
   ORDER_NOTES: ['Pesanan ini sudah punya 20 catatan. Hapus yang tidak diperlukan lagi.', 'Pesanan ini sudah ada 20 nota. Buang yang tidak diperlukan lagi.', 'This order already has 20 notes. Remove what nobody needs any more.'],
+  JOIN_LATE: ['Penjualan ini sudah lebih dari 30 hari, jadi tidak bisa lagi masuk ke keanggotaan.', 'Jualan ini sudah lebih 30 hari, jadi tidak boleh lagi masuk ke keahlian.', 'This sale is more than 30 days old, so it can no longer be added to a membership.'],
   NO_MEMBER: ['Pesanan ini tidak punya keanggotaan. Keanggotaan dimulai dari pesanan di situs yang memakai kontak.', 'Pesanan ini tiada keahlian. Keahlian bermula dengan pesanan di laman yang ada maklumat hubungan.', 'This order has no membership. A membership starts with an order on the site that has contact details.'],
   NOTE_GONE: ['Catatan ini sudah dihapus.', 'Nota ini sudah dibuang.', 'This note has been removed already.'],
   NOTE_DAY: ['Pilih hari ini atau hari lain dalam 60 hari ke depan.', 'Pilih hari ini atau hari lain dalam 60 hari akan datang.', 'Choose today or a day within the next 60 days.'],

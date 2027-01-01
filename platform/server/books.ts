@@ -45,6 +45,8 @@ export function owed(l: Row, qty: number, net: number) {
 }
 /** Consigned goods go back to their owner only inside the agreed window. */
 export const returnable = (c: Ctx, l: Row) => need(l.ownership !== 'consignment' || l.return_by === null || l.return_by > c.now, 'RETURN_WINDOW')
+/** How long after a sale in a store the customer can still ask for its points. */
+export const JOIN_LIFE = 30 * DAY
 /** The profile that holds a customer's points today, or null once the person had their data erased. */
 export async function memberOf(c: Ctx, customer: string) {
   const x = await c.db.one('WITH RECURSIVE m(id,into_id,n) AS (SELECT id,merged_into,0 FROM customer WHERE id=?1 AND entity=?2 UNION ALL SELECT x.id,x.merged_into,n+1 FROM customer x JOIN m ON x.id=m.into_id WHERE x.entity=?2 AND n<20) SELECT m.id,x.state FROM m JOIN customer x ON x.id=m.id ORDER BY m.n DESC LIMIT 1', customer, c.entity)
@@ -137,7 +139,7 @@ export async function fulfil(c: Ctx, o: Row, holds: Row[], known?: Row[]) {
   return finished
 }
 /** Points count what was handed over, never units that were cancelled on the way. */
-async function earn(c: Ctx, o: Row, lines: Row[]) {
+export async function earn(c: Ctx, o: Row, lines: Row[]) {
   if (o.customer && o.pay !== 'external') {
     const unit = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='points_unit'", c.entity))?.value ?? 0), n = unit ? Math.floor((lines.reduce((a, l) => a + part(l.net, l.qty, l.fulfilled), 0) + o.fee) / unit) : 0
     const to = n ? await memberOf(c, o.customer) : null; if (to) c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'earned',?,?)", c.entity, to, n, o.id, c.now)
