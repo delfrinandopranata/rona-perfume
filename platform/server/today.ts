@@ -67,6 +67,9 @@ const untaxed = `WITH RECURSIVE c(v) AS (SELECT min(tax_class) FROM sku INDEXED 
 /** The place of a record (x) is open. Nobody can finish anything at one that closed, and it waits again when the place opens again. */
 const running = "EXISTS(SELECT 1 FROM location z WHERE z.id=x.location AND z.state='active')"
 
+/** Today as the moment that a review day is kept as. */
+const midnight = "CAST(strftime('%s',?6) AS INTEGER)*1000"
+
 /** In the order they should be done when nothing is late. */
 export const jobs: Job[] = [
   { id: 'recall', href: '/staff/recalls', who: ['safety'], from: "recall r CROSS JOIN recall_item i ON i.recall=r.id AND i.state='open' WHERE r.entity=?1 AND r.state='open'", late: '1', since: 'r.at' },
@@ -132,6 +135,8 @@ export const jobs: Job[] = [
   { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
   { id: 'takedown', href: '/staff/publishing?part=takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },
   { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing', 'manager'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY}`, late: 'd.expires<?2' },
+  // The last word on each hold counts: a hold that was kept with a new day, or opened, leaves its old day behind.
+  { id: 'holdreview', href: '/staff/launch', who: ['owner', 'safety'], from: `launch_switch w INDEXED BY switch_review WHERE w.entity=?1 AND w.state='held' AND w.review_at<=${midnight} AND w.seq=(SELECT max(y.seq) FROM launch_switch y WHERE y.entity=w.entity AND y.scope=w.scope AND y.target=w.target AND y.channel=w.channel AND y.starts<=?2)`, late: `w.review_at<${midnight}`, since: 'w.review_at' },
   { id: 'setup', href: '/staff/setup', who: ['owner', 'admin'], from: 'entity e WHERE e.id=?1 AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.entity=e.id)' },
   { id: 'issue', href: '/staff/operations', who: ['manager', 'finance', 'warehouse', 'channels', 'buyer', 'safety', 'owner', 'admin'], from: `doc d WHERE d.entity=?1 AND d.kind='issue' AND d.state<>'closed' AND (${mine}=?5 OR ${unheld('issue')})`, late: past },
   { id: 'routine', href: '/staff/operations?tab=routines', who: ['manager', 'channels', 'finance', 'admin', 'owner'], from: "doc d WHERE d.entity=?1 AND d.kind='routine' AND d.state<>'closed' AND COALESCE(julianday(?6)-julianday(json_extract(d.data,'$.last_done'))>CASE json_extract(d.data,'$.cadence') WHEN 'daily' THEN 1 WHEN 'weekly' THEN 7 ELSE 31 END,1)", late: '1' }

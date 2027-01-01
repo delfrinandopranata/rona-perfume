@@ -35,7 +35,7 @@ const desks: Partial<Record<Role, [string, string][]>> = {
 /** Who can open the marketplace page. The others have no use for its state here. */
 const shops: Role[] = ['channels', 'owner', 'manager', 'finance']
 function Holds({ rows }: { rows: Row[] }) {
-  const pick = useChoices(), what = (r: Row) => r.target === 'sales' ? t('mf.allsales') : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? (pick.ready ? r.target : '…')
+  const pick = useChoices(), what = (r: Row) => r.scope === 'capability' ? t('ah.all.' + r.target) : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? (pick.ready ? r.target : '…')
   return <Table caption={t('td.holds')} rows={rows} id={r => r.scope + r.target + r.channel} cols={[{ head: t('f.scope'), cell: r => t('v.scope.' + r.scope) }, { head: t('f.subject'), cell: what }, { head: t('f.channel'), cell: r => channel(r.channel) }]} />
 }
 export default function Today() {

@@ -110,6 +110,8 @@ export const s = (max = 200, min = 1): Check => as({ t: 'text', min, max }, (v, 
 export const id: Check = as({ t: 'id' }, (v, p) => typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$/.test(v) ? v : bad(p))
 export const int = (min = 0, max = 10000000000): Check => as({ t: 'int', min, max }, (v, p) => Number.isSafeInteger(v) && v >= min && v <= max ? v : bad(p))
 /** Milliseconds since the epoch. */
+/** One of them, or '*' for all. */
+export const idOrAll: Check = as({ t: 'id' }, (v, p) => v === '*' ? v : id(v, p))
 export const time: Check = as({ t: 'time' }, (v, p) => Number.isSafeInteger(v) && v >= 0 && v <= 1e14 ? v : bad(p))
 export const bool: Check = as({ t: 'bool' }, (v, p) => typeof v === 'boolean' ? v : bad(p))
 export const oneOf = (...xs: (string | number)[]): Check => as({ t: 'one', of: xs }, (v, p) => xs.includes(v) ? v : bad(p))
