@@ -178,7 +178,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   SUPPLIER_CHANGED: ['Pemasok pada pesanan ini tidak bisa diganti. Buat pesanan baru.', 'Pembekal pesanan ini tidak boleh ditukar. Buat pesanan baharu.', 'The supplier of this order cannot be changed. Create a new order.'],
   COMMISSION: ['Isi komisi hanya untuk persentase penjualan.', 'Isi komisen hanya untuk peratusan jualan.', 'Enter a commission for a share of the sale, and only then.'],
   RETURN_WINDOW: ['Batas waktu pengembalian ke pemasok sudah lewat.', 'Tempoh pemulangan kepada pembekal sudah tamat.', 'The time for returning this to the supplier has passed.'],
-  ALLOCATED: ['Stok ini sudah dijanjikan untuk pesanan lain.', 'Stok ini sudah diperuntukkan untuk pesanan lain.', 'This stock is promised to another order.'],
+  ALLOCATED: ['Itu memakai unit yang disisihkan untuk kanal penjualan lain.', 'Itu menggunakan unit yang disimpan untuk saluran jualan lain.', 'That uses units kept for another sales channel.'],
   SPLIT_MIXED: ['Set ini berisi vial dari beberapa lot yang sama jenisnya. Bongkar semua set dari lot ini sekaligus.', 'Set ini mengandungi vial sama jenis daripada beberapa lot. Leraikan semua set daripada lot ini sekali gus.', 'These sets hold the same vial from more than one lot. Take all sets of this lot apart at once.'],
   PART_HELD: ['Salah satu isi set ini belum dilepas. Lepas lot itu dulu.', 'Salah satu isi set ini belum dilepaskan. Lepaskan lot itu dahulu.', 'Something in this set is not released. Release that lot first.'],
   PART_EXPIRY: ['Set tidak bisa bertahan lebih lama dari isinya.', 'Set tidak boleh tahan lebih lama daripada isinya.', 'A set cannot last longer than what is in it.'],

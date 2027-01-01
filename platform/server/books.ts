@@ -25,6 +25,8 @@ export function keepSpoken(c: Ctx, lot: string, location: string, bucket: string
 export function keepPromised(c: Ctx, sku: string, location: string, own = '') {
   c.guard('ALLOCATED', 'COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3 AND slice<>?4),0)', c.entity, location, sku, own)
 }
+/** How many units of each product may still leave a place, by the same rule. Only products with units kept for a channel are named. */
+export const roomAt = async (c: Ctx, location: string) => Object.fromEntries((await c.db.all('SELECT a.sku,max(0,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.location=a.location AND f.sku=a.sku),0)-sum(a.exposure)) n FROM allocation a WHERE a.entity=? AND a.location=? AND a.exposure>0 GROUP BY a.sku', c.entity, location)).map(r => [r.sku, r.n])) as Record<string, number>
 /** Positive amounts are debits. The unique ref makes every business event post once. */
 export function post(c: Ctx, day: string, ref: string, memo: string, lines: [string, number][], link: { reverses?: string; original?: string } = {}) {
   const real = lines.filter(l => l[1] !== 0)
