@@ -8,6 +8,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - Bottles that arrive broken from another store or the warehouse can be written down as the transfer comes in. They are set aside. Before, they went on sale at once or had to be recorded as missing.
 
+### Fixed
+
+- Copying the week before on the work plan leaves out days on which the store is closed. When a store closes on a day for which people are planned, its details and the work plan say so.
+
 ## [0.71.0] - 2027-01-01
 
 ### Added
