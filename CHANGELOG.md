@@ -7,6 +7,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - A parcel that could not be delivered and comes back can be taken back in, from Prepare orders or the page of its order. Its goods then wait to be checked under Returns, and the buyer can be paid back. Before, such a parcel stayed on the start page for good. The buyer reads that the goods are back in the store, and they are not counted among what customers brought back.
+- A gathering list adds up what to take from the shelf for all trade parcels that are ready to leave a place, by product and lot, says for which buyer it is, and which addresses are about to be removed.
 - A consignment settlement prints for the supplier: units sold and brought back by product and lot, sales before tax, commission and the amount paid, and how many of their goods are still with us. What is not paid yet prints the same way.
 
 ## [0.70.0] - 2027-01-01
