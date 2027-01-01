@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.94.0] - 2027-01-01
+
 ### Added
 
 - Whoever leads a store can remove working hours that nobody worked, with a reason. The person sees what was removed, by whom and why.
