@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.77.0] - 2027-01-01
+
 ### Added
 
 - Parcels that stand still are on the start page of the store: packed for a day without going to the carrier, or ten days with the carrier without arriving. The list of parcels shows the number of days.
