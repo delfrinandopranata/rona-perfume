@@ -3,7 +3,7 @@ import { routes } from '../adapters.ts'
 import { DAY, Fail, bool, day, dayIn, id, idOrAll, int, list, localDay, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
 import type { Row } from '../core.ts'
 import { tell } from './roster.ts'
-import { define } from '../bus.ts'
+import { define, scrub } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import { corrections, failed, moved, promises, kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
@@ -39,19 +39,21 @@ async function subjectOk(c: Ctx, kind: string, subject: string) {
 const fails = "d.kind IN ('lotfile','authenticity') AND d.state IN ('draft','review') AND (json_extract(d.data,'$.quality')='fail' OR json_extract(d.data,'$.packaging')='mismatch')"
 /** The sets made with a lot. ?1 is the lot. */
 const SETS = 'SELECT parent FROM lot_component WHERE child=?1'
+/** Who stopped a lot, when and why, for the person who has to decide about it. */
+const HELD = "state='held',rev=rev+1,held_at=CAST(? AS INTEGER),held_by=?,held_why=?", stopped = (c: Ctx, why: string) => [c.now, c.actor.person, scrub(why)]
 /** Stops a lot and the sets made with it. What was for sale waits in quarantine. */
-function stopLot(c: Ctx, lot: string) {
+function stopLot(c: Ctx, lot: string, why: string) {
   c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT s.entity,s.lot,s.qty,s.location,'available',s.location,'quarantine','hold',s.lot,?3,CAST(?4 AS INTEGER) FROM (SELECT ?1 id UNION ${SETS}) x JOIN lot l ON l.id=x.id AND l.state='released' JOIN stock s ON s.entity=?2 AND s.lot=l.id AND s.bucket='available' AND s.qty>0`, lot, c.entity, c.actor.person, c.now)
-  c.add(`UPDATE lot SET state='held',rev=rev+1 WHERE entity=?2 AND state='released' AND id IN (SELECT ?1 UNION ${SETS})`, lot, c.entity)
+  c.add(`UPDATE lot SET ${HELD} WHERE entity=? AND state='released' AND id IN (SELECT ? UNION ${SETS.replace('?1', '?')})`, ...stopped(c, why), c.entity, lot, lot)
 }
 /** Everything a change to a reviewed record must stop or reopen. */
-async function impact(c: Ctx, d: Row, was: string, to: string) {
+async function impact(c: Ctx, d: Row, was: string, to: string, why = '') {
   if (d.live_rev && (d.kind === 'creator' || d.kind === 'media')) await ended(c, d, to)
   if (was !== 'approved' || to === 'approved') return
   if (d.kind === 'spec') { const j = JSON.parse(d.data); for (const m of j.markets) await openIssue(c, `Check ${m} release after supplier dossier change`, `${d.id}:${d.rev + 1}:${m}`) }
   if (d.kind.startsWith('dossier.')) for (const l of await c.db.all("SELECT connection,item,variation FROM listing WHERE entity=? AND sku=? AND state='mapped'", c.entity, d.subject))
     c.add("INSERT INTO outbox(id,entity,connection,op,ref,payload,state,next_at,at) VALUES(?,?,?,'delist',?,?,'manual',?,?) ON CONFLICT DO NOTHING", newId('ob'), c.entity, l.connection, `${d.id}:${d.rev}:${l.item}:${l.variation}`, JSON.stringify({ item: l.item, variation: l.variation, reason: 'dossier ' + to }), c.now, c.now)
-  if (d.kind === 'lotfile' || d.kind === 'authenticity') stopLot(c, d.subject)
+  if (d.kind === 'lotfile' || d.kind === 'authenticity') stopLot(c, d.subject, why)
 }
 /** Asks for content back once its rights end. Writing a new version ends nothing, so it is the version in force that counts, not the one just written. */
 async function ended(c: Ctx, d: Row, to: string) {
@@ -247,7 +249,7 @@ define({
       if (i.kind === 'training') need(data.staff === c.actor.staff, 'OWN_PRACTICE', 403)
       if (i.kind === 'routine') need(!data.last_done || data.last_done <= dayIn(c.actor.market, c.now), 'NOT_YET')
       if (i.kind === 'gate' || i.kind === 'refill') need(data.market === c.actor.market, 'MARKET')
-      if (i.subject && failed(data) && ['lotfile', 'authenticity'].includes(i.kind)) stopLot(c, i.subject)
+      if (i.subject && failed(data) && ['lotfile', 'authenticity'].includes(i.kind)) stopLot(c, i.subject, '')
       // A product typed wrong would leave the promotion without effect, or discount what it should leave out.
       if (i.kind === 'promotion') { const of = JSON.stringify([...data.skus, ...data.exclude]); need((await c.db.one('SELECT NOT EXISTS(SELECT 1 FROM json_each(?1) v WHERE NOT EXISTS(SELECT 1 FROM sku k WHERE k.id=v.value AND k.entity=?2)) ok', of, c.entity))!.ok, 'SKU', 404) }
       if (!i.id) {
@@ -293,7 +295,7 @@ define({
       const alone = "NOT EXISTS(SELECT 1 FROM doc WHERE entity=? AND kind='article' AND state='approved' AND expires>? AND id<>? AND json_extract(data,'$.slug')=?)", one = [c.entity, c.now, d.id, data.slug]
       if (d.kind === 'article' && reviewed) { need((await c.db.one(`SELECT ${alone} ok`, ...one))!.ok, 'SLUG_TAKEN'); c.guard('SLUG_TAKEN', alone, ...one) }
       const rules = d.kind === 'filing' && reviewed ? once(c, data, d.id) : []; for (const r of rules) need((await c.db.one(`SELECT ${r.sql} ok`, ...r.args))!.ok, r.code)
-      await impact(c, d, d.state, i.to)
+      await impact(c, d, d.state, i.to, i.reason)
       c.revision = d.rev
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
       for (const r of rules) c.guard(r.code, r.sql, ...r.args)
@@ -547,7 +549,7 @@ define({
       return { lots: i.lots.length }
     }
   },
-  'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); if (l.state === 'released') stopLot(c, l.id); else c.add("UPDATE lot SET state='held',rev=rev+1 WHERE id=?", l.id) } },
+  'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); if (l.state === 'released') stopLot(c, l.id, i.reason); else c.add(`UPDATE lot SET ${HELD} WHERE id=?`, ...stopped(c, i.reason), l.id) } },
   'lot.reject': { roles: ['safety', 'buyer'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='rejected',rev=rev+1 WHERE id=?", l.id) } },
   'stock.move': {
     roles: ['warehouse', 'manager'], place: i => i.location, input: { lot: id, location: id, from: oneOf('available', 'quarantine', 'damaged', 'exception', 'recall'), to: oneOf('available', 'quarantine', 'damaged', 'disposed', 'supplier_return'), qty: int(1), reason: s() },
