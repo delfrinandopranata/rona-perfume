@@ -9,7 +9,7 @@ import { awaits } from './sent.ts'
 import { unasked } from './owing.ts'
 import { uncollected } from './uncollected.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
-import { workplace, works } from './commands/roster.ts'
+import { employed, workplace, works } from './commands/roster.ts'
 
 export interface Task { id: string; n: number; /** How many of them are past their time. */ late: number; /** When the oldest one began. */ since: number | null; /** When the newest order to pack came in, so a store can be told. */ newest?: number; href: string; kind?: string }
 interface Job {
@@ -112,7 +112,7 @@ export const jobs: Job[] = [
   { id: 'swap', href: '/staff/roster', who: ['manager', 'owner'], place: 'x.location', from: "roster x INDEXED BY roster_taken WHERE x.entity=?1 AND x.day>=?6 AND x.taker IS NOT NULL AND x.taker<>?4 AND x.staff<>?4", late: "x.day<=date(?6,'+2 days')", since: 'x.taken_at' },
   // Somebody forgot to say that they stopped. After the days in which a lead can still correct it, it is no work any more.
   { id: 'unstopped', href: '/staff/roster?part=worked', who: ['manager', 'owner'], place: 'x.location', from: `attendance x INDEXED BY attendance_open WHERE x.entity=?1 AND x.left_at IS NULL AND x.came<=?2-${LONGEST} AND x.came>?2-${BACK * DAY} AND x.staff<>?4`, since: 'x.came' },
-  { id: 'dayoff', href: '/staff/roster', who: ['manager', 'owner'], place: workplace('x.staff', '?7'), from: "day_off x INDEXED BY day_off_open WHERE x.entity=?1 AND x.state='pending' AND x.staff<>?4", late: "x.first<=date(?6,'+7 days')", since: 'x.at' },
+  { id: 'dayoff', href: '/staff/roster', who: ['manager', 'owner'], place: workplace('x.staff', '?7'), from: `day_off x INDEXED BY day_off_open WHERE x.entity=?1 AND x.state='pending' AND x.staff<>?4 AND ${employed('x.staff')}`, late: "x.first<=date(?6,'+7 days')", since: 'x.at' },
   { id: 'supplies', href: '/staff/checklist?part=supplies', who: ['manager', 'owner'], place: 'x.location', from: "store_supply x INDEXED BY store_supply_short WHERE x.entity=?1 AND x.level<>'enough' AND x.ordered_at IS NULL", late: "x.level='out'", since: 'x.at' },
   // A task for one person is their own work. When they no longer work there, it is everybody's again.
   { id: 'errand', href: '/staff/checklist?part=errands', who: ['manager', 'owner', 'cashier', 'adviser', 'warehouse'], place: 'x.location', from: `errand x INDEXED BY errand_open WHERE x.entity=?1 AND x.done_at IS NULL AND x.due<=?6 AND (x.staff IS NULL OR x.staff=?4 OR NOT ${works('x.staff', 'x.location')})`, late: 'x.due<?6', since: 'x.at' },
