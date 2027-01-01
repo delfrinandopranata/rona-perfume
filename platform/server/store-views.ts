@@ -16,7 +16,7 @@ import { asking } from './asking.ts'
 import { outOfRange } from './sku-left.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads, dueOn } from './commands/chores.ts'
-import { KEEP as FIXED } from './commands/faults.ts'
+import { AGAIN, KEEP as FIXED } from './commands/faults.ts'
 import { KEEP } from './commands/found.ts'
 import { LONGEST } from './commands/attendance.ts'
 import { monday, works } from './commands/roster.ts'
@@ -173,7 +173,7 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz,(SELECT count(*) FROM fault f INDEXED BY fault_place WHERE f.entity=l.entity AND f.location=l.id AND f.fixed_at IS NULL) n FROM location l WHERE l.entity=? AND l.state='active' AND ${at.sql} ORDER BY l.kind<>'store',l.name,l.id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [] }
     const lead = c.places(...leads), rows = await c.db.all('SELECT f.id,f.thing,f.wrong,f.stops,f.at,s.name by,f.repair,f.ready,f.fixed_at,e.name fixed_by FROM fault f INDEXED BY fault_place JOIN staff s ON s.id=f.staff LEFT JOIN staff e ON e.id=f.fixed_by WHERE f.entity=?1 AND f.location=?2 AND (f.fixed_at IS NULL OR f.fixed_at>=?3) ORDER BY f.fixed_at IS NOT NULL,f.fixed_at DESC,f.stops DESC,f.at,f.id LIMIT 300', c.entity, on.id, c.now - FIXED)
-    return { at: on.id, tz: on.tz, day: localDay(on.tz, c.now), leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: rows.map(r => ({ ...r, days: r.fixed_at ? Math.round((Date.parse(localDay(on.tz, r.fixed_at)) - Date.parse(localDay(on.tz, r.at))) / DAY) : null })) }
+    return { at: on.id, tz: on.tz, day: localDay(on.tz, c.now), leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: rows.map(r => ({ ...r, again: !!r.fixed_at && r.fixed_at >= c.now - AGAIN, days: r.fixed_at ? Math.round((Date.parse(localDay(on.tz, r.fixed_at)) - Date.parse(localDay(on.tz, r.at))) / DAY) : null })) }
   } },
   /** Whom one store calls when it needs help. The whole team reads it; whoever leads the store keeps it. */
   helpers: { roles: crew, async run(c, p) {
