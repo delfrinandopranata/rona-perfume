@@ -78,13 +78,14 @@ function Address({ order }: { order: string }) {
 /** The caller's own open shift, needed before cash can move. */
 export function useShift(on: boolean): string | undefined { const d = useView(on ? 'till' : 'me'); return on ? d.data?.shift?.id : undefined }
 function Swap({ hold, sku, done }: { hold: Row; sku: string; done: () => void }) {
-  const me = useMe(), [on, set] = useState(false)
+  const me = useMe(), [on, set] = useState<'' | 'swap' | 'broken'>('')
   if (!may(me, 'pick.swap', hold.location)) return null
-  return on ? <SwapPick hold={hold} sku={sku} done={done} /> : <Button look="quiet" size="sm" onClick={() => set(true)}>{t('pk.swap')}</Button>
+  return <Row2>{(['broken', 'swap'] as const).map(job => on === job ? <SwapPick key={job} hold={hold} sku={sku} broken={job === 'broken'} done={() => { set(''); done() }} /> : <Button key={job} look="quiet" size="sm" onClick={() => set(job)}>{t('pk.' + job)}</Button>)}</Row2>
 }
-function SwapPick({ hold, sku, done }: { hold: Row; sku: string; done: () => void }) {
-  const d = useView('lots', { sku }), rows = ((d.data?.items ?? []) as Row[]).filter(l => l.id !== hold.lot && l.state === 'released' && (l.stock as Row[]).some(s => s.location === hold.location && s.bucket === 'available' && s.qty >= hold.qty))
-  return !d.data ? null : rows.length ? <Act op="pick.swap" where={hold.location} size="sm" label={t('pk.swap')} shapes={{ lot: { t: 'id' }, reason: text() }} picks={{ lot: rows.map(l => ({ value: l.id, label: `${l.code} · ${date(l.expiry)}` })) }} fixed={{ hold: hold.id }} about={t('pk.swap.what')} done={done} /> : <span className="text-sm text-soft">{t('pk.noswap')}</span>
+/** Lots that can stand in, with how many units each has here. A damaged unit is set aside, so its own lot can replace it too. */
+function SwapPick({ hold, sku, broken, done }: { hold: Row; sku: string; broken: boolean; done: () => void }) {
+  const d = useView('lots', { sku }), rows = ((d.data?.items ?? []) as Row[]).filter(l => (broken || l.id !== hold.lot) && l.state === 'released').map(l => ({ ...l, here: (l.stock as Row[]).find(s => s.location === hold.location && s.bucket === 'available')?.qty ?? 0 }) as Row).filter(l => l.here > 0).sort((a, b) => +(b.id === hold.lot) - +(a.id === hold.lot)), most = Math.min(hold.qty, Math.max(0, ...rows.map(l => l.here)))
+  return !d.data ? null : rows.length ? <Act op="pick.swap" where={hold.location} size="sm" look="quiet" start label={t(broken ? 'pk.broken' : 'pk.swap')} submit={t('pk.replace')} shapes={{ ...(hold.qty > 1 ? { qty: whole(1, false, most) } : {}), lot: { t: 'id' }, reason: text() }} picks={{ lot: rows.map(l => ({ value: l.id, label: `${l.code} · ${date(l.expiry)} · ${t('pk.here', { n: num(l.here) })}` })) }} initial={{ ...(hold.qty > 1 ? { qty: broken ? 1 : most } : {}), ...(broken && rows[0]?.id === hold.lot ? { lot: hold.lot } : {}) }} fixed={{ hold: hold.id, ...(broken ? { damaged: true } : {}) }} about={t(broken ? 'pk.broken.what' : 'pk.swap.what')} done={done} /> : <span className="text-sm text-soft">{t('pk.noswap')}</span>
 }
 /** Each reserved lot is scanned twice, pack then lot label, and looked at. Nothing is filled in for the picker. */
 function Pick({ order, holds, done }: { order: string; holds: Row[]; done: () => void }) {

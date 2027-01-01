@@ -283,16 +283,25 @@ define({
       c.object = o.id; return { ready }
     }
   },
+  // `qty` replaces only some of the units. `damaged` sets those that come out aside, so they are never sold, and then the same lot may replace them.
   'pick.swap': {
-    roles: ['manager', 'warehouse'], input: { hold: id, lot: id, reason: s() },
+    roles: ['manager', 'warehouse'], input: { hold: id, lot: id, reason: s(), qty: opt(int(1, 500)), damaged: opt(bool, false) },
     async run(c, i) {
       const h = await c.db.must('HOLD', "SELECT h.*,x.sku FROM hold h JOIN order_line x ON x.id=h.line WHERE h.id=? AND h.entity=? AND h.state IN ('held','picked')", i.hold, c.entity), n = await lotOf(c, i.lot), old = await lotOf(c, h.lot), o = await order(c, h.order_id)
       c.at(h.location, 'manager', 'warehouse'); noParcel(c, 'h.id=?', h.id)
       need(n.sku === h.sku, 'WRONG_PACK'); need(n.state === 'released', 'LOT_HELD'); need(!n.expiry || n.expiry > c.now + 30 * DAY, 'LIFE_DATE')
       c.guard('PICK_CHANGED', 'EXISTS(SELECT 1 FROM hold WHERE id=? AND lot=? AND qty=?)', h.id, h.lot, h.qty); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", n.id)
-      move(c, h.lot, h.qty, [h.location, h.state === 'picked' ? 'picked' : 'reserved'], [h.location, old.state === 'released' ? 'available' : old.state === 'recalled' ? 'recall' : 'quarantine'], 'swap', o.id)
-      move(c, n.id, h.qty, [h.location, 'available'], [h.location, 'reserved'], 'swap', o.id)
-      c.add("UPDATE hold SET lot=?,state='held' WHERE id=?", n.id, h.id); bump(c, o, { ready_at: null }); c.add('DELETE FROM pickup WHERE order_id=? AND used=0', o.id)
+      const k = i.qty ?? h.qty, rest = h.qty - k, from = h.state === 'picked' ? 'picked' : 'reserved'; need(rest >= 0, 'QUANTITY')
+      move(c, h.lot, k, [h.location, from], [h.location, old.state === 'released' ? i.damaged ? 'damaged' : 'available' : old.state === 'recalled' ? 'recall' : 'quarantine'], 'swap', o.id)
+      move(c, n.id, k, [h.location, 'available'], [h.location, 'reserved'], 'swap', o.id)
+      if (rest && n.id !== h.lot) {
+        // The other units stay as they are, and the new ones are picked by themselves.
+        c.add('UPDATE hold SET qty=? WHERE id=?', rest, h.id).add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('ho'), c.entity, o.id, h.line, n.id, h.location, k)
+      } else {
+        if (rest && from === 'picked') move(c, h.lot, rest, [h.location, 'picked'], [h.location, 'reserved'], 'swap', o.id)
+        c.add("UPDATE hold SET lot=?,state='held' WHERE id=?", n.id, h.id)
+      }
+      bump(c, o, { ready_at: null }); c.add('DELETE FROM pickup WHERE order_id=? AND used=0', o.id)
     }
   },
   'order.unhold': { roles: ['manager', 'warehouse'], input: { id, reason: s() }, async run(c, i) { const o = await order(c, i.id); c.at(o.location, 'manager', 'warehouse'); need(o.state === 'held', 'ORDER_STATE'); c.guard('STILL_BLOCKED', "NOT EXISTS(SELECT 1 FROM oversell WHERE order_id=?1 AND state='open') AND NOT EXISTS(SELECT 1 FROM hold h JOIN lot l ON l.id=h.lot WHERE h.order_id=?1 AND h.state IN ('held','picked') AND l.state<>'released')", o.id); bump(c, o, { state: 'open' }) } },
