@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- People see on their start page whether their request for days off was agreed, until they have read it.
 - People see on their start page when somebody else changed their working hours, and the work plan lists what is new, removed or not agreed until they have read it.
 
 ### Fixed
