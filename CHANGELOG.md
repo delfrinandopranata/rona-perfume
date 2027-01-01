@@ -11,6 +11,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Fixed
 
 - The form for giving samples shows how many of each vial the store has left. A vial that has run out, was recalled or is kept for a marketplace can't be chosen. It used to be refused only after choosing.
+- The number of discovery sets that can be made leaves out vials that are kept for a channel or belong to a supplier, and names the part that runs out first. Assembling sets works when a supplier's vials lie beside the store's own. It used to be refused.
 
 ## [0.67.0] - 2026-12-31
 

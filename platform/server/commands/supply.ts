@@ -667,7 +667,7 @@ define({
       const l = newId('lt'); let cost = 0, expiry: number | null = null; const children = new Map<string, number>()
       const moves: (() => void)[] = []
       for (const x of r) {
-        const got = await pickLots(c.db, c.entity, x.component, i.location, x.units * i.units, c.now); need(!got.short, 'SHORT', 409, { sku: x.component, short: got.short })
+        const got = await pickLots(c.db, c.entity, x.component, i.location, x.units * i.units, c.now, true); need(!got.short, 'SHORT', 409, { sku: x.component, short: got.short })
         for (const p of got.picks) {
           const cl = await lotOf(c, p.lot); need(cl.ownership === 'own', 'OWNERSHIP'); cost += cl.unit_cost * p.qty; if (cl.expiry) expiry = Math.min(expiry ?? cl.expiry, cl.expiry)
           children.set(p.lot, (children.get(p.lot) ?? 0) + p.qty)
