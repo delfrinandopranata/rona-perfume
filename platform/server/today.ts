@@ -23,6 +23,8 @@ interface Job {
   from: string; late?: string; since?: string
 }
 const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier', 'lane']
+/** Papers that a shop, a buyer or a service runs on. They have no page that lists what ends, so each kind is a job of its own. */
+const agreements = ['consignment', 'contract', 'digital_value', 'refill', 'trade_account']
 /** Nobody holds this care request (d.id), review or routine (d.name): it names no one, or someone who left or no longer works there. */
 export const unheld = (kind: 'care' | 'issue' | 'routine', d = 'd') => `NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.entity=${d}.entity AND w.${kind === 'care' ? 'id' : 'name'}=json_extract(${d}.data,'$.owner') AND w.state='active' AND g.role IN (${kinds[kind].write.map(r => `'${r}'`)})${kind === 'care' ? ` AND g.location IN ('*',json_extract(${d}.data,'$.location'))` : ''})`
 /** What still has to be finished at one place before it can close. ?1 company, ?2 place, ?3 now. */
@@ -165,16 +167,18 @@ const named = (list: string[]) => list.map(k => `'${k}'`).join(',')
 export async function todo(c: Ctx, requests: Row[]): Promise<Task[]> {
   const today = dayIn(c.actor.market, c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
   const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), writes = Object.entries(kinds).filter(([, k]) => k.flow.review?.includes('draft') && c.has(...k.write)).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
+  const held = agreements.filter(k => c.has(...kinds[k].write) && (!kinds[k].wide || c.wide(...kinds[k].write))), stores = held.includes('refill') ? c.places(...kinds.refill.write) : null
   const res = await c.db.batch([
     c.db.q(`SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (${named(reviews)}) AND state='review' AND editor<>?2 GROUP BY kind`, c.entity, c.actor.person),
     // A draft that came back waits until it is sent again. A no or a stop is news for a week.
     c.db.q(`SELECT d.kind,count(*) n,min(h.at) since FROM doc d JOIN doc_rev h ON h.id=d.id AND h.rev=d.rev AND h.state=d.state WHERE d.entity=?1 AND d.kind IN (${named(writes)}) AND d.state IN ('draft','rejected','suspended') AND d.editor=?2 AND h.person<>?2 AND h.at=d.updated AND (d.state='draft' OR h.at>?3) GROUP BY d.kind`, c.entity, c.actor.person, c.now - 7 * DAY),
+    c.db.q(`SELECT kind,count(*) n,sum(expires<?2) late FROM doc WHERE entity=?1 AND kind IN (${named(held)}) AND state='approved' AND expires<?2+${30 * DAY} AND (kind<>'refill' OR ?3 IS NULL OR json_extract(data,'$.location') IN (SELECT value FROM json_each(?3))) GROUP BY kind`, c.entity, c.now, stores && JSON.stringify(stores)),
     ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since${j.id === 'pick' ? `,max(${j.since}) newest` : ''} FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])
-  const [papers, returned, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
+  const [papers, returned, ending, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
   const asked = requests.filter(a => a.can), refused = requests.filter(a => a.mine && ['rejected', 'expired'].includes(a.state)).map(a => a.answer?.at ?? a.expires).filter(at => at > c.now - DAY)
   if (refused.length) found.set('refused', { n: refused.length, late: 0, since: Math.min(...refused) })
   if (asked.length) found.set('approval', { n: asked.length, late: 0, since: Math.min(...asked.map(a => a.created)) })
-  const list: Task[] = [...jobs.flatMap(j => { const r = found.get(j.id); return r?.n ? [{ id: j.id, n: r.n, late: r.late, since: r.since, ...(r.newest ? { newest: r.newest } : {}), href: j.href }] : [] }), ...papers.map(r => ({ id: 'review', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind }))]
+  const list: Task[] = [...jobs.flatMap(j => { const r = found.get(j.id); return r?.n ? [{ id: j.id, n: r.n, late: r.late, since: r.since, ...(r.newest ? { newest: r.newest } : {}), href: j.href }] : [] }), ...papers.map(r => ({ id: 'review', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind })), ...ending.map(r => ({ id: 'ending', kind: r.kind, n: r.n, late: r.late, since: null, href: '/staff/records/' + r.kind }))]
   list.unshift(...returned.map(r => ({ id: 'returned', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind })))
   return [...list.filter(x => x.late), ...list.filter(x => !x.late)]
 }
