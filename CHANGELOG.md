@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Trade accounts, consignment terms, refill approvals, the approval of digital gift value and marketplace papers are on the start page of whoever writes them from 30 days before they end. Lists of records and of trade accounts start with the one that ends first.
+
 ## [0.78.0] - 2027-01-01
 
 ### Added
 
-- Trade accounts, consignment terms, refill approvals, the approval of digital gift value and marketplace papers are on the start page of whoever writes them from 30 days before they end. Lists of records and of trade accounts start with the one that ends first.
 - Marketplace shops whose access ends within two weeks are on the start page of the channel team, and the page of the shop names the step that keeps it running. Before, such a shop stopped without a warning.
 - A trade quote that a buyer accepted is on the start page of the warehouse and the manager until every unit has a parcel. While its deposit is not paid, finance sees it instead. The list of quotes marks both and shows them first.
 
