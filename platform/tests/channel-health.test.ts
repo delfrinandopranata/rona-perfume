@@ -7,7 +7,7 @@ import { LATE, health, ladder, needs, risks, undated, urgent } from '../web/src/
 import type { Row } from '../server/core.ts'
 
 const { words } = await import(join(import.meta.dirname, '../web/src/staff/channels/lang.ts')) as { words: Record<string, string[]> }
-const now = 1e12, day = 864e5, shop = (o: Row = {}): Row => ({ id: 'a', mode: 'monitored', stopped: null, missing: [], contract: true, sign_in: true, renew_by: now + 90 * day, grant_state: 'verified', grant_expires: now + day, last_ok: now - 6e5, last_error: '', held: 0, ...o })
+const now = 1e12, day = 864e5, shop = (o: Row = {}): Row => ({ id: 'a', mode: 'monitored', stopped: null, missing: [], contract: true, sign_in: true, renew_by: now + 90 * day, grant_state: 'verified', grant_expires: now + 90 * day, last_ok: now - 6e5, last_error: '', held: 0, ...o })
 const is = (o: Row, hand = 0) => { const h = health(shop(o), now, hand); return [h.level, h.say, h.act, h.to].filter(Boolean).join(' ') }
 
 test('R065 setting up a shop always names one step, in the order it has to be done', () => {
@@ -25,7 +25,7 @@ test('R072 a shop that cannot be trusted never reads as working, and the worst p
   const [a, b] = [health(shop({ stopped: 'x' }), now), health(shop(), now)]; assert.ok(urgent(a, b) < 0)
 })
 test('R010 every state and step on the overview has its words', () => {
-  const keys = [...['good', 'files', 'warn', 'bad', 'setup', 'off'].map(k => 'is.' + k), ...['stopped', 'off', 'paused', 'access', 'held', 'late', 'byhand', 'failed', 'renew', 'files', ...ladder.slice(1)].map(k => 'say.' + k), ...['compare', 'signin', 'renew', 'test', 'keys', 'contract', 'held', 'confirm'].flatMap(k => ['do.' + k, 'how.' + k]), 'how.none', 'how.wait', ...ladder.flatMap(k => ['to.' + k, 'how.to.' + k]), ...['late', 'due', 'oversell', 'held', 'stock'].map(k => 'risk.' + k), ...['keys', 'contract', 'signin', 'test'].map(k => 'need.' + k)]
+  const keys = [...['good', 'files', 'warn', 'bad', 'setup', 'off'].map(k => 'is.' + k), ...['stopped', 'off', 'paused', 'access', 'held', 'late', 'byhand', 'failed', 'renew', 'recheck', 'files', ...ladder.slice(1)].map(k => 'say.' + k), ...['compare', 'signin', 'renew', 'test', 'keys', 'contract', 'held', 'confirm'].flatMap(k => ['do.' + k, 'how.' + k]), 'how.none', 'how.wait', ...ladder.flatMap(k => ['to.' + k, 'how.to.' + k]), ...['late', 'due', 'oversell', 'held', 'stock'].map(k => 'risk.' + k), ...['keys', 'contract', 'signin', 'test'].map(k => 'need.' + k)]
   assert.deepEqual(keys.filter(k => !words['ch.' + k]), [])
 })
 test('R075 orders to ship today, late orders and orders without a time are counted per shop', async () => {

@@ -90,5 +90,6 @@ export async function held(at: At, c: Row, renew: (g: Held & { refresh: string }
     await db.batch([db.q(`UPDATE channel_grant SET lease=NULL,lease_until=NULL WHERE ${same} AND lease=?`, c.entity, c.namespace, c.shop, lease)])
     if (e instanceof Fail && row.access_until <= at.now) return lost(); if (row.access_until > at.now) return now; throw e
   }
-  await db.batch([await keep(at, c, g)]); return { access: g.access, cipher: g.cipher ?? '', ref: g.ref, refreshUntil: g.refreshUntil }
+  // For some marketplaces the permission ends with its token. The connection test wrote that day down, so a renewed token moves it, or a shop that works would stop on the old day.
+  await db.batch([await keep(at, c, g), db.q(`UPDATE connection SET grant_expires=? WHERE ${same} AND grant_state='verified' AND grant_expires=?`, g.refreshUntil, c.entity, c.namespace, c.shop, row.refresh_until)]); return { access: g.access, cipher: g.cipher ?? '', ref: g.ref, refreshUntil: g.refreshUntil }
 }

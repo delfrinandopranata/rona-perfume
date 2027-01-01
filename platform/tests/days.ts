@@ -121,6 +121,7 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   // Trade: what an account owes, what it can still take, and what its quotes still ask for.
   const deals = await own2('trade', 'finance')
   same('what trade customers owe on their screen and in the books', sum(deals.accounts, 'owed'), at(a => a.startsWith('receivable:trade:'))); same('what trade customers paid ahead on their screen and in the books', sum(deals.accounts, 'prepaid'), -at(a => a.startsWith('deposits:trade:')))
+  const unmade = (q: Row) => q.state === 'accepted' && !q.expired && (q.lines as Row[]).some(l => l.qty > l.held + l.reserved + l.sent); await is('warehouse', 'toprepare', (await own2('trade', 'warehouse')).quotes, q => unmade(q) && !q.unpaid); await is('finance', 'deposit', deals.quotes, q => unmade(q) && q.unpaid)
   for (const a of deals.accounts as Row[]) {
     const mine = (deals.quotes as Row[]).filter(q => q.account === a.id && ['accepted', 'closed'].includes(q.state)), left = mine.flatMap(q => (q.lines as Row[]).map(l => ({ n: (l.qty - l.sent) * ((l.tiers as Row[]).filter(x => x.from <= l.qty).at(-1)?.unit ?? l.unit) })))
     if (!mine.some(q => q.state === 'closed' || q.expired)) same(`what the quotes of ${a.legal_name} still ask for and what it owes`, sum(mine, 'total') - sum(mine, 'paid') - sum(left, 'n'), a.owed - a.prepaid)
