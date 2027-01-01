@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.70.0] - 2027-01-01
+
 ### Fixed
 
 - Units for a trade customer can be reserved when no single lot has them all. It used to be refused as out of stock, although the quote said there was enough. The address then gets one parcel for each lot, and each parcel shows its lot. Correcting an address and taking another lot work the same way.
