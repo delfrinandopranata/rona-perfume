@@ -123,7 +123,7 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
   for (const a of rows as Row[]) if (a.state !== 'pending') { if (a.op === 'connection.mode') delete a.summary.from; for (const k of ['was_code', 'was_expiry', 'was_cost', 'still_held']) delete a.summary[k] }
   // The person deciding sees an order number and a product, not the key of a row.
   // Only fields that hold a key count, so a key written as a reason stays text, and an order of another store stays a key.
-  const own = (a: Row): string[] => Object.entries(a.summary ?? {}).flatMap(([k, v]) => typeof v === 'string' && /^[a-z]{2,4}_\w+$/.test(v) && (registry[a.op]?.input[k]?.shape?.t === 'id' || a.said?.includes(k)) ? [v] : [])
+  const own = (a: Row): string[] => Object.entries(a.summary ?? {}).flatMap(([k, v]) => Array.isArray(v) && registry[a.op]?.input[k]?.shape?.of?.t === 'id' ? v.filter(x => typeof x === 'string') : typeof v === 'string' && /^[a-z]{2,4}_\w+$/.test(v) && (registry[a.op]?.input[k]?.shape?.t === 'id' || a.said?.includes(k)) ? [v] : [])
   const keys = [...new Set(rows.flatMap(own))], at = c.places(...new Set(c.actor.grants.map(g => g.role))), near = (order: string) => `(?3 IS NULL OR EXISTS(SELECT 1 FROM orders x WHERE x.id=${order} AND x.location IN (SELECT value FROM json_each(?3))))`; if (!keys.length) return rows
   // One lookup per kind of row in one SELECT, because D1 refuses a UNION of more than five.
   const names = Object.fromEntries((await c.db.all(`SELECT k.value id,COALESCE((SELECT number FROM orders o WHERE id=k.value AND entity=?1 AND ${near('o.id')}),(SELECT 'kind:'||kind FROM tender p WHERE id=k.value AND entity=?1 AND ${near('p.order_id')}),

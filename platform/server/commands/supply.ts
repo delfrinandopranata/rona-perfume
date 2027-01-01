@@ -206,6 +206,17 @@ define({
       const k = newId('sk'); c.add('INSERT INTO sku(id,entity,scent,code,kind,volume_ul,edition,tax_class,tester_of) VALUES(?,?,?,?,?,?,?,?,?)', k, c.entity, i.scent, i.code, i.kind, i.volume_ul, i.edition, i.tax_class, i.tester_of ?? null); return { id: k }
     }
   },
+  // Sales keep the tax that was taken. Only what is sold from now on follows the new class, so a second person agrees.
+  'sku.tax': {
+    roles: ['finance'], wide: true, input: { skus: list(id, 200, 1), was_class: s(40), tax_class: s(40), reason: s() }, dual: () => ['finance', 'owner'],
+    async run(c, i) {
+      const to = await taxWord(c, i.tax_class), ids = [...new Set(i.skus as string[])], rows = await c.db.all('SELECT k.id,k.tax_class FROM json_each(?2) v CROSS JOIN sku k ON k.id=v.value WHERE k.entity=?1', c.entity, JSON.stringify(ids))
+      need(rows.length === ids.length, 'SKU', 404); need(to !== i.was_class, 'TAX_SAME'); need(rows.every(k => k.tax_class === i.was_class), 'TAX_MOVED')
+      const rule = await c.db.one("SELECT sum(state='approved') ok,sum(state<>'approved') waits FROM doc WHERE entity=? AND kind='tax' AND state NOT IN ('retired','rejected') AND json_extract(data,'$.tax_class')=? AND json_extract(data,'$.starts')<=?", c.entity, to, dayIn(c.actor.market, c.now)); need(rule!.ok && !rule!.waits, 'TAX_REVIEW')
+      c.guard('TAX_MOVED', 'NOT EXISTS(SELECT 1 FROM json_each(?1) v CROSS JOIN sku k ON k.id=v.value WHERE k.tax_class<>?2)', JSON.stringify(ids), i.was_class)
+      c.add('UPDATE sku SET tax_class=? WHERE entity=? AND id IN (SELECT value FROM json_each(?))', to, c.entity, JSON.stringify(ids)); c.object = ids.length === 1 ? ids[0] : 'tax'; return { moved: ids.length, tax_class: to }
+    }
+  },
   'price.set': {
     roles: ['finance', 'owner', 'manager'], input: { sku: id, location: opt(id, '*'), channel: opt(id, '*'), amount: int(1), starts: opt(time), ends: opt(time), reason: s() }, place: i => i.location,
     async dual(c, i) { const m = await c.db.one("SELECT max(unit_cost) m FROM lot WHERE entity=? AND sku=? AND state<>'rejected'", c.entity, i.sku); return m?.m && i.amount * 10 < m.m * 11 ? ['owner', 'finance'] : null },
