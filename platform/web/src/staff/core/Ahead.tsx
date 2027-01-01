@@ -13,17 +13,17 @@ import { Chips, skuName, useChoices } from '../parts/index.tsx'
 import { homeOf, opens } from './homes.ts'
 
 const selling = ['promotion', 'campaign', 'creator', 'article', 'season']
-const group = (x: Row) => x.of === 'price' || (x.of === 'doc' && selling.includes(x.kind)) ? 'sell' : x.of === 'doc' ? 'papers' : 'goods'
+const group = (x: Row) => x.of === 'price' || x.of === 'hold' || (x.of === 'doc' && selling.includes(x.kind)) ? 'sell' : x.of === 'doc' ? 'papers' : 'goods'
 const pages: Record<string, (x: Row) => string[]> = {
-  price: x => x.n > 1 ? ['/staff/prices'] : ['/staff/variants/' + x.id, '/staff/prices'], po: () => ['/staff/receive', '/staff/partners'], bill: () => ['/staff/partners?part=bills'],
+  price: x => x.n > 1 ? ['/staff/prices'] : ['/staff/variants/' + x.id, '/staff/prices'], po: () => ['/staff/receive', '/staff/partners'], bill: () => ['/staff/partners?part=bills'], hold: () => ['/staff/launch'],
   lot: x => [...(x.what === 'sendback' ? ['/staff/partners?part=consignment'] : []), '/staff/lots/' + x.id]
 }
 /** The first page behind an entry that this person opens. */
 const page = (me: Me, x: Row) => x.of === 'doc' ? homeOf(me, x.kind)?.href ?? '/staff/records/' + x.kind : pages[x.of](x).find(h => opens(me, h))
 function Entry({ x, place }: { x: Row; place: (id: string) => string }) {
   const me = useMe(), href = page(me, x), cash = (n: number) => money(n, me.currency), off = x.value ? x.type === 'percent' ? percent(x.value) : cash(x.value) : ''
-  const name = x.of === 'doc' ? (Array.isArray(x.name) ? x.name[lang()] : x.name) || off || t('kind.' + x.kind) : x.of === 'price' ? (x.n > 1 ? t('ah.others', { name: skuName(x as Parameters<typeof skuName>[0]), n: num(x.n - 1) }) : skuName(x as Parameters<typeof skuName>[0])) : x.of === 'lot' ? skuName(x as Parameters<typeof skuName>[0]) : x.name
-  const more = x.of === 'doc' ? x.name || off ? [has('kind.' + x.kind) ? t('kind.' + x.kind) : x.kind, x.name && off] : [] : x.of === 'price' ? [t('ah.price'), ...(x.n > 1 ? [] : [cash(x.amount)]), ...(x.location === '*' ? [] : [place(x.location)]), ...(x.channel === '*' ? [] : [word('origin', x.channel)])] : x.of === 'po' ? [t('ah.po'), x.supplier, t('ah.units', { n: num(x.units) })] : x.of === 'bill' ? [t('ah.bill'), x.supplier, cash(x.amount)] : [t('ah.lot', { code: x.code, n: num(x.units) })]
+  const name = x.of === 'doc' ? (Array.isArray(x.name) ? x.name[lang()] : x.name) || off || t('kind.' + x.kind) : x.of === 'price' ? (x.n > 1 ? t('ah.others', { name: skuName(x as Parameters<typeof skuName>[0]), n: num(x.n - 1) }) : skuName(x as Parameters<typeof skuName>[0])) : x.of === 'lot' || (x.of === 'hold' && x.scope === 'sku') ? skuName(x as Parameters<typeof skuName>[0]) : x.of === 'hold' && x.scope !== 'house' ? (x.scope === 'channel' ? word('origin', x.name) : t('ah.all.' + x.name)) : x.name
+  const more = x.of === 'doc' ? x.name || off ? [has('kind.' + x.kind) ? t('kind.' + x.kind) : x.kind, x.name && off] : [] : x.of === 'price' ? [t('ah.price'), ...(x.n > 1 ? [] : [cash(x.amount)]), ...(x.location === '*' ? [] : [place(x.location)]), ...(x.channel === '*' ? [] : [word('origin', x.channel)])] : x.of === 'po' ? [t('ah.po'), x.supplier, t('ah.units', { n: num(x.units) })] : x.of === 'bill' ? [t('ah.bill'), x.supplier, cash(x.amount)] : x.of === 'hold' ? [t('ah.hold'), x.channel !== '*' && word('origin', x.channel)] : [t('ah.lot', { code: x.code, n: num(x.units) })]
   return <li className="grid gap-x-4 border-t border-line py-2 sm:grid-cols-[11rem_minmax(0,1fr)]"><span className="text-sm font-bold sm:pt-2.5">{t('ah.' + x.what)}</span><span className="grid min-w-0">{href ? <Link href={href} className="flex min-h-11 items-center font-bold break-words text-wine underline-offset-4 hover:underline">{name}</Link> : <b className="py-2 break-words">{name}</b>}<span className="text-sm break-words text-soft">{more.filter(Boolean).join(' · ')}</span></span></li>
 }
 export default function Ahead() {
