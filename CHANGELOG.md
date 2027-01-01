@@ -6,7 +6,12 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Marketplace shops whose access ends within two weeks are on the start page of the channel team, and the page of the shop names the step that keeps it running. Before, such a shop stopped without a warning.
 - A trade quote that a buyer accepted is on the start page of the warehouse and the manager until every unit has a parcel. While its deposit is not paid, finance sees it instead. The list of quotes marks both and shows them first.
+
+### Fixed
+
+- A marketplace shop whose access was renewed by itself keeps running. It stopped on the old last day. After signing in again, the page of a shop asks for a check instead of another sign-in.
 
 ## [0.77.0] - 2027-01-01
 
