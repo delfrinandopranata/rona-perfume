@@ -565,7 +565,7 @@ define({
       const l = await lotOf(c, i.lot); need(i.from !== i.to, 'SAME_LOCATION', 400); await c.location(i.from); const to = await c.location(i.to)
       if (to.kind === 'store') await c.db.must('SOURCE_NOT_APPROVED', 'SELECT 1 FROM store_source WHERE entity=? AND store=? AND warehouse=?', c.entity, i.to, i.from)
       const t = newId('tr'); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id)
-      move(c, l.id, i.qty, [i.from, 'available'], [i.to, 'transit'], 'transfer', t); keepPromised(c, l.sku, i.from); c.add("INSERT INTO transfer(id,entity,lot,from_loc,to_loc,sent,received,state) VALUES(?,?,?,?,?,?,NULL,'sent')", t, c.entity, l.id, i.from, i.to, i.qty); return { id: t }
+      move(c, l.id, i.qty, [i.from, 'available'], [i.to, 'transit'], 'transfer', t); keepPromised(c, l.sku, i.from); c.add("INSERT INTO transfer(id,entity,lot,from_loc,to_loc,sent,received,state,sent_at) VALUES(?,?,?,?,?,?,NULL,'sent',?)", t, c.entity, l.id, i.from, i.to, i.qty, c.now); return { id: t }
     }
   },
   // One shipment with many products. Each lot travels as a transfer of its own, so a short or a wrong one is settled alone.
@@ -580,7 +580,7 @@ define({
       c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT ?1,${j('lot')},${j('qty')},?2,'available',?3,'transit','transfer',${j('id')},?4,CAST(?5 AS INTEGER) FROM json_each(?6) x`, c.entity, i.from, i.to, c.actor.person, c.now, body)
       // What another channel can still sell from here stays here, as in keepPromised.
       c.guard('ALLOCATED', `NOT EXISTS(SELECT 1 FROM (SELECT DISTINCT l.sku FROM json_each(?3) x JOIN lot l ON l.id=${j('lot')}) k WHERE COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=k.sku),0)<COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=k.sku),0))`, c.entity, i.from, body)
-      c.add(`INSERT INTO transfer(id,entity,lot,from_loc,to_loc,sent,received,state) SELECT ${j('id')},?1,${j('lot')},?2,?3,${j('qty')},NULL,'sent' FROM json_each(?4) x`, c.entity, i.from, i.to, body)
+      c.add(`INSERT INTO transfer(id,entity,lot,from_loc,to_loc,sent,received,state,sent_at) SELECT ${j('id')},?1,${j('lot')},?2,?3,${j('qty')},NULL,'sent',CAST(?5 AS INTEGER) FROM json_each(?4) x`, c.entity, i.from, i.to, body, c.now)
       return { lines: n, units: i.rows.reduce((a: number, x: Row) => a + x.qty, 0) }
     }
   },
