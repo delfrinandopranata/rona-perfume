@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.74.0] - 2027-01-01
+
 ### Added
 
 - People see on their start page whether their request for days off was agreed, until they have read it.
