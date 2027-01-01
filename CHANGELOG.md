@@ -4,6 +4,13 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- The forms that send stock to another place, and the page of a lot, show how many units may leave when some are kept for a sales channel. One such product used to stop a whole shipment. The list of stores to fill no longer counts those units in a warehouse.
+- The trade page, a trade order of many products and the list of requests keep working on Cloudflare's free plan with many buyers, products and requests. They read the database once for each row, and the plan allows 50 reads at a time. Preparing reminders counts every customer. It used to stop at 200.
+
+## [0.68.0] - 2027-01-01
+
 ### Added
 
 - Prepare orders lists paid orders that nobody collects: ready for more than three days, or the customer did not come on the day they named. The start page counts them. Staff write down the day the customer names, and the customer sees it on their order page.
@@ -12,8 +19,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - The form for giving samples shows how many of each vial the store has left. A vial that has run out, was recalled or is kept for a marketplace can't be chosen. It used to be refused only after choosing.
 - The number of discovery sets that can be made leaves out vials that are kept for a channel or belong to a supplier, and names the part that runs out first. Assembling sets works when a supplier's vials lie beside the store's own. It used to be refused.
-- The forms that send stock to another place, and the page of a lot, show how many units may leave when some are kept for a sales channel. One such product used to stop a whole shipment. The list of stores to fill no longer counts those units in a warehouse.
-- The trade page, a trade order of many products and the list of requests keep working on Cloudflare's free plan with many buyers, products and requests. They read the database once for each row, and the plan allows 50 reads at a time. Preparing reminders counts every customer. It used to stop at 200.
 
 ## [0.67.0] - 2026-12-31
 
