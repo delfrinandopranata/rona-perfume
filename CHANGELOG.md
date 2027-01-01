@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.69.0] - 2027-01-01
+
 ### Fixed
 
 - The forms that send stock to another place, and the page of a lot, show how many units may leave when some are kept for a sales channel. One such product used to stop a whole shipment. The list of stores to fill no longer counts those units in a warehouse.
