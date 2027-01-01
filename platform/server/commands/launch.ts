@@ -5,10 +5,12 @@ import { Ctx, define } from '../bus.ts'
 import { post } from '../books.ts'
 import { setup } from '../setup.ts'
 import { kinds } from '../kinds.ts'
+import { marketDay } from './finance.ts'
+import { taxWords } from './shared.ts'
 
 const isoToMs = (d: string) => Date.parse(d + 'T00:00:00Z')
 const shapes: Record<string, Check> = {
-  product: obj({ key: id, house: s(80), name: s(80), kind: oneOf('bottle', 'partner', 'vial', 'kit'), ml: int(1, 5000), price: int(1), barcode: opt(s(64)), family: opt(oneOf('fresh', 'floral', 'woody', 'amber', 'mixed')), concentration: opt(s(40)), intensity: opt(int(1, 5)) }), supplier: obj({ key: id, legal_name: s(), rights: s(200), house: opt(s(80)), contact: opt(s()), channels: opt(s(200)), expires: opt(day) }),
+  product: obj({ key: id, house: s(80), name: s(80), kind: oneOf('bottle', 'partner', 'vial', 'kit'), ml: int(1, 5000), price: int(1), barcode: opt(s(64)), family: opt(oneOf('fresh', 'floral', 'woody', 'amber', 'mixed')), concentration: opt(s(40)), intensity: opt(int(1, 5)), tax_class: opt(s(40)) }), supplier: obj({ key: id, legal_name: s(), rights: s(200), house: opt(s(80)), contact: opt(s()), channels: opt(s(200)), expires: opt(day) }),
   opening: obj({ key: id, sku: id, lot: s(64), qty: int(1, 1000000), unit_cost: int(), expiry: opt(day) }), order: obj({ key: id, total: int(1), paid: int(), promised: day })
 }
 /** The most one row of stock may be worth. A whole sheet of such rows still adds up exactly. */
@@ -25,6 +27,8 @@ const low = (v: string) => v.trim().toLowerCase(), slugOf = (v: string) => v.nor
 async function products(c: Ctx, rows: Kept[]) {
   const json = (v: unknown) => JSON.stringify(v), [houses, scents, codes, bars] = await Promise.all([c.db.all('SELECT id,name,kind FROM house WHERE entity=?', c.entity), c.db.all('SELECT id,house,name,slug FROM scent WHERE entity=?', c.entity),
     c.db.all('SELECT code FROM sku WHERE entity=? AND code IN (SELECT value FROM json_each(?))', c.entity, json(rows.map(r => r.key))), c.db.all("SELECT value FROM alias WHERE entity=? AND kind='barcode' AND state<>'retired' AND value IN (SELECT value FROM json_each(?))", c.entity, json(rows.map(r => r.barcode ?? '')))])
+  // A row without a tax class is an ordinary cosmetic, as in the form for one product.
+  const word = await taxWords(c, rows.map(r => r.tax_class ?? 'cosmetic')); for (const r of rows) r.tax = word(r.tax_class ?? 'cosmetic')
   const taken = new Set(codes.map(x => x.code)), used = new Set(bars.map(x => x.value)), slugs = new Set(scents.map(x => x.slug)), newHouses: Row[] = [], newScents: Row[] = []
   for (const r of rows) {
     const kind = r.kind === 'partner' ? 'partner' : 'own', h = houses.find(x => low(x.name) === low(r.house)), old = h && scents.find(x => x.house === h.id && low(x.name) === low(r.name))
@@ -42,7 +46,7 @@ async function products(c: Ctx, rows: Kept[]) {
   const made = json(rows.filter(r => r.made)), of = (k: string) => `json_extract(value,'$.${k}')`
   c.add(`INSERT INTO house(id,entity,name,kind) SELECT ${of('id')},?1,${of('name')},${of('kind')} FROM json_each(?2)`, c.entity, json(newHouses))
   c.add(`INSERT INTO scent(id,entity,house,name,slug,family,concentration,intensity) SELECT ${of('id')},?1,${of('house')},${of('name')},${of('slug')},${of('family')},${of('concentration')},${of('intensity')} FROM json_each(?2)`, c.entity, json(newScents))
-  c.add(`INSERT INTO sku(id,entity,scent,code,kind,volume_ul) SELECT ${of('made')},?1,${of('scent')},${of('key')},${of('kind')},${of('ml')}*1000 FROM json_each(?2)`, c.entity, made)
+  c.add(`INSERT INTO sku(id,entity,scent,code,kind,volume_ul,tax_class) SELECT ${of('made')},?1,${of('scent')},${of('key')},${of('kind')},${of('ml')}*1000,${of('tax')} FROM json_each(?2)`, c.entity, made)
   c.guard('BARCODE_TAKEN', `NOT EXISTS(SELECT 1 FROM json_each(?2) JOIN alias a ON a.entity=?1 AND a.kind='barcode' AND a.value=${of('barcode').replace('value', 'json_each.value')} AND a.state<>'retired')`, c.entity, made)
   c.add(`INSERT INTO alias(id,entity,kind,value,target,state) SELECT ${of('alias')},?1,'barcode',${of('barcode')},${of('made')},'active' FROM json_each(?2) WHERE ${of('barcode')} IS NOT NULL`, c.entity, made)
   c.add(`INSERT INTO price(id,entity,sku,amount,currency,starts,state) SELECT ${of('price_id')},?1,${of('made')},${of('price')},?2,?3,'approved' FROM json_each(?4)`, c.entity, c.actor.currency, c.now, made)
@@ -90,10 +94,16 @@ async function suppliers(c: Ctx, rows: Kept[]) {
   c.add(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT ${of('made')},1,'draft',${of('data')},?1,'created',CAST(?2 AS INTEGER) FROM json_each(?3)`, c.actor.person, c.now, made)
 }
 const make = (c: Ctx, batch: string, w: Awaited<ReturnType<typeof waiting>>, location = '') => w.kind === 'opening' ? stock(c, batch, w.rows, location) : w.kind === 'product' ? products(c, w.rows) : w.kind === 'supplier' ? suppliers(c, w.rows) : undefined
+/** The tax classes of the products that would be made, and whether the till could sell them today: a rule that has begun is agreed, and none waits. */
+async function taxes(c: Ctx, rows: Kept[]) {
+  const rules = await c.db.all("SELECT json_extract(data,'$.tax_class') name,min(state='approved') ok FROM doc WHERE entity=? AND kind='tax' AND state NOT IN ('retired','rejected') AND json_extract(data,'$.starts')<=? GROUP BY 1", c.entity, marketDay(c)), sound = new Set(rules.filter(r => r.ok).map(r => r.name)), n = new Map<string, number>()
+  for (const r of rows) n.set(r.tax, (n.get(r.tax) ?? 0) + 1); return [...n].sort(([a], [b]) => a < b ? -1 : 1).map(([name, n]) => ({ name, n, ok: sound.has(name) }))
+}
 /** What would happen to the rows that are left. Nothing is written. */
 export async function rehearse(c: Ctx, batch: string) {
   const w = await waiting(c, batch), dry = new Ctx(c.env, c.actor, c.now); await make(dry, batch, w)
-  return { kind: w.kind, rows: w.rows.length, worth: w.worth, ready: w.rows.filter(r => r.made).length, why: w.rows.filter(r => r.why).map(({ n, why }) => ({ n, why })) }
+  const ready = w.rows.filter(r => r.made)
+  return { kind: w.kind, rows: w.rows.length, worth: w.worth, ready: ready.length, ...(w.kind === 'product' ? { taxes: await taxes(c, ready) } : {}), why: w.rows.filter(r => r.why).map(({ n, why }) => ({ n, why })) }
 }
 async function agreed(c: Ctx, i: Row) {
   const w = await waiting(c, i.id); need(w.rows.length, 'NOTHING_LEFT'); need(w.kind !== 'order', 'SHEET_KIND'); need(w.kind !== 'supplier' || c.has(...kinds.supplier.write), 'FORBIDDEN', 403); need(w.rows.length === i.rows && w.worth === i.worth, 'SHEET_CHANGED'); need((w.kind === 'opening') === !!i.location, 'LOCATION', 400)

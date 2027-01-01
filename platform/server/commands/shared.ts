@@ -51,3 +51,12 @@ export const taxWord = async (c: Ctx, typed: string, own?: string): Promise<stri
   return (await c.db.one(`WITH RECURSIVE k(v) AS (SELECT min(tax_class) FROM sku INDEXED BY sku_tax WHERE entity=?1 UNION ALL SELECT (SELECT min(s.tax_class) FROM sku s INDEXED BY sku_tax WHERE s.entity=?1 AND s.tax_class>k.v) FROM k WHERE k.v IS NOT NULL)
     SELECT v FROM (SELECT json_extract(data,'$.tax_class') v,0 later FROM doc WHERE entity=?1 AND kind='tax' AND state NOT IN ('retired','rejected') AND id<>COALESCE(?3,'') UNION ALL SELECT v,1 FROM k WHERE v IS NOT NULL) WHERE lower(v)=lower(?2) ORDER BY CASE WHEN ?3 IS NULL THEN later ELSE v<>?2 END,v<>?2,later,v LIMIT 1`, c.entity, word, own ?? null))?.v ?? word
 }
+/** The same for a whole sheet in one read. Of two spellings that are both new, the first one counts for all. */
+export const taxWords = async (c: Ctx, typed: string[]): Promise<(typed: string) => string> => {
+  const tidy = (v: string) => v.trim().replace(/\s+/g, ' '), used = new Map<string, string[]>()
+  const known = await c.db.all(`WITH RECURSIVE k(v) AS (SELECT min(tax_class) FROM sku INDEXED BY sku_tax WHERE entity=?1 UNION ALL SELECT (SELECT min(s.tax_class) FROM sku s INDEXED BY sku_tax WHERE s.entity=?1 AND s.tax_class>k.v) FROM k WHERE k.v IS NOT NULL)
+    SELECT v,min(later) later FROM (SELECT json_extract(data,'$.tax_class') v,0 later FROM doc WHERE entity=?1 AND kind='tax' AND state NOT IN ('retired','rejected') UNION ALL SELECT v,1 FROM k WHERE v IS NOT NULL) GROUP BY v ORDER BY later,v`, c.entity)
+  const ruled = new Set(known.filter(x => !x.later).map(x => x.v as string)), at = (v: string) => used.get(v.toLowerCase()) ?? []
+  for (const v of [...known.map(x => x.v as string), ...typed.map(tidy)]) if (!at(v).length || known.some(x => x.v === v)) used.set(v.toLowerCase(), [...at(v), v])
+  return v => { const word = tidy(v), all = at(word), best = all.some(x => ruled.has(x)) ? all.filter(x => ruled.has(x)) : all; return best.includes(word) ? word : best[0] ?? word }
+}
