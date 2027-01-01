@@ -8,6 +8,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - A manager can change a task on the daily checklist: its wording, opening or closing, and its days. Its place, its guide and today's tick stay, and earlier days keep the old task.
 - A manager or customer care can give a return more time, up to 90 days after it was asked for. The customer sees the new day on the order page.
+
+## [0.86.0] - 2027-01-01
+
+### Added
+
 - The membership page names memberships that one cashier gave three store sales or more in 30 days, so a manager can ask. Managers see their own stores, finance and owners see all.
 
 ## [0.85.0] - 2027-01-01
