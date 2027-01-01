@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.83.0] - 2027-01-01
+
 ### Added
 
 - A buyer or a manager can ask for a later last day for an accepted trade order. The prices stay, so finance or the owner agrees first. Once an order has ended, one button opens a new quote for the units that are left, with open prices.
