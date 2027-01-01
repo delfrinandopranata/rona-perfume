@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Finance can take a payment off an order that it does not belong to. It waits for its own order, and the wrong one asks for payment again.
 - Finance can open a payout difference again that was explained wrongly. The payout statement shows who explained which line and where its money went.
 
 ## [0.90.0] - 2027-01-01
