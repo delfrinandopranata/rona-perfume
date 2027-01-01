@@ -351,7 +351,8 @@ export const storeViews: Record<string, View> = {
   scent: {
     roles: all, async run(c, p) {
       const x = await c.db.must('SCENT', 'SELECT s.*,h.name house_name,h.kind house_kind FROM scent s JOIN house h ON h.id=s.house WHERE s.id=? AND s.entity=?', p.id, c.entity)
-      return { ...x, copy: await c.db.all('SELECT lang,opening,heart,drydown,story,warning,synonyms FROM scent_copy WHERE scent=? ORDER BY lang', x.id), skus: await c.db.all('SELECT id,code,kind,volume_ul,edition,state FROM sku WHERE scent=? AND entity=? ORDER BY kind,volume_ul', x.id, c.entity) }
+      const next = c.has('buyer', 'studio', 'marketing', 'safety', 'owner') ? await c.db.one('SELECT n.id,n.data,n.at,s.name by FROM scent_next n LEFT JOIN staff s ON s.id=n.staff WHERE n.scent=?', x.id) : null
+      return { ...x, /** A change that waits to be published. */ next: next && { ...next, data: JSON.parse(next.data) }, copy: await c.db.all('SELECT lang,opening,heart,drydown,story,warning,synonyms FROM scent_copy WHERE scent=? ORDER BY lang', x.id), skus: await c.db.all('SELECT id,code,kind,volume_ul,edition,state FROM sku WHERE scent=? AND entity=? ORDER BY kind,volume_ul', x.id, c.entity) }
     }
   },
   /** What stands on the shelves of one store: every scent it can sell today, with the price of its till. `web` says that the shop shows the scent too, so a code on the card leads somewhere. */
