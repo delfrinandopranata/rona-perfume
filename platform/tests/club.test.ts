@@ -40,6 +40,20 @@ test('R093 a merge also moves points that are owed back, private notes where all
   const saved = (await me(b.secret)).saved; assert.equal(saved.length, 1); assert.equal(saved[0].note, 'Bright'); assert.equal(saved[0].remind_at, null, 'the kept profile never allowed reminders')
   const p = await t.view('ID', 'care', 'customer', { id: b.id }); assert.deepEqual(p.joined.map((x: Row) => x.id), [a.id]); assert.equal(p.asks.length, 1); assert.equal(p.asks[0].note, 'Which one is lighter?')
 })
+test('R093 joined points keep the day they were earned, so joining never makes them last longer', async () => {
+  const e = t.w.ID.entity, a = await joins('early'), b = await joins('late'), add = (id: string, n: number, days: number, ref: string) => t.db.q("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,?,?,?)", e, id, n, n > 0 ? 'earned' : 'spent', ref, t.now - days * DAY), own = await has(a.id) + await has(b.id)
+  await t.db.batch([t.db.q("INSERT INTO setting(entity,key,value) VALUES(?,'points_days','30') ON CONFLICT(entity,key) DO UPDATE SET value='30'", e), add(a.id, 100, 28, 'old1'), add(a.id, 50, 10, 'old2'), add(a.id, -70, 5, 'old3')])
+  await merge(a.id, b.id); assert.equal(await has(a.id), 0); assert.equal(await has(b.id), own + 80); const next = (await me(b.secret)).wallet.next; assert.deepEqual([next.n, next.at], [30, t.now + 2 * DAY], 'what is left of the oldest points ends first')
+  t.now += 3 * DAY; await pub.expirePoints(t.db, t.now); assert.equal(await has(b.id), own + 50); t.now += 18 * DAY; await pub.expirePoints(t.db, t.now); assert.equal(await has(b.id), own); assert.equal(await has(a.id), 0)
+  // Joined once more, the days still stay.
+  for (const p of Object.values(t.w.ID.who)) p.stepUp = t.now + 3600000
+  const c = await joins('last'), mine = await has(c.id); await t.db.batch([add(b.id, 20, 29, 'old4')]); await merge(b.id, c.id); assert.equal(await has(c.id), own + mine + 20); t.now += 2 * DAY; await pub.expirePoints(t.db, t.now); assert.equal(await has(c.id), own + mine)
+})
+test('R093 credits come along to the kept profile, also one from an order that is collected later', async () => {
+  const a = await joins('holds'), b = await joins('keeps'), trio = await joins('waits', false, 'D01'); await give(a.id, 5000); const r = await t.do('ID', 'cashier', 'points.redeem', { customer: a.id }), code = (await me(a.secret)).credits[0].code; assert(code)
+  await merge(a.id, b.id); await refuses(me(a.secret), 'PROFILE'); assert.deepEqual((await me(b.secret)).credits.map((c: Row) => [c.state, c.code]), [['granted', code]], 'the customer still sees the code'); assert.deepEqual((await t.view('ID', 'care', 'customer', { id: b.id })).benefits.map((x: Row) => x.id), [r.id])
+  await merge(trio.id, b.id); await collect(trio); const made = await t.db.all("SELECT customer FROM benefit WHERE source_order=?", trio.o.id); assert(made.length > 0); assert(made.every(x => x.customer === b.id))
+})
 test('R093 private notes stay behind when the kept profile does not allow them', async () => {
   const a = await joins('writes'), b = await joins('silent'); await me(a.secret, 'consent', { purpose: 'journal', channel: 'none', grant: true }); await me(a.secret, 'save', { slug: 'pagi', note: 'Bright' })
   await merge(a.id, b.id); assert.equal((await me(b.secret)).saved.length, 0); assert.equal((await t.db.one("SELECT customer FROM wear_note WHERE note='Bright'"))!.customer, a.id)
@@ -48,6 +62,30 @@ test('R093 a credit made by mistake turns back into its points once, and never a
   const a = await joins('swaps'); await give(a.id, 5000); const n = await has(a.id), r = await t.do('ID', 'cashier', 'points.redeem', { customer: a.id }), undo = () => t.do('ID', 'cashier', 'points.restore', { id: r.id, reason: 'Wrong customer' }); assert(await has(a.id) < n)
   await undo(); assert.equal(await has(a.id), n); await refuses(undo(), 'REWARD_OVER'); assert.equal((await me(a.secret)).credits.find((c: Row) => c.state === 'granted'), undefined); assert.equal((await me(a.secret)).wallet.spent, 0)
   const s = await t.do('ID', 'cashier', 'points.redeem', { customer: a.id }); await t.db.batch([t.db.q("UPDATE benefit SET state='redeemed' WHERE id=?", s.id)]); await refuses(t.do('ID', 'cashier', 'points.restore', { id: s.id, reason: 'Late' }), 'REWARD_OVER')
+})
+test('R097 a member turns points into a credit on their own page, once for each time they ask', async () => {
+  const a = await joins('swaps-self'); await give(a.id, 90); const p = await me(a.secret), n = p.points as number, ask = { have: n, points: 50, value: 25000 }; assert.deepEqual(p.reward, { points: 50, value: 25000, days: 90 })
+  const q = await me(a.secret, 'swap', ask); assert.equal(q.points, n - 50); assert.equal(q.wallet.spent, -50); assert.equal(q.credits.length, 1); assert.equal(q.credits[0].state, 'granted'); assert(q.credits[0].code)
+  // An answer that got lost: the same request again finds another balance and takes nothing.
+  await refuses(me(a.secret, 'swap', ask), 'POINTS_MOVED'); assert.equal(await has(a.id), n - 50); assert.equal((await me(a.secret)).credits.length, 1)
+  // Two taps at the same moment give one credit.
+  await give(a.id, 100); const have = await has(a.id), both = await Promise.allSettled([1, 2].map(() => me(a.secret, 'swap', { ...ask, have }))); assert.equal(both.filter(x => x.status === 'fulfilled').length, 1); assert.equal(await has(a.id), have - 50); assert.equal((await me(a.secret)).credits.length, 2)
+  // The credit pays for a bottle, the store can take it back, and the change log names the customer as the one who asked.
+  const c = (await t.db.one("SELECT id FROM benefit WHERE customer=? ORDER BY id LIMIT 1", a.id))!.id; await t.do('ID', 'care', 'points.restore', { id: c, reason: 'Asked for it' }); assert.equal(await has(a.id), have)
+  const code = (await me(a.secret)).credits.find((x: Row) => x.code).code, w = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }], { credit: code }), full = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }]); assert.equal(w.q.total, full.q.total - 25000)
+  assert.equal((await t.db.one("SELECT count(*) n FROM audit WHERE op='points.redeem' AND person='customer' AND object=?", a.id))!.n, 2)
+})
+test('R097 the order page hands a credit from points to the shop, only while it can be used and only to its holder', async () => {
+  const see = async (secret: string) => (await pub.lookup(t.env, { secret }, '1.2.3.4', t.now)) as Row, a = await joins('offers'), b = await joins('other'); await give(a.id, 100); assert.deepEqual((await see(a.secret)).spare, [])
+  const n = await has(a.id), p = await me(a.secret, 'swap', { have: n, points: 50, value: 25000 }), o = await see(a.secret); assert.deepEqual(o.spare, [{ value: 25000, state: 'granted', expires: p.credits[0].expires, code: p.credits[0].code, any: true }]); assert.deepEqual(o.credits, [], 'the order itself gave none'); assert.deepEqual((await see(b.secret)).spare, [])
+  await merge(a.id, b.id); assert.deepEqual((await see(a.secret)).spare, [], 'the old profile is closed'); assert.equal((await see(b.secret)).spare.length, 1)
+  t.now += 91 * DAY; assert.deepEqual((await see(b.secret)).spare, []); t.now -= 91 * DAY
+  const w = await t.web('ID', [{ sku: t.w.ID.sku.S01!, qty: 1 }], { credit: p.credits[0].code }); assert(w.o.id); assert.deepEqual((await see(b.secret)).spare, [])
+})
+test('R097 too few points, a changed rule and a seller without one give no credit', async () => {
+  const a = await joins('few'), n = await has(a.id), set = (key: string, value: number) => t.do('ID', 'owner', 'setting.save', { key, value, reason: 'Example' }); assert(n < 50)
+  await refuses(me(a.secret, 'swap', { have: n, points: 50, value: 25000 }), 'POINTS'); await refuses(me(a.secret, 'swap', {}), 'INPUT'); await give(a.id, 100); await set('reward_value', 30000)
+  await refuses(me(a.secret, 'swap', { have: n + 100, points: 50, value: 25000 }), 'POINTS_MOVED'); await set('reward_points', 0); assert.equal((await me(a.secret)).reward, null); await refuses(me(a.secret, 'swap', { have: n + 100, points: 50, value: 30000 }), 'POINTS_MOVED'); assert.equal(await has(a.id), n + 100)
 })
 test('R097 a day with more than 500 people whose points end takes them all', async () => {
   const e = t.w.ID.entity, at = t.now - 40 * DAY; await t.db.batch([t.db.q("INSERT INTO setting(entity,key,value) VALUES(?,'points_days','30') ON CONFLICT(entity,key) DO UPDATE SET value='30'", e), t.db.q("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<620) INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT ?,'cu_many'||i,7,'earned','many'||i,CAST(? AS INTEGER) FROM n", e, at)])

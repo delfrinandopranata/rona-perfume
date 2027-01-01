@@ -36,7 +36,7 @@ export const words: Pack = {
   'tr.lot.stopped': ['Lot {lot} tidak dijual lagi. Ambil unit dari lot lain.', 'Lot {lot} tidak dijual lagi. Ambil unit daripada lot lain.', 'Lot {lot} is no longer for sale. Take the units from another lot.'],
   'tr.swap': ['Ganti lot', 'Tukar lot', 'Take another lot'],
   'tr.swap.lead': ['Unit dari lot ini kembali ke tempatnya. Alamat dan harga paket tetap.', 'Unit daripada lot ini kembali ke tempatnya. Alamat dan harga bungkusan kekal.', 'The units of this lot go back where they belong. The parcel keeps its address and price.'],
-  'tr.swap.done': ['Sekarang dari lot {lot}.', 'Kini daripada lot {lot}.', 'Now from lot {lot}.'],
+  'tr.split': ['Satu lot tidak cukup, jadi unit untuk satu alamat dibagi ke beberapa paket, satu untuk setiap lot.', 'Satu lot tidak mencukupi, jadi unit untuk satu alamat dibahagi kepada beberapa bungkusan, satu untuk setiap lot.', 'One lot was not enough, so the units for one address are in several parcels, one for each lot.'], 'tr.swap.done': ['Sekarang dari lot {lot}.', 'Kini daripada lot {lot}.', 'Now from lot {lot}.'],
   'tr.return': ['Catat retur', 'Rekod pemulangan', 'Record a return'],
   'tr.return.lead': ['Harga unit ini dipotong dari tagihan pelanggan. Jika sudah dibayar, uangnya menjadi uang muka.', 'Harga unit ini ditolak daripada bil pelanggan. Jika sudah dibayar, wangnya menjadi deposit.', 'The price of these units comes off what the customer owes. If it was paid already, it becomes a deposit.'],
   'tr.return.done': ['Dipotong {value}. Jadi uang muka {deposit}.', 'Ditolak {value}. Menjadi deposit {deposit}.', 'Credited {value}. Kept as deposit {deposit}.'],

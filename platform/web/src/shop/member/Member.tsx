@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { shop, useLoad } from '../../lib/api.ts'
 import type { ApiError, Row } from '../../lib/api.ts'
-import { date, num } from '../../lib/format.ts'
+import { date, money, num } from '../../lib/format.ts'
 import { lang } from '../../lib/lang.ts'
 import { Link } from '../../lib/router.tsx'
 import { Badge, Button, Check, Dialog, Field, Input, Notice, Select, Table, Textarea } from '../../ui/index.tsx'
@@ -30,14 +30,22 @@ function Home({ secret }: { secret: string }) {
   async function act(at: string, body: Row, text = s('saved')) { setBusy(at); setOut(null); try { setFresh(await shop.post('profile', { secret, ...body }) as Profile); setOut({ at, text }); return true } catch (e) { setOut({ at, error: asError(e) }); return false } finally { setBusy('') } }
   const say = (at: string) => out?.at === at && <Notice tone={out.error ? 'bad' : 'good'}>{out.error ? explain(out.error) : out.text}</Notice>
   const props = { p, act, say, busy }, again = async () => { try { setFresh(await shop.post('profile', { secret, action: 'view' }) as Profile) } catch { /* The page keeps what it shows. */ } }
-  return <><Wallet p={p} /><div className="grid items-start gap-x-16 gap-y-12 pt-12 lg:grid-cols-2 lg:pt-16"><div className="grid gap-12"><Notes {...props} /><Questions {...props} secret={secret} again={again} /></div><div className="grid gap-12"><Privacy {...props} /><Data {...props} /></div></div></>
+  return <><Wallet {...props} again={again} /><div className="grid items-start gap-x-16 gap-y-12 pt-12 lg:grid-cols-2 lg:pt-16"><div className="grid gap-12"><Notes {...props} /><Questions {...props} secret={secret} again={again} /></div><div className="grid gap-12"><Privacy {...props} /><Data {...props} /></div></div></>
 }
 interface Part { p: Profile; act: (at: string, body: Row, text?: string) => Promise<boolean>; say: (at: string) => React.ReactNode; busy: string }
 const granted = (p: Profile, purpose: Purpose) => p.consents.some(c => c.purpose === purpose && c.state === 'granted' && c.channel === (purpose === 'journal' || purpose === 'attribution' ? 'none' : p.contact_kind))
 
-function Wallet({ p }: { p: Profile }) {
+/** Points become a credit after one question, because the customer can't turn them back. */
+function Swap({ p, act, say, busy, again }: Part & { again: () => Promise<void> }) {
+  const { currency } = useShop(), [ask, setAsk] = useState(false), r = p.reward; if (!r) return say('swap')
+  const x = money(r.value, currency), name = s('pt_swap', { n: num(r.points), x }), go = async () => { const ok = await act('swap', { action: 'swap', have: p.points, points: r.points, value: r.value }, s('pt_done')); setAsk(false); if (!ok) await again() }
+  return <>{p.points >= r.points ? <Button className="justify-self-start text-left" onClick={() => setAsk(true)}>{name}</Button> : <p>{s('pt_need', { n: num(r.points - p.points), x })}</p>}{say('swap')}
+    <Dialog open={ask} onClose={() => setAsk(false)} title={name}><p>{s('pt_b', { n: r.days })}</p><div className="flex flex-wrap gap-3"><Button busy={busy === 'swap'} onClick={go}>{s('pt_ok')}</Button><Button look="plain" onClick={() => setAsk(false)}>{s('pt_no')}</Button></div></Dialog></>
+}
+function Wallet({ again, ...part }: Part & { again: () => Promise<void> }) {
+  const { p } = part
   const { currency } = useShop(), tz = zone[p.market], w = p.wallet
-  return <><Band field="mixed" name={s('me_t')} lead={<>{p.name && s('hello', { x: p.name })}<span className="block pt-3 font-display text-7xl leading-none text-(--word) sm:text-8xl">{s('points', { n: num(p.points) })}</span></>} art={<section data-field="paper" className={card}><h2 className={sub}>{s('credits')}</h2>{p.credits.length ? <Credits items={p.credits} currency={currency} tz={tz} /> : <p>{s('credits_none')}</p>}<p className="text-sm text-soft">{s('credit_4')}</p></section>}>
+  return <><Band field="mixed" name={s('me_t')} lead={<>{p.name && s('hello', { x: p.name })}<span className="block pt-3 font-display text-7xl leading-none text-(--word) sm:text-8xl">{s('points', { n: num(p.points) })}</span></>} art={<section data-field="paper" className={card}><h2 className={sub}>{s('credits')}</h2>{p.credits.length ? <Credits items={p.credits} currency={currency} tz={tz} /> : <p>{s('credits_none')}</p>}<Swap {...part} again={again} /><p className="text-sm text-soft">{s('credit_4')}</p></section>}>
       <p className="max-w-[52ch]">{s('points_b', { x: p.seller })}</p>
       {(['pending', 'earned', 'spent', 'reversed', 'expired'] as const).some(k => w[k]) && <dl className="grid w-full max-w-2xl lg:grid-cols-5 lg:gap-x-4">{(['pending', 'earned', 'spent', 'reversed', 'expired'] as const).map(k => <div key={k} className="flex items-baseline justify-between gap-3 border-t border-current/30 py-2 lg:block"><dt className="text-sm">{s(`p_${k}`)}</dt><dd className="text-xl font-bold tabular-nums">{num(w[k])}</dd></div>)}</dl>}
       {w.next && <p>{s('p_next', { n: num(w.next.n), x: date(w.next.at, tz) })}</p>}</Band>

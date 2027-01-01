@@ -48,12 +48,15 @@ check('R006.3', 'orders, payments, returns and parcels of another store cannot b
     { op: 'refund.confirm', input: { id: pend.id, outcome: 'confirmed', reference: 'ACTS-3' } },
     { op: 'pick.confirm', input: { order: d.id, items: [{ hold: hp.id, lot_code: hp.code, barcode: bar.value, seal_ok: true, leak_ok: true }] } },
     { op: 'order.cancel_units', input: { id: c.id, line: rf.id, qty: 1, reason: 'Fewer wanted' } },
+    { op: 'order.expect', input: { order: e.id, day: new Date(r.now + 86400000).toISOString().slice(0, 10) } },
     { op: 'order.cancel', input: { id: c.id, reason: 'Not wanted' } },
     { op: 'order.collect', input: { code: e.code } }, { op: 'order.collect', input: { order: g.id, exception: 'Phone broken' }, by: 'manager' },
     { op: 'order.readdress', input: { order: y.o.id, address: 'Jalan Contoh 14, Jakarta', reason: 'Moved' } }, { op: 'order.address', input: { order: y.o.id } }, { op: 'parcel.pack', input: { order: y.o.id, holds: [hd.id], lane: way, documents: 'Form 1' } }, { op: 'parcel.update', input: parcel },
     { op: 'receipt.reprint', input: { id: s.id } }, /* rma.open is left out: goods may come back to any store. */
     { op: 'rma.receive', input: { id: q1.rma, lot: q1.lot, location: store, seal: 'sealed' } }, { op: 'rma.refuse', input: { id: q2.rma, reason: 'Too late' } }, { op: 'rma.close', input: { id: q3.rma, disposition: 'dispose', location: store, reason: 'Damaged box' } }])
   const { id: gone } = await parcel(); for (const to of ['accepted', 'claim']) await r.do(m, 'warehouse', 'parcel.update', { id: gone, to, evidence: 'Carrier' })
+  const z = await r.web(m, S, { fulfil: 'delivery', lane: way }, { address: 'Jalan Contoh 15, Jakarta' }); await r.pay(m, z.o.id, z.q.total); await r.pick(m, z.o.id); const { id: home } = await r.do(m, 'warehouse', 'parcel.pack', { order: z.o.id, holds: [(await one('SELECT id FROM hold WHERE order_id=?', z.o.id)).id], lane: way, documents: 'Form 1' })
+  for (const to of ['labelled', 'accepted', 'failed']) await r.do(m, 'warehouse', 'parcel.update', { id: home, to, tracking: 'TRK-8', evidence: 'Carrier' }); assert.deepEqual(await attempt(r, [{ op: 'parcel.back', input: { id: home, location: store, seal: 'sealed', evidence: 'Returned' } }]), none)
   assert.deepEqual([seen, await attempt(r, [{ op: 'parcel.lost', input: { id: gone, evidence: 'Carrier wrote' } }])], [none, none]); await r.balanced()
 })
 check('R006.3', 'stock, counts, tills and visits of another store cannot be changed', async r => {

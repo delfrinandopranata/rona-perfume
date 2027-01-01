@@ -123,3 +123,30 @@ async function fresh(m: M) {
   const w = t.w[m], lot = (await t.do(m, 'warehouse', 'lot.receive', { location: w.store, sku: w.sku.S01, code: 'TR-' + ++n, ownership: 'own', unit_cost: 1000, expiry: '2028-12-31', good: 5, damaged: 0 })).id as string
   await t.approve(m, 'studio', 'safety', 'lotfile', lot, { batch: 'X', quality: 'pass', retention_sample: 'Shelf A', packaging_copy: 'Edition 1', documents: ['Synthetic certificate'] }); await t.do(m, 'safety', 'lot.release', { id: lot, reason: 'Checked' }); return lot
 }
+test('R108.1 one address gets its units from several lots when no single lot has them all', async () => {
+  for (const m of markets) {
+    const r = await open(), was = t; t = r; try {
+      const w = r.w[m], sku = w.sku.S01, u = unit(m), put = async () => { const id = await fresh(m); return id }, a = await put(), b = await put(), free = async () => (await r.db.all("SELECT s.lot,s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND s.qty>0", w.entity, w.store, sku)) as Row[]
+      const lots = await free(), most = Math.max(...lots.map(x => x.qty)), all = lots.reduce((n, x) => n + x.qty, 0); assert(lots.length >= 2 && [a, b].every(x => lots.some(l => l.lot === x))); const n = most + 1
+      const d = await deal(m, { lines: [`${sku}|${all + 50}|${u}`] }), go = (qty: number, address = street) => r.do(m, 'warehouse', 'trade.reserve', { quote: d.quote, keep_days: 30, recipients: [{ address, sku, qty }] })
+      assert.equal(await code(go(all + 1)), 'SHORT'); const got = await go(n); assert.deepEqual([got.split, got.held], [true, 0]); let mine = (await d.see()).parcels; assert.equal(got.reserved, mine.length); assert(mine.length > 1); assert.equal(mine.reduce((x, p) => x + p.qty, 0), n); assert.equal(new Set(mine.map(p => p.lot_code)).size, mine.length); assert(mine.every(p => p.unit === u && p.addressed && p.state === 'reserved'))
+      const account = (await d.see()).account; assert.equal(account.reserved, n * u); assert.deepEqual(await disagree(r, m), [])
+      // A single lot that holds them all is still one parcel.
+      for (const p of mine) await r.do(m, 'warehouse', 'trade.release', { parcel: p.id, reason: 'x' }); const whole = await go(most); assert.deepEqual([whole.reserved, whole.split], [1, undefined])
+      const one = (await d.see()).parcels.find(p => p.state === 'reserved')!; await r.do(m, 'warehouse', 'trade.release', { parcel: one.id, reason: 'x' })
+      // An address that is corrected later, and a lot that is stopped later, get their units the same way.
+      await go(n, 'x'); const held = (await d.see()).parcels.find(p => p.state === 'held')!; assert.equal((await r.do(m, 'warehouse', 'trade.readdress', { parcel: held.id, address: street, keep_days: 30 })).split, true); mine = (await d.see()).parcels.filter(p => p.state === 'reserved'); assert.equal(mine.reduce((x, p) => x + p.qty, 0), n); assert(mine.every(p => p.addressed && !p.problem)); assert.deepEqual(await disagree(r, m), [])
+      for (const p of mine) await r.do(m, 'warehouse', 'trade.dispatch', { parcel: p.id, evidence: 'Courier' }); assert.equal((await d.see()).quote.lines[0].sent, n); assert.equal((await d.see()).account.owed, n * u); assert.deepEqual(await disagree(r, m), [])
+    } finally { t = was; await r.close() }
+  }
+})
+test('R108.1 a stopped lot is replaced by several others', async () => {
+  for (const m of markets) {
+    const r = await open(), was = t; t = r; try {
+      const w = r.w[m], sku = w.sku.S01, first = await r.db.all("SELECT s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND s.qty>0", w.entity, w.store, sku) as Row[], most = Math.max(...first.map(x => x.qty))
+      const d = await deal(m, { lines: [`${sku}|${most}|${unit(m)}`] }), p = await d.reserve(most), lot = (await r.db.one('SELECT lot FROM trade_parcel WHERE id=?', p))!.lot, next = [] as string[]; await r.do(m, 'manager', 'recall.open', { lot, reason: 'Leaking caps' })
+      while (next.length < 2 || (await r.db.one(`SELECT sum(qty) n FROM stock WHERE bucket='available' AND location=? AND lot IN (SELECT value FROM json_each(?))`, w.store, JSON.stringify(next)))!.n < most) next.push(await fresh(m)); const each = (await r.db.one('SELECT qty FROM stock WHERE lot=? AND bucket=? AND location=?', next[0], 'available', w.store))!.qty
+      const x = await r.do(m, 'warehouse', 'trade.swap', { parcel: p }), now = (await d.see()).parcels.filter(y => y.state === 'reserved'); assert.equal(now.reduce((a, y) => a + y.qty, 0), most); assert.equal(now.length > 1, each < most); assert.equal(!!x.split, now.length > 1); assert.deepEqual(new Set(String(x.lot).split(', ')), new Set(now.map(y => y.lot_code))); assert(now.every(y => y.addressed && y.unit === unit(m))); assert.equal(await stock(m, lot, 'reserved'), 0); assert.deepEqual(await disagree(r, m), [])
+    } finally { t = was; await r.close() }
+  }
+})

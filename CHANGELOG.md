@@ -6,11 +6,78 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A parcel that could not be delivered and comes back can be taken back in, from Prepare orders or the page of its order. Its goods then wait to be checked under Returns, and the buyer can be paid back. Before, such a parcel stayed on the start page for good. The buyer reads that the goods are back in the store, and they are not counted among what customers brought back.
+- A consignment settlement prints for the supplier: units sold and brought back by product and lot, sales before tax, commission and the amount paid, and how many of their goods are still with us. What is not paid yet prints the same way.
+
+## [0.70.0] - 2027-01-01
+
+### Fixed
+
+- Units for a trade customer can be reserved when no single lot has them all. It used to be refused as out of stock, although the quote said there was enough. The address then gets one parcel for each lot, and each parcel shows its lot. Correcting an address and taking another lot work the same way.
+- The shop no longer offers visit times on a day on which the store is closed, and staff can't open times on it. A guest who had booked before is asked on the page of the visit to choose another day. Store details says for each special closed day how many guests and how many customers with an order to collect still count on it, and the schedule and the start page show those visits.
+- The shop no longer offers visit times with somebody who has an approved day off. Staff can't open times for that person on that day, and opening hours for several days leaves it out. A visit that was already booked stays, is counted on the start page, and offers “Choose someone else”.
+
+## [0.69.0] - 2027-01-01
+
+### Fixed
+
+- The forms that send stock to another place, and the page of a lot, show how many units may leave when some are kept for a sales channel. One such product used to stop a whole shipment. The list of stores to fill no longer counts those units in a warehouse.
+- The trade page, a trade order of many products and the list of requests keep working on Cloudflare's free plan with many buyers, products and requests. They read the database once for each row, and the plan allows 50 reads at a time. Preparing reminders counts every customer. It used to stop at 200.
+
+## [0.68.0] - 2027-01-01
+
+### Added
+
+- Prepare orders lists paid orders that nobody collects: ready for more than three days, or the customer did not come on the day they named. The start page counts them. Staff write down the day the customer names, and the customer sees it on their order page.
+
+### Fixed
+
+- The form for giving samples shows how many of each vial the store has left. A vial that has run out, was recalled or is kept for a marketplace can't be chosen. It used to be refused only after choosing.
+- The number of discovery sets that can be made leaves out vials that are kept for a channel or belong to a supplier, and names the part that runs out first. Assembling sets works when a supplier's vials lie beside the store's own. It used to be refused.
+
+## [0.67.0] - 2026-12-31
+
+### Added
+
+- A credit made from points is offered at checkout with one tap, and on the front page of the shop. It also works on a bottle of a partner brand.
+- Money that still has to go back to a customer has its own list under Payments, Refunds: paid orders that were cancelled, units taken off and goods brought back. The start page of managers and finance counts them until a refund is requested.
+
+### Fixed
+
+- The refund form of an order with some units cancelled offers the price of those units. It used to offer the whole payment, which was then refused.
+
+## [0.66.0] - 2026-12-31
+
+### Added
+
+- Customers turn their points into a shopping credit themselves, on the membership page of the shop. The page says how many points are missing, and shows the code at once.
+
+### Fixed
+
+- When two customer profiles are joined, the credits move too, so the customer still sees their codes. Joined points keep the day they were earned and end when they would have ended before.
+- A product typed with another tax class spelling, such as "Cosmetic", now joins the class that has the tax rule and can be sold. The product form offers only tax classes that have a rule.
+
+## [0.65.0] - 2026-12-31
+
+### Fixed
+
+- A personal label that is still a draft stands on the start page of the store, as late once everything else of the order is ready. Packers are no longer sent to an order that waits for its label.
+- An order can't be packed or handed over while its personal label is not printed. It goes on once the label is printed or put away, also when many orders are packed at once.
+- A sample keeps the store that gave it away. A store sees only its own samples in the history, whoever looks after several sees which one, and a recall names it.
+
+## [0.64.0] - 2026-12-31
+
+### Added
+
 - Goods for a trade customer have a delivery note to print for each day, with lots, what still has to come and room for two signatures, and without prices.
 - Whoever leads a store gives a task for one day to everybody or to one person. It stands on their start page until somebody ticks it off.
 - A customer tells the store with one tap that they have sent the money, and how. Payments lists those orders, the first to lose its stock on top, so somebody looks at the bank in time. The order stays unpaid until the money is seen.
-- A gathering list adds up what to take from the shelf for all trade parcels that are ready to leave a place, by product and lot, says for which buyer it is, and which addresses are about to be removed.
-- A consignment settlement prints for the supplier: units sold and brought back by product and lot, sales before tax, commission and the amount paid, and how many of their goods are still with us. What is not paid yet prints the same way.
+
+### Fixed
+
+- A recall says that units wait for approval to be destroyed, also when they are of another lot, such as a set that holds the recalled one.
+- A sample given with an order now belongs to that order: a wrong order number is refused beside its field, a recall of the vial leads to the order, and the margin report counts what the same customer buys later as bought after a sample.
+- After the number of days set for personal data, the text on personal labels of finished orders is removed too. The change log no longer records what a label says, or the words and answers of a care request.
 
 ## [0.63.0] - 2026-12-31
 

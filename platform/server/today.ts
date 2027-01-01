@@ -6,6 +6,8 @@ import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
 import { awaits } from './sent.ts'
+import { unasked } from './owing.ts'
+import { uncollected } from './uncollected.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
 import { workplace, works } from './commands/roster.ts'
 
@@ -37,6 +39,12 @@ export const leftAt = `SELECT ${LEFT.map(([what, sql]) => `COALESCE((${sql}),0) 
 export const emptied = LEFT.map(([, sql]) => `COALESCE((${sql}),0)=0`).join(' AND ')
 /** Whether somebody who receives visitors in this store (location) has this account (staff). `invited` also counts people who have not signed in yet. */
 export const receives = (staff: string, location: string, invited = false) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state${invited ? " IN ('active','invited')" : "='active'"} AND g.role IN ('adviser','manager') AND g.location IN ('*',${location}))`
+/** The start of a visit time (s) in seconds on the clock of its store. None of the zones changes its clock. */
+const local = "(s.starts/1000+CASE (SELECT z.tz FROM location z WHERE z.id=s.location) WHEN 'Asia/Jakarta' THEN 25200 WHEN 'Asia/Pontianak' THEN 25200 WHEN 'Asia/Jayapura' THEN 32400 ELSE 28800 END)"
+/** Whether the host of a visit time (s) has that day off. */
+export const offThen = `EXISTS(SELECT 1 FROM day_off f INDEXED BY day_off_staff WHERE f.staff=s.operator AND f.state='approved' AND date(${local},'unixepoch') BETWEEN f.first AND f.last)`
+/** Whether the store of a visit time (s) is closed all day then. A day with its own hours goes before the usual week, and a store without hours says nothing. */
+export const shutThen = `COALESCE((SELECT h.begins IS NULL FROM open_hours h WHERE h.entity=s.entity AND h.location=s.location AND h.day IN (date(${local},'unixepoch'),CAST((strftime('%w',${local},'unixepoch')+6)%7 AS TEXT)) ORDER BY length(h.day) DESC LIMIT 1),0)`
 /** Whether a visit time (s) may take place: a refill needs an approval of its store that lasts until then. */
 export const fillable = "(s.service<>'refill' OR EXISTS(SELECT 1 FROM doc r INDEXED BY doc_kind WHERE r.entity=s.entity AND r.kind='refill' AND r.state='approved' AND r.expires>s.starts AND json_extract(r.data,'$.location')=s.location))"
 /** An open visit (s) stays on the screen this long while nobody said whether the guest came. */
@@ -47,6 +55,8 @@ export const leftOpen = (today: string) => `(s.day<${today} OR NOT EXISTS(SELECT
 export const handled = (person: string) => `EXISTS(SELECT 1 FROM staff w WHERE w.id IN (s.staff,s.closer) AND w.person=${person})`
 const mine = "json_extract(d.data,'$.owner')", past = "json_extract(d.data,'$.due')<?6"
 const scheduled = (by: string) => `po p WHERE p.entity=?1 AND p.state='open' AND EXISTS(SELECT 1 FROM po_line l WHERE l.po=p.id AND l.received<(SELECT sum(json_extract(j.value,'$.units')) FROM json_each(l.schedule) j WHERE json_extract(j.value,'$.day')${by}?6))`
+/** An order still waits for a personal label: nothing leaves before it is printed or put away. */
+export const unlabelled = (entity: string, order: string) => `EXISTS(SELECT 1 FROM doc y INDEXED BY doc_subject WHERE y.entity=${entity} AND y.subject=${order} AND y.kind='personal' AND y.state NOT IN ('printed','retired'))`
 const held = "EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='held')"
 
 const waits = "json_extract(d.data,'$.starts')<=date(?6,'+14 days')"
@@ -61,8 +71,9 @@ export const jobs: Job[] = [
   { id: 'oversell', href: '/staff/channels?tab=exceptions', who: ['manager', 'channels'], place: 'v.location', from: "oversell v WHERE v.entity=?1 AND v.state='open'", late: '1', since: 'v.at' },
   { id: 'held', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: "orders o WHERE o.entity=?1 AND o.state='held'", since: 'o.at' },
   { id: 'pick', href: '/staff/dispatch', who: ['warehouse', 'cashier', 'manager', 'adviser'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND ${held}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2 OR o.expires<?2', since: 'o.at' },
-  { id: 'pack', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND o.fulfil IN ('delivery','marketplace') AND NOT ${held} AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='picked' AND h.parcel IS NULL)`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2', since: 'o.at' },
-  { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: "parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND p.state IN ('label_unknown','failed','claim') AND json_extract(p.evidence,'$.lost') IS NULL", since: 'p.at' },
+  { id: 'pack', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND o.fulfil IN ('delivery','marketplace') AND NOT ${held} AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='picked' AND h.parcel IS NULL) AND NOT ${unlabelled('o.entity', 'o.id')}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2', since: 'o.at' },
+  { id: 'uncollected', href: '/staff/dispatch?part=collect', who: ['cashier', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${uncollected('?2', '?6')}`, late: `o.ready_at<?2-${14 * DAY}`, since: 'o.ready_at' },
+  { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: "parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND p.state IN ('label_unknown','failed','claim') AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL", since: 'p.at' },
   { id: 'till', href: '/staff/till', who: ['cashier', 'manager'], from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff=?4 AND s.day<?6", late: '1', since: 's.opened' },
   { id: 'left', href: '/staff/shifts', who: ['manager'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff<>?4 AND ${leftOpen('?6')}`, late: '1', since: 's.opened' },
   { id: 'approval', href: '/staff/approvals', who: [], from: '' },
@@ -75,13 +86,15 @@ export const jobs: Job[] = [
   // The stock of such an order is let go at its time, so the money has to be looked for before.
   { id: 'sent', href: '/staff/payments', who: ['finance', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${awaits('o')} AND json_extract(o.gift,'$.sent.at') IS NOT NULL`, late: `o.expires<?2+${DAY / 6}`, since: "json_extract(o.gift,'$.sent.at')" },
   { id: 'refund', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind<>'cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
+  // Money of a cancelled order or a return that nobody has asked a refund for. Without this it shows on that order alone.
+  { id: 'unasked', href: '/staff/payments?part=refunds', who: ['finance', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_owing WHERE o.entity=?1 AND o.owing>0 AND ${unasked('?2')}>0`, since: 'o.owing_at' },
   // Cash leaves a drawer, so only people with a till can pay it out.
   { id: 'payback', href: '/staff/till', who: ['cashier', 'manager'], place: 'o.location', from: "refund f JOIN orders o ON o.id=f.order_id JOIN tender t ON t.id=f.tender AND t.kind='cash' WHERE f.entity=?1 AND f.state='pending'", since: 'f.at' },
   { id: 'visit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s CROSS JOIN booking b ON b.slot=s.id AND b.state='confirmed' WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.starts>?2-${unanswered} AND s.starts<=?2+${DAY / 2}`, late: 's.starts<?2-3600000' },
-  { id: 'host', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.state='open' AND s.starts>?2 AND NOT ${receives('s.operator', 's.location')}`, late: `s.booked>0 AND s.starts<?2+${DAY}` },
+  { id: 'host', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s WHERE s.entity=?1 AND s.service IN ('consultation','refill') AND s.state='open' AND s.starts>?2 AND (NOT ${receives('s.operator', 's.location')} OR s.booked>0 AND (${offThen} OR ${shutThen}))`, late: `s.booked>0 AND s.starts<?2+${DAY}` },
   { id: 'unfit', href: '/staff/visits', who: ['adviser', 'manager'], place: 's.location', from: `slot s WHERE s.entity=?1 AND s.service='refill' AND s.state='open' AND s.starts>?2 AND NOT ${fillable}`, late: `s.booked>0 AND s.starts<?2+${DAY}` },
   { id: 'refill', href: '/staff/visits?part=refills', who: ['adviser', 'manager'], /** One without a store belongs to every store. */ place: "COALESCE(json_extract(d.data,'$.location'),'')='' OR json_extract(d.data,'$.location')", from: "doc d WHERE d.entity=?1 AND d.kind='refill_job' AND d.state IN ('open','working')", late: `d.updated<?2-${DAY}`, since: 'd.updated' },
-  { id: 'label', href: '/staff/visits?part=labels', who: ['adviser', 'manager'], place: 'o.location', from: "doc d CROSS JOIN orders o ON o.id=d.subject WHERE d.entity=?1 AND d.kind='personal' AND d.state='approved' AND o.state NOT IN ('cancelled','expired')", since: 'd.updated' },
+  { id: 'label', href: '/staff/visits?part=labels', who: ['adviser', 'manager'], place: 'o.location', from: "doc d CROSS JOIN orders o ON o.id=d.subject WHERE d.entity=?1 AND d.kind='personal' AND (d.state='approved' AND o.state NOT IN ('cancelled','expired') OR d.state='draft' AND o.state IN ('open','held'))", /** Everything else is ready, so the order waits for this alone. */ late: "o.state='open' AND o.ready_at IS NOT NULL", since: 'd.updated' },
   { id: 'care', href: '/staff/care', who: ['care', 'manager', 'adviser'], place: "json_extract(d.data,'$.location')", from: `doc d WHERE d.entity=?1 AND d.kind='care' AND d.state<>'closed' AND (${mine}=?4 OR ${unheld('care')}) AND NOT (${rests()})`, late: past },
   { id: 'rma', href: '/staff/returns', who: ['cashier', 'manager', 'warehouse'], place: 'o.location', from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='requested'", late: 'r.due<?2', since: 'r.at' },
   { id: 'inspect', href: '/staff/returns', who: ['manager', 'safety'], place: "COALESCE((SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1),o.location)", from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received'", late: 'r.due<?2', since: 'r.at' },

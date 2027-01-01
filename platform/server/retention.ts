@@ -5,17 +5,19 @@ import type { Db, Row } from './core.ts'
 /** What an order holds about a person. The words must match the index `orders_private`, or every order is read. */
 const held = "COALESCE(json_extract(gift,'$.address'),json_extract(gift,'$.name'),json_extract(gift,'$.to'),NULLIF(json_extract(gift,'$.recipient'),''),NULLIF(json_extract(gift,'$.message'),'')) IS NOT NULL"
 /** Somebody may still need the address or the person: the goods are on their way, or on their way back. */
-const busy = (o: string) => `(${o}.state IN ('open','held') OR EXISTS(SELECT 1 FROM rma r WHERE r.order_id=${o}.id AND r.state NOT IN ('closed','refused')) OR EXISTS(SELECT 1 FROM parcel p WHERE p.order_id=${o}.id AND p.state NOT IN ('delivered','cancelled') AND json_extract(p.evidence,'$.lost') IS NULL))`
+const busy = (o: string) => `(${o}.state IN ('open','held') OR EXISTS(SELECT 1 FROM rma r WHERE r.order_id=${o}.id AND r.state NOT IN ('closed','refused')) OR EXISTS(SELECT 1 FROM parcel p WHERE p.order_id=${o}.id AND p.state NOT IN ('delivered','cancelled') AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL))`
 const STEP = 40
 /** Takes the words out of a request or a personal label. What it was about stays when the shop wrote it. */
 export const wordless = "data=CASE WHEN json_type(data,'$.label') IS NOT NULL THEN json_set(data,'$.label','-') WHEN json_extract(data,'$.topic') LIKE 'Customer:%' OR json_extract(data,'$.topic')='Erasure request' THEN json_remove(json_set(data,'$.note','-'),'$.answer','$.talk') ELSE json_remove(json_set(data,'$.note','-','$.topic','-'),'$.answer','$.talk') END"
 /** The words of a closed request. One about a reaction stays with the store for safety. */
 const worded = "kind='care' AND state='closed' AND json_extract(data,'$.note')<>'-' AND updated<? AND json_extract(data,'$.topic')<>'Customer: reaction' AND NOT (json_extract(data,'$.topic')='Customer: return' AND (json_extract(data,'$.note') LIKE '%ml. sealed. reaction%' OR json_extract(data,'$.note') LIKE '%ml. opened. reaction%'))"
-/** Takes the words of these requests out of every version. With `cut` only those that are closed and old, without it at once, and they are closed too. */
-export function takeWords(db: Db, ids: string, now: number, cut?: number) {
-  const these = '(SELECT value FROM json_each(?))', told = `SELECT id FROM doc WHERE id IN ${these}${cut === undefined ? '' : ` AND ${worded}`}`, by = cut === undefined ? [ids] : [ids, cut]
+/** A personal label is often a name. It stays while its order can still need it. */
+const labelled = `kind='personal' AND json_extract(data,'$.label')<>'-' AND updated<? AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.id=json_extract(doc.data,'$.order') AND ${busy('o')})`
+/** Takes the words of these requests, or labels with `which`, out of every version. With `cut` only those that are closed and old, without it at once, and they are closed too. */
+export function takeWords(db: Db, ids: string, now: number, cut?: number, which = worded) {
+  const these = '(SELECT value FROM json_each(?))', told = `SELECT id FROM doc WHERE id IN ${these}${cut === undefined ? '' : ` AND ${which}`}`, by = cut === undefined ? [ids] : [ids, cut]
   return [db.q(`UPDATE doc_rev SET ${wordless} WHERE id IN (${told})`, ...by), db.q(`UPDATE doc SET ${wordless},${cut === undefined ? "state='closed',updated=CAST(? AS INTEGER)," : ''}live_rev=CASE WHEN live_rev=rev THEN rev+1 ELSE live_rev END,rev=rev+1 WHERE id IN (${told})`, ...(cut === undefined ? [now] : []), ...by),
-    db.q(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,'system','erased',CAST(? AS INTEGER) FROM doc WHERE id IN ${these} AND json_extract(data,'$.note')='-' AND NOT EXISTS(SELECT 1 FROM doc_rev r WHERE r.id=doc.id AND r.rev=doc.rev)`, now, ids)]
+    db.q(`INSERT INTO doc_rev(id,rev,state,data,person,note,at) SELECT id,rev,state,data,'system','erased',CAST(? AS INTEGER) FROM doc WHERE id IN ${these} AND (json_extract(data,'$.note')='-' OR json_extract(data,'$.label')='-') AND NOT EXISTS(SELECT 1 FROM doc_rev r WHERE r.id=doc.id AND r.rev=doc.rev)`, now, ids)]
 }
 /** One small step for each seller. It runs with every sweep, so many old records leave within days and none of it is large. */
 export async function forgetOld(db: Db, now: number) {
@@ -24,6 +26,7 @@ export async function forgetOld(db: Db, now: number) {
     const orders = await db.all(`SELECT o.id FROM orders o INDEXED BY orders_private WHERE o.entity=? AND o.at<? AND ${held.replaceAll('gift', 'o.gift')} AND NOT ${busy('o')} ORDER BY o.at LIMIT ${STEP}`, x.entity, cut)
     const visits = await db.all(`SELECT b.id FROM booking b INDEXED BY booking_named WHERE b.entity=? AND b.name<>'' AND b.at<? AND (SELECT starts FROM slot WHERE id=b.slot)<? ORDER BY b.at LIMIT ${STEP}`, x.entity, cut, cut)
     const asks = await db.all(`SELECT id FROM doc INDEXED BY doc_care_words WHERE entity=? AND ${worded} ORDER BY updated LIMIT ${STEP}`, x.entity, cut)
+    const labels = await db.all(`SELECT id FROM doc INDEXED BY doc_label_words WHERE entity=? AND ${labelled} ORDER BY updated LIMIT ${STEP}`, x.entity, cut)
     // Profiles that have to stay would block the way, so each step goes on behind the one before and starts again at the end.
     const people = await db.all(`SELECT id,at,state FROM customer INDEXED BY customer_recent WHERE entity=? AND at<? AND at>=? AND (at>? OR id>?) ORDER BY at,id LIMIT ${STEP}`, x.entity, cut, at, at, last)
     const roots = people.filter(p => p.state === 'active').map(p => p.id as string), old = roots.length ? await unused(db, x.entity, roots, cut, now) : []
@@ -33,9 +36,10 @@ export async function forgetOld(db: Db, now: number) {
       ...(visits.length ? [db.q(`UPDATE booking SET name='' WHERE id IN ${these}`, ids(visits))] : []),
       // Its history holds the same words. The request comes last, because it says which ones are still to do.
       ...(asks.length ? takeWords(db, ids(asks), now, cut) : []),
+      ...(labels.length ? takeWords(db, ids(labels), now, cut, labelled) : []),
       // The person may have come back a moment ago, so whether the profile is unused is judged again in the same step.
       ...(old.length ? [db.q(`UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE entity=?1 AND id IN (${idle})`, x.entity, JSON.stringify(roots), cut, now)] : [])]
-    if (todo.length) todo.push(db.q("INSERT INTO audit(id,at,entity,person,op,object,detail) VALUES(?,?,?,'system','customer.forget','privacy_days',?)", newId('a'), now, x.entity, JSON.stringify({ orders: orders.length, visits: visits.length, profiles: old.length, requests: asks.length, days: x.days })))
+    if (todo.length) todo.push(db.q("INSERT INTO audit(id,at,entity,person,op,object,detail) VALUES(?,?,?,'system','customer.forget','privacy_days',?)", newId('a'), now, x.entity, JSON.stringify({ orders: orders.length, visits: visits.length, profiles: old.length, requests: asks.length, labels: labels.length, days: x.days })))
     if (next !== (x.seen ?? '[0,""]')) todo.push(db.q("INSERT INTO setting(entity,key,value) VALUES(?,'privacy_seen',?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", x.entity, next))
     if (todo.length) await db.batch(todo)
   }

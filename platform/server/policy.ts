@@ -18,6 +18,8 @@ export const releasedGuard = (db: Db, sku: string, entity: string, channel: stri
 export async function released(db: Db, sku: string, entity: string, channel: string, market: string, now: number) {
   return !!(await db.one(`SELECT ${RELEASED} ok`, sku, entity, channel, market, now))!.ok
 }
+/** Which of many products may be sold, in one read. */
+export const releasedOf = async (db: Db, skus: string[], entity: string, channel: string, market: string, now: number) => new Set((await db.all(`SELECT k0.id FROM json_each(?1) v CROSS JOIN sku k0 ON k0.id=v.value WHERE ${RELEASED.replaceAll('?1', 'k0.id')}`, JSON.stringify(skus), entity, channel, market, now)).map(r => r.id as string))
 /** Plain reasons for staff. Customers only ever see "not available". */
 export async function releaseReasons(db: Db, sku: string, entity: string, channel: string, market: string, now: number) {
   const k = await db.must('SKU', 'SELECT k.*,c.state cs,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, entity)
@@ -132,8 +134,9 @@ export function quoteGuards(db: Db, entity: string, location: string, channel: s
 }
 
 /** Earliest suitable life date first, then oldest receipt. Units inside the 30-day buffer are skipped. */
-export async function lotPicker(db: Db, entity: string, skus: string[], location: string, now: number) {
-  const rows = await db.all("SELECT l.sku,s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=?1 AND s.location=?2 AND s.bucket='available' AND s.qty>0 AND l.sku IN (SELECT value FROM json_each(?3)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?4) ORDER BY l.expiry IS NULL,l.expiry,l.received_at,l.id", entity, location, JSON.stringify([...new Set(skus)]), now + 30 * DAY)
+/** `own` leaves out goods that still belong to a supplier. */
+export async function lotPicker(db: Db, entity: string, skus: string[], location: string, now: number, own = false) {
+  const rows = await db.all("SELECT l.sku,s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=?1 AND s.location=?2 AND s.bucket='available' AND s.qty>0 AND l.sku IN (SELECT value FROM json_each(?3)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?4) AND (?5=0 OR l.ownership='own') ORDER BY l.expiry IS NULL,l.expiry,l.received_at,l.id", entity, location, JSON.stringify([...new Set(skus)]), now + 30 * DAY, own ? 1 : 0)
   /** Units handed out once are not offered again, so two lines may ask for the same SKU. */
   return (sku: string, qty: number) => {
     const picks: { lot: string; qty: number }[] = []; let left = qty
@@ -141,4 +144,4 @@ export async function lotPicker(db: Db, entity: string, skus: string[], location
     return { picks, short: left }
   }
 }
-export const pickLots = async (db: Db, entity: string, sku: string, location: string, qty: number, now: number) => (await lotPicker(db, entity, [sku], location, now))(sku, qty)
+export const pickLots = async (db: Db, entity: string, sku: string, location: string, qty: number, now: number, own = false) => (await lotPicker(db, entity, [sku], location, now, own))(sku, qty)

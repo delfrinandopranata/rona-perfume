@@ -6,9 +6,9 @@ import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import { corrections, failed, moved, promises, kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
-import { pickLots, released } from '../policy.ts'
+import { lotPicker, pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
-import { filingOk, quoteOk, openIssue, unusedSku } from './shared.ts'
+import { filingOk, quoteOk, openIssue, taxWord, unusedSku } from './shared.ts'
 import { emptied } from '../today.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
@@ -193,6 +193,7 @@ define({
       const h = await c.db.must('SCENT', 'SELECT h.kind FROM scent s JOIN house h ON h.id=s.house WHERE s.id=? AND s.entity=?', i.scent, c.entity)
       need((i.kind === 'partner') === (h.kind === 'partner') || i.kind === 'tester', 'KIND_HOUSE')
       if (i.tester_of) await skuOf(c, i.tester_of)
+      i.tax_class = await taxWord(c, i.tax_class)
       if (i.id) {
         // Once goods, orders or an approved file stand on a product, it stays what it is.
         const was = await skuOf(c, i.id); need(i.tester_of !== i.id, 'KIND'); c.detail = { was: Object.fromEntries(['scent', 'code', 'kind', 'volume_ul', 'edition', 'tax_class', 'tester_of'].map(f => [f, was[f]])) }
@@ -223,7 +224,7 @@ define({
   'price.retire': { roles: ['finance', 'owner', 'manager'], input: { id, reason: s() }, async run(c, i) { const p = await c.db.must('PRICE', "SELECT location,sku,amount FROM price WHERE id=? AND entity=? AND state='approved'", i.id, c.entity); c.at(p.location, 'finance', 'owner', 'manager'); c.guard('PRICE', "EXISTS(SELECT 1 FROM price WHERE id=? AND state='approved')", i.id); c.add("UPDATE price SET state='retired',ends=min(COALESCE(ends,?1),?1) WHERE id=?2", c.now, i.id) } },
 
   'doc.save': {
-    roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v },
+    roles: allRoles, input: { id: opt(id), kind: s(40), subject: opt(id, ''), rev: opt(int()), data: v => v }, quiet: i => Object.hasOwn(kinds, i.kind) ? kinds[i.kind].quiet ?? [] : [],
     async run(c, i) {
       const k = Object.hasOwn(kinds, i.kind) ? kinds[i.kind] : null; need(k, 'KIND', 400); need(c.has(...k.write), 'FORBIDDEN', 403); need(!k.wide || c.wide(...k.write), 'COMPANY_ONLY', 403)
       const data = obj(k.fields)(i.data, 'data') as Row
@@ -231,6 +232,7 @@ define({
       const here = async (d: Row) => { const at = await homeOf(c, i.kind, d); if (at !== undefined) c.at(at, ...k.write) }; await here(data)
       if (i.kind === 'trade_quote') data.artwork_ok = '' // Only trade.accept records what the buyer signed.
       if (data.receipt) data.receipt = data.receipt.trim().toUpperCase()
+      if (i.kind === 'tax') data.tax_class = await taxWord(c, data.tax_class, i.id ?? '')
       const expires = data.expires ? isoToMs(data.expires) + DAY : null, body = JSON.stringify(data)
       await subjectOk(c, i.kind, i.subject)
       const p = k.check?.(data, k.first); need(!p, p!, 409)
@@ -664,10 +666,12 @@ define({
       const r = await c.db.all('SELECT * FROM recipe WHERE entity=?1 AND kit=?2 AND edition=(SELECT max(edition) FROM recipe WHERE entity=?1 AND kit=?2)', c.entity, i.kit); need(r.length, 'RECIPE', 404)
       const l = newId('lt'); let cost = 0, expiry: number | null = null; const children = new Map<string, number>()
       const moves: (() => void)[] = []
-      for (const x of r) {
-        const got = await pickLots(c.db, c.entity, x.component, i.location, x.units * i.units, c.now); need(!got.short, 'SHORT', 409, { sku: x.component, short: got.short })
+      const pick = await lotPicker(c.db, c.entity, r.map(x => x.component), i.location, c.now, true), taken = r.map(x => ({ x, got: pick(x.component, x.units * i.units) }))
+      const held = new Map((await c.db.all('SELECT id,unit_cost,expiry FROM lot WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(taken.flatMap(t => t.got.picks.map(p => p.lot))))).map(l => [l.id, l]))
+      for (const { x, got } of taken) {
+        need(!got.short, 'SHORT', 409, { sku: x.component, short: got.short })
         for (const p of got.picks) {
-          const cl = await lotOf(c, p.lot); need(cl.ownership === 'own', 'OWNERSHIP'); cost += cl.unit_cost * p.qty; if (cl.expiry) expiry = Math.min(expiry ?? cl.expiry, cl.expiry)
+          const cl = held.get(p.lot)!; cost += cl.unit_cost * p.qty; if (cl.expiry) expiry = Math.min(expiry ?? cl.expiry, cl.expiry)
           children.set(p.lot, (children.get(p.lot) ?? 0) + p.qty)
           moves.push(() => { c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", p.lot); move(c, p.lot, p.qty, [i.location, 'available'], [i.location, 'consumed'], 'assemble', l) })
         }
@@ -700,16 +704,17 @@ define({
     }
   },
   'sample.give': {
-    roles: ['adviser', 'cashier', 'manager'], place: i => i.location, input: { location: id, sku: id, ref: id, subject: s(80), campaign: opt(s(80), '') },
+    roles: ['adviser', 'cashier', 'manager'], place: i => i.location, input: { location: id, sku: id, ref: id, subject: s(80), campaign: opt(s(80), ''), /** The number of the order that the sample goes with. A recall finds its buyer by it. */ order: opt(s(60)) },
     async run(c, i) {
       const k = await skuOf(c, i.sku); need(k.kind === 'vial', 'KIND')
+      const o = i.order ? await c.db.must('ORDER', 'SELECT number,customer FROM orders WHERE entity=? AND number=?', c.entity, i.order.trim().toUpperCase()) : null, ref = o?.number ?? i.ref, subject = o?.customer ?? o?.number ?? i.subject
       const d = await c.day(i.location), cap = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='sample_daily_cap'", c.entity))?.value ?? 3)
       const got = await pickLots(c.db, c.entity, i.sku, i.location, 1, c.now); need(!got.short, 'SHORT')
       const l = await lotOf(c, got.picks[0].lot)
-      c.guard('SAMPLE_CAP', '(SELECT count(*) FROM sample_event WHERE entity=? AND subject=? AND day=?)<?', c.entity, i.subject, d, cap)
+      c.guard('SAMPLE_CAP', '(SELECT count(*) FROM sample_event WHERE entity=? AND subject=? AND day=?)<?', c.entity, subject, d, cap)
       // One giveaway per consultation reference and vial, however often the form is sent.
-      c.add('INSERT INTO sample_event(id,entity,lot,ref,subject,campaign,cost,day) VALUES(?,?,?,?,?,?,?,?)', `${c.entity}:${i.ref}:${i.sku}`, c.entity, l.id, i.ref, i.subject, i.campaign, l.unit_cost, d)
-      move(c, l.id, 1, [i.location, 'available'], [i.location, 'consumed'], 'giveaway', i.ref); keepPromised(c, i.sku, i.location, 'pos'); post(c, d, `sample:${i.ref}:${i.sku}`, 'Sample giveaway', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]])
+      c.add('INSERT INTO sample_event(id,entity,lot,ref,subject,campaign,cost,day,location) VALUES(?,?,?,?,?,?,?,?,?)', `${c.entity}:${ref}:${i.sku}`, c.entity, l.id, ref, subject, i.campaign, l.unit_cost, d, i.location)
+      move(c, l.id, 1, [i.location, 'available'], [i.location, 'consumed'], 'giveaway', ref); keepPromised(c, i.sku, i.location, 'pos'); post(c, d, `sample:${ref}:${i.sku}`, 'Sample giveaway', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]])
     }
   },
   'tester.open': {

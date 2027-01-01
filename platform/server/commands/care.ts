@@ -1,12 +1,14 @@
 // Customers, benefits, services and the audit seal.
-import { DAY, bool, dayIn, id, int, list, localDay, mac, need, newId, oneOf, opt, plainContact, s, seal, time, sha } from '../core.ts'
+import { bool, dayIn, id, int, list, localDay, mac, need, newId, oneOf, opt, plainContact, s, seal, time, sha } from '../core.ts'
 import { nextSeal } from '../archive.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import type { Row } from '../core.ts'
 import { fillable, receives } from '../today.ts'
-import { creditCode, memberOf, move, post } from '../books.ts'
-import { released } from '../policy.ts'
+import { away } from './roster.ts'
+import { hoursOf, openOn } from './hours.ts'
+import { memberOf, move, post, reward } from '../books.ts'
+import { releasedOf } from '../policy.ts'
 import { openIssue } from './shared.ts'
 import { claimProblem, replyId } from '../kinds.ts'
 import { wordless } from '../retention.ts'
@@ -18,6 +20,8 @@ const zone = { ID: 'Asia/Jakarta', MY: 'Asia/Kuala_Lumpur' }
 const awake = (tz: string, now: number) => { const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(now)); return h >= 9 && h < 20 }
 /** Whoever is put on a visit has to receive visitors in that store. */
 const host = (c: Ctx, i: Row) => c.db.must('OPERATOR', `SELECT 1 FROM staff WHERE id=?1 AND entity=?2 AND ${receives('?1', '?3')}`, i.operator, c.entity, i.location)
+/** Whether this store (l) is closed on a day. A store that has not said when it is open is never closed. */
+async function shut(c: Ctx, l: Row) { const h = hoursOf(await c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, l.id), localDay(l.tz, c.now)); return (on: string) => !!h && !openOn(h, on) }
 /** Someone who works for one store only touches the customers it served. */
 async function servedHere(c: Ctx, customer: string, ...roles: Role[]) { const at = c.places(...roles); need(!at || await c.db.one('SELECT 1 FROM orders WHERE customer=? AND location IN (SELECT value FROM json_each(?)) LIMIT 1', customer, JSON.stringify(at)), 'LOCATION', 403) }
 /** A refill approval can end or be suspended after its times were opened. */
@@ -49,11 +53,16 @@ define({
       // Two merges at the same moment could point two profiles at each other, or hand the same points on twice.
       c.guard('CUSTOMER', "(SELECT count(*) FROM customer WHERE id IN (?,?) AND state='active')=2", i.from, i.into)
       // Receipts and permissions stay on the original profile. Points move as visible entries, also when more was taken back than was left.
+      // What is left of each entry keeps the day it was earned, the oldest used first, so points never last longer because two profiles were joined.
       c.add("UPDATE customer SET state='merged',merged_into=?,token_hash=NULL WHERE id=?", i.into, i.from)
       const n = (await c.db.one('SELECT COALESCE(sum(delta),0) n FROM points WHERE entity=? AND customer=?', c.entity, i.from))!.n
       c.guard('STALE', 'COALESCE((SELECT sum(delta) FROM points WHERE entity=? AND customer=?),0)=?', c.entity, i.from, n)
-      const ref = 'merge:' + i.from, [out, into] = n > 0 ? ['spent', 'earned'] : ['earned', 'spent']
-      if (n) c.add('INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,?,?,?),(?,?,?,?,?,?)', c.entity, i.from, -n, out, ref, c.now, c.entity, i.into, n, into, ref, c.now)
+      const ref = 'merge:' + i.from, row = 'INSERT INTO points(entity,customer,delta,kind,ref,at) '
+      if (n > 0) c.add(`${row}SELECT ?1,?3,had,'earned',?4||':'||seq,at FROM (SELECT seq,at,min(delta,sum(delta) OVER (ORDER BY at,seq)+(SELECT COALESCE(sum(delta),0) FROM points WHERE entity=?1 AND customer=?2 AND delta<0)) had FROM points WHERE entity=?1 AND customer=?2 AND delta>0) WHERE had>0 ORDER BY at,seq`, c.entity, i.from, i.into, ref)
+        .add(`${row}VALUES(?,?,?,'spent',?,?)`, c.entity, i.from, -n, ref, c.now)
+      if (n < 0) c.add(`${row}VALUES(?,?,?,'earned',?,?),(?,?,?,'spent',?,?)`, c.entity, i.from, -n, ref, c.now, c.entity, i.into, n, ref, c.now)
+      // The page of the old profile is closed now, and it is the only place that shows the customer the code of a credit.
+      c.add('UPDATE benefit SET customer=? WHERE customer=? AND entity=?', i.into, i.from, c.entity)
       // Private notes follow only where the kept profile allows them, and a reminder only where it allows reminders on its own channel.
       const may = (p: string, ch: string) => `(SELECT state FROM consent WHERE customer=?2 AND purpose='${p}' AND channel=${ch} ORDER BY seq DESC LIMIT 1)='granted'`
       c.add(`UPDATE OR IGNORE wear_note SET customer=?2,remind_at=CASE WHEN ${may('reminder', '(SELECT contact_kind FROM customer WHERE id=?2)')} THEN remind_at END WHERE customer=?1 AND state='saved' AND ${may('journal', "'none'")}`, i.from, i.into)
@@ -92,7 +101,7 @@ define({
   },
   // No sender is connected, so the answer waits in the shop, where only the holder of the key reads it.
   'care.answer': {
-    roles: ['care', 'manager', 'adviser'], input: { id, answer: s(1000), close: opt(bool, false) },
+    roles: ['care', 'manager', 'adviser'], input: { id, answer: s(1000), close: opt(bool, false) }, quiet: ['answer'],
     async run(c, i) {
       const d = await c.db.must('DOC', "SELECT * FROM doc WHERE id=? AND entity=? AND kind='care'", i.id, c.entity), j = JSON.parse(d.data); c.at(j.location, 'care', 'manager', 'adviser'); need(d.state !== 'closed', 'CLOSED'); need(j.topic.startsWith('Customer: '), 'NOT_ASKED'); need(!claimProblem(i.answer), 'CLAIM_REFUSED')
       c.guard('STALE', 'EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state=?)', d.id, d.rev, d.state)
@@ -103,7 +112,7 @@ define({
   },
   // Every visitor of the shop can read it, so it waits for a second person, also when only a word changed.
   'review.answer': {
-    roles: ['care', 'marketing', 'manager'], input: { id, rev: int(), answer: s(600) },
+    roles: ['care', 'marketing', 'manager'], input: { id, rev: int(), answer: s(600) }, quiet: ['answer'],
     async run(c, i) {
       const d = await c.db.must('DOC', "SELECT rev,state,subject FROM doc WHERE id=? AND entity=? AND kind='review'", i.id, c.entity); need(d.rev === i.rev, 'STALE'); need(d.state === 'approved', 'NOT_SHOWN'); need(!claimProblem(i.answer), 'CLAIM_REFUSED')
       c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='approved')", i.id, d.rev)
@@ -158,17 +167,19 @@ define({
     roles: ['marketing', 'care'], input: { channel: oneOf('email', 'sms', 'whatsapp') },
     async run(c, i) {
       need(awake(zone[c.actor.market], c.now), 'QUIET_HOURS')
-      const rows = await c.db.all(`SELECT w.id,w.scent,c.id customer FROM wear_note w JOIN customer c ON c.id=w.customer WHERE w.entity=? AND w.state='saved' AND w.remind_at<=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} LIMIT 200`, c.entity, c.now, i.channel, 'reminder', i.channel, 'reminder', i.channel), ready: string[] = []; let skipped = 0
-      for (const r of rows) { let ok = false; for (const k of await c.db.all("SELECT id FROM sku WHERE scent=? AND kind IN ('bottle','partner') AND state='active'", r.scent)) ok ||= await released(c.db, k.id, c.entity, 'web', c.actor.market, c.now) && !!(await c.db.one('SELECT 1 FROM free_stock WHERE entity=? AND sku=? AND qty>0', c.entity, k.id)); if (ok) ready.push(r.id); else skipped++ }
-      return { ready: ready.length, skipped, sent: 0 }
+      // Counted for each scent, so a list of any length takes two reads.
+      const due = await c.db.all(`SELECT w.scent,count(*) n FROM wear_note w JOIN customer c ON c.id=w.customer WHERE w.entity=? AND w.state='saved' AND w.remind_at<=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} GROUP BY w.scent`, c.entity, c.now, i.channel, 'reminder', i.channel, 'reminder', i.channel)
+      const skus = due.length ? await c.db.all("SELECT k.id,k.scent FROM json_each(?2) v CROSS JOIN sku k ON k.scent=v.value AND k.entity=?1 WHERE k.kind IN ('bottle','partner') AND k.state='active' AND EXISTS(SELECT 1 FROM free_stock f WHERE f.entity=?1 AND f.sku=k.id AND f.qty>0)", c.entity, JSON.stringify(due.map(r => r.scent))) : []
+      const may = skus.length ? await releasedOf(c.db, skus.map(k => k.id), c.entity, 'web', c.actor.market, c.now) : new Set<string>(), good = new Set(skus.filter(k => may.has(k.id)).map(k => k.scent)), ready = due.filter(r => good.has(r.scent)).reduce((a, r) => a + r.n, 0)
+      return { ready, skipped: due.reduce((a, r) => a + r.n, 0) - ready, sent: 0 }
     }
   },
   'points.redeem': {
     roles: ['cashier', 'adviser', 'manager', 'care'], input: { customer: id },
     async run(c, i) {
       const g = Object.fromEntries((await c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('reward_points','reward_value')", c.entity)).map(x => [x.key, Number(x.value)])); need(g.reward_points > 0 && g.reward_value > 0, 'REWARD_NOT_SET'); await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity)
-      const b = newId('bn'); c.object = i.customer; c.add("INSERT INTO points(entity,customer,delta,kind,ref,at) VALUES(?,?,?,'spent',?,?)", c.entity, i.customer, -g.reward_points, b, c.now); c.guard('POINTS', '(SELECT sum(delta) FROM points WHERE entity=? AND customer=?)>=0', c.entity, i.customer)
-      c.add("INSERT INTO benefit(id,entity,kind,currency,value,code_hash,own_only,source_order,source_line,unit_no,customer,expires,state,used_order) VALUES(?,?,'reward',?,?,?,0,'points',?,1,?,?,'granted',NULL)", b, c.entity, c.actor.currency, g.reward_value, await sha(await creditCode(c.env, b)), b, i.customer, c.now + 90 * DAY); return { id: b, value: g.reward_value }
+      c.object = i.customer; const b = await reward(c.env, { id: c.entity, currency: c.actor.currency }, i.customer, { points: g.reward_points, value: g.reward_value }, c.now)
+      for (const row of b.rows) c.add(...row); c.guard(...b.enough); return { id: b.id, value: g.reward_value }
     }
   },
   /** A credit made by mistake turns back into its points, while nobody has used it. */
@@ -186,25 +197,25 @@ define({
   'slot.save': {
     roles: ['manager', 'adviser'], place: i => i.location, input: { id: opt(id), location: id, service: oneOf('consultation', 'refill'), starts: time, langs: s(20), operator: id, capacity: int(1, 50) },
     async run(c, i) {
-      await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await host(c, i)
+      const l = await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await host(c, i); const on = localDay(l.tz, i.starts), closed = (await shut(c, l))(on); c.guard('OPERATOR_OFF', `NOT ${away('?1', '?2')}`, i.operator, on); need(i.id || !closed, 'STORE_SHUT')
       if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, i.starts, i.location, c.actor.market), 'REFILL_NOT_APPROVED')
       c.guard('SLOT_TWICE', "NOT EXISTS(SELECT 1 FROM slot WHERE entity=? AND operator=? AND starts=? AND state='open' AND id<>?)", c.entity, i.operator, i.starts, i.id ?? '')
       if (i.id) {
-        const was = await c.db.must('SLOT', "SELECT * FROM slot WHERE id=? AND entity=? AND location=? AND state='open' AND starts>?", i.id, c.entity, i.location, c.now); c.detail = { was: { service: was.service, starts: was.starts, langs: was.langs, operator: was.operator, capacity: was.capacity } }
+        const was = await c.db.must('SLOT', "SELECT * FROM slot WHERE id=? AND entity=? AND location=? AND state='open' AND starts>?", i.id, c.entity, i.location, c.now); need(!closed || was.starts === i.starts, 'STORE_SHUT'); c.detail = { was: { service: was.service, starts: was.starts, langs: was.langs, operator: was.operator, capacity: was.capacity } }
         c.guard('SLOT_BOOKED', "EXISTS(SELECT 1 FROM slot WHERE id=?1 AND state='open' AND booked<=?2 AND (booked=0 OR (starts=?3 AND service=?4)))", i.id, i.capacity, i.starts, i.service)
         c.add('UPDATE slot SET service=?,starts=?,langs=?,operator=?,capacity=? WHERE id=?', i.service, i.starts, i.langs, i.operator, i.capacity, i.id); return { id: i.id }
       }
       const x = newId('sl'); c.add('INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,?,?,?,?,?)', x, c.entity, i.location, i.service, i.starts, i.langs, i.operator, i.capacity); return { id: x }
     }
   },
-  /** The hours of several days together. An hour in which that person already receives someone is left out, so sending the same week twice adds nothing. */
+  /** The hours of several days together. An hour in which that person already receives someone or has the day off, or on which the store is closed, is left out, so sending the same week twice adds nothing. */
   'slot.load': {
     roles: ['manager', 'adviser'], place: i => i.location, input: { location: id, service: oneOf('consultation', 'refill'), starts: list(time, 200, 1), minutes: int(15, 480), langs: s(20), operator: id, capacity: int(1, 50) },
     async run(c, i) {
-      const starts = [...new Set(i.starts as number[])].sort((a, b) => a - b); await c.location(i.location); need(starts[0] > c.now, 'PAST', 400); need(starts.every((x, n) => !n || x - starts[n - 1] >= i.minutes * 60000), 'INPUT', 400, { field: 'starts' })
+      const starts = [...new Set(i.starts as number[])].sort((a, b) => a - b), l = await c.location(i.location); need(starts[0] > c.now, 'PAST', 400); need(starts.every((x, n) => !n || x - starts[n - 1] >= i.minutes * 60000), 'INPUT', 400, { field: 'starts' })
       await host(c, i)
       if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, starts.at(-1), i.location, c.actor.market), 'REFILL_NOT_APPROVED')
-      const taken = (await c.db.all("SELECT starts FROM slot WHERE entity=? AND operator=? AND state='open' AND starts>? AND starts<?", c.entity, i.operator, starts[0] - i.minutes * 60000, starts.at(-1)! + i.minutes * 60000)).map(x => x.starts as number), free = starts.filter(x => !taken.some(y => Math.abs(x - y) < i.minutes * 60000))
+      const taken = (await c.db.all("SELECT starts FROM slot WHERE entity=? AND operator=? AND state='open' AND starts>? AND starts<?", c.entity, i.operator, starts[0] - i.minutes * 60000, starts.at(-1)! + i.minutes * 60000)).map(x => x.starts as number), off = await c.db.all("SELECT first,last FROM day_off INDEXED BY day_off_staff WHERE staff=? AND last>=? AND state='approved'", i.operator, localDay(l.tz, starts[0])), closed = await shut(c, l), free = starts.filter(x => { const on = localDay(l.tz, x); return !taken.some(y => Math.abs(x - y) < i.minutes * 60000) && !off.some(o => o.first <= on && o.last >= on) && !closed(on) })
       c.object = i.location; c.detail = { rows: free.length }
       if (free.length) c.guard('STALE', "NOT EXISTS(SELECT 1 FROM json_each(?3) v JOIN slot s ON s.entity=?1 AND s.operator=?2 AND s.state='open' AND abs(s.starts-v.value)<?4)", c.entity, i.operator, JSON.stringify(free), i.minutes * 60000).add("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) SELECT value->>'id',?1,?2,?3,value->>'at',?4,?5,CAST(?6 AS INTEGER) FROM json_each(?7)", c.entity, i.location, i.service, i.langs, i.operator, i.capacity, JSON.stringify(free.map(at => ({ id: newId('sl'), at }))))
       return { set: free.length, left: starts.length - free.length }
