@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useView } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { dateTime, money } from '../../lib/format.ts'
+import { dateTime, money, num } from '../../lib/format.ts'
 import { lastDay } from '../office/parts.tsx'
 import { t, useLang } from '../../lib/lang.ts'
 import { useUrl } from '../../lib/router.tsx'
@@ -19,8 +19,9 @@ export { channel, channelIds, channelPicks }
 
 export default function Variant({ params }: { params: Params }) {
   useLang(); const me = useMe(), part = partOf(useUrl()), [where, setWhere] = useState('web'), d = useView('sku', { id: params.id, channel: where }), pick = useChoices(), base = '/staff/variants/' + params.id, dossier = 'dossier.' + me.market, reads = (k: string) => me.kinds.some(x => x.kind === k)
-  return <Ready of={d}>{x => { const dup = (x.aliases as Row[]).filter(a => a.state === 'review'); return <Page title={skuName(x)} lead={<>{x.house} · {x.code} · <To href={'/staff/fragrances/' + x.scent}>{x.name}</To></>} action={<Row2><Act op="switch.set" label={t('sku.hold')} look="danger" shapes={{ channel: ref(true), reason: text(), review_day: dayOf(true) }} picks={{ channel: channelPicks(me.market) }} fixed={{ scope: 'sku', target: x.id, state: 'held' }} warn={t('sku.hold.what')} done={d.reload} /><Act op="switch.set" label={t('sku.open')} shapes={{ channel: ref(true), reason: text(), evidence: text(200, true) }} picks={{ channel: channelPicks(me.market) }} fixed={{ scope: 'sku', target: x.id, state: 'open' }} about={t('sku.open.what')} done={d.reload} /></Row2>}>
+  return <Ready of={d}>{x => { const dup = (x.aliases as Row[]).filter(a => a.state === 'review'); return <Page title={skuName(x)} lead={<>{x.house} · {x.code} · <To href={'/staff/fragrances/' + x.scent}>{x.name}</To></>} action={<Row2><Act op="switch.set" label={t('sku.hold')} look="danger" shapes={{ channel: ref(true), reason: text(), review_day: dayOf(true) }} picks={{ channel: channelPicks(me.market) }} fixed={{ scope: 'sku', target: x.id, state: 'held' }} warn={t('sku.hold.what')} done={d.reload} /><Act op="switch.set" label={t('sku.open')} shapes={{ channel: ref(true), reason: text(), evidence: text(200, true) }} picks={{ channel: channelPicks(me.market) }} fixed={{ scope: 'sku', target: x.id, state: 'open' }} about={t('sku.open.what')} done={d.reload} />{x.state === 'active' && <Act op="sku.retire" label={t('sku.retire')} look="danger" title={`${t('sku.retire')}: ${skuName(x)}`} shapes={why} fixed={{ id: x.id }} about={<Leaving id={x.id} />} done={() => { d.reload(); pick.reload() }} />}</Row2>}>
     <Asking of={x.id} />
+    {x.state === 'retired' && <Notice tone="warn" title={t('block.SKU_RETIRED')}><p>{t('sku.restore.what')}</p><div className="mt-2 empty:hidden"><Act op="sku.restore" size="sm" label={t('sku.restore')} shapes={why} fixed={{ id: x.id }} done={() => { d.reload(); pick.reload() }} /></div></Notice>}
     <Parts base={base} on={part} label={x.code} items={[{ id: '', label: t('sku.sale') }, { id: 'prices', label: t('nav.prices') }, { id: 'codes', label: t('sku.codes'), n: dup.length }, ...(x.kind === 'kit' ? [{ id: 'recipe', label: t('sku.recipe') }] : []), ...(reads(dossier) ? [{ id: 'dossier', label: t('kind.' + dossier) }] : []), ...(reads('bom') && x.house_kind === 'own' ? [{ id: 'bom', label: t('kind.bom') }] : [])]} />
     {part === '' && <><Field label={t('sku.where')} className="max-w-xs"><Select value={where} onChange={e => setWhere(e.target.value)}>{channelIds(me.market).map(c => <option key={c} value={c}>{channel(c)}</option>)}</Select></Field>
       {x.blockers.length ? <Notice tone="bad" title={t('sku.blocked', { where: channel(where) })}><ul className="list-disc pl-5">{(x.blockers as string[]).map(b => <li key={b}>{t('block.' + b, { tax: x.tax_class })}</li>)}</ul></Notice> : <Notice tone="good">{t('sku.ok', { where: channel(where) })}</Notice>}
@@ -34,6 +35,11 @@ export default function Variant({ params }: { params: Params }) {
     {part === 'dossier' && <><Notice>{t('mf.scope')}</Notice><Records key={dossier} kind={dossier} subject={x.id} /></>}
     {part === 'bom' && <><Notice>{t('dv.bom')}</Notice><Records key="bom" kind="bom" subject={x.id} /></>}
   </Page> }}</Ready>
+}
+/** What is still open for a product. It leaves the range only once this list is empty. */
+function Leaving({ id }: { id: string }) {
+  const d = useView('skuleft', { id })
+  return <div className="grid gap-3"><p>{t('sku.retire.what')}</p><Ready of={d}>{x => x.items.length ? <Notice tone="warn" title={t('sku.left')}><ul className="list-disc pl-5">{(x.items as Row[]).map(i => <li key={i.what}>{t('sku.left.' + i.what, { n: num(i.n) })}</li>)}</ul></Notice> : <Notice tone="good">{t('sku.left.none')}</Notice>}</Ready></div>
 }
 /** Someone limited to some outlets prices only those, so the outlet is required and the list is short. */
 export function priceForm(me: Me, places: { value: string; label: string }[]) {

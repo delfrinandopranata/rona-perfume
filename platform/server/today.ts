@@ -9,6 +9,7 @@ import { overdue, slow } from './parcels.ts'
 import { awaits } from './sent.ts'
 import { NEXT } from './aside.ts'
 import { unasked } from './owing.ts'
+import { outOfRange } from './sku-left.ts'
 import { uncollected } from './uncollected.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
 import { employed, workplace, works } from './commands/roster.ts'
@@ -158,7 +159,7 @@ export const jobs: Job[] = [
   { id: 'toprepare', href: '/staff/trade', who: ['warehouse', 'manager'], place: "json_extract(d.data,'$.location')", from: `${owing} AND ${covered}`, late: `d.updated+json_extract(d.data,'$.lead_days')*${DAY}<=?2 OR d.expires<=?2+${3 * DAY}`, since: 'd.updated' },
   { id: 'deposit', href: '/staff/trade', who: ['finance'], place: "json_extract(d.data,'$.location')", from: `${owing} AND NOT ${covered}`, late: `d.updated<=?2-${7 * DAY}`, since: 'd.updated' },
   { id: 'takedown', href: '/staff/publishing?part=takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },
-  { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing', 'manager'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY}`, late: 'd.expires<?2' },
+  { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing', 'manager'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY} AND NOT ${outOfRange('d')}`, late: 'd.expires<?2' },
   // The last word on each hold counts: a hold that was kept with a new day, or opened, leaves its old day behind.
   { id: 'holdreview', href: '/staff/launch', who: ['owner', 'safety'], from: `launch_switch w INDEXED BY switch_review WHERE w.entity=?1 AND w.state='held' AND w.review_at<=${midnight} AND w.seq=(SELECT max(y.seq) FROM launch_switch y WHERE y.entity=w.entity AND y.scope=w.scope AND y.target=w.target AND y.channel=w.channel AND y.starts<=?2)`, late: `w.review_at<${midnight}`, since: 'w.review_at' },
   { id: 'setup', href: '/staff/setup', who: ['owner', 'admin'], from: 'entity e WHERE e.id=?1 AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.entity=e.id)' },

@@ -11,6 +11,7 @@ import { lotPicker, pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
 import { filingOk, quoteOk, openIssue, taxWord, unusedSku } from './shared.ts'
 import { emptied } from '../today.ts'
+import { skuDone } from '../sku-left.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
 const skuOf = (c: Ctx, sku: string) => c.db.must('SKU', 'SELECT k.*,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, c.entity)
@@ -206,6 +207,15 @@ define({
       const k = newId('sk'); c.add('INSERT INTO sku(id,entity,scent,code,kind,volume_ul,edition,tax_class,tester_of) VALUES(?,?,?,?,?,?,?,?,?)', k, c.entity, i.scent, i.code, i.kind, i.volume_ul, i.edition, i.tax_class, i.tester_of ?? null); return { id: k }
     }
   },
+  // A product that is no longer made or bought leaves the shop, the tills and every choice. Its sales, files and prices stay, so it can come back as it was.
+  'sku.retire': {
+    roles: ['buyer', 'owner'], wide: true, input: { id, reason: s() },
+    async run(c, i) {
+      const k = await skuOf(c, i.id); need(k.state === 'active', 'SKU_RETIRED'); need((await c.db.one(`SELECT ${skuDone} ok`, c.entity, k.id, c.now))!.ok, 'SKU_BUSY')
+      c.guard('SKU_BUSY', skuDone, c.entity, k.id, c.now).add("UPDATE sku SET state='retired' WHERE id=?", k.id).add('UPDATE allocation SET target=0,confirmed=0,updated=? WHERE entity=? AND sku=?', c.now, c.entity, k.id); return { id: k.id }
+    }
+  },
+  'sku.restore': { roles: ['buyer', 'owner'], wide: true, input: { id, reason: s() }, async run(c, i) { const k = await skuOf(c, i.id); need(k.state === 'retired', 'SKU_ACTIVE'); c.add("UPDATE sku SET state='active' WHERE id=?", k.id); return { id: k.id } } },
   // Sales keep the tax that was taken. Only what is sold from now on follows the new class, so a second person agrees.
   'sku.tax': {
     roles: ['finance'], wide: true, input: { skus: list(id, 200, 1), was_class: s(40), tax_class: s(40), reason: s() }, dual: () => ['finance', 'owner'],
@@ -328,7 +338,7 @@ define({
       need(JSON.parse(d.data).markets.includes(c.actor.market), 'SUPPLIER_TERRITORY')
       const skus = i.lines.map((l: Row) => l.sku), lines = JSON.stringify(i.lines)
       need(new Set(skus).size === skus.length, 'DUPLICATE_LINE', 400)
-      const known = (await c.db.one("SELECT count(*) n,COALESCE(sum(kind='kit'),0) kits FROM sku WHERE entity=? AND id IN (SELECT value FROM json_each(?))", c.entity, JSON.stringify(skus)))!; need(known.n === skus.length, 'SKU', 404); need(!known.kits, 'KIT_PACKED')
+      const known = (await c.db.one("SELECT count(*) n,COALESCE(sum(kind='kit'),0) kits,COALESCE(sum(state='retired'),0) gone FROM sku WHERE entity=? AND id IN (SELECT value FROM json_each(?))", c.entity, JSON.stringify(skus)))!; need(known.n === skus.length, 'SKU', 404); need(!known.kits, 'KIT_PACKED'); need(!known.gone, 'SKU_RETIRED')
       // Another brand needs its own approval, which the same company may hold. An order from before keeps such a line, or less of it.
       const foreign = await c.db.all(`SELECT k.id,COALESCE((SELECT l.ordered FROM po_line l WHERE l.po=?5 AND l.sku=k.id),0) had FROM json_each(?2) j CROSS JOIN sku k ON k.id=j.value AND k.entity=?1 JOIN scent z ON z.id=k.scent JOIN house h ON h.id=z.house WHERE h.kind='partner' AND h.id<>?3
         AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=?1 AND d.kind='supplier' AND d.subject=h.id AND d.state='approved' AND d.expires>?6 AND EXISTS(SELECT 1 FROM json_each(d.data,'$.markets') WHERE value=?7) AND lower(trim(json_extract(d.data,'$.legal_name')))=lower(trim(?4)))`, c.entity, JSON.stringify(skus), d.subject, JSON.parse(d.data).legal_name, i.id ?? '', c.now, c.actor.market)
@@ -395,7 +405,7 @@ define({
     roles: ['warehouse', 'manager'], place: i => i.location,
     input: { location: id, sku: id, code: s(64), po: opt(id), ownership: oneOf('own', 'purchased', 'consignment'), supplier: opt(id), unit_cost: opt(int()), expiry: opt(day), good: int(0, 1000000), damaged: int(0, 1000000), note: opt(s(300), '') },
     async run(c, i) {
-      const k = await skuOf(c, i.sku), total = i.good + i.damaged; need(total > 0, 'QUANTITY', 400); await c.location(i.location); need(k.kind !== 'kit', 'KIT_PACKED'); need(!i.good || !past(c, i.expiry), 'LOT_EXPIRED')
+      const k = await skuOf(c, i.sku), total = i.good + i.damaged; need(total > 0, 'QUANTITY', 400); await c.location(i.location); need(k.state === 'active', 'SKU_RETIRED'); need(k.kind !== 'kit', 'KIT_PACKED'); need(!i.good || !past(c, i.expiry), 'LOT_EXPIRED')
       need((k.hk === 'own') === (i.ownership === 'own'), 'OWNERSHIP')
       let cost = i.unit_cost ?? 0, supplier = i.supplier ?? ''
       if (i.po) {

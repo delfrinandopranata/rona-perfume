@@ -12,6 +12,7 @@ import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
 import { aside, readers } from './aside.ts'
 import { asking } from './asking.ts'
+import { outOfRange } from './sku-left.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads, dueOn } from './commands/chores.ts'
 import { KEEP as FIXED } from './commands/faults.ts'
@@ -393,7 +394,7 @@ export const storeViews: Record<string, View> = {
         LEFT JOIN doc d ON d.id=(SELECT id FROM doc WHERE entity=k.entity AND kind=?2 AND subject=k.id ORDER BY (state='approved') DESC,updated DESC LIMIT 1)
         LEFT JOIN doc p ON h.kind='partner' AND p.id=(SELECT id FROM doc WHERE entity=k.entity AND kind='supplier' AND subject=h.id ORDER BY (state='approved') DESC,updated DESC LIMIT 1)
         WHERE k.entity=?1 AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT ${RANGE}`, c.entity, 'dossier.' + c.actor.market)
-      return { soon: c.now + 60 * DAY, now: c.now, items, renewals: await c.db.all("SELECT id,kind,subject,state,expires FROM doc WHERE entity=? AND kind IN ('dossier.ID','dossier.MY','claim','media','supplier','lane','refill') AND state='approved' AND expires<? ORDER BY expires LIMIT 300", c.entity, c.now + 60 * DAY), holds: await c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 100', c.entity) }
+      return { soon: c.now + 60 * DAY, now: c.now, items, renewals: await c.db.all(`SELECT id,kind,subject,state,expires FROM doc WHERE entity=? AND kind IN ('dossier.ID','dossier.MY','claim','media','supplier','lane','refill') AND state='approved' AND expires<? AND NOT ${outOfRange()} ORDER BY expires LIMIT 300`, c.entity, c.now + 60 * DAY), holds: await c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 100', c.entity) }
     }
   },
   /** Partner lots that wait for their check, with the paper that each has so far. Lots of one delivery are read together. */
