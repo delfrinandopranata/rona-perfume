@@ -26,3 +26,13 @@ for (const m of ['ID', 'MY'] as const) test(`${m}: goods for all trade parcels t
   const boss = w.who.manager!, was = boss.grants; boss.grants = [{ role: 'manager', location: w.warehouse }] as typeof was; assert.deepEqual((await see('manager')).places, []); await refuses(see('manager', { place: w.store }), 'NOT_FOUND'); boss.grants = was
   await refuses(see('cashier'), 'FORBIDDEN'); await refuses(t.view(m === 'ID' ? 'MY' : 'ID', 'buyer', 'trade.gather', { place: w.store }), 'NOT_FOUND')
 })
+
+for (const m of ['ID', 'MY'] as const) test(`${m}: units that lie in several lots are gathered lot by lot`, async () => {
+  const w = t.w[m], sku = w.sku.S01!, unit = m === 'ID' ? 300000 : 9000, rows = await t.db.all("SELECT s.lot,s.qty FROM stock s JOIN lot l ON l.id=s.lot WHERE s.entity=? AND s.location=? AND s.bucket='available' AND s.qty>0 AND l.sku=? AND l.state='released'", w.entity, w.store, sku)
+  // A second lot of the same product, when the example has only one.
+  if (rows.length < 2) { const r = await t.do(m, 'warehouse', 'lot.receive', { location: w.store, sku, code: 'GATHER-2', ownership: 'own', unit_cost: 700, expiry: '2029-12-31', good: 3, damaged: 0 }); await t.db.batch([t.db.q("UPDATE lot SET state='released' WHERE id=?", r.id), t.db.q("UPDATE stock SET bucket='available' WHERE lot=?", r.id)]); rows.push({ lot: r.id, qty: 3 }) }
+  const most = Math.max(...rows.map(r => r.qty as number)), n = most + 1, account = await t.approve(m, 'buyer', 'finance', 'trade_account', '', { legal_name: 'Gamma Group', territories: [m], rights: 'Own use', credit_limit: 9000000000, contact: 'gamma@example.test', expires: '2027-06-01' }), quote = await t.approve(m, 'buyer', 'finance', 'trade_quote', '', { account, location: w.store, lines: [`${sku}|${n}|${unit}`], tiers: [], min_units: 1, deposit: 0, lead_days: 7, sample_allowance: 0, artwork: 'EDITION-8', partial: true, expires: '2027-01-09' })
+  await t.do(m, 'buyer', 'trade.accept', { quote, rev: 1, artwork: 'EDITION-8', evidence: 'Signed' }); await t.do(m, 'warehouse', 'trade.reserve', { quote, recipients: [{ address: 'Jalan Contoh 12, Kota Contoh 12345', sku, qty: n }], keep_days: 30 })
+  const x = await t.view(m, 'warehouse', 'trade.gather', {}) as Row, mine = (x.lots as Row[]).flatMap(l => (l.for as Row[]).filter(f => f.quote === quote).map(f => [l.id, f.qty])), held = await t.db.all("SELECT lot,sum(qty) qty FROM trade_parcel WHERE quote=? AND state='reserved' GROUP BY lot", quote)
+  assert.ok(mine.length > 1, 'more than one lot'); assert.equal(mine.reduce((a, [, q]) => a + (q as number), 0), n); assert.deepEqual(new Map(mine as [string, number][]), new Map([...mine.map(([l]) => [l as string, held.find(h => h.lot === l)!.qty as number] as [string, number])]))
+})
