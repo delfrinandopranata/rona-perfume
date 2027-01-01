@@ -38,6 +38,7 @@ export const words: Pack = {
   'ch.open': ['Lihat toko', 'Lihat kedai', 'View shop'],
   'ch.do.compare': ['Bandingkan pesanan', 'Bandingkan pesanan', 'Compare the order'],
   'ch.do.signin': ['Masuk ke akun penjual', 'Log masuk ke akaun penjual', 'Sign in to the seller account'],
+  'ch.say.recheck': ['Toko berjalan, tetapi izinnya perlu segera dicek lagi.', 'Kedai berjalan, tetapi kebenarannya perlu disemak semula tidak lama lagi.', 'The shop works, but its access has to be checked again soon.'],
   'ch.do.renew': ['Perbarui izin', 'Perbaharui kebenaran', 'Renew access'],
   'ch.do.test': ['Cek toko sekarang', 'Semak kedai sekarang', 'Check the shop now'],
   'ch.do.keys': ['Lihat yang kurang', 'Lihat yang kurang', 'See what is missing'],

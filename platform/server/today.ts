@@ -145,6 +145,8 @@ export const jobs: Job[] = [
     UNION ALL SELECT i.at FROM connection n CROSS JOIN inbox i ON i.connection=n.id AND i.state IN ('new','review') WHERE n.entity=?1 AND i.state='review'
     UNION ALL SELECT at FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
     UNION ALL SELECT NULL FROM listing WHERE entity=?1 AND state='review') q WHERE 1`, since: 'q.at' },
+  // A shop stops being read on the day its access ends. Signing in again also waits for a check of the shop before anything is read.
+  { id: 'access', href: '/staff/channels', who: ['channels'], from: `connection n WHERE n.entity=?1 AND n.mode IN ('read','shadow','limited','monitored') AND (n.grant_state<>'verified' OR n.grant_expires<?2+${14 * DAY})`, late: `n.grant_state<>'verified' OR n.grant_expires<?2+${3 * DAY}` },
   { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
   // Accepting a quote makes no parcel, so the goods that a buyer waits for would show nowhere.
   { id: 'toprepare', href: '/staff/trade', who: ['warehouse', 'manager'], place: "json_extract(d.data,'$.location')", from: `${owing} AND ${covered}`, late: `d.updated+json_extract(d.data,'$.lead_days')*${DAY}<=?2 OR d.expires<=?2+${3 * DAY}`, since: 'd.updated' },
