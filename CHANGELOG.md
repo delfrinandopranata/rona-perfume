@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A purchase order without a delivery day is marked, and after three days it waits on the buyer's start page. "Add delivery day" sets the day for everything in the order that has none.
 - A form that refuses a text says why: how many characters it needs, or which signs a code may have. Before, it only named the field.
 - A sales hold comes back on its review day: it is listed under Coming up, waits on the start page of the owner and safety, and can be kept on hold with a new day in one step.
 
