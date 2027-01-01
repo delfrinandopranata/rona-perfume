@@ -115,6 +115,8 @@ export const jobs: Job[] = [
   // After a week whoever sent the goods hears of it too, unless receiving them is already on their own list.
   { id: 'unarrived', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.from_loc', from: `transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent' AND t.sent_at<=?2-${7 * DAY} AND ?7 IS NOT NULL AND t.to_loc NOT IN (SELECT value FROM json_each(?7))`, since: 't.sent_at' },
   { id: 'lot', href: '/staff/lots', who: ['safety'], from: "lot l WHERE l.entity=?1 AND l.state='quarantine'", since: 'l.received_at' },
+  // A lot on hold is off sale in every store, and only safety can let it go or refuse it.
+  { id: 'heldlot', href: '/staff/lots?state=held', who: ['safety'], from: `lot l INDEXED BY lot_held WHERE l.entity=?1 AND l.state='held' AND EXISTS(SELECT 1 FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket NOT IN ('sold','consumed','disposed','supplier_return') AND s.qty>0)`, late: `l.held_at<=?2-${7 * DAY}`, since: 'l.held_at' },
   { id: 'count', href: '/staff/transfers?part=counts', who: ['manager', 'finance'], place: 'x.location', from: "stock_count x WHERE x.entity=?1 AND x.state='open' AND x.person<>?3", since: 'x.at' },
   { id: 'tester', href: '/staff/discovery?part=testers', who: ['manager', 'adviser'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND (x.check_at<?2 OR (SELECT state FROM lot l WHERE l.id=x.lot)<>'released')", late: '1' },
   // Something broken waits for a manager until its repair is arranged, and again once the agreed day has passed.
