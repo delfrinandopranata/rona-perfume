@@ -8,7 +8,7 @@ import { callback } from '../grants.ts'
 import type { ExtLine, ExtOrder } from '../adapters.ts'
 import { bump, placeOrder, post, release } from '../books.ts'
 import type { QuoteLine } from '../policy.ts'
-import { bankRef, banked, openIssue, variance } from './shared.ts'
+import { answers, bankRef, banked, openIssue, variance } from './shared.ts'
 import { settled } from './actions.ts'
 import { bankDay, marketDay } from './finance.ts'
 
@@ -337,7 +337,21 @@ define({
   'variance.explain': { roles: ['finance', 'manager'], wide: true, input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open' AND amount=?)", v.id, v.amount); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); const [conn, n] = [v.ref.slice(0, v.ref.indexOf(':')), v.ref.slice(v.ref.lastIndexOf(':') + 1)]
     const l = await c.db.must('VARIANCE', "SELECT l.kind,l.note,n.origin FROM statement s JOIN statement_line l ON l.statement=s.id AND l.n=CAST(?4 AS INTEGER) JOIN connection n ON n.id=s.connection WHERE s.entity=?1 AND s.connection=?2 AND s.ext=?3 AND s.state='current'", c.entity, conn, v.ref.slice(conn.length + 1, -n.length - 1), n), from = seat(l, l.origin)
     // A corrected paper can open the same line again, so one line may be explained more than once.
-    if (from !== i.account) post(c, marketDay(c), `explain:${v.id}:${newId('x')}`, 'Reviewed payout line', [[from, v.amount], [i.account, -v.amount]]) } } }
+    if (from !== i.account) post(c, marketDay(c), `explain:${v.id}:${newId('x')}`, 'Reviewed payout line', [[from, v.amount], [i.account, -v.amount]]) } } },
+  /** A wrong answer: the difference waits again under its first name, and what the answer moved goes back. In a closed month nothing moves, both then belong to this one. A paper that was corrected since has its own differences. */
+  'variance.reopen': {
+    roles: ['finance'], wide: true, step: true, input: { id, reason: s() },
+    async run(c, i) {
+      const v = await c.db.must('VARIANCE', "SELECT id,kind,ref FROM variance WHERE id=? AND entity=? AND state='explained' AND kind IN ('statement_line','statement_net')", i.id, c.entity), cut = v.ref.indexOf(':'), ext = v.ref.slice(cut + 1, v.kind === 'statement_line' ? v.ref.lastIndexOf(':') : undefined)
+      const paper = await c.db.must('VARIANCE', "SELECT id FROM statement WHERE entity=? AND connection=? AND ext=? AND state='current'", c.entity, v.ref.slice(0, cut), ext), a = await c.db.must('VARIANCE', answers, c.entity, paper.id, v.id), today = marketDay(c)
+      c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='explained' AND amount=?)", v.id, a.amount); c.guard('STALE', "EXISTS(SELECT 1 FROM statement WHERE id=? AND state='current')", paper.id); c.object = v.id
+      const [day] = a.day && a.day <= today ? await bankDay(c, a.day) : [a.day || today]; c.add("UPDATE variance SET state='open',owner='',note=?,due=?,day=? WHERE id=?", a.was, c.now + 7 * 86400000, day, v.id)
+      if (a.entry) {
+        const e = await c.db.all('SELECT j.day,j.original_ym,l.account,l.amount FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.id=? ORDER BY l.n', a.entry), [on, link] = await bankDay(c, e[0]!.day)
+        post(c, on, `explain:${v.id}:${newId('x')}`, 'Payout line opened again', e.map((l): [string, number] => [l.account, -l.amount]), { reverses: a.entry, original: e[0]!.original_ym ?? link.original })
+      }
+    }
+  }
 })
 export function confirmAllocation(c: Ctx, p: Row, qty: number) {
   // Sales since the intent already lowered target, so the confirmed figure never rises above what was asked for.
