@@ -24,3 +24,6 @@ for (const m of ['ID', 'MY'] as const) test(`R117 R043 ${m}: the web shop can't 
   const shut = await t.do(m, 'owner', 'shop.open', { open: false, reason: 'Break' }); if (shut.pending) await t.do(m, 'finance', 'approval.decide', { id: shut.pending, accept: true, reason: 'Agreed' })
   await recast(m, '1', 'cosmetics'); assert.deepEqual((await at(m)).n, 0); await refuses(t.do(m, 'owner', 'shop.open', { open: true, reason: 'Start' }), 'NOT_READY')
 })
+for (const m of ['ID', 'MY'] as const) test(`R117 R043 ${m}: before the first product, an approved rule for any class counts`, async () => {
+  await t.db.batch([t.db.q("UPDATE sku SET state='retired' WHERE entity=?", t.w[m].entity), t.db.q("UPDATE doc SET data=json_set(data,'$.tax_class','candle') WHERE entity=? AND kind='tax'", t.w[m].entity)]); const a = await at(m); assert.deepEqual([a.n, a.of], [1, 1])
+})
