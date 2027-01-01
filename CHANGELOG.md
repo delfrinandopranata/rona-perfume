@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- Units for a trade customer can be reserved when no single lot has them all. It used to be refused as out of stock, although the quote said there was enough. The address then gets one parcel for each lot, and each parcel shows its lot. Correcting an address and taking another lot work the same way.
 - The shop no longer offers visit times on a day on which the store is closed, and staff can't open times on it. A guest who had booked before is asked on the page of the visit to choose another day. Store details says for each special closed day how many guests and how many customers with an order to collect still count on it, and the schedule and the start page show those visits.
 - The shop no longer offers visit times with somebody who has an approved day off. Staff can't open times for that person on that day, and opening hours for several days leaves it out. A visit that was already booked stays, is counted on the start page, and offers “Choose someone else”.
 
