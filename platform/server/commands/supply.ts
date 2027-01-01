@@ -1,6 +1,6 @@
 // Entities, catalogue, reviewed records, supply and stock.
 import { routes } from '../adapters.ts'
-import { DAY, Fail, bool, day, dayIn, id, int, list, localDay, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
+import { DAY, Fail, bool, day, dayIn, id, idOrAll, int, list, localDay, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
 import type { Row } from '../core.ts'
 import { tell } from './roster.ts'
 import { define } from '../bus.ts'
@@ -136,7 +136,7 @@ define({
   },
   'setting.save': { roles: ['owner', 'finance'], wide: true, step: true, input: { key: oneOf('safety_units', 'discovery_value', 'points_unit', 'points_days', 'privacy_days', 'sample_daily_cap', 'reward_points', 'reward_value'), value: int(), reason: s() }, async run(c, i) { /* An order has to be able to end before its address goes. */ need(i.key !== 'privacy_days' || !i.value || i.value >= 30, 'TOO_SHORT', 400); c.object = i.key; c.add('INSERT INTO setting(entity,key,value) VALUES(?,?,?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value', c.entity, i.key, String(i.value)) } },
   'switch.set': {
-    roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(id, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
+    roles: ['owner', 'safety', 'manager'], input: { scope: oneOf('sku', 'house', 'channel', 'capability'), target: id, channel: opt(idOrAll, '*'), state: oneOf('open', 'held'), starts: opt(time), reason: s(), evidence: opt(s(200), ''), review_day: opt(day) },
     dual: (c, i) => i.state === 'open' ? ['owner', 'safety'] : null,
     async run(c, i) { if (i.state === 'held') await holdable(c, i.scope, i.target, i.channel); c.object = i.scope + ':' + i.target; c.add('INSERT INTO launch_switch(entity,scope,target,channel,state,starts,reason,owner,evidence,review_at) VALUES(?,?,?,?,?,?,?,?,?,?)', c.entity, i.scope, i.target, i.channel, i.state, i.starts ?? c.now, i.reason, c.actor.person, i.evidence, i.review_day ? isoToMs(i.review_day) : null) }
   },
