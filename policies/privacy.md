@@ -11,7 +11,7 @@ The company that answers for your data is the one you buy from. See [Terms of sa
 ## What we collect and why
 
 - **Looking around.** You need no account and give us no name. The shop has no advertising and no analytics from other companies. Your bag, language and store stay in your own browser.
-- **Your order.** We keep what you bought, what you paid and how you receive it. You may give a name and one contact, an email address or a phone number, so that we can reach you about the order. For delivery we need your address.
+- **Your order.** We keep what you bought, what you paid and how you receive it. You may give a name and one contact, an email address or a phone number, so that we can reach you about the order. For delivery we need your address. The team may add a short note to your order, such as the day you said you would come.
 - **Payment.** We keep the way you paid, the amount and the reference of the payment. We do not ask for a card number.
 - **Membership.** We keep your points and credits. If you turn it on, we also keep your private notes on scents and the reminders you ask for.
 - **Gifts.** The person who receives a gift may give an address. The sender learns that it arrived, not what it is.
@@ -37,7 +37,7 @@ If the business is ever sold, we tell you before your data moves.
 
 You may ask to see your data, correct it, receive a copy, or have it erased. You may take back a permission at any time. Open your member page and choose what you need, or write to us. We check that it is you, and we never charge for it or treat you worse for asking.
 
-After an erasure your name, contact, address, notes and the words of your reviews are gone. The order itself stays without them, because the books have to add up. We keep a scrambled form of your contact, so that we never write to you again by mistake.
+After an erasure your name, contact, address, notes, what the team noted on your orders and the words of your reviews are gone. The order itself stays without them, because the books have to add up. We keep a scrambled form of your contact, so that we never write to you again by mistake.
 
 You may also complain to the authority of your country. **[TO FILL IN: the authority in Indonesia and in Malaysia]**
 
