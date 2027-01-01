@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.79.0] - 2027-01-01
+
 ### Added
 
 - Damaged, rejected and missing units, units in quarantine that nobody inspected, and goods in their last 30 days on the shelf are on the start page of the warehouse and the store manager until somebody decides. Goods past their last day count as late.
