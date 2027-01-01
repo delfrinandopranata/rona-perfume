@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.92.0] - 2027-01-01
+
 ### Added
 
 - A broken thing that was marked as working, or a found item that was closed, by mistake can go back on its list.
