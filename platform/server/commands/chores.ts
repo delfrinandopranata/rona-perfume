@@ -37,6 +37,15 @@ define({
     const x = await c.db.must('CHORE_GONE', 'SELECT h.location,l.tz FROM chore h JOIN location l ON l.id=h.location WHERE h.id=? AND h.entity=? AND h.ended IS NULL', i.id, c.entity), today = localDay(x.tz, c.now); c.at(x.location, ...leads)
     c.add('DELETE FROM chore_tick WHERE entity=? AND location=? AND day=? AND chore=?', c.entity, x.location, today, i.id).add('UPDATE chore SET ended=? WHERE id=? AND ended IS NULL', today, i.id)
   } },
+  /** Another wording, time or day. The old task ends and the new one takes its place, its guide and a tick of today, so earlier days keep what was asked then. */
+  'chore.edit': { roles: leads, input: { id, part: oneOf('open', 'close'), task: s(160), weekdays: opt(list(oneOf(...WEEK), 7)) }, async run(c, i) {
+    const x = await c.db.must('CHORE_GONE', 'SELECT h.*,l.tz FROM chore h JOIN location l ON l.id=h.location WHERE h.id=? AND h.entity=? AND h.ended IS NULL', i.id, c.entity), today = localDay(x.tz, c.now), n = newId('ch'), picked = WEEK.flatMap((w, k) => i.weekdays?.includes(w) ? [k] : []).join(''), days = picked && picked.length < 7 ? picked : null
+    c.at(x.location, ...leads); need(i.part !== x.part || i.task !== x.task || days !== x.days, 'CHORE_SAME_TASK'); c.object = n; c.detail = { was: i.id }
+    c.guard('CHORE_GONE', 'EXISTS(SELECT 1 FROM chore WHERE id=? AND ended IS NULL)', i.id); tidy(c, x.location, today)
+    c.add('INSERT INTO chore(id,entity,location,part,task,since,staff,at,days,guide) SELECT ?,entity,location,?,?,?,?,at,?,guide FROM chore WHERE id=?', n, i.part, i.task, today, c.actor.staff, days, i.id)
+    if (dueOn(days, today)) c.add('UPDATE chore_tick SET chore=? WHERE entity=? AND location=? AND day=? AND chore=?', n, c.entity, x.location, today, i.id); else c.add('DELETE FROM chore_tick WHERE entity=? AND location=? AND day=? AND chore=?', c.entity, x.location, today, i.id)
+    c.add('UPDATE chore SET ended=? WHERE id=?', today, i.id); return { id: n }
+  } },
   /** Which guide explains the task. Without one the task stands alone again. */
   'chore.guide': { roles: leads, input: { id, guide: opt(id) }, async run(c, i) {
     const x = await c.db.must('CHORE_GONE', 'SELECT location FROM chore WHERE id=? AND entity=? AND ended IS NULL', i.id, c.entity); c.at(x.location, ...leads); if (i.guide) fits(c, i.guide, x.location)
