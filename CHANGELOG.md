@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.78.0] - 2027-01-01
+
 ### Added
 
 - Marketplace shops whose access ends within two weeks are on the start page of the channel team, and the page of the shop names the step that keeps it running. Before, such a shop stopped without a warning.
