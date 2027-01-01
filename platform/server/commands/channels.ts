@@ -164,7 +164,7 @@ define({
     async run(c, i) {
       const x = await connection(c, i.connection); let state = 'review'; const why: string[] = []
       if (i.sku) {
-        const k = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=? AND entity=?', i.sku, c.entity)
+        const k = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=? AND entity=?', i.sku, c.entity); need(k.state === 'active', 'SKU_RETIRED')
         if (i.volume_ul !== undefined && i.volume_ul !== k.volume_ul) why.push('VOLUME'); if (i.volume_ul === undefined) why.push('VOLUME_UNKNOWN'); if (i.locked) why.push('PRICE_LOCKED'); if (k.kind === 'tester') why.push('TESTER')
         if (x.provider === 'blibli' && !i.pickup_point) why.push('PICKUP_POINT'); if (!why.length) state = 'mapped'
       } else why.push('NO_SKU')

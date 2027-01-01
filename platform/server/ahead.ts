@@ -4,6 +4,7 @@ import { DAY, dayIn, need } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { awaited } from './store-views.ts'
+import { outOfRange } from './sku-left.ts'
 
 /** The days that records of a kind name. Only approved ones count, because the others may still change. */
 const papers: Record<string, [field: string, what: string][]> = {
@@ -25,7 +26,7 @@ export async function ahead(c: Ctx, p: Record<string, string>, { may, placed, ab
   // A day of the market begins up to eight hours before the same day in UTC, so moments are read a day wider and then compared as days.
   const t0 = c.now - DAY, t1 = c.now + (days + 1) * DAY, none = Promise.resolve([] as Row[]), at = (roles: Role[]) => { const s = c.places(...roles); return s === null ? null : JSON.stringify(s) }
   const mine = Object.keys(papers).filter(k => may(c, k)), near = mine.filter(k => placed(c, k).arg !== ''), wide = mine.filter(k => !near.includes(k)), fields = JSON.stringify([...new Set(Object.values(papers).flat().map(f => f[0]))])
-  const dated = (kinds: string[], f = { sql: "?=''", arg: '' }) => c.db.all(`SELECT id,kind,subject,data,${about} about,CASE WHEN kind='trade_quote' THEN (SELECT json_extract(x.data,'$.legal_name') FROM doc x WHERE x.id=json_extract(doc.data,'$.account') AND x.entity=doc.entity) END buyer FROM doc INDEXED BY doc_kind WHERE entity=? AND kind IN (SELECT value FROM json_each(?)) AND state='approved' AND EXISTS(SELECT 1 FROM json_each(?) f WHERE json_extract(doc.data,'$.'||f.value) BETWEEN ? AND ?) AND (${f.sql}) ORDER BY COALESCE(expires,0),id LIMIT ${MOST + 1}`, c.entity, JSON.stringify(kinds), fields, from, to, f.arg)
+  const dated = (kinds: string[], f = { sql: "?=''", arg: '' }) => c.db.all(`SELECT id,kind,subject,data,${about} about,CASE WHEN kind='trade_quote' THEN (SELECT json_extract(x.data,'$.legal_name') FROM doc x WHERE x.id=json_extract(doc.data,'$.account') AND x.entity=doc.entity) END buyer FROM doc INDEXED BY doc_kind WHERE entity=? AND kind IN (SELECT value FROM json_each(?)) AND state='approved' AND EXISTS(SELECT 1 FROM json_each(?) f WHERE json_extract(doc.data,'$.'||f.value) BETWEEN ? AND ?) AND NOT ${outOfRange()} AND (${f.sql}) ORDER BY COALESCE(expires,0),id LIMIT ${MOST + 1}`, c.entity, JSON.stringify(kinds), fields, from, to, f.arg)
   const [docs, prices, orders, lots, back, bills, holds] = await Promise.all([
     Promise.all([dated(wide), ...near.map(k => dated([k], placed(c, k)))]).then(x => x.flat()),
     c.has(...priced) ? c.db.all(`SELECT r.sku,r.location,r.channel,r.amount,r.starts,r.ends,s.name,k.kind,k.volume_ul FROM price r JOIN sku k ON k.id=r.sku AND k.state='active' JOIN scent s ON s.id=k.scent WHERE r.entity=?1 AND r.state='approved' AND ((r.starts>?2 AND r.starts<?4) OR (r.ends>?2 AND r.ends>?3 AND r.ends<?4)) ORDER BY s.name,k.volume_ul,r.id LIMIT 2000`, c.entity, c.now, t0, t1) : none,
