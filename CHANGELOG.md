@@ -10,6 +10,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- When somebody leaves or moves to another store, the hours planned for them go on offer to colleagues. Their open request for days off no longer stays on the manager's work list.
 - Copying the week before on the work plan leaves out days on which the store is closed. When a store closes on a day for which people are planned, its details and the work plan say so.
 
 ## [0.71.0] - 2027-01-01
