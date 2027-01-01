@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.84.0] - 2027-01-01
+
 ### Added
 
 - A store sale that is already paid can still be added to a membership for 30 days, from the receipt or from the order. It brings its points, and the unused credit of a discovery set.
