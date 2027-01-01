@@ -1,4 +1,4 @@
-// A customer names an earlier order at the till. The cashier asks for the name, and the receipt shows the points.
+// A customer names an earlier order at the till, before paying or after it. The cashier asks for the name, and the receipt shows the points.
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import { setLang, site, small, sound } from '../lib/screens.ts'
@@ -24,5 +24,10 @@ for (const [market, size, langs] of [['ID', undefined, [0]], ['MY', small, [1, 2
     await main.getByText('Sari D.').waitFor(); assert.deepEqual(await sound(p, 'basket'), []); await shot('b')
     await button(w[5]).click(); const sold = p.waitForResponse((r: any) => r.url().includes('/do/pos.sale')); await d.locator('button[type=submit]').click(); assert.equal((await sold).status(), 200)
     await p.locator('article.receipt').getByText(w[6]).waitFor(); assert.deepEqual(await sound(p, 'receipt'), []); await shot('c')
+    // The next customer pays first and then thinks of the membership.
+    await p.goto(x.base + '/staff/till'); await main.locator('button[data-field]').filter({ hasText: k.name }).first().click(); await button(w[5]).click(); const paid = p.waitForResponse((r: any) => r.url().includes('/do/pos.sale')); await d.locator('button[type=submit]').click(); const id = (await (await paid).json()).id as string
+    await button(w[0]).click(); await field.fill(''); await field.pressSequentially(number, { delay: 1 }); await field.press('Enter'); await d.getByText('Sari D.').waitFor(); assert.deepEqual(await sound(p, 'after the sale'), []); await shot('d')
+    const added = p.waitForResponse((r: any) => r.url().includes('/do/order.member')); await d.getByRole('button', { name: w[3] }).click(); assert.equal((await added).status(), 200); await p.locator('article.receipt').getByText(w[6]).waitFor(); assert.equal(await button(w[0]).count(), 0)
+    await p.goto(x.base + '/staff/orders/' + id); await main.getByRole('heading', { level: 1 }).waitFor(); assert.equal(await button(w[0]).count(), 0)
   }
 })

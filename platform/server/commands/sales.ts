@@ -7,7 +7,7 @@ import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { priceQuote, promoCounts } from '../policy.ts'
-import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
+import { JOIN_LIFE, bump, cancelUnits, closeOrder, earn, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { handled, leftOpen, unlabelled } from '../today.ts'
 import { openDay, openIssue, variance } from './shared.ts'
@@ -60,6 +60,12 @@ const labelled = (c: Ctx, orderId: string) => c.guard('LABEL_WAITING', `NOT ${un
 const cleared = (c: Ctx, orderId: string) => c.guard('DOSSIER_BLOCKED', "NOT EXISTS(SELECT 1 FROM order_line x WHERE x.order_id=?1 AND x.cancelled+x.fulfilled<x.qty AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=x.entity AND d.subject=x.sku AND d.kind='dossier.'||?2 AND d.state='approved' AND d.expires>?3))", orderId, c.actor.market, c.now)
 /** What a line's returns took so far, as units:value. Param: line */
 const OPEN = "(SELECT COALESCE(sum(qty),0)||':'||COALESCE(sum(value),0) FROM rma WHERE line=? AND state<>'refused')"
+/** Takes back the points of units that came back. */
+async function unearn(c: Ctx, o: Row, member: string, rma: string) {
+  const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
+  // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
+  c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, member, rma, c.now, o.id, base)
+}
 /** Units the buyer no longer has: their discovery credits end and their share of the points goes back. */
 async function undo(c: Ctx, o: Row, day: string, taken: { line: string; rma: string; qty: number }[]) {
   const left = new Map<string, number>(); for (const x of taken) { c.add('UPDATE order_line SET returned=returned+? WHERE id=?', x.qty, x.line); left.set(x.line, (left.get(x.line) ?? 0) + x.qty) }
@@ -67,10 +73,7 @@ async function undo(c: Ctx, o: Row, day: string, taken: { line: string; rma: str
     const n = left.get(b.source_line)!; if (!n) continue; left.set(b.source_line, n - 1)
     if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', o.id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order, day)
   }
-  const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
-  // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
-  const member = o.customer ? await memberOf(c, o.customer) : null
-  if (member) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, member, taken.at(-1)!.rma, c.now, o.id, base)
+  const member = o.customer ? await memberOf(c, o.customer) : null; if (member) await unearn(c, o, member, taken.at(-1)!.rma)
   owing(c, o.id)
 }
 /** A parcel that was neither given up as lost nor brought back. */
@@ -321,6 +324,17 @@ define({
   'order.expect': expect,
   // The address itself is added to the answer after this is recorded, so it never reaches the log.
   'order.address': { roles: ['warehouse', 'manager'], input: { order: id, reason: opt(s(), 'Packing') }, async run(c, i) { const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && o.fulfil === 'delivery', 'ORDER_STATE'); c.object = o.id; return { id: o.id } } },
+  // The customer thought of the membership only after paying. Points and set credits end up where they would be if the till had known.
+  'order.member': {
+    roles: ['cashier', 'manager'], input: { order: id, customer: id }, place: async (i, c) => (await order(c, i.order)).location,
+    async run(c, i) {
+      const o = await order(c, i.order); need(o.channel === 'pos' && o.state === 'done' && !o.customer, 'ORDER_STATE'); need(o.at > c.now - JOIN_LIFE, 'JOIN_LATE'); c.object = o.id
+      await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity); c.guard('CUSTOMER', "EXISTS(SELECT 1 FROM customer WHERE id=? AND state='active')", i.customer)
+      const mine = { ...o, customer: i.customer }, back = await c.db.one("SELECT id FROM rma WHERE order_id=? AND state IN ('received','closed') ORDER BY at DESC,id LIMIT 1", o.id)
+      bump(c, o, { customer: i.customer }); await earn(c, mine, await c.db.all('SELECT net,qty,fulfilled FROM order_line WHERE order_id=?', o.id)); if (back) await unearn(c, mine, i.customer, back.id)
+      c.add("UPDATE benefit SET customer=? WHERE source_order=? AND customer IS NULL AND state='granted'", i.customer, o.id); return { id: o.id }
+    }
+  },
   // For the next shift and for whoever packs. It can name a person, so the trail only says that a note was written.
   'order.note': {
     roles: ['cashier', 'adviser', 'warehouse', 'manager', 'care', 'finance', 'owner'], input: { order: id, words: s(300) }, quiet: ['words'], place: async (i, c) => (await order(c, i.order)).location,
