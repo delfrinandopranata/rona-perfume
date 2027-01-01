@@ -132,8 +132,9 @@ export function quoteGuards(db: Db, entity: string, location: string, channel: s
 }
 
 /** Earliest suitable life date first, then oldest receipt. Units inside the 30-day buffer are skipped. */
-export async function lotPicker(db: Db, entity: string, skus: string[], location: string, now: number) {
-  const rows = await db.all("SELECT l.sku,s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=?1 AND s.location=?2 AND s.bucket='available' AND s.qty>0 AND l.sku IN (SELECT value FROM json_each(?3)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?4) ORDER BY l.expiry IS NULL,l.expiry,l.received_at,l.id", entity, location, JSON.stringify([...new Set(skus)]), now + 30 * DAY)
+/** `own` leaves out goods that still belong to a supplier. */
+export async function lotPicker(db: Db, entity: string, skus: string[], location: string, now: number, own = false) {
+  const rows = await db.all("SELECT l.sku,s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=?1 AND s.location=?2 AND s.bucket='available' AND s.qty>0 AND l.sku IN (SELECT value FROM json_each(?3)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?4) AND (?5=0 OR l.ownership='own') ORDER BY l.expiry IS NULL,l.expiry,l.received_at,l.id", entity, location, JSON.stringify([...new Set(skus)]), now + 30 * DAY, own ? 1 : 0)
   /** Units handed out once are not offered again, so two lines may ask for the same SKU. */
   return (sku: string, qty: number) => {
     const picks: { lot: string; qty: number }[] = []; let left = qty
@@ -141,4 +142,4 @@ export async function lotPicker(db: Db, entity: string, skus: string[], location
     return { picks, short: left }
   }
 }
-export const pickLots = async (db: Db, entity: string, sku: string, location: string, qty: number, now: number) => (await lotPicker(db, entity, [sku], location, now))(sku, qty)
+export const pickLots = async (db: Db, entity: string, sku: string, location: string, qty: number, now: number, own = false) => (await lotPicker(db, entity, [sku], location, now, own))(sku, qty)

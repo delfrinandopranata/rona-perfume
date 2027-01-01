@@ -20,3 +20,12 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   const n = first.left[at] as number; await row(first).getByText(`${n} left`, { exact: true }).waitFor(); await row(first).locator('input').check(); await a.locator('main form button[type=submit]').click(); await row(first).getByText('Given so far').waitFor()
   await a.getByRole('button', { name: 'Next visitor' }).click(); await row(first).getByText(`${n - 1} left`, { exact: true }).waitFor()
 })
+for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`[R037] ${market}: the page of the sets says how many can be made and what runs out first`, async () => {
+  const m = await x.staff('manager', market, '/staff', size), at = (await view(m, 'me')).grants[0].location as string, kit = (await view(m, 'discovery')).kits[0] as Row, part = ((await view(m, 'discovery')).vials as Row[]).find(v => v.code === 'V03')!
+  await act(m, 'sample.give', { location: at, sku: part.id, ref: 'v-first', subject: 'v-first' }); await act(m, 'sample.give', { location: at, sku: part.id, ref: 'v-second', subject: 'v-second' })
+  const now = ((await view(m, 'discovery')).kits as Row[]).find(k => k.id === kit.id)!.possible.find((p: Row) => p.location === at) as Row
+  for (const [lang, word] of [[0, 'Habis lebih dulu: '], [1, 'Habis dahulu: '], [2, 'Runs out first: ']] as const) {
+    await setLang(m, lang); await m.goto(x.base + '/staff/discovery?part=sets'); const row = m.locator('main li', { hasText: now.name }).first(); await row.getByText(word + now.first[0]).waitFor(); assert.match(await row.innerText(), new RegExp(`: ${now.units}\\b`)); assert.deepEqual(await sound(m, 'the sets ' + lang), [])
+    if (process.env.SHOTS) await m.screenshot({ path: `${process.env.SHOTS}${market}-sets-${lang}.png`, fullPage: true })
+  }
+})
