@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.89.0] - 2027-01-01
+
 ### Added
 
 - Staff can undo a sample that they recorded by mistake, on the same day. The vial goes back into stock and no longer counts for the visitor.
