@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The membership page names memberships that one cashier gave three store sales or more in 30 days, so a manager can ask. Managers see their own stores, finance and owners see all.
 - A store sale that is already paid can still be added to a membership for 30 days, from the receipt or from the order. It brings its points, and the unused credit of a discovery set.
 - The cashier can add a purchase to a customer's membership by the number of an earlier order, so purchases in a store earn points too. The receipt shows the points.
 
