@@ -5,6 +5,7 @@ import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import type { Row } from '../core.ts'
 import { fillable, receives } from '../today.ts'
+import { away } from './roster.ts'
 import { memberOf, move, post, reward } from '../books.ts'
 import { releasedOf } from '../policy.ts'
 import { openIssue } from './shared.ts'
@@ -193,7 +194,7 @@ define({
   'slot.save': {
     roles: ['manager', 'adviser'], place: i => i.location, input: { id: opt(id), location: id, service: oneOf('consultation', 'refill'), starts: time, langs: s(20), operator: id, capacity: int(1, 50) },
     async run(c, i) {
-      await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await host(c, i)
+      const l = await c.location(i.location); need(i.starts > c.now, 'PAST', 400); await host(c, i); c.guard('OPERATOR_OFF', `NOT ${away('?1', '?2')}`, i.operator, localDay(l.tz, i.starts))
       if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, i.starts, i.location, c.actor.market), 'REFILL_NOT_APPROVED')
       c.guard('SLOT_TWICE', "NOT EXISTS(SELECT 1 FROM slot WHERE entity=? AND operator=? AND starts=? AND state='open' AND id<>?)", c.entity, i.operator, i.starts, i.id ?? '')
       if (i.id) {
@@ -204,14 +205,14 @@ define({
       const x = newId('sl'); c.add('INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) VALUES(?,?,?,?,?,?,?,?)', x, c.entity, i.location, i.service, i.starts, i.langs, i.operator, i.capacity); return { id: x }
     }
   },
-  /** The hours of several days together. An hour in which that person already receives someone is left out, so sending the same week twice adds nothing. */
+  /** The hours of several days together. An hour in which that person already receives someone, or has the day off, is left out, so sending the same week twice adds nothing. */
   'slot.load': {
     roles: ['manager', 'adviser'], place: i => i.location, input: { location: id, service: oneOf('consultation', 'refill'), starts: list(time, 200, 1), minutes: int(15, 480), langs: s(20), operator: id, capacity: int(1, 50) },
     async run(c, i) {
-      const starts = [...new Set(i.starts as number[])].sort((a, b) => a - b); await c.location(i.location); need(starts[0] > c.now, 'PAST', 400); need(starts.every((x, n) => !n || x - starts[n - 1] >= i.minutes * 60000), 'INPUT', 400, { field: 'starts' })
+      const starts = [...new Set(i.starts as number[])].sort((a, b) => a - b), l = await c.location(i.location); need(starts[0] > c.now, 'PAST', 400); need(starts.every((x, n) => !n || x - starts[n - 1] >= i.minutes * 60000), 'INPUT', 400, { field: 'starts' })
       await host(c, i)
       if (i.service === 'refill') need(await c.db.one("SELECT 1 FROM doc WHERE entity=? AND kind='refill' AND state='approved' AND expires>? AND json_extract(data,'$.location')=? AND json_extract(data,'$.market')=?", c.entity, starts.at(-1), i.location, c.actor.market), 'REFILL_NOT_APPROVED')
-      const taken = (await c.db.all("SELECT starts FROM slot WHERE entity=? AND operator=? AND state='open' AND starts>? AND starts<?", c.entity, i.operator, starts[0] - i.minutes * 60000, starts.at(-1)! + i.minutes * 60000)).map(x => x.starts as number), free = starts.filter(x => !taken.some(y => Math.abs(x - y) < i.minutes * 60000))
+      const taken = (await c.db.all("SELECT starts FROM slot WHERE entity=? AND operator=? AND state='open' AND starts>? AND starts<?", c.entity, i.operator, starts[0] - i.minutes * 60000, starts.at(-1)! + i.minutes * 60000)).map(x => x.starts as number), off = await c.db.all("SELECT first,last FROM day_off INDEXED BY day_off_staff WHERE staff=? AND last>=? AND state='approved'", i.operator, localDay(l.tz, starts[0])), free = starts.filter(x => { const on = localDay(l.tz, x); return !taken.some(y => Math.abs(x - y) < i.minutes * 60000) && !off.some(o => o.first <= on && o.last >= on) })
       c.object = i.location; c.detail = { rows: free.length }
       if (free.length) c.guard('STALE', "NOT EXISTS(SELECT 1 FROM json_each(?3) v JOIN slot s ON s.entity=?1 AND s.operator=?2 AND s.state='open' AND abs(s.starts-v.value)<?4)", c.entity, i.operator, JSON.stringify(free), i.minutes * 60000).add("INSERT INTO slot(id,entity,location,service,starts,langs,operator,capacity) SELECT value->>'id',?1,?2,?3,value->>'at',?4,?5,CAST(?6 AS INTEGER) FROM json_each(?7)", c.entity, i.location, i.service, i.langs, i.operator, i.capacity, JSON.stringify(free.map(at => ({ id: newId('sl'), at }))))
       return { set: free.length, left: starts.length - free.length }

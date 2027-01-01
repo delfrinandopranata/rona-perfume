@@ -8,7 +8,7 @@ import { currentMode, selling } from './usage.ts'
 import { choosePrice, freeUnits, priceQuote, pricesFor, promoCounts, RELEASED } from './policy.ts'
 import { REWARD_LIFE, closeOrder, creditCode, placeOrder, reward } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
-import { fillable, receives } from './today.ts'
+import { fillable, offThen, receives } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { comes, coming } from './coming.ts'
 import { sentOf } from './sent.ts'
@@ -336,8 +336,8 @@ export async function card(env: Env, raw: any, ip: string, now: number) {
   return { saved: true }
 }
 /** The next free times. Each store has its own share, so a busy store does not push another one off the list. */
-/** A visit needs somebody who receives it. On a site with example data nobody has to have signed in first, because nobody comes. */
-const hosted = (env: Env) => receives('s.operator', 's.location', env.PROFILE === 'synthetic')
+/** A visit needs somebody who receives it and does not have that day off. On a site with example data nobody has to have signed in first, because nobody comes. */
+const hosted = (env: Env) => `${receives('s.operator', 's.location', env.PROFILE === 'synthetic')} AND NOT ${offThen}`
 export async function slots(env: Env, m: string, now: number) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await db.all(`SELECT id,service,starts,langs,store,tz,free FROM (SELECT s.id,s.service,s.starts,s.langs,l.name store,l.tz,s.capacity-s.booked free,row_number() OVER (PARTITION BY s.location ORDER BY s.starts,s.id) nth FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND s.booked<s.capacity AND s.state='open' AND ${fillable} AND ${hosted(env)}) WHERE nth<=40 ORDER BY starts,store`, e.id, now) } }
 const visit = async (db: Db, h: string) => {
   const named = (of: string) => `(SELECT json_group_array(json_object('slug',c.slug,'name',c.name)) FROM json_each(b.${of}) w CROSS JOIN scent c ON c.id=w.value) ${of}`, v = await db.one(`SELECT b.state,b.party,CASE WHEN s.state='open' THEN max(0,s.capacity-s.booked) ELSE 0 END room,s.service,s.starts,l.name store,l.tz,e.market,${named('smell')},${named('tried')},b.felt,b.better FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?`, h)
