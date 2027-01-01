@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A broken thing that was marked as working, or a found item that was closed, by mistake can go back on its list.
+
 ## [0.92.0] - 2027-01-01
 
 ### Added
 
-- A broken thing that was marked as working, or a found item that was closed, by mistake can go back on its list.
 - Planned working hours can be changed where they stand, without removing the person. They are told the old and the new hours.
 - Finance can take a payment off an order that it does not belong to. It waits for its own order, and the wrong one asks for payment again.
 
