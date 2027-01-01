@@ -12,8 +12,8 @@ export const monday = (d: string) => before(d, (new Date(Date.parse(d)).getUTCDa
 const roles = crew.map(r => `'${r}'`).join(',')
 /** Whether this account (staff) works in this store (location), or will once the person has signed in. */
 export const works = (staff: string, location: string) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state IN ('active','invited') AND g.role IN (${roles}) AND g.location IN ('*',${location}))`
-/** Whether this account (staff) still works in any store. */
-export const employed = (staff: string) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state IN ('active','invited') AND g.role IN (${roles}))`
+/** Whether this account (staff) still works in any store that is open. */
+export const employed = (staff: string) => `EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.id=${staff} AND w.state IN ('active','invited') AND g.role IN (${roles}) AND (g.location='*' OR EXISTS(SELECT 1 FROM location z WHERE z.id=g.location AND z.state='active')))`
 /** Goes after a change of somebody's access. Hours they can no longer work go on offer to their colleagues, hours they were to take over are free for somebody else, and a request for days off that nobody needs to answer any more goes away. */
 export const leave = (c: Ctx, staff: string) => { const today = dayIn(c.actor.market, c.now); return c
   .add(`UPDATE roster SET offered_at=? WHERE staff=? AND day>=? AND offered_at IS NULL AND NOT ${works('roster.staff', 'roster.location')}`, c.now, staff, today)
