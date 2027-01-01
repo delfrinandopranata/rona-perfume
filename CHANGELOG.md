@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A buyer or the owner can discontinue a product and bring it back. It leaves the shop, the till and the choices of staff once nothing is open for it, and the screen names what still is. Sales, files and prices stay.
 - Finance can move products that already have stock or sales to another tax class, one from its page or several from the tax rules. A second person agrees first, and past sales keep their tax.
 - Whoever decides on a request about several products reads which products they are.
 
