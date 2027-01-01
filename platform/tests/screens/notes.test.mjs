@@ -461,6 +461,19 @@ for (const [market, lang, width, says] of [['ID', '0', 390, 'Baca lagi sebelum m
   await p.goto(base + '/staff/orders/' + id); await p.getByText(says).waitFor(); await p.getByText(card).waitFor(); await p.getByText([/^Kata pelanggan pada .*Pastikan uangnya/, /^Kata pelanggan pada .*Pastikan wangnya/, /^The customer said on/][lang]).waitFor(); await fits(p, `moved-${market}-${lang}-${width}`)
   parcels = [{ id: 'p', order_id: id, state: 'labelled', tracking: 'T1', at: Date.now(), evidence: {} }]; await p.reload(); await p.getByText('T1').first().waitFor(); assert.equal(await p.getByText(says).count(), 0); assert.equal(await p.getByText(card).count(), 0); await p.context().close()
 })
+for (const [market, lang, width, go, past, told] of [['ID', '0', 390, 'Pindahkan harinya', /^Dijanjikan untuk/, /^Harinya dipindahkan/], ['MY', '1', 320, 'Pindahkan harinya', /^Dijanjikan untuk/, /^Harinya dipindahkan/], ['ID', '2', 1280, 'Move the day', /^Promised for/, /^The day was moved/]]) test(`${market} ${lang} ${width}: an order past its promised day`, async () => {
+  const p = await person('manager', '/staff/orders', width, market, lang), sku = (await api(p, 'catalogue')).items.find(k => k.code === 'S01').id, stores = (await api(p, 'organisation')).locations.filter(l => l.kind === 'store').map(l => l.id), id = await p.evaluate(async ([market, sku, stores]) => {
+    const post = async (path, x) => (await fetch('/api/v1/shop/' + path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rona': '1' }, body: JSON.stringify(x) })).json(); let q
+    for (const location of stores) if (!q?.id) q = await post('quote', { market, location, lines: [{ sku, qty: 1 }], fulfil: 'pickup' })
+    return (await post('order', { quote: q.id, secret: 'D'.repeat(40) + Date.now(), total: q.total, lang: 2 })).id
+  }, [market, sku, stores]); assert.ok(id)
+  // Time and money are made up here. What the server allows is tested in delay.test.ts.
+  await p.route('**/api/v1/staff/order?*', async q => { const r = await q.fetch(), o = await r.json(); await q.fulfill({ response: r, json: { ...o, pay: 'paid', gift: { ...o.gift, promise: '2026-12-20' }, delay: { at: Date.now(), was: '2026-12-18', cause: 'courier' } } }) })
+  await p.route('**/api/v1/staff/dispatch*', async q => { const r = await q.fetch(), x = await r.json(); await q.fulfill({ response: r, json: { ...x, orders: x.orders.map(o => o.id === id ? { ...o, pay: 'paid', past: true, promise: '2026-12-20' } : o) } }) })
+  await p.goto(base + '/staff/orders/' + id); await p.getByText(past).waitFor(); await p.getByText(told).waitFor(); await fits(p, `past-${market}-${lang}-${width}`)
+  await p.getByRole('button', { name: go, exact: true }).click(); await p.getByRole('dialog').waitFor(); await fits(p, `past-move-${market}-${lang}-${width}`)
+  await p.goto(base + '/staff/dispatch'); await p.getByText(past).first().waitFor(); await fits(p, `past-list-${market}-${lang}-${width}`); await p.context().close()
+})
 for (const [market, lang, width, title, kind] of [['ID', '0', 390, 'Kata pelanggan sudah dibayar', 'qris'], ['MY', '1', 320, 'Kata pelanggan sudah dibayar', 'duitnow'], ['ID', '2', 1280, 'Customers say they paid', 'transfer']]) test(`${market} ${lang} ${width}: orders that customers say they paid`, async () => {
   // The answer is made up, so that both times show. What the server says is tested in sent.test.ts.
   const p = await person('finance', '/staff', width, market, lang), one = (id, number, due, hours) => ({ id, number, store: market === 'ID' ? 'Senopati' : 'Bangsar', tz: 'Asia/Jakarta', due, kind, at: Date.now() - 3600000, expires: Date.now() + hours * 3600000 })

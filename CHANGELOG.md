@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- When a paid order takes longer, the store moves its day and chooses the reason. The customer reads the new day, the old one and why on their order page. The list of orders to do names those whose promised day has passed.
 - A parcel that could not be delivered and comes back can be taken back in, from Prepare orders or the page of its order. Its goods then wait to be checked under Returns, and the buyer can be paid back. Before, such a parcel stayed on the start page for good. The buyer reads that the goods are back in the store, and they are not counted among what customers brought back.
 
 ## [0.70.0] - 2027-01-01

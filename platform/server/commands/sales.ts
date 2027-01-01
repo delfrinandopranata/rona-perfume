@@ -10,6 +10,7 @@ import { priceQuote, promoCounts } from '../policy.ts'
 import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { handled, leftOpen, unlabelled } from '../today.ts'
+import { delay } from '../delay.ts'
 import { openDay, openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
@@ -312,6 +313,7 @@ define({
   'order.expect': expect,
   // The address itself is added to the answer after this is recorded, so it never reaches the log.
   'order.address': { roles: ['warehouse', 'manager'], input: { order: id, reason: opt(s(), 'Packing') }, async run(c, i) { const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && o.fulfil === 'delivery', 'ORDER_STATE'); c.object = o.id; return { id: o.id } } },
+  'order.delay': delay,
   // The customer moved or made a typing mistake. The way of delivery and its fee stay as they were paid.
   'order.readdress': {
     roles: ['care', 'manager'], input: { order: id, address: s(400, 12), name: opt(s(80)), reason: s() },

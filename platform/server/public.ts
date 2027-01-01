@@ -12,6 +12,7 @@ import { fillable, offThen, receives, shutThen } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { comes, coming } from './coming.ts'
 import { sentOf } from './sent.ts'
+import { delayOf } from './delay.ts'
 import { throttle } from './auth.ts'
 import { claimProblem, replyId, corrections, promises, wears, betters, dayParts } from './kinds.ts'
 
@@ -202,7 +203,7 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
   return { sets: ((g.sets ?? []) as string[][]).map(x => x.map(called)), gift: g.message || g.recipient || g.wrap ? { recipient: g.recipient ?? '', wrap: !!g.wrap, message: g.message ?? '' } : null, cardable: o.state === 'open' && !o.ready_at && !parcels.some(p => p.state !== 'cancelled'),
     // The sender learns that an address arrived, never what it is.
     gift_code: g.ask_address && o.state === 'open' ? await giftCode(env, o) : null, gift_address: g.ask_address ? (g.address ? 'given' : 'waiting') : null, movable: o.state === 'open' && o.fulfil === 'delivery' && !g.ask_address && !parcels.some(p => p.state !== 'cancelled'),
-    number: o.number, market: o.market, seller: o.seller, store: o.store, state: o.state, pay: o.pay, fulfil: o.fulfil, total: o.total, tax: o.tax, fee: o.fee, currency: o.currency, day: o.day, expires: o.expires, promise: g.promise, ready: !!o.ready_at, pickup: o.fulfil === 'pickup' && o.ready_at && o.pay === 'paid' && o.state === 'open' ? await pickupCode(env, o.id) : null,
+    number: o.number, market: o.market, seller: o.seller, store: o.store, state: o.state, pay: o.pay, fulfil: o.fulfil, total: o.total, tax: o.tax, fee: o.fee, currency: o.currency, day: o.day, expires: o.expires, promise: g.promise, delay: delayOf(o), ready: !!o.ready_at, pickup: o.fulfil === 'pickup' && o.ready_at && o.pay === 'paid' && o.state === 'open' ? await pickupCode(env, o.id) : null,
     lines: lines.map(l => ({ slug: l.slug, reviewable: !!l.received, review: own(l.scent), name: JSON.parse(l.snapshot).name, ml: l.volume_ul / 1000, qty: l.qty, cancelled: l.cancelled, fulfilled: l.fulfilled, returned: l.returned, net: l.net })), parcels, asks, ...(comes(o) ? { coming: await coming(db, o, now) } : {}), ...moneyBack(back, money), answered: await answeredAt(db, o.entity, o.customer), routes: o.pay === 'paid' ? [] : pays, sent: sentOf(o), credits: await Promise.all(credits.map(async b => ({ value: b.value, state: b.expires <= now && b.state === 'granted' ? 'expired' : b.state, expires: b.expires, code: b.state === 'granted' && b.expires > now ? await creditCode(env, b.id) : null }))),
     /** Credits made from points, which also pay for a bottle of a partner. */ spare: await Promise.all(spare.map(async b => ({ value: b.value, state: 'granted', expires: b.expires, code: await creditCode(env, b.id), any: true }))) }
 }
