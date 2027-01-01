@@ -76,7 +76,8 @@ for (const [m, code, l] of [['ID', 'id/id', 0], ['MY', 'my/ms', 1], ['MY', 'my/e
     // The order is taken, its answer is lost, and then the shop cannot be asked either.
     await p.route('**/shop/order', async r => { await r.fetch(); await r.abort() }); await p.route('**/shop/lookup', r => r.abort()); await place(p).click(); await p.getByText(s('unknown')).waitFor(); assert.equal(await orders(), before + 1)
     await p.reload(); await p.getByText(s('sent_lost')).waitFor(); assert(await place(p).isDisabled(), 'a second order cannot be sent'); await seen(p, 'no-answer')
-    await p.unroute('**/shop/lookup'); await button(p, s('retry')).click(); await p.locator('[data-key]').waitFor(); assert.equal(await orders(), before + 1); assert.equal(await p.evaluate("localStorage.getItem('rona.bag.v1')"), null); await c.close()
+    // The notice at the top offers the same when the list of goods was answered first. The one about the order stands below it.
+    await p.unroute('**/shop/lookup'); await button(p, s('retry')).last().click(); await p.locator('[data-key]').waitFor(); assert.equal(await orders(), before + 1); assert.equal(await p.evaluate("localStorage.getItem('rona.bag.v1')"), null); await c.close()
   })
 
   test('an order that reaches the shop only after the reload is waited for', async () => {
