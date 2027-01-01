@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.76.0] - 2027-01-01
+
 ### Added
 
 - Transfers between places show when they were sent and how long they have been on the road. After three days they count as late for the place that waits for them, and after a week the place that sent them hears of it too.
