@@ -9,6 +9,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 - People see on their start page whether their request for days off was agreed, until they have read it.
 - People see on their start page when somebody else changed their working hours, and the work plan lists what is new, removed or not agreed until they have read it.
 
+## [0.73.0] - 2027-01-01
+
 ### Fixed
 
 - Open faults, tasks and requests of a store that closed no longer stay on the work list, where nobody could finish them. They come back when the store opens again. Closing a store also removes the hours planned after that day.
