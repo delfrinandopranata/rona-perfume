@@ -7,6 +7,7 @@ import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
 import { overdue, slow } from './parcels.ts'
 import { awaits } from './sent.ts'
+import { NEXT } from './aside.ts'
 import { unasked } from './owing.ts'
 import { uncollected } from './uncollected.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
@@ -125,6 +126,9 @@ export const jobs: Job[] = [
   { id: 'unarrived', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.from_loc', from: `transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent' AND t.sent_at<=?2-${7 * DAY} AND ?7 IS NOT NULL AND t.to_loc NOT IN (SELECT value FROM json_each(?7))`, since: 't.sent_at' },
   { id: 'lot', href: '/staff/lots', who: ['safety'], from: "lot l WHERE l.entity=?1 AND l.state='quarantine'", since: 'l.received_at' },
   // A lot on hold is off sale in every store, and only safety can let it go or refuse it.
+  // What no other job names: broken, rejected, missing or uninspected units, and goods on the shelf in their last 30 days. Goods that ended three months ago stay on the page behind it only, so that lots of years are not read.
+  { id: 'setaside', href: '/staff/transfers?part=aside', who: ['warehouse', 'manager'], place: 'q.at', from: `(SELECT s.location at,0 over FROM stock s INDEXED BY stock_aside JOIN lot l ON l.id=s.lot WHERE s.entity=?1 AND s.bucket IN ('damaged','quarantine','exception') AND s.qty>0 AND (s.bucket<>'quarantine' OR l.state IN ('released','rejected')) AND ${NEXT} IN ('away','find','look')
+    UNION ALL SELECT s.location,l.expiry<=unixepoch()*1000 FROM lot l INDEXED BY lot_ends CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id AND s.bucket='available' AND s.qty>0 WHERE l.entity=?1 AND l.state='released' AND l.expiry BETWEEN unixepoch()*1000-${90 * DAY} AND unixepoch()*1000+${30 * DAY}) q WHERE 1`, late: 'q.over' },
   { id: 'heldlot', href: '/staff/lots?state=held', who: ['safety'], from: `lot l INDEXED BY lot_held WHERE l.entity=?1 AND l.state='held' AND EXISTS(SELECT 1 FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket NOT IN ('sold','consumed','disposed','supplier_return') AND s.qty>0)`, late: `l.held_at<=?2-${7 * DAY}`, since: 'l.held_at' },
   { id: 'count', href: '/staff/transfers?part=counts', who: ['manager', 'finance'], place: 'x.location', from: "stock_count x WHERE x.entity=?1 AND x.state='open' AND x.person<>?3", since: 'x.at' },
   { id: 'tester', href: '/staff/discovery?part=testers', who: ['manager', 'adviser'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND (x.check_at<?2 OR (SELECT state FROM lot l WHERE l.id=x.lot)<>'released')", late: '1' },

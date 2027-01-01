@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Damaged, rejected and missing units, units in quarantine that nobody inspected, and goods in their last 30 days on the shelf are on the start page of the warehouse and the store manager until somebody decides. Goods past their last day count as late.
 - Trade accounts, consignment terms, refill approvals, the approval of digital gift value and marketplace papers are on the start page of whoever writes them from 30 days before they end. Lists of records and of trade accounts start with the one that ends first.
 
 ## [0.78.0] - 2027-01-01
