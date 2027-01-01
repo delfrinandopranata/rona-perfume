@@ -78,7 +78,8 @@ test('R014 a returning visitor sees the shop\'s own message when the host refuse
   const { ctx, page } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); await until(page, '!!navigator.serviceWorker.controller')
   try {
     for (const status of [429, 503]) { x.refuse.status = status; await page.goto(`${x.base}/id/en/collection`); await page.getByRole('button', { name: s('retry') }).first().waitFor(); assert.equal(await page.getByText('Error 1027').count(), 0); await sound(page, `id-en-refused-${status}@390`) }
-    x.refuse.status = 0; await page.getByRole('button', { name: s('retry') }).first().click(); await page.locator('[data-scent]').first().waitFor()
+    const asked: string[] = []; page.on('request', q => asked.push('> ' + new URL(q.url()).pathname)); page.on('response', r => asked.push(`${r.status()} ${new URL(r.url()).pathname}`)); page.on('requestfailed', q => asked.push('x ' + new URL(q.url()).pathname))
+    x.refuse.status = 0; await page.getByRole('button', { name: s('retry') }).first().click(); await page.locator('[data-scent]').first().waitFor().catch(async e => { throw new Error(`${e.message}\nasked: ${asked.join(', ')}\npage: ${(await page.locator('main').innerText()).slice(0, 400)}`) })
     assert.equal((await page.goto(`${x.base}/id/en/scent/none`))!.status(), 404, 'a missing page keeps its own answer'); await page.getByText(s('missing_t')).first().waitFor()
   } finally { x.refuse.status = 0; await ctx.close() }
 })
