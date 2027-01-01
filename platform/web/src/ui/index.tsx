@@ -57,7 +57,7 @@ export function Notice({ tone = 'plain', title, children, action }: { tone?: 'pl
 }
 /** Plain words for a refusal. A pack names one with `err.<CODE>`. */
 /** What went wrong, in words. A page that could not be read has lost nothing, so it never speaks of saving. */
-export function problem(e: ApiError) { const d = e.detail, k = 'err.' + (e.code === 'OFFLINE' && d.read ? 'LOST' : e.code); return has(k) ? t(k, d) : e.code === 'INPUT' ? t('err.field', { field: fieldName(String(d.field ?? '').split('.').filter(x => !/^\d+$/.test(x)).at(-1) ?? '') }) : e.status === 404 ? t('err.gone') : e.status >= 500 ? t('err.server', { ref: d.ref ?? '–' }) : t('err.other', { code: e.code }) }
+export function problem(e: ApiError) { const d = e.detail, k = 'err.' + (e.code === 'OFFLINE' && d.read ? 'LOST' : e.code); return has(k) ? t(k, d) : e.code === 'INPUT' ? t(d.least ? 'err.short' : d.signs ? 'err.signs' : 'err.field', { least: d.least, field: fieldName(String(d.field ?? '').split('.').filter(x => !/^\d+$/.test(x)).at(-1) ?? '') }) : e.status === 404 ? t('err.gone') : e.status >= 500 ? t('err.server', { ref: d.ref ?? '–' }) : t('err.other', { code: e.code }) }
 export const fieldName = (k: string) => has('f.' + k) ? t('f.' + k) : k.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
 /** Lasting outcome of a useDo() action: refused, waiting for a second person, or saved. */
 export function Outcome({ of, done }: { of: { error: ApiError | null; result: Row | null }; done?: ReactNode }) {
