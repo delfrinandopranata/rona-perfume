@@ -16,6 +16,8 @@ export const works = (staff: string, location: string) => `EXISTS(SELECT 1 FROM 
 export const away = (staff: string, day: string) => `EXISTS(SELECT 1 FROM day_off f INDEXED BY day_off_staff WHERE f.staff=${staff} AND f.last>=${day} AND f.first<=${day} AND f.state='approved')`
 /** The first of these stores (a list as JSON, or nothing for all) in which this person (staff) works. */
 export const workplace = (staff: string, stores: string) => `(SELECT g.location FROM staff_grant g WHERE g.staff=${staff} AND g.role IN (${roles}) AND (${stores} IS NULL OR g.location IN (SELECT value FROM json_each(${stores}))) LIMIT 1)`
+/** Whether the store (location) is closed all day then. A day with its own hours goes before the usual week, and a store without hours says nothing. */
+const closed = (location: string, day: string) => `COALESCE((SELECT h.begins IS NULL FROM open_hours h WHERE h.entity=?1 AND h.location=${location} AND h.day IN (${day},CAST((strftime('%w',${day})+6)%7 AS TEXT)) ORDER BY length(h.day) DESC LIMIT 1),0)`
 const half = /^([01]\d|2[0-3]):[03]0$/
 /** The hours (r) that are not over yet, with the store's own day. */
 const hours = async (c: Ctx, n: string) => { const x = await c.db.must('ROSTER_GONE', 'SELECT r.location,r.staff,r.day,r.begins,r.until,r.taker,l.tz FROM roster r JOIN location l ON l.id=r.location WHERE r.id=? AND r.entity=?', n, c.entity); need(x.day >= localDay(x.tz, c.now), 'ROSTER_OVER'); return x }
@@ -52,10 +54,10 @@ define({
     const x = await hours(c, i.id); c.at(x.location, ...leads); need(x.taker === i.taker, 'ROSTER_TAKEN'); need(![x.staff, x.taker].includes(c.actor.staff), 'ROSTER_SELF'); c.guard('ROSTER_TAKEN', 'EXISTS(SELECT 1 FROM roster WHERE id=? AND staff=? AND taker=?)', i.id, x.staff, x.taker)
     if (i.grant) { free(c, x.taker, x).guard('ROSTER_STAFF', works('?1', '?2'), x.taker, x.location); c.add('UPDATE roster SET staff=taker,planned_by=?,at=?,offered_at=NULL,taker=NULL,taken_at=NULL WHERE id=?', c.actor.staff, c.now, i.id) } else c.add('UPDATE roster SET taker=NULL,taken_at=NULL WHERE id=?', i.id)
   } },
-  /** Plans a week like the one before it. Days that are over, days off, people who no longer work there and hours that somebody already has are left out. */
+  /** Plans a week like the one before it. Days that are over, days on which the store is closed, days off, people who no longer work there and hours that somebody already has are left out. */
   'roster.copy': { roles: leads, input: { location: id, week: day }, place: i => i.location, async run(c, i) {
     const l = await c.location(i.location), today = localDay(l.tz, c.now), first = monday(i.week); need(before(first, -6) >= today && first <= before(today, -AHEAD), 'ROSTER_DAY')
-    const from = `FROM roster r INDEXED BY roster_place WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.day<?4 AND date(r.day,'+7 days')>=?5 AND ${works('r.staff', 'r.location')} AND NOT ${away('r.staff', "date(r.day,'+7 days')")} AND NOT EXISTS(SELECT 1 FROM roster o WHERE o.staff=r.staff AND o.day=date(r.day,'+7 days') AND o.begins<r.until AND o.until>r.begins)`, args = [c.entity, l.id, before(first, 7), first, today]
+    const from = `FROM roster r INDEXED BY roster_place WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.day<?4 AND date(r.day,'+7 days')>=?5 AND ${works('r.staff', 'r.location')} AND NOT ${away('r.staff', "date(r.day,'+7 days')")} AND NOT ${closed('r.location', "date(r.day,'+7 days')")} AND NOT EXISTS(SELECT 1 FROM roster o WHERE o.staff=r.staff AND o.day=date(r.day,'+7 days') AND o.begins<r.until AND o.until>r.begins)`, args = [c.entity, l.id, before(first, 7), first, today]
     const { n } = (await c.db.one(`SELECT count(*) n ${from}`, ...args))!; need(n, 'ROSTER_NOTHING'); tidy(c, l.id, today)
     c.object = l.id; c.add(`INSERT INTO roster(id,entity,location,staff,day,begins,until,planned_by,at) SELECT 'rs_'||lower(hex(randomblob(12))),r.entity,r.location,r.staff,date(r.day,'+7 days'),r.begins,r.until,?6,?7 ${from}`, ...args, c.actor.staff, c.now); return { copied: n }
   } },
