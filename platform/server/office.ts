@@ -44,7 +44,7 @@ import { quoteStock } from './quote-stock.ts'
 import { reaction } from './reaction.ts'
 import { owed, statement } from './owed.ts'
 import { setup } from './setup.ts'
-import { quoteLines, standing, taxIn, taxRules, unitAt } from './commands/trade.ts'
+import { quoteLines, standings, taxIn, taxRules, unitAt } from './commands/trade.ts'
 import { asTable, markOf, pastEntries, plan, status, withPast } from './archive.ts'
 import { packet } from './filing.ts'
 import { asksOf } from './asks.ts'
@@ -131,9 +131,9 @@ export const office: Record<string, View> = {
         const over = q.state === 'closed' || q.state === 'accepted' && q.expires <= c.now, value = (l: { sku: string; qty: number; unit: number }) => { const u = used.find(x => x.quote === q.id && x.sku === l.sku), sent = u ? u.sent_value + u.sent_plain * l.unit : 0; return sent + (over ? u ? u.open_value + u.open_plain * l.unit : 0 : (l.qty - (u?.sent ?? 0)) * unitAt(j, l.sku, l.qty)) }
         const lines = quoteLines(j).map(l => ({ value: value(l), bp: rules.get(classes.get(l.sku) ?? '') })); return { total: lines.reduce((a, l) => a + l.value, 0), tax: lines.some(l => l.bp === undefined) ? null : lines.reduce((a, l) => a + taxIn(l.value, l.bp!), 0) } }
       const quoted = [...new Set(quotes.flatMap(q => quoteLines(JSON.parse(q.data)).map(l => l.sku)))], named = await c.db.all(`SELECT k.id,k.code,k.tax_class,s.name,${field} field FROM json_each(?2) v CROSS JOIN sku k ON k.id=v.value JOIN scent s ON s.id=k.scent JOIN house h ON h.id=s.house WHERE k.entity=?1`, c.entity, JSON.stringify(quoted)), classes = new Map(named.map(k => [k.id as string, k.tax_class as string]))
-      const names = new Map(accounts.map(a => [a.id, JSON.parse(a.data).legal_name])), label = new Map(named.map(k => [k.id, k.name + ' · ' + k.code])), places = c.places('manager', 'warehouse', 'buyer', 'finance', 'owner')
+      const names = new Map(accounts.map(a => [a.id, JSON.parse(a.data).legal_name])), label = new Map(named.map(k => [k.id, k.name + ' · ' + k.code])), places = c.places('manager', 'warehouse', 'buyer', 'finance', 'owner'), stand = rich ? await standings(c, accounts.map(a => a.id)) : null
       return {
-        parcels: parcels.map(({ unit, ...x }): Row => rich ? { ...x, unit } : x), skus, accounts: rich ? await Promise.all(accounts.map(async a => { const j = JSON.parse(a.data), n = await standing(c, a.id); return { id: a.id, state: a.state, expired: !!a.expires && a.expires <= c.now, expires: a.expires, legal_name: j.legal_name, territories: j.territories, rights: j.rights, credit_limit: j.credit_limit, contact: j.contact, addresses: j.addresses ?? [], ...n, room: j.credit_limit + n.prepaid - n.owed - n.reserved } })) : [],
+        parcels: parcels.map(({ unit, ...x }): Row => rich ? { ...x, unit } : x), skus, accounts: rich ? accounts.map(a => { const j = JSON.parse(a.data), n = stand!(a.id); return { id: a.id, state: a.state, expired: !!a.expires && a.expires <= c.now, expires: a.expires, legal_name: j.legal_name, territories: j.territories, rights: j.rights, credit_limit: j.credit_limit, contact: j.contact, addresses: j.addresses ?? [], ...n, room: j.credit_limit + n.prepaid - n.owed - n.reserved } }) : [],
         quotes: quotes.map(q => ({ q, j: JSON.parse(q.data) as Row })).filter(({ q, j }) => (rich || q.state === 'accepted') && (!places || places.includes(j.location))).map(({ q, j }) => ({
           id: q.id, rev: q.rev, state: q.state, expires: q.expires, expired: !!q.expires && q.expires <= c.now, account: j.account, account_name: names.get(j.account) ?? j.account, location: j.location, partial: j.partial, lead_days: j.lead_days, min_units: j.min_units, sample_allowance: j.sample_allowance, artwork: j.artwork, artwork_ok: j.artwork_ok,
           ...(rich ? { deposit: j.deposit, paid: paid.find(x => x.quote === q.id)?.n ?? 0, ...sums(q, j) } : {}),

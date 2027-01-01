@@ -18,6 +18,8 @@ export const releasedGuard = (db: Db, sku: string, entity: string, channel: stri
 export async function released(db: Db, sku: string, entity: string, channel: string, market: string, now: number) {
   return !!(await db.one(`SELECT ${RELEASED} ok`, sku, entity, channel, market, now))!.ok
 }
+/** Which of many products may be sold, in one read. */
+export const releasedOf = async (db: Db, skus: string[], entity: string, channel: string, market: string, now: number) => new Set((await db.all(`SELECT k0.id FROM json_each(?1) v CROSS JOIN sku k0 ON k0.id=v.value WHERE ${RELEASED.replaceAll('?1', 'k0.id')}`, JSON.stringify(skus), entity, channel, market, now)).map(r => r.id as string))
 /** Plain reasons for staff. Customers only ever see "not available". */
 export async function releaseReasons(db: Db, sku: string, entity: string, channel: string, market: string, now: number) {
   const k = await db.must('SKU', 'SELECT k.*,c.state cs,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, entity)
