@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- Open faults, tasks and requests of a store that closed no longer stay on the work list, where nobody could finish them. They come back when the store opens again. Closing a store also removes the hours planned after that day.
 - When somebody leaves or moves to another store, the hours planned for them go on offer to colleagues. Their open request for days off no longer stays on the manager's work list.
 
 ## [0.72.0] - 2027-01-01

@@ -64,6 +64,9 @@ const waits = "json_extract(d.data,'$.starts')<=date(?6,'+14 days')"
 const untaxed = `WITH RECURSIVE c(v) AS (SELECT min(tax_class) FROM sku INDEXED BY sku_tax WHERE entity=?1 UNION ALL SELECT (SELECT min(k.tax_class) FROM sku k INDEXED BY sku_tax WHERE k.entity=?1 AND k.tax_class>c.v) FROM c WHERE c.v IS NOT NULL)
   SELECT v FROM c WHERE v IS NOT NULL AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=?1 AND d.kind='tax' AND json_extract(d.data,'$.tax_class')=v AND (d.state='approved' AND json_extract(d.data,'$.starts')<=?6 OR d.state IN ('draft','review','suspended') AND ${waits}))`
 
+/** The place of a record (x) is open. Nobody can finish anything at one that closed, and it waits again when the place opens again. */
+const running = "EXISTS(SELECT 1 FROM location z WHERE z.id=x.location AND z.state='active')"
+
 /** In the order they should be done when nothing is late. */
 export const jobs: Job[] = [
   { id: 'recall', href: '/staff/recalls', who: ['safety'], from: "recall r CROSS JOIN recall_item i ON i.recall=r.id AND i.state='open' WHERE r.entity=?1 AND r.state='open'", late: '1', since: 'r.at' },
@@ -108,15 +111,15 @@ export const jobs: Job[] = [
   { id: 'count', href: '/staff/transfers?part=counts', who: ['manager', 'finance'], place: 'x.location', from: "stock_count x WHERE x.entity=?1 AND x.state='open' AND x.person<>?3", since: 'x.at' },
   { id: 'tester', href: '/staff/discovery?part=testers', who: ['manager', 'adviser'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND (x.check_at<?2 OR (SELECT state FROM lot l WHERE l.id=x.lot)<>'released')", late: '1' },
   // Something broken waits for a manager until its repair is arranged, and again once the agreed day has passed.
-  { id: 'fault', href: '/staff/checklist?part=faults', who: ['manager', 'owner'], place: 'x.location', from: 'fault x INDEXED BY fault_open WHERE x.entity=?1 AND x.fixed_at IS NULL AND (x.repair IS NULL OR x.ready<?6)', late: 'x.stops=1 OR x.ready<?6', since: 'x.at' },
-  { id: 'swap', href: '/staff/roster', who: ['manager', 'owner'], place: 'x.location', from: "roster x INDEXED BY roster_taken WHERE x.entity=?1 AND x.day>=?6 AND x.taker IS NOT NULL AND x.taker<>?4 AND x.staff<>?4", late: "x.day<=date(?6,'+2 days')", since: 'x.taken_at' },
+  { id: 'fault', href: '/staff/checklist?part=faults', who: ['manager', 'owner'], place: 'x.location', from: `fault x INDEXED BY fault_open WHERE x.entity=?1 AND ${running} AND x.fixed_at IS NULL AND (x.repair IS NULL OR x.ready<?6)`, late: 'x.stops=1 OR x.ready<?6', since: 'x.at' },
+  { id: 'swap', href: '/staff/roster', who: ['manager', 'owner'], place: 'x.location', from: `roster x INDEXED BY roster_taken WHERE x.entity=?1 AND ${running} AND x.day>=?6 AND x.taker IS NOT NULL AND x.taker<>?4 AND x.staff<>?4`, late: "x.day<=date(?6,'+2 days')", since: 'x.taken_at' },
   // Somebody forgot to say that they stopped. After the days in which a lead can still correct it, it is no work any more.
-  { id: 'unstopped', href: '/staff/roster?part=worked', who: ['manager', 'owner'], place: 'x.location', from: `attendance x INDEXED BY attendance_open WHERE x.entity=?1 AND x.left_at IS NULL AND x.came<=?2-${LONGEST} AND x.came>?2-${BACK * DAY} AND x.staff<>?4`, since: 'x.came' },
+  { id: 'unstopped', href: '/staff/roster?part=worked', who: ['manager', 'owner'], place: 'x.location', from: `attendance x INDEXED BY attendance_open WHERE x.entity=?1 AND ${running} AND x.left_at IS NULL AND x.came<=?2-${LONGEST} AND x.came>?2-${BACK * DAY} AND x.staff<>?4`, since: 'x.came' },
   { id: 'dayoff', href: '/staff/roster', who: ['manager', 'owner'], place: workplace('x.staff', '?7'), from: `day_off x INDEXED BY day_off_open WHERE x.entity=?1 AND x.state='pending' AND x.staff<>?4 AND ${employed('x.staff')}`, late: "x.first<=date(?6,'+7 days')", since: 'x.at' },
-  { id: 'supplies', href: '/staff/checklist?part=supplies', who: ['manager', 'owner'], place: 'x.location', from: "store_supply x INDEXED BY store_supply_short WHERE x.entity=?1 AND x.level<>'enough' AND x.ordered_at IS NULL", late: "x.level='out'", since: 'x.at' },
+  { id: 'supplies', href: '/staff/checklist?part=supplies', who: ['manager', 'owner'], place: 'x.location', from: `store_supply x INDEXED BY store_supply_short WHERE x.entity=?1 AND ${running} AND x.level<>'enough' AND x.ordered_at IS NULL`, late: "x.level='out'", since: 'x.at' },
   // A task for one person is their own work. When they no longer work there, it is everybody's again.
-  { id: 'errand', href: '/staff/checklist?part=errands', who: ['manager', 'owner', 'cashier', 'adviser', 'warehouse'], place: 'x.location', from: `errand x INDEXED BY errand_open WHERE x.entity=?1 AND x.done_at IS NULL AND x.due<=?6 AND (x.staff IS NULL OR x.staff=?4 OR NOT ${works('x.staff', 'x.location')})`, late: 'x.due<?6', since: 'x.at' },
-  { id: 'putright', href: '/staff/checklist', who: ['manager', 'owner', 'cashier', 'adviser'], place: 'x.location', from: 'check_poor x INDEXED BY check_poor_open WHERE x.entity=?1 AND x.righted IS NULL', late: 'x.times>1', since: 'x.at' },
+  { id: 'errand', href: '/staff/checklist?part=errands', who: ['manager', 'owner', 'cashier', 'adviser', 'warehouse'], place: 'x.location', from: `errand x INDEXED BY errand_open WHERE x.entity=?1 AND ${running} AND x.done_at IS NULL AND x.due<=?6 AND (x.staff IS NULL OR x.staff=?4 OR NOT ${works('x.staff', 'x.location')})`, late: 'x.due<?6', since: 'x.at' },
+  { id: 'putright', href: '/staff/checklist', who: ['manager', 'owner', 'cashier', 'adviser'], place: 'x.location', from: `check_poor x INDEXED BY check_poor_open WHERE x.entity=?1 AND ${running} AND x.righted IS NULL`, late: 'x.times>1', since: 'x.at' },
   { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND NOT ${handled('?3')}`, since: 's.closed' },
   { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },
   { id: 'match', href: '/staff/payments?part=bank', who: ['finance'], from: "bank_entry b WHERE b.entity=?1 AND b.state='open'" },

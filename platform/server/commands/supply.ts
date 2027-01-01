@@ -1,6 +1,6 @@
 // Entities, catalogue, reviewed records, supply and stock.
 import { routes } from '../adapters.ts'
-import { DAY, Fail, bool, day, dayIn, id, int, list, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
+import { DAY, Fail, bool, day, dayIn, id, int, list, localDay, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
@@ -116,7 +116,7 @@ define({
       else c.add('DELETE FROM store_source WHERE entity=? AND store=? AND warehouse=?', c.entity, i.store, i.warehouse)
     }
   },
-  // A place closes empty: no stock, order, till, refund, visit or online shop is left behind. Its orders and books stay, and the people who work there keep their access to them.
+  // A place closes empty: no stock, order, till, refund, visit or online shop is left behind. Its orders and books stay, and the people who work there keep their access to them. Hours planned after today go, so these people can be planned elsewhere.
   'location.close': {
     roles: ['owner', 'admin'], wide: true, input: { id, reason: s() },
     async run(c, i) {
@@ -125,7 +125,7 @@ define({
       c.guard('LOCATION', "EXISTS(SELECT 1 FROM location WHERE id=? AND state='active')", l.id).guard('PLACE_BUSY', emptied, c.entity, l.id, c.now)
       if (l.kind === 'store') c.guard('LAST_STORE', other, c.entity, l.id)
       c.add("UPDATE location SET state='closed' WHERE id=?", l.id).add('DELETE FROM store_source WHERE entity=?1 AND (store=?2 OR warehouse=?2)', c.entity, l.id)
-      c.add("UPDATE slot SET state='withdrawn' WHERE entity=? AND service IN ('consultation','refill') AND starts>? AND location=? AND state='open'", c.entity, c.now, l.id)
+      c.add("UPDATE slot SET state='withdrawn' WHERE entity=? AND service IN ('consultation','refill') AND starts>? AND location=? AND state='open'", c.entity, c.now, l.id).add('DELETE FROM roster WHERE entity=? AND location=? AND day>?', c.entity, l.id, localDay(l.tz, c.now))
       c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND location=? AND state='open'", c.entity, l.id).add('UPDATE allocation SET target=0,confirmed=0,updated=? WHERE entity=? AND location=?', c.now, c.entity, l.id)
     }
   },
