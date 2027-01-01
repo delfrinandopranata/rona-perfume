@@ -19,7 +19,7 @@ import type { Duty } from './duty.ts'
 import { useStore } from './here.tsx'
 import { Hours } from './Hours.tsx'
 import { Asks, MyOff } from './Off.tsx'
-import { Offer, Offers, Own } from './Offers.tsx'
+import { News, Offer, Offers, Own } from './Offers.tsx'
 import { WeekSheet } from './WeekSheet.tsx'
 import { Worked } from './Worked.tsx'
 
@@ -42,7 +42,7 @@ function Plan() {
     if (!x.places.length) return <Notice>{t('ck.nowhere')}</Notice>
     const people = [...new Map(items.map(r => [r.staff, r.name])).entries()].map(([staff, name]) => { const own = items.filter(r => r.staff === staff); return { staff, name, days: new Set(own.map(r => r.day)).size, hours: own.reduce((a, r) => a + long(r), 0) } })
     const days = Array.from({ length: 7 }, (_, n) => plus(x.week, n)), save = () => download('rona-work-plan.ics', duty(mine as unknown as Duty[], { title: t('dy.cal.title'), about: t('dy.cal.about') }, Date.now()), 'text/calendar')
-    return <><WeekSheet x={x} days={days} /><div className="no-print grid min-w-0 gap-5"><Section title={t('dy.mine')}>{mine.length ? <><Own rows={mine} many={many} done={d.reload} /><div className="flex flex-wrap items-center gap-x-4 gap-y-2"><Button size="sm" look="plain" onClick={save}><CalendarPlus aria-hidden className="size-4" />{t('dy.cal')}</Button><p className="min-w-0 flex-1 basis-56 text-sm text-soft">{t('dy.cal.what')}</p></div></> : <p className="text-soft">{t('dy.mine.none')}</p>}</Section>
+    return <><WeekSheet x={x} days={days} /><div className="no-print grid min-w-0 gap-5">{x.news && <News rows={x.news as Row[]} done={d.reload} />}<Section title={t('dy.mine')}>{mine.length ? <><Own rows={mine} many={many} done={d.reload} /><div className="flex flex-wrap items-center gap-x-4 gap-y-2"><Button size="sm" look="plain" onClick={save}><CalendarPlus aria-hidden className="size-4" />{t('dy.cal')}</Button><p className="min-w-0 flex-1 basis-56 text-sm text-soft">{t('dy.cal.what')}</p></div></> : <p className="text-soft">{t('dy.mine.none')}</p>}</Section>
       <MyOff rows={x.off as Row[]} done={d.reload} />
       {choose(x)}
       {x.offers.length > 0 && <Offers rows={x.offers as Row[]} where={x.at} done={d.reload} />}
