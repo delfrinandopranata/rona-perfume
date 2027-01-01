@@ -4,6 +4,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A buyer or a manager can ask for a later last day for an accepted trade order. The prices stay, so finance or the owner agrees first. Once an order has ended, one button opens a new quote for the units that are left, with open prices.
+
 ### Fixed
 
 - Correcting the text of a fragrance no longer takes it off sale. The change waits beside it, the page shows what differs, and the shop and the till keep the present text until the change is published or discarded.
