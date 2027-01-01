@@ -52,7 +52,7 @@ export interface Order {
   day: string; expires: number | null; promise: string | null; ready: boolean; pickup: string | null
   lines: { slug: string; reviewable: boolean; review: Review | null; name: string; ml: number; qty: number; cancelled: number; fulfilled: number; returned: number; net: number }[]
   asks: (Talk & { id: string; state: 'open' | 'working' | 'waiting' | 'closed'; at: number; back: boolean; /** 'money', 'other' or the name of a product. */ want?: string })[]
-  returns: { name: string; ml: number; qty: number; state: 'waiting' | 'received' | 'lost' | 'refused'; /** The last day to bring it, while the store waits for it. */ due: number | null; /** The number of the order that replaced it. */ swap?: string; refunds: Refund[] }[]; /** Money that went back without a return. */ refunds: Refund[]
+  returns: { name: string; ml: number; qty: number; state: 'waiting' | 'received' | 'undelivered' | 'lost' | 'refused'; /** The last day to bring it, while the store waits for it. */ due: number | null; /** The number of the order that replaced it. */ swap?: string; refunds: Refund[] }[]; /** Money that went back without a return. */ refunds: Refund[]
   /** When the store last answered this customer. */ answered: number | null
   /** A paid order that is collected: the day the customer will come, and the days on which they can. */ coming?: { day: string | null; shut: boolean; days: { day: string; open: [string, string] | null }[] }
   parcels: { state: string; tracking: string | null }[]; routes: { kind: string; label: string; reference: string }[]; credits: Credit[]; /** Open credits that this customer made from points. */ spare?: Credit[]
