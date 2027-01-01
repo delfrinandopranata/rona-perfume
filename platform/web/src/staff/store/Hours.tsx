@@ -2,12 +2,12 @@
 import { useState } from 'react'
 import { useDo } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
-import { date, weekday } from '../../lib/format.ts'
+import { date, num, weekday } from '../../lib/format.ts'
 import { t } from '../../lib/lang.ts'
 import { runs } from '../../lib/open.ts'
 import type { Hours as Open, Span } from '../../lib/hours.ts'
 import { Button, Dialog, Notice, Ready, Section, Select, problem } from '../../ui/index.tsx'
-import { Act, dayOf, text, yes } from '../parts/index.tsx'
+import { Act, To, dayOf, text, yes } from '../parts/index.tsx'
 import { closing, named, opening } from './days.ts'
 import { useStore } from './here.tsx'
 
@@ -21,7 +21,7 @@ export function Hours() {
       <Section title={t('oh.week')}>{h ? <ul className={box}>{runs(h.week).map(r => <li key={r.days} className={line}><span className="font-bold">{r.days}</span><span className="tabular-nums">{said(r.open)}</span></li>)}</ul> : <Notice>{t(x.store ? 'oh.none' : 'oh.none.depot')}</Notice>}
         {x.leading && <div><Week key={x.at} at={x.at} was={h?.week} done={d.reload} /></div>}</Section>
       {h && <Section title={t('oh.days')}>{h.days.length ? <ul className={box}>{h.days.map(r => <li key={r.day} className={line}><span className="font-bold">{named(r.day)}</span><span className="flex items-center gap-3"><span className="tabular-nums">{said(r.open)}</span>
-          {x.leading && <Act op="hours.drop" size="sm" look="quiet" label={<>{t('remove')}<span className="sr-only">: {date(r.day)}</span></>} title={t('oh.drop')} submit={t('oh.drop')} about={<p className="font-bold">{named(r.day)}</p>} fixed={{ location: x.at, day: r.day }} done={d.reload} />}</span></li>)}</ul> : <p className="text-soft">{t('oh.days.none')}</p>}
+          {x.leading && <Act op="hours.drop" size="sm" look="quiet" label={<>{t('remove')}<span className="sr-only">: {date(r.day)}</span></>} title={t('oh.drop')} submit={t('oh.drop')} about={<p className="font-bold">{named(r.day)}</p>} fixed={{ location: x.at, day: r.day }} done={d.reload} />}</span>{(x.meets as Row[]).filter(w => w.day === r.day).map(w => <div key={w.day} className="basis-full"><Notice tone="warn">{w.guests > 0 && <p>{t('oh.guests', { n: num(w.guests) })}{x.leading && <> <To href={`/staff/visits?at=${x.at}&day=${r.day}`}>{t('oh.guests.go')}</To></>}</p>}{w.orders > 0 && <p>{t('oh.orders', { n: num(w.orders) })}{x.leading && <> <To href="/staff/dispatch">{t('oh.orders.go')}</To></>}</p>}</Notice></div>)}</li>)}</ul> : <p className="text-soft">{t('oh.days.none')}</p>}
         {x.leading && <div><Act op="hours.day" label={t('oh.add')} submit={t('oh.add')} about={t('oh.add.what')} shapes={{ day: dayOf(), shut: yes, begins: text(5, true), until: text(5, true) }} picks={{ begins: opening, until: closing }} fixed={{ location: x.at }} done={d.reload} /></div>}</Section>}
       <Section title={t('oh.where')}>{x.place ? <div className="grid gap-1"><p className="break-words">{x.place.street}</p>{x.place.near && <p className="break-words text-soft">{x.place.near}</p>}{x.place.phone && <p className="tabular-nums">{x.place.phone}</p>}</div> : <Notice>{t(x.store ? 'oh.where.none' : 'oh.where.depot')}</Notice>}
         {x.leading && <div><Act op="hours.place" label={t('oh.where.edit')} submit={t('save')} about={x.store ? t('oh.where.what') : undefined} shapes={{ street: text(200), near: text(160, true), phone: text(24, true) }} initial={x.place ? { street: x.place.street, near: x.place.near ?? '', phone: x.place.phone ?? '' } : undefined} fixed={{ location: x.at }} done={d.reload} /></div>}</Section></> }}</Ready>
