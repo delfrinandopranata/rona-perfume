@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Lots on hold are on the start page of safety, late after a week. The page of such a lot says who put it on hold, when and why.
+
 ## [0.76.0] - 2027-01-01
 
 ### Added
 
-- Lots on hold are on the start page of safety, late after a week. The page of such a lot says who put it on hold, when and why.
 - Transfers between places show when they were sent and how long they have been on the road. After three days they count as late for the place that waits for them, and after a week the place that sent them hears of it too.
 - A purchase order without a delivery day is marked, and after three days it waits on the buyer's start page. "Add delivery day" sets the day for everything in the order that has none.
 
