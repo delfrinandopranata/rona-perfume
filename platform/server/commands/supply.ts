@@ -15,6 +15,8 @@ import { skuDone } from '../sku-left.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
 const skuOf = (c: Ctx, sku: string) => c.db.must('SKU', 'SELECT k.*,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, c.entity)
+const scentFacts = ['house', 'name', 'slug', 'family', 'concentration', 'intensity', 'brightness', 'warmth', 'perfumer', 'occasion'], scentText = ['opening', 'heart', 'drydown', 'story', 'warning', 'synonyms']
+const scentWords = (c: Ctx, scent: string, copy: Row[]) => { for (const x of copy) c.add(`INSERT INTO scent_copy(scent,lang,${scentText.join()}) VALUES(?,?${',?'.repeat(scentText.length)}) ON CONFLICT(scent,lang) DO UPDATE SET ${scentText.map(f => `${f}=excluded.${f}`).join()}`, scent, x.lang, ...scentText.map(f => x[f])) }
 /** Goods whose last day is over can only come in as damaged. */
 const past = (c: Ctx, expiry?: string) => !!expiry && isoToMs(expiry) + DAY <= c.now
 export const lotOf = (c: Ctx, lot: string) => c.db.must('LOT', 'SELECT * FROM lot WHERE id=? AND entity=?', lot, c.entity)
@@ -174,21 +176,36 @@ define({
       copy: list(obj({ lang: oneOf(0, 1, 2), opening: s(200), heart: s(200), drydown: s(200), story: s(1200), warning: s(400), synonyms: opt(s(300), '') }), 3) },
     async run(c, i) {
       await c.db.must('HOUSE', 'SELECT 1 FROM house WHERE id=? AND entity=?', i.house, c.entity)
-      const sid = i.id ?? newId('sc'); c.object = sid
-      if (i.id) { await c.db.must('SCENT', 'SELECT 1 FROM scent WHERE id=? AND entity=?', i.id, c.entity); c.add("UPDATE scent SET name=?,slug=?,family=?,concentration=?,intensity=?,brightness=?,warmth=?,perfumer=?,occasion=?,rev=rev+1,state='draft' WHERE id=?", i.name, i.slug, i.family, i.concentration, i.intensity, i.brightness, i.warmth, i.perfumer, i.occasion, sid) }
-      else c.add('INSERT INTO scent(id,entity,house,name,slug,family,concentration,intensity,brightness,warmth,perfumer,occasion) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', sid, c.entity, i.house, i.name, i.slug, i.family, i.concentration, i.intensity, i.brightness, i.warmth, i.perfumer, i.occasion)
-      for (const t of i.copy) c.add('INSERT INTO scent_copy(scent,lang,opening,heart,drydown,story,warning,synonyms) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(scent,lang) DO UPDATE SET opening=excluded.opening,heart=excluded.heart,drydown=excluded.drydown,story=excluded.story,warning=excluded.warning,synonyms=excluded.synonyms', sid, t.lang, t.opening, t.heart, t.drydown, t.story, t.warning, t.synonyms)
-      return { id: sid }
+      const sid = i.id ?? newId('sc'), { id: _, copy, ...facts } = i, values = scentFacts.map(f => facts[f]); c.object = sid
+      if (!i.id) { c.add(`INSERT INTO scent(id,entity,${scentFacts.join()}) VALUES(?,?${',?'.repeat(scentFacts.length)})`, sid, c.entity, ...values); scentWords(c, sid, copy); return { id: sid } }
+      const was = await c.db.must('SCENT', 'SELECT s.*,n.id next,EXISTS(SELECT 1 FROM sku k WHERE k.entity=s.entity AND k.scent=s.id) sold FROM scent s LEFT JOIN scent_next n ON n.scent=s.id WHERE s.id=? AND s.entity=?', i.id, c.entity)
+      // The products of a fragrance are bought and approved for its house.
+      need(!was.sold || i.house === was.house, 'SCENT_HOUSE')
+      if (was.state !== 'published' && !was.next) { c.guard('STALE', "EXISTS(SELECT 1 FROM scent WHERE id=? AND state<>'published')", sid).add(`UPDATE scent SET ${scentFacts.map(f => f + '=?').join()},rev=rev+1,state='draft' WHERE id=?`, ...values, sid); scentWords(c, sid, copy); return { id: sid } }
+      // On sale, the approved words stay until someone has read and published the new ones.
+      need(!await c.db.one('SELECT 1 FROM scent WHERE entity=? AND slug=? AND id<>?', c.entity, i.slug, sid), 'DUPLICATE')
+      const old = await c.db.all(`SELECT lang,${scentText.join()} FROM scent_copy WHERE scent=? ORDER BY lang`, sid), plain = (x: Row) => Object.fromEntries(['lang', ...scentText].map(f => [f, x[f]])), all = [0, 1, 2].flatMap(l => { const x = copy.find((y: Row) => y.lang === l) ?? old.find(y => y.lang === l); return x ? [plain(x)] : [] })
+      if (scentFacts.every(f => facts[f] === was[f]) && JSON.stringify(all) === JSON.stringify(old.map(plain))) { c.add('DELETE FROM scent_next WHERE scent=?', sid); return { id: sid } }
+      c.add('INSERT INTO scent_next(scent,id,data,staff,at) VALUES(?,?,?,?,?) ON CONFLICT(scent) DO UPDATE SET id=excluded.id,data=excluded.data,staff=excluded.staff,at=excluded.at', sid, newId('sn'), JSON.stringify({ ...Object.fromEntries(scentFacts.map(f => [f, facts[f]])), copy: all }), c.actor.staff, c.now); return { id: sid, waits: true }
     }
   },
+  'scent.drop': {
+    roles: ['buyer', 'studio', 'marketing'], input: { id },
+    async run(c, i) { await c.db.must('SCENT_NEXT', 'SELECT 1 FROM scent_next n JOIN scent s ON s.id=n.scent WHERE s.id=? AND s.entity=?', i.id, c.entity); c.add('DELETE FROM scent_next WHERE scent=?', i.id) }
+  },
   'scent.publish': {
-    roles: ['marketing', 'safety', 'owner'], input: { id, state: oneOf('published', 'withdrawn'), reason: s() },
+    roles: ['marketing', 'safety', 'owner'], input: { id, state: oneOf('published', 'withdrawn'), reason: s(), next: opt(id) },
     async run(c, i) {
       const { claimProblem } = await import('../kinds.ts')
-      const x = await c.db.must('SCENT', 'SELECT rev,name,perfumer,occasion FROM scent WHERE id=? AND entity=?', i.id, c.entity)
-      const copy = await c.db.all('SELECT * FROM scent_copy WHERE scent=?', i.id)
-      if (i.state === 'published') { need(copy.length === 3, 'TRANSLATION_MISSING', 409, { have: copy.map(x => x.lang) }); need(![[x.name, x.perfumer, x.occasion], ...copy.map(y => [y.opening, y.heart, y.drydown, y.story, y.synonyms])].some(y => claimProblem(y.join(' | '))), 'CLAIM_REFUSED'); c.guard('STALE', 'EXISTS(SELECT 1 FROM scent WHERE id=? AND rev=?)', i.id, x.rev) }
-      c.add('UPDATE scent SET state=? WHERE id=?', i.state, i.id)
+      const x = await c.db.must('SCENT', 'SELECT s.rev,s.name,s.perfumer,s.occasion,n.id next,n.data FROM scent s LEFT JOIN scent_next n ON n.scent=s.id WHERE s.id=? AND s.entity=?', i.id, c.entity)
+      if (i.state === 'withdrawn') { c.add("UPDATE scent SET state='withdrawn' WHERE id=?", i.id); return }
+      // Whoever publishes names the waiting change they have read. One that came later is not published with it.
+      need((i.next ?? null) === x.next, 'STALE'); const next = x.next ? JSON.parse(x.data) : null, now = next ?? x
+      const copy = next?.copy ?? await c.db.all('SELECT * FROM scent_copy WHERE scent=?', i.id)
+      need(copy.length === 3, 'TRANSLATION_MISSING', 409, { have: copy.map((y: Row) => y.lang) }); need(![[now.name, now.perfumer, now.occasion], ...copy.map((y: Row) => [y.opening, y.heart, y.drydown, y.story, y.synonyms])].some(y => claimProblem(y.join(' | '))), 'CLAIM_REFUSED')
+      c.guard('STALE', 'EXISTS(SELECT 1 FROM scent s LEFT JOIN scent_next n ON n.scent=s.id WHERE s.id=? AND s.rev=? AND n.id IS ?)', i.id, x.rev, x.next)
+      if (next) { c.add(`UPDATE scent SET ${scentFacts.map(f => f + '=?').join()},rev=rev+1 WHERE id=?`, ...scentFacts.map(f => next[f]), i.id); scentWords(c, i.id, copy); c.add('DELETE FROM scent_next WHERE scent=?', i.id) }
+      c.add("UPDATE scent SET state='published' WHERE id=?", i.id)
     }
   },
   'sku.save': {
