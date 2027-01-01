@@ -45,6 +45,8 @@ export function owed(l: Row, qty: number, net: number) {
 }
 /** Consigned goods go back to their owner only inside the agreed window. */
 export const returnable = (c: Ctx, l: Row) => need(l.ownership !== 'consignment' || l.return_by === null || l.return_by > c.now, 'RETURN_WINDOW')
+/** How long after it was asked for a return can still be brought in. */
+export const RETURN_LIFE = 90 * DAY
 /** How long after a sale in a store the customer can still ask for its points. */
 export const JOIN_LIFE = 30 * DAY
 /** The profile that holds a customer's points today, or null once the person had their data erased. */

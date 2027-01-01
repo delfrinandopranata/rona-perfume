@@ -2,12 +2,12 @@
 import { owing } from '../owing.ts'
 import { expect } from '../uncollected.ts'
 import { covered, inside } from '../recalled.ts'
-import { DAY, bool, day, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha } from '../core.ts'
+import { DAY, bool, day, endOf, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { priceQuote, promoCounts } from '../policy.ts'
-import { JOIN_LIFE, bump, cancelUnits, closeOrder, earn, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
+import { JOIN_LIFE, RETURN_LIFE, bump, cancelUnits, closeOrder, earn, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { handled, leftOpen, unlabelled } from '../today.ts'
 import { openDay, openIssue, variance } from './shared.ts'
@@ -462,6 +462,15 @@ define({
         post(c, d, 'return:' + r.id, 'Consignment return', [['payable:consignment', amount], ['cogs', -amount]])
       } else if (i.disposition === 'restock') post(c, d, 'return:' + r.id, 'Return to stock', [['inventory', cost], ['cogs', -cost]])
       else if (i.disposition === 'supplier') post(c, d, 'return:' + r.id, 'Return to supplier', [['payable:supplier', cost], ['cogs', -cost]])
+    }
+  },
+  // The customer can't come in time. The order page shows the day too, so both know it. A marketplace keeps its own deadline.
+  'rma.extend': {
+    roles: ['manager', 'care'], input: { id, day, reason: s() },
+    async run(c, i) {
+      const r = await c.db.must('RETURN', "SELECT x.due,x.at,o.location,l.tz FROM rma x JOIN orders o ON o.id=x.order_id JOIN location l ON l.id=o.location WHERE x.id=? AND x.entity=? AND x.state='requested' AND o.pay<>'external'", i.id, c.entity); c.at(r.location, 'manager', 'care')
+      const due = endOf(r.tz, i.day); need(due > Math.max(r.due, c.now) && i.day <= localDay(r.tz, r.at + RETURN_LIFE), 'RETURN_DAY'); c.object = i.id
+      c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested' AND due=?)", i.id, r.due).add('UPDATE rma SET due=? WHERE id=?', due, i.id); return { id: i.id, day: i.day }
     }
   },
   'rma.refuse': { roles: ['manager'], input: { id, reason: s() }, async run(c, i) { const r = await c.db.must('RETURN', "SELECT o.location FROM rma x JOIN orders o ON o.id=x.order_id WHERE x.id=? AND x.entity=? AND x.state='requested'", i.id, c.entity); c.at(r.location, 'manager'); c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested')", i.id); c.add("UPDATE rma SET state='refused' WHERE id=?", i.id) } },

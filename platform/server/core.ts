@@ -89,6 +89,8 @@ export function localDay(tz: string, at: number) {
 }
 /** The day in a company's country. A UTC day is still yesterday there until 07:00 or 08:00. */
 export const dayIn = (market: string, at: number) => localDay(market === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', at)
+/** The last moment of a day on the clock of a place. None of the zones changes its clock. */
+export const endOf = (tz: string, day: string) => [7, 8, 9].map(h => Date.parse(day) + DAY - 1 - h * 3600000).find(at => localDay(tz, at) === day && localDay(tz, at + 1) !== day)!
 /** SQL for the colour ground of a scent row: its family for our own brand, `house` for a partner's. */
 export const ground = (scent: string) => `CASE (SELECT kind FROM house WHERE id=${scent}.house) WHEN 'own' THEN ${scent}.family ELSE 'house' END field`
 /** The most products a list holds. A product beyond a lower number would look unsold, unpriced or never due for more. */

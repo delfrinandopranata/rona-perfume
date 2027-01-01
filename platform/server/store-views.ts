@@ -4,6 +4,7 @@ import { slow } from './parcels.ts'
 import { throttle } from './auth.ts'
 import { DAY, RANGE, Fail, cut, dayIn, ground, localDay, many, need, unsettled } from './core.ts'
 import type { Row } from './core.ts'
+import { RETURN_LIFE } from './books.ts'
 import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
 import { RELEASED, choosePrice, freeUnits, pricesFor, stages } from './policy.ts'
@@ -564,8 +565,8 @@ export const storeViews: Record<string, View> = {
       const f = within(c, returnRoles, 'o.location'), g = within(c, returnRoles, "(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1)")
       // Every return that still waits, then the newest hundred that are done.
       const live = "r.state IN ('requested','received')", mine = `((${f.sql.replace('?', '?2')}) OR (${g.sql.replace('?', '?3')}))`
-      const rows = await c.db.all(`SELECT r.id,r.qty,r.reason,r.seal,r.state,r.disposition,r.value,r.due,r.at,r.lot,r.line,o.id order_id,o.number,o.origin,o.currency,o.location,k.code,k.volume_ul,s.name,l.code lot_code,(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1) place,(SELECT json_group_array(json_object('lot',t.id,'code',t.code)) FROM (SELECT DISTINCT t.id,t.code FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=r.line AND h.state='done') t) sold FROM rma r JOIN orders o ON o.id=r.order_id JOIN order_line x ON x.id=r.line JOIN sku k ON k.id=x.sku JOIN scent s ON s.id=k.scent LEFT JOIN lot l ON l.id=r.lot WHERE r.id IN (SELECT id FROM rma r INDEXED BY rma_open WHERE r.entity=?1 AND ${live} UNION SELECT id FROM (SELECT r.id FROM rma r INDEXED BY rma_recent JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND NOT ${live} AND ${mine} ORDER BY r.due DESC LIMIT 100)) AND ${mine} ORDER BY CASE r.state WHEN 'requested' THEN 0 WHEN 'received' THEN 1 ELSE 2 END,CASE WHEN ${live} THEN r.due ELSE -r.due END LIMIT 401`, c.entity, f.arg, g.arg)
-      return { now: c.now, items: rows.slice(0, 400).map(r => ({ ...r, sold: JSON.parse(r.sold) })), more: rows.length > 400 }
+      const rows = await c.db.all(`SELECT r.id,r.qty,r.reason,r.seal,r.state,r.disposition,r.value,r.due,r.at,r.lot,r.line,o.pay,(SELECT tz FROM location z WHERE z.id=o.location) tz,o.id order_id,o.number,o.origin,o.currency,o.location,k.code,k.volume_ul,s.name,l.code lot_code,(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1) place,(SELECT json_group_array(json_object('lot',t.id,'code',t.code)) FROM (SELECT DISTINCT t.id,t.code FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=r.line AND h.state='done') t) sold FROM rma r JOIN orders o ON o.id=r.order_id JOIN order_line x ON x.id=r.line JOIN sku k ON k.id=x.sku JOIN scent s ON s.id=k.scent LEFT JOIN lot l ON l.id=r.lot WHERE r.id IN (SELECT id FROM rma r INDEXED BY rma_open WHERE r.entity=?1 AND ${live} UNION SELECT id FROM (SELECT r.id FROM rma r INDEXED BY rma_recent JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND NOT ${live} AND ${mine} ORDER BY r.due DESC LIMIT 100)) AND ${mine} ORDER BY CASE r.state WHEN 'requested' THEN 0 WHEN 'received' THEN 1 ELSE 2 END,CASE WHEN ${live} THEN r.due ELSE -r.due END LIMIT 401`, c.entity, f.arg, g.arg)
+      return { now: c.now, items: rows.slice(0, 400).map(({ pay, tz, ...r }) => ({ ...r, /** Whether it can get a later day, and the last one. */ movable: r.state === 'requested' && pay !== 'external' && r.at + RETURN_LIFE > Math.max(r.due, c.now), last: localDay(tz, r.at + RETURN_LIFE), sold: JSON.parse(r.sold) }) as Row), more: rows.length > 400 }
     }
   },
   /**
