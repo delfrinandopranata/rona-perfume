@@ -56,7 +56,22 @@ async function lotFor(c: Ctx, sku: string, location: string, not = '') {
 /** Every product of an order in one read. */
 async function lotsFor(c: Ctx, skus: string[], location: string, not = '') {
   const rows = await c.db.all("SELECT l.sku,s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=? AND s.location=? AND s.bucket='available' AND l.sku IN (SELECT value FROM json_each(?)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) AND l.id<>? ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, location, JSON.stringify(skus), c.now + 30 * DAY, not), used = new Map<string, number>()
-  return (sku: string) => ({ take: (n: number) => { const f = rows.find(x => x.sku === sku && x.qty - (used.get(x.lot) ?? 0) >= n); need(f, 'SHORT', 409, { sku }); used.set(f.lot, (used.get(f.lot) ?? 0) + n); return f.lot as string } })
+  // One lot when one holds them all, else the lots that run out first, one after the other.
+  return (sku: string) => ({ take: (n: number): Part[] => {
+    const here = rows.map(x => ({ lot: x.lot as string, qty: x.sku === sku ? x.qty - (used.get(x.lot) ?? 0) : 0 })).filter(x => x.qty > 0), one = here.find(x => x.qty >= n), out: Part[] = []; let left = n
+    for (const x of one ? [one] : here) { const qty = Math.min(left, x.qty); if (qty) out.push({ lot: x.lot, qty }); left -= qty }
+    need(!left, 'SHORT', 409, { sku }); for (const x of out) used.set(x.lot, (used.get(x.lot) ?? 0) + x.qty); return out
+  } })
+}
+/** Units of one product from one lot. A parcel holds one of these, so a recall and a return always know the lot. */
+interface Part { lot: string; qty: number }
+/** Gives a parcel (p) the first part and makes a parcel with the same address and price for each of the others. */
+function spread(c: Ctx, p: Row, parts: Part[], why: string) {
+  parts.forEach(({ lot, qty }, n) => {
+    const to = n ? newId('tp') : p.id; move(c, lot, qty, [p.location, 'available'], [p.location, 'reserved'], why, to); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", lot)
+    if (n) c.add("INSERT INTO trade_parcel(id,entity,quote,recipient_enc,sku,qty,state,problem,lot,location,purge_at,unit) SELECT ?,entity,quote,recipient_enc,sku,CAST(? AS INTEGER),'reserved','',?,location,purge_at,unit FROM trade_parcel WHERE id=?", to, qty, lot, p.id)
+    else c.add('UPDATE trade_parcel SET lot=?,qty=CAST(? AS INTEGER) WHERE id=?', lot, qty, p.id)
+  })
 }
 /** Units promised to other channels stay theirs. */
 const keepAllocated = (c: Ctx, sku: string, location: string) => c.guard('ALLOCATED', 'COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3),0)', c.entity, location, sku)
@@ -109,27 +124,29 @@ define({
       need(value <= room, 'CREDIT_LIMIT', 409, { room })
       c.guard('TRADE_CHANGED', "(SELECT count(*) FROM trade_parcel p JOIN doc d ON d.id=p.quote WHERE p.entity=? AND p.state IN ('held','reserved') AND json_extract(d.data,'$.account')=?)=?", c.entity, j.account, now.parcels)
       const skus = [...want.keys()], may = await releasedOf(c.db, skus, c.entity, 'trade', c.actor.market, c.now), lots = await lotsFor(c, skus, j.location)
-      for (const k of skus) need(may.has(k), 'NOT_RELEASED', 409, { sku: k })
+      for (const k of skus) need(may.has(k), 'NOT_RELEASED', 409, { sku: k }); let made = 0
       for (const r of i.recipients) {
-        const p = newId('tp'), ok = goodAddress(r.address), lot = ok ? lots(r.sku).take(r.qty) : null
-        if (lot) move(c, lot, r.qty, [j.location, 'available'], [j.location, 'reserved'], 'trade', p)
-        c.add('INSERT INTO trade_parcel(id,entity,quote,recipient_enc,sku,qty,state,problem,lot,location,purge_at,unit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', p, c.entity, q.id, await seal(c.env, 'address', r.address), r.sku, r.qty, ok ? 'reserved' : 'held', ok ? '' : 'ADDRESS', lot, j.location, c.now + i.keep_days * DAY, units.get(r.sku)!)
+        const ok = goodAddress(r.address), to = await seal(c.env, 'address', r.address)
+        for (const { lot, qty } of ok ? lots(r.sku).take(r.qty) : [{ lot: null, qty: r.qty as number }]) {
+          const p = newId('tp'); if (lot) { move(c, lot, qty, [j.location, 'available'], [j.location, 'reserved'], 'trade', p); made++ }
+          c.add('INSERT INTO trade_parcel(id,entity,quote,recipient_enc,sku,qty,state,problem,lot,location,purge_at,unit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', p, c.entity, q.id, to, r.sku, qty, ok ? 'reserved' : 'held', ok ? '' : 'ADDRESS', lot, j.location, c.now + i.keep_days * DAY, units.get(r.sku)!)
+        }
       }
       for (const [k, unit] of units) { keepAllocated(c, k, j.location); reprice(c, q.id, k, unit) }
-      c.object = q.id; return { held: bad.length, reserved: i.recipients.length - bad.length }
+      c.object = q.id; return { held: bad.length, reserved: made, ...(made > i.recipients.length - bad.length ? { split: true } : {}) }
     }
   },
   'trade.readdress': {
     roles: floor, input: { parcel: id, address: s(400, 12), keep_days: int(1, 90) },
     // Corrects one parcel. The others in the order are not touched.
     async run(c, i) {
-      const p = await parcelOf(c, i.parcel, 'held', 'reserved'); let lot = p.lot
+      const p = await parcelOf(c, i.parcel, 'held', 'reserved'); let split = false
+      c.add("UPDATE trade_parcel SET recipient_enc=?,state='reserved',problem='',purge_at=? WHERE id=?", await seal(c.env, 'address', i.address), c.now + i.keep_days * DAY, p.id)
       if (p.state === 'held') {
         need(await released(c.db, p.sku, c.entity, 'trade', c.actor.market, c.now), 'NOT_RELEASED')
-        lot = (await lotFor(c, p.sku, p.location)).take(p.qty); move(c, lot, p.qty, [p.location, 'available'], [p.location, 'reserved'], 'trade', p.id); keepAllocated(c, p.sku, p.location)
+        const parts = (await lotFor(c, p.sku, p.location)).take(p.qty); split = parts.length > 1; spread(c, p, parts, 'trade'); keepAllocated(c, p.sku, p.location)
       }
-      c.add("UPDATE trade_parcel SET recipient_enc=?,state='reserved',problem='',lot=?,purge_at=? WHERE id=?", await seal(c.env, 'address', i.address), lot, c.now + i.keep_days * DAY, p.id)
-      return { id: p.id, state: 'reserved' }
+      return { id: p.id, state: 'reserved', ...(split ? { split } : {}) }
     }
   },
   'trade.release': {
@@ -144,12 +161,12 @@ define({
   },
   'trade.swap': {
     roles: floor, input: { parcel: id },
-    // The lot was stopped or is running out while the parcel waited. The same units come from another lot, and the parcel keeps its address and price.
+    // The lot was stopped or is running out while the parcel waited. As many units come from another lot, or from several, each with its own parcel. The address and price stay.
     async run(c, i) {
-      const p = await parcelOf(c, i.parcel, 'reserved'), old = await lotOf(c, p.lot), lot = (await lotFor(c, p.sku, p.location, old.id)).take(p.qty)
-      c.guard('PARCEL', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND lot=?)', p.id, old.id); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", lot); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', old.id, old.rev)
-      move(c, old.id, p.qty, [p.location, 'reserved'], [p.location, shelf(old)], 'trade swap', p.id); move(c, lot, p.qty, [p.location, 'available'], [p.location, 'reserved'], 'trade swap', p.id); keepAllocated(c, p.sku, p.location)
-      c.add('UPDATE trade_parcel SET lot=? WHERE id=?', lot, p.id); return { id: p.id, lot: (await lotOf(c, lot)).code }
+      const p = await parcelOf(c, i.parcel, 'reserved'), old = await lotOf(c, p.lot), parts = (await lotFor(c, p.sku, p.location, old.id)).take(p.qty)
+      c.guard('PARCEL', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND lot=?)', p.id, old.id); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', old.id, old.rev)
+      move(c, old.id, p.qty, [p.location, 'reserved'], [p.location, shelf(old)], 'trade swap', p.id); spread(c, p, parts, 'trade swap'); keepAllocated(c, p.sku, p.location)
+      const codes = await c.db.all('SELECT l.code FROM json_each(?) v CROSS JOIN lot l ON l.id=v.value ORDER BY v.key', JSON.stringify(parts.map(x => x.lot))); return { id: p.id, lot: codes.map(x => x.code).join(', '), ...(parts.length > 1 ? { split: true } : {}) }
     }
   },
   'trade.return': {
