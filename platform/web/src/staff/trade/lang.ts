@@ -78,6 +78,7 @@ export const words: Pack = {
   'qs.away': ['Di tempat lain', 'Di tempat lain', 'In other places'],
   'qs.due': ['Dipesan', 'Dipesan', 'On order'],
   'qs.what': ['Dibutuhkan adalah yang belum disiapkan atau dikirim. Siap di sini adalah stok di {place} yang boleh dijual, tanpa unit yang disisihkan untuk marketplace dan yang masa berlakunya tinggal 30 hari.', 'Diperlukan ialah yang belum ditempah atau dihantar. Sedia di sini ialah stok di {place} yang boleh dijual, tanpa unit yang diketepikan untuk marketplace dan yang luput dalam 30 hari.', 'Needed is what is not reserved or sent yet. Ready here is the stock at {place} that may be sold, without units set aside for marketplaces and those that expire within 30 days.'],
+  'tr.unmade': ['{n} unit belum disiapkan', '{n} unit belum disediakan', '{n} units to prepare'], 'tr.undeposited': ['Uang muka belum lunas', 'Deposit belum dibayar', 'Deposit not paid'],
   'qs.first': ['Penawaran lain yang sudah disetujui pembelinya didahulukan.', 'Sebut harga lain yang sudah dipersetujui pembelinya didahulukan.', 'Other quotes that their buyers accepted go first.'],
   'qf.title': ['Hasil penawaran', 'Hasil sebut harga', 'What became of quotes'],
   'qf.what': ['Penawaran yang pertama kali disetujui dalam 12 bulan terakhir: berapa yang diterima pembeli, dan berapa yang habis masa berlakunya.', 'Sebut harga yang mula-mula diluluskan dalam 12 bulan lalu: berapa yang diterima pembeli, dan berapa yang tamat tempoh.', 'Quotes first approved in the last 12 months: how many buyers accepted, and how many ran out.'],

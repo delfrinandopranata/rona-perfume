@@ -68,6 +68,11 @@ const untaxed = `WITH RECURSIVE c(v) AS (SELECT min(tax_class) FROM sku INDEXED 
 /** The place of a record (x) is open. Nobody can finish anything at one that closed, and it waits again when the place opens again. */
 const running = "EXISTS(SELECT 1 FROM location z WHERE z.id=x.location AND z.state='active')"
 
+/** Trade quotes (d) that the buyer accepted and that still have units without a parcel. A line says product|units|price, and returned units can be sent again. */
+const owing = `doc d WHERE d.entity=?1 AND d.kind='trade_quote' AND d.state='accepted' AND d.expires>?2 AND (SELECT sum(CAST(substr(l.value,instr(l.value,'|')+1) AS INTEGER)) FROM json_each(d.data,'$.lines') l)>COALESCE((SELECT sum(p.qty-p.back) FROM trade_parcel p WHERE p.quote=d.id AND NOT (p.state='purged' AND p.problem='RELEASED')),0)`
+/** Goods leave only after the deposit, less what was given back. */
+const covered = `(json_extract(d.data,'$.deposit')<=0 OR json_extract(d.data,'$.deposit')<=COALESCE((SELECT sum(n.amount) FROM tender n WHERE n.entity=d.entity AND substr(n.note,1,6)='trade:' AND n.note='trade:'||d.id AND n.state='confirmed'),0)-COALESCE((SELECT sum(b.amount) FROM trade_refund b WHERE b.entity=d.entity AND b.quote=d.id),0))`
+
 /** Today as the moment that a review day is kept as. */
 const midnight = "CAST(strftime('%s',?6) AS INTEGER)*1000"
 
@@ -141,6 +146,9 @@ export const jobs: Job[] = [
     UNION ALL SELECT at FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
     UNION ALL SELECT NULL FROM listing WHERE entity=?1 AND state='review') q WHERE 1`, since: 'q.at' },
   { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
+  // Accepting a quote makes no parcel, so the goods that a buyer waits for would show nowhere.
+  { id: 'toprepare', href: '/staff/trade', who: ['warehouse', 'manager'], place: "json_extract(d.data,'$.location')", from: `${owing} AND ${covered}`, late: `d.updated+json_extract(d.data,'$.lead_days')*${DAY}<=?2 OR d.expires<=?2+${3 * DAY}`, since: 'd.updated' },
+  { id: 'deposit', href: '/staff/trade', who: ['finance'], place: "json_extract(d.data,'$.location')", from: `${owing} AND NOT ${covered}`, late: `d.updated<=?2-${7 * DAY}`, since: 'd.updated' },
   { id: 'takedown', href: '/staff/publishing?part=takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },
   { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing', 'manager'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY}`, late: 'd.expires<?2' },
   // The last word on each hold counts: a hold that was kept with a new day, or opened, leaves its old day behind.
