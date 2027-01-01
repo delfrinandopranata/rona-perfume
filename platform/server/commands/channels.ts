@@ -8,7 +8,7 @@ import { callback } from '../grants.ts'
 import type { ExtLine, ExtOrder } from '../adapters.ts'
 import { bump, placeOrder, post, release } from '../books.ts'
 import type { QuoteLine } from '../policy.ts'
-import { banked, openIssue, variance } from './shared.ts'
+import { bankRef, banked, openIssue, variance } from './shared.ts'
 import { settled } from './actions.ts'
 import { bankDay, marketDay } from './finance.ts'
 
@@ -331,7 +331,7 @@ define({
       // An unexplained gap keeps the bank line open.
       need(!gap, 'BANK_DIFFERENCE', 409, { difference: gap })
       const [day, link] = await bankDay(c, b.day)
-      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, day, 'bank:' + b.id, 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)], link); c.object = b.id
+      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, day, await bankRef(c, b.id), 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)], link); c.object = b.id
     }
   },
   'variance.explain': { roles: ['finance', 'manager'], wide: true, input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open' AND amount=?)", v.id, v.amount); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); const [conn, n] = [v.ref.slice(0, v.ref.indexOf(':')), v.ref.slice(v.ref.lastIndexOf(':') + 1)]

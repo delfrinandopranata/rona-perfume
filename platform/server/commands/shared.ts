@@ -13,6 +13,10 @@ export async function openIssue(c: Ctx, topic: string, ref: string) {
 }
 /** What the bank has shown of payout paper `s`: money that arrived, less what a bank line took off for a paper below zero. */
 export const banked = "(COALESCE((SELECT sum(amount) FROM bank_match WHERE kind='statement' AND target=s.id),0)-COALESCE((SELECT sum(amount) FROM bank_offset WHERE target=s.id),0))"
+/** The entries of one bank line: the first, and those that follow after it was opened again (`bank:<id>:2` and on). `id` is an SQL expression. Their sum is what the line stands for now. */
+export const bankRefs = (id: string, j = 'j') => `${j}.ref>='bank:'||${id} AND ${j}.ref<'bank:'||${id}||';'`
+/** An entry is there once for good, so each later one of the same bank line gets a number. */
+export async function bankRef(c: Ctx, id: string) { const n = (await c.db.one(`SELECT count(*) n FROM journal_ref j WHERE j.entity=?1 AND ${bankRefs('?2')}`, c.entity, id))!.n as number; return n ? `bank:${id}:${n + 1}` : 'bank:' + id }
 /** The month a difference belongs to. A row written by an earlier version has no day and goes by the moment it was noticed. */
 export const varianceMonth = "substr(COALESCE(NULLIF(day,''),strftime('%Y-%m-%d',at/1000,'unixepoch')),1,7)"
 export function variance(c: Ctx, kind: string, ref: string, amount: number, note: string, day: string, days = 7) {

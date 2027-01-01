@@ -3,6 +3,7 @@ import { DAY, dayIn, need } from './core.ts'
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 import { marketDay } from './commands/finance.ts'
+import { bankRefs } from './commands/shared.ts'
 import { identity } from './order-paper.ts'
 
 const SHOWN = 1000, add = (rows: Row[], k: string) => rows.reduce((a, r) => a + r[k], 0)
@@ -13,7 +14,7 @@ export async function supplierAccount(c: Ctx, p: Record<string, string>) {
     c.db.all("SELECT b.id,b.number,b.amount,b.due,b.at,b.paid,o.number po,e.day paid_day,e.reference FROM supplier_invoice b JOIN po o ON o.id=b.po LEFT JOIN bank_entry e ON e.id=b.paid WHERE b.entity=? AND b.supplier=? AND b.amount<>0", c.entity, who.id), identity(c),
     c.db.one('SELECT 1 FROM consign_statement WHERE entity=? AND supplier=? LIMIT 1', c.entity, who.id),
     // Money to or from a supplier that was booked without its bills. Nobody can tell whose it was, so it is counted and never guessed.
-    c.db.one("SELECT count(*) n FROM bank_entry b CROSS JOIN journal j ON j.entity=b.entity AND j.ref='bank:'||b.id WHERE b.entity=?1 AND b.day BETWEEN ?2 AND ?3 AND b.state='matched' AND b.id NOT IN (SELECT paid FROM supplier_invoice WHERE entity=?1 AND paid IS NOT NULL) AND EXISTS(SELECT 1 FROM journal_line l WHERE l.journal=j.id AND l.account='payable:supplier')", c.entity, from, to)])
+    c.db.one(`SELECT count(*) n FROM bank_entry b WHERE b.entity=?1 AND b.day BETWEEN ?2 AND ?3 AND b.state='matched' AND b.id NOT IN (SELECT paid FROM supplier_invoice WHERE entity=?1 AND paid IS NOT NULL) AND (SELECT sum(l.amount) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=b.entity AND ${bankRefs('b.id')} AND l.account='payable:supplier')<>0`, c.entity, from, to)])
   const paid = new Map<string, Row>(), all: Row[] = bills.map(b => ({ id: b.id, day: dayIn(c.actor.market, b.at), at: b.at, what: b.amount < 0 ? 'credit' : 'bill', number: b.number, po: b.po, amount: b.amount, due: b.due, open: !b.paid }))
   // One transfer can pay several bills less their credits. It reads as one line that names them all.
   for (const b of bills) if (b.paid) { const x = paid.get(b.paid) ?? { id: b.paid, day: b.paid_day, at: Infinity, what: 'paid', number: b.reference, amount: 0, pays: [] as string[] }; x.amount -= b.amount; x.pays.push(b.number); paid.set(b.paid, x) }
