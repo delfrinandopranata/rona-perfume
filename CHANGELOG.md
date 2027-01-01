@@ -7,6 +7,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - Finance can open a bank line again that was matched or booked wrongly. Its entry is reversed, and the payment or bill behind it waits again.
+
+## [0.89.0] - 2027-01-01
+
+### Added
+
 - Staff can undo a sample that they recorded by mistake, on the same day. The vial goes back into stock and no longer counts for the visitor.
 - A manager can change a team note: its words, its last day and whether people confirm it. New words are read again by everybody, and a new last day alone is not.
 
