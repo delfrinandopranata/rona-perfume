@@ -74,9 +74,9 @@ define({
     const { n } = (await c.db.one(`SELECT count(*) n ${from}`, ...args))!; need(n, 'ROSTER_NOTHING'); tidy(c, l.id, today)
     c.object = l.id; c.add(`INSERT INTO roster(id,entity,location,staff,day,begins,until,planned_by,at) SELECT 'rs_'||lower(hex(randomblob(12))),r.entity,r.location,r.staff,date(r.day,'+7 days'),r.begins,r.until,?6,?7 ${from}`, ...args, c.actor.staff, c.now); tell(c, 'added', 'r.entity=?3 AND r.location=?4 AND r.day>=?5 AND r.day<=?6 AND r.at=?7', c.entity, l.id, first, before(first, -6), c.now); return { copied: n }
   } },
-  /** The person has seen these changes of their own hours. */
+  /** The person has seen these changes of their own hours and these answers to their requests for days off. */
   'roster.read': { roles: crew, input: { ids: list(id, 200, 1) }, async run(c, i) {
-    c.object = c.actor.staff; c.add('DELETE FROM roster_news WHERE staff=? AND id IN (SELECT value FROM json_each(?))', c.actor.staff, JSON.stringify(i.ids))
+    c.object = c.actor.staff; c.add('DELETE FROM roster_news WHERE staff=? AND id IN (SELECT value FROM json_each(?))', c.actor.staff, JSON.stringify(i.ids)).add('UPDATE day_off SET told=1 WHERE staff=? AND told=0 AND id IN (SELECT value FROM json_each(?))', c.actor.staff, JSON.stringify(i.ids))
   } },
   /** Somebody asks for themselves. No reason is asked for, because everything here is kept. */
   'dayoff.ask': { roles: crew, input: { first: day, last: day }, async run(c, i) {
@@ -92,6 +92,6 @@ define({
     const stores = c.places(...leads), x = await c.db.must('OFF_GONE', `SELECT x.staff,x.first,x.last,${workplace('x.staff', '?3')} place FROM day_off x WHERE x.id=?1 AND x.entity=?2 AND x.state='pending'`, i.id, c.entity, stores && JSON.stringify(stores))
     need(x.place, 'LOCATION', 403); need(x.staff !== c.actor.staff, 'OFF_OWN'); c.guard('OFF_GONE', "EXISTS(SELECT 1 FROM day_off WHERE id=? AND state='pending')", i.id)
     if (i.grant) c.guard('OFF_PLANNED', 'NOT EXISTS(SELECT 1 FROM roster WHERE staff=? AND day>=? AND day<=?)', x.staff, x.first, x.last)
-    c.add('UPDATE day_off SET state=?,answered_by=?,answered_at=? WHERE id=?', i.grant ? 'approved' : 'rejected', c.actor.staff, c.now, i.id)
+    c.add('UPDATE day_off SET state=?,answered_by=?,answered_at=?,told=0 WHERE id=?', i.grant ? 'approved' : 'rejected', c.actor.staff, c.now, i.id)
   } }
 })

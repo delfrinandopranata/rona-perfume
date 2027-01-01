@@ -34,3 +34,13 @@ test('people hear that the hours at a store that closes are gone', async () => {
   const day = localDay('Asia/Jakarta', t.now + 5 * DAY); await t.do(m, 'owner', 'roster.add', { location: at, staff: w.who.three!.staff, day, begins: '09:00', until: '17:00' }); await t.db.batch([t.db.q('DELETE FROM roster_news')]); await t.do(m, 'owner', 'location.close', { id: at, reason: 'The lease ends' })
   assert.deepEqual((await t.db.all('SELECT staff,day,kind FROM roster_news')).map(r => [r.staff, r.day, r.kind]), [[w.who.three!.staff, day, 'removed']])
 })
+for (const m of ['ID', 'MY'] as const) test(`${m}: the answer to a request for days off waits until the person has read it`, async () => {
+  const w = t.w[m], tz = m === 'ID' ? 'Asia/Jakarta' : 'Asia/Kuala_Lumpur', on = (n: number) => localDay(tz, t.now + n * DAY); w.who.rests = await staff(t.env, w.entity, `${m.toLowerCase()}.rests`, [['cashier', w.store]], t.now)
+  const ask = async (a: number, b: number) => (await t.do(m, 'rests', 'dayoff.ask', { first: on(a), last: on(b) })).id as string, answer = (id: string, grant: boolean) => t.do(m, 'owner', 'dayoff.answer', { id, grant }), news = async () => ((await t.view(m, 'rests', 'roster')).news ?? []) as Row[], job = async (who = 'rests') => { const x = ((await t.view(m, who, 'work')).work as Row[]).find(x => x.id === 'hoursnew'); return x && [x.n, x.late] }
+  const a = await ask(20, 22), b = await ask(1, 1); assert.deepEqual([await news(), await job()], [[], undefined]); await answer(a, true); await answer(b, false)
+  assert.deepEqual((await news()).map(r => [r.id, r.kind, r.day, r.last]), [[b, 'off_no', on(1), on(1)], [a, 'off_yes', on(20), on(22)]]); assert.deepEqual([await job(), await job('owner')], [[2, 1], undefined])
+  await t.do(m, 'cashier', 'roster.read', { ids: [a] }); assert.equal((await news()).length, 2, 'only their own'); await t.do(m, 'rests', 'roster.read', { ids: [b] }); assert.deepEqual((await news()).map(r => r.id), [a]); assert.deepEqual(await job(), [1, 0])
+  // Hours and days off are read together, and the answer itself stays in the plan.
+  await t.do(m, 'owner', 'roster.add', { location: w.store, staff: w.who.rests!.staff, day: on(5), begins: '09:00', until: '17:00' }); const all = await news(); assert.deepEqual(all.map(r => r.kind), ['added', 'off_yes']); assert.deepEqual(await job(), [2, 0]); await t.do(m, 'rests', 'roster.read', { ids: all.map(r => r.id) }); assert.deepEqual([await news(), await job()], [[], undefined])
+  assert.deepEqual(((await t.view(m, 'rests', 'roster')).off as Row[]).map(r => r.state), ['rejected', 'approved'])
+})
