@@ -757,7 +757,19 @@ define({
       c.guard('SAMPLE_CAP', '(SELECT count(*) FROM sample_event WHERE entity=? AND subject=? AND day=?)<?', c.entity, subject, d, cap)
       // One giveaway per consultation reference and vial, however often the form is sent.
       c.add('INSERT INTO sample_event(id,entity,lot,ref,subject,campaign,cost,day,location) VALUES(?,?,?,?,?,?,?,?,?)', `${c.entity}:${ref}:${i.sku}`, c.entity, l.id, ref, subject, i.campaign, l.unit_cost, d, i.location)
-      move(c, l.id, 1, [i.location, 'available'], [i.location, 'consumed'], 'giveaway', ref); keepPromised(c, i.sku, i.location, 'pos'); post(c, d, `sample:${ref}:${i.sku}`, 'Sample giveaway', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]])
+      move(c, l.id, 1, [i.location, 'available'], [i.location, 'consumed'], 'giveaway', ref); keepPromised(c, i.sku, i.location, 'pos')
+      // An entry in the books is there once for good, so a vial that was taken back and given after all gets a name of its own.
+      const name = `sample:${ref}:${i.sku}`, again = await c.db.one('SELECT 1 FROM journal WHERE entity=? AND ref=?', c.entity, name); post(c, d, again ? `${name}:${newId('x')}` : name, 'Sample giveaway', [['sampling', l.unit_cost], ['inventory', -l.unit_cost]])
+    }
+  },
+  /** A slip of the finger: the vial never left. Only the person who recorded it can say so, and only on the same day. */
+  'sample.undo': {
+    roles: ['adviser', 'cashier', 'manager'], place: i => i.location, input: { location: id, sku: id, ref: id, order: opt(s(60)) },
+    async run(c, i) {
+      const ref = i.order ? i.order.trim().toUpperCase() : i.ref, d = await c.day(i.location), key = `${c.entity}:${ref}:${i.sku}`
+      const e = await c.db.must('SAMPLE_GONE', "SELECT e.lot,e.cost FROM sample_event e WHERE e.id=? AND e.entity=? AND e.location=? AND e.day=? AND (SELECT m.person FROM movement m INDEXED BY movement_ref WHERE m.entity=e.entity AND m.ref=e.ref AND m.lot=e.lot AND m.reason='giveaway' ORDER BY m.seq DESC LIMIT 1)=?", key, c.entity, i.location, d, c.actor.person)
+      c.guard('SAMPLE_GONE', 'EXISTS(SELECT 1 FROM sample_event WHERE id=?)', key); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", e.lot); c.object = e.lot
+      c.add('DELETE FROM sample_event WHERE id=?', key); move(c, e.lot, 1, [i.location, 'consumed'], [i.location, 'available'], 'giveaway back', ref); post(c, d, `sample back:${newId('x')}`, 'Sample taken back', [['inventory', e.cost], ['sampling', -e.cost]])
     }
   },
   'tester.open': {

@@ -7,7 +7,7 @@ export const CAUSES: Record<string, string> = {
   transfer: 'transfer', 'transfer short': 'short', 'transfer cancelled': 'unsent',
   reserve: 'reserve', oversell: 'reserve', pick: 'pick', swap: 'swap', fulfil: 'fulfil', cancel: 'cancel', 'cancel units': 'cancel', 'customer cancel': 'cancel', 'marketplace cancel': 'cancel', expired: 'lapsed',
   'parcel lost': 'parcel', return: 'return', 'return restock': 'checked', 'return dispose': 'checked', 'return supplier': 'checked',
-  trade: 'trade', 'trade swap': 'swap', 'trade release': 'cancel', 'trade return': 'return', refill: 'refill', giveaway: 'giveaway', tester: 'tester',
+  trade: 'trade', 'trade swap': 'swap', 'trade release': 'cancel', 'trade return': 'return', refill: 'refill', giveaway: 'giveaway', 'giveaway back': 'ungive', tester: 'tester',
 }
 export const WHY = [...new Set(Object.values(CAUSES)), 'moved', 'other']
 /** Units moved by hand point at their own lot, like receiving, holding and releasing do. Those three also have one way to go, and any other words were typed by a person. */
