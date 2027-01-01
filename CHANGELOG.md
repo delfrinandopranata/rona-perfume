@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.71.0] - 2027-01-01
+
 ### Added
 
 - A bottle that turns out damaged while an order is picked can be set aside and replaced from the page of the order, one unit at a time and also from the same lot. Before, "Swap lot" put it back on sale, and it needed another lot with enough bottles for the whole line.
