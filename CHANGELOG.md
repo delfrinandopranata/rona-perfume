@@ -6,10 +6,15 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
-- A credit made from points is offered at checkout with one tap, and on the front page of the shop. It also works on a bottle of a partner brand.
 - When a paid order takes longer, the store moves its day and chooses the reason. The customer reads the new day, the old one and why on their order page. The list of orders to do names those whose promised day has passed.
-- Money that still has to go back to a customer has its own list under Payments, Refunds: paid orders that were cancelled, units taken off and goods brought back. The start page of managers and finance counts them until a refund is requested.
 - Prepare orders lists paid orders that nobody collects: ready for more than three days, or the customer did not come on the day they named. The start page counts them. Staff write down the day the customer names, and the customer sees it on their order page.
+
+## [0.67.0] - 2026-12-31
+
+### Added
+
+- A credit made from points is offered at checkout with one tap, and on the front page of the shop. It also works on a bottle of a partner brand.
+- Money that still has to go back to a customer has its own list under Payments, Refunds: paid orders that were cancelled, units taken off and goods brought back. The start page of managers and finance counts them until a refund is requested.
 
 ### Fixed
 
