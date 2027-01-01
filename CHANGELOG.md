@@ -8,6 +8,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 - Prepare orders lists paid orders that nobody collects: ready for more than three days, or the customer did not come on the day they named. The start page counts them. Staff write down the day the customer names, and the customer sees it on their order page.
 
+### Fixed
+
+- The form for giving samples shows how many of each vial the store has left. A vial that has run out, was recalled or is kept for a marketplace can't be chosen. It used to be refused only after choosing.
+
 ## [0.67.0] - 2026-12-31
 
 ### Added
