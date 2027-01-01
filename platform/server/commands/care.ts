@@ -6,7 +6,7 @@ import type { Ctx, Role } from '../bus.ts'
 import type { Row } from '../core.ts'
 import { fillable, receives } from '../today.ts'
 import { memberOf, move, post, reward } from '../books.ts'
-import { released } from '../policy.ts'
+import { releasedOf } from '../policy.ts'
 import { openIssue } from './shared.ts'
 import { claimProblem, replyId } from '../kinds.ts'
 import { wordless } from '../retention.ts'
@@ -163,9 +163,11 @@ define({
     roles: ['marketing', 'care'], input: { channel: oneOf('email', 'sms', 'whatsapp') },
     async run(c, i) {
       need(awake(zone[c.actor.market], c.now), 'QUIET_HOURS')
-      const rows = await c.db.all(`SELECT w.id,w.scent,c.id customer FROM wear_note w JOIN customer c ON c.id=w.customer WHERE w.entity=? AND w.state='saved' AND w.remind_at<=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} LIMIT 200`, c.entity, c.now, i.channel, 'reminder', i.channel, 'reminder', i.channel), ready: string[] = []; let skipped = 0
-      for (const r of rows) { let ok = false; for (const k of await c.db.all("SELECT id FROM sku WHERE scent=? AND kind IN ('bottle','partner') AND state='active'", r.scent)) ok ||= await released(c.db, k.id, c.entity, 'web', c.actor.market, c.now) && !!(await c.db.one('SELECT 1 FROM free_stock WHERE entity=? AND sku=? AND qty>0', c.entity, k.id)); if (ok) ready.push(r.id); else skipped++ }
-      return { ready: ready.length, skipped, sent: 0 }
+      // Counted for each scent, so a list of any length takes two reads.
+      const due = await c.db.all(`SELECT w.scent,count(*) n FROM wear_note w JOIN customer c ON c.id=w.customer WHERE w.entity=? AND w.state='saved' AND w.remind_at<=? AND c.state='active' AND c.contact_kind=? AND ${consentSql} GROUP BY w.scent`, c.entity, c.now, i.channel, 'reminder', i.channel, 'reminder', i.channel)
+      const skus = due.length ? await c.db.all("SELECT k.id,k.scent FROM json_each(?2) v CROSS JOIN sku k ON k.scent=v.value AND k.entity=?1 WHERE k.kind IN ('bottle','partner') AND k.state='active' AND EXISTS(SELECT 1 FROM free_stock f WHERE f.entity=?1 AND f.sku=k.id AND f.qty>0)", c.entity, JSON.stringify(due.map(r => r.scent))) : []
+      const may = skus.length ? await releasedOf(c.db, skus.map(k => k.id), c.entity, 'web', c.actor.market, c.now) : new Set<string>(), good = new Set(skus.filter(k => may.has(k.id)).map(k => k.scent)), ready = due.filter(r => good.has(r.scent)).reduce((a, r) => a + r.n, 0)
+      return { ready, skipped: due.reduce((a, r) => a + r.n, 0) - ready, sent: 0 }
     }
   },
   'points.redeem': {

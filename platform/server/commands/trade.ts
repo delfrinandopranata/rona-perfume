@@ -4,7 +4,7 @@ import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import { move, post, owed } from '../books.ts'
-import { released } from '../policy.ts'
+import { released, releasedOf } from '../policy.ts'
 import { lotOf } from './supply.ts'
 
 const floor: Role[] = ['manager', 'warehouse']
@@ -35,20 +35,28 @@ const priceOf = (p: Row, data: Row): number => p.unit ?? quoteLines(data).find(l
 /** Parcels not sent yet follow the tier of all units now taken. Sent parcels are invoiced and keep their price. */
 const reprice = (c: Ctx, quote: string, sku: string, unit: number) => c.add("UPDATE trade_parcel SET unit=? WHERE quote=? AND sku=? AND state IN ('held','reserved')", unit, quote, sku)
 /** What an account owes, has prepaid, and has reserved but not yet received. */
-export async function standing(c: Ctx, account: string) {
-  const [owed, prepaid, open] = await Promise.all([balance(c, 'receivable:trade:' + account), balance(c, 'deposits:trade:' + account),
-    c.db.all("SELECT p.id,p.sku,p.qty,p.unit,d.data FROM trade_parcel p JOIN doc d ON d.id=p.quote WHERE p.entity=? AND p.state IN ('held','reserved') AND json_extract(d.data,'$.account')=?", c.entity, account)])
-  const reserved = open.reduce((a, p) => a + p.qty * priceOf(p, JSON.parse(p.data)), 0)
-  return { owed, prepaid: 0 - prepaid, reserved, parcels: open.length }
+export const standing = async (c: Ctx, account: string) => (await standings(c, [account]))(account)
+/** The same for many accounts in two reads, because a list of buyers has to fit the 50 reads of the free plan. */
+export async function standings(c: Ctx, accounts: string[]) {
+  const ids = JSON.stringify(accounts), [sums, open] = await Promise.all([
+    c.db.all("SELECT r.key,sum(r.amount) n FROM json_each(?2) v CROSS JOIN running r ON r.entity=?1 AND r.kind='ledger' AND r.key IN ('receivable:trade:'||v.value,'deposits:trade:'||v.value) GROUP BY r.key", c.entity, ids),
+    c.db.all("SELECT p.sku,p.qty,p.unit,d.data,json_extract(d.data,'$.account') account FROM trade_parcel p JOIN doc d ON d.id=p.quote WHERE p.entity=?1 AND p.state IN ('held','reserved') AND json_extract(d.data,'$.account') IN (SELECT value FROM json_each(?2))", c.entity, ids)])
+  const sum = new Map(sums.map(r => [r.key as string, r.n as number])), parcels = new Map<string, number>(), reserved = new Map<string, number>()
+  for (const p of open) { parcels.set(p.account, (parcels.get(p.account) ?? 0) + 1); reserved.set(p.account, (reserved.get(p.account) ?? 0) + p.qty * priceOf(p, JSON.parse(p.data))) }
+  return (id: string) => ({ owed: sum.get('receivable:trade:' + id) ?? 0, prepaid: 0 - (sum.get('deposits:trade:' + id) ?? 0), reserved: reserved.get(id) ?? 0, parcels: parcels.get(id) ?? 0 })
 }
 /** Where units go that do not leave after all. */
 const shelf = (l: Row) => l.state === 'released' ? 'available' : l.state === 'recalled' ? 'recall' : 'quarantine'
 /** What a buyer paid on one quote, less what was given back. */
 const PAID = "((SELECT COALESCE(sum(amount),0) FROM tender WHERE entity=?1 AND note='trade:'||?2 AND state='confirmed')-(SELECT COALESCE(sum(amount),0) FROM trade_refund WHERE entity=?1 AND quote=?2))"
 const paidOn = async (c: Ctx, quote: string) => (await c.db.one(`SELECT ${PAID} n`, c.entity, quote))!.n as number
-async function lotFor(c: Ctx, sku: string, location: string, qty: number, used = new Map<string, number>(), not = '') {
-  const rows = await c.db.all("SELECT s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=? AND s.location=? AND s.bucket='available' AND l.sku=? AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) AND l.id<>? ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, location, sku, c.now + 30 * DAY, not)
-  return { rows, take: (n: number) => { const f = rows.find(x => x.qty - (used.get(x.lot) ?? 0) >= n); need(f, 'SHORT', 409, { sku }); used.set(f.lot, (used.get(f.lot) ?? 0) + n); return f.lot as string }, qty }
+async function lotFor(c: Ctx, sku: string, location: string, not = '') {
+  return (await lotsFor(c, [sku], location, not))(sku)
+}
+/** Every product of an order in one read. */
+async function lotsFor(c: Ctx, skus: string[], location: string, not = '') {
+  const rows = await c.db.all("SELECT l.sku,s.lot,s.qty FROM lot l CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id WHERE l.entity=? AND s.location=? AND s.bucket='available' AND l.sku IN (SELECT value FROM json_each(?)) AND l.state='released' AND (l.expiry IS NULL OR l.expiry>?) AND l.id<>? ORDER BY l.expiry IS NULL,l.expiry,l.received_at", c.entity, location, JSON.stringify(skus), c.now + 30 * DAY, not), used = new Map<string, number>()
+  return (sku: string) => ({ take: (n: number) => { const f = rows.find(x => x.sku === sku && x.qty - (used.get(x.lot) ?? 0) >= n); need(f, 'SHORT', 409, { sku }); used.set(f.lot, (used.get(f.lot) ?? 0) + n); return f.lot as string } })
 }
 /** Units promised to other channels stay theirs. */
 const keepAllocated = (c: Ctx, sku: string, location: string) => c.guard('ALLOCATED', 'COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3),0)', c.entity, location, sku)
@@ -100,10 +108,10 @@ define({
       const now = await standing(c, j.account), waiting = before.filter(p => ['held', 'reserved'].includes(p.state) && units.has(p.sku)), value = [...want].reduce((a, [k, n]) => a + n * units.get(k)!, 0) + waiting.reduce((a, p) => a + p.qty * (units.get(p.sku)! - priceOf(p, j)), 0), room = account.credit_limit + now.prepaid - now.owed - now.reserved
       need(value <= room, 'CREDIT_LIMIT', 409, { room })
       c.guard('TRADE_CHANGED', "(SELECT count(*) FROM trade_parcel p JOIN doc d ON d.id=p.quote WHERE p.entity=? AND p.state IN ('held','reserved') AND json_extract(d.data,'$.account')=?)=?", c.entity, j.account, now.parcels)
-      const used = new Map<string, number>(), lots = new Map<string, Awaited<ReturnType<typeof lotFor>>>()
-      for (const k of want.keys()) { need(await released(c.db, k, c.entity, 'trade', c.actor.market, c.now), 'NOT_RELEASED', 409, { sku: k }); lots.set(k, await lotFor(c, k, j.location, want.get(k)!, used)) }
+      const skus = [...want.keys()], may = await releasedOf(c.db, skus, c.entity, 'trade', c.actor.market, c.now), lots = await lotsFor(c, skus, j.location)
+      for (const k of skus) need(may.has(k), 'NOT_RELEASED', 409, { sku: k })
       for (const r of i.recipients) {
-        const p = newId('tp'), ok = goodAddress(r.address), lot = ok ? lots.get(r.sku)!.take(r.qty) : null
+        const p = newId('tp'), ok = goodAddress(r.address), lot = ok ? lots(r.sku).take(r.qty) : null
         if (lot) move(c, lot, r.qty, [j.location, 'available'], [j.location, 'reserved'], 'trade', p)
         c.add('INSERT INTO trade_parcel(id,entity,quote,recipient_enc,sku,qty,state,problem,lot,location,purge_at,unit) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', p, c.entity, q.id, await seal(c.env, 'address', r.address), r.sku, r.qty, ok ? 'reserved' : 'held', ok ? '' : 'ADDRESS', lot, j.location, c.now + i.keep_days * DAY, units.get(r.sku)!)
       }
@@ -118,7 +126,7 @@ define({
       const p = await parcelOf(c, i.parcel, 'held', 'reserved'); let lot = p.lot
       if (p.state === 'held') {
         need(await released(c.db, p.sku, c.entity, 'trade', c.actor.market, c.now), 'NOT_RELEASED')
-        lot = (await lotFor(c, p.sku, p.location, p.qty)).take(p.qty); move(c, lot, p.qty, [p.location, 'available'], [p.location, 'reserved'], 'trade', p.id); keepAllocated(c, p.sku, p.location)
+        lot = (await lotFor(c, p.sku, p.location)).take(p.qty); move(c, lot, p.qty, [p.location, 'available'], [p.location, 'reserved'], 'trade', p.id); keepAllocated(c, p.sku, p.location)
       }
       c.add("UPDATE trade_parcel SET recipient_enc=?,state='reserved',problem='',lot=?,purge_at=? WHERE id=?", await seal(c.env, 'address', i.address), lot, c.now + i.keep_days * DAY, p.id)
       return { id: p.id, state: 'reserved' }
@@ -138,7 +146,7 @@ define({
     roles: floor, input: { parcel: id },
     // The lot was stopped or is running out while the parcel waited. The same units come from another lot, and the parcel keeps its address and price.
     async run(c, i) {
-      const p = await parcelOf(c, i.parcel, 'reserved'), old = await lotOf(c, p.lot), lot = (await lotFor(c, p.sku, p.location, p.qty, undefined, old.id)).take(p.qty)
+      const p = await parcelOf(c, i.parcel, 'reserved'), old = await lotOf(c, p.lot), lot = (await lotFor(c, p.sku, p.location, old.id)).take(p.qty)
       c.guard('PARCEL', 'EXISTS(SELECT 1 FROM trade_parcel WHERE id=? AND lot=?)', p.id, old.id); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", lot); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', old.id, old.rev)
       move(c, old.id, p.qty, [p.location, 'reserved'], [p.location, shelf(old)], 'trade swap', p.id); move(c, lot, p.qty, [p.location, 'available'], [p.location, 'reserved'], 'trade swap', p.id); keepAllocated(c, p.sku, p.location)
       c.add('UPDATE trade_parcel SET lot=? WHERE id=?', lot, p.id); return { id: p.id, lot: (await lotOf(c, lot)).code }

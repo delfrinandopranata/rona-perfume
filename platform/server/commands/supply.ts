@@ -6,7 +6,7 @@ import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import { corrections, failed, moved, promises, kinds } from '../kinds.ts'
 import { keepPromised, keepSpoken, move, orderAt, post, returnable } from '../books.ts'
-import { pickLots, released } from '../policy.ts'
+import { lotPicker, pickLots, released } from '../policy.ts'
 import { once, packet } from '../filing.ts'
 import { filingOk, quoteOk, openIssue, taxWord, unusedSku } from './shared.ts'
 import { emptied } from '../today.ts'
@@ -666,10 +666,12 @@ define({
       const r = await c.db.all('SELECT * FROM recipe WHERE entity=?1 AND kit=?2 AND edition=(SELECT max(edition) FROM recipe WHERE entity=?1 AND kit=?2)', c.entity, i.kit); need(r.length, 'RECIPE', 404)
       const l = newId('lt'); let cost = 0, expiry: number | null = null; const children = new Map<string, number>()
       const moves: (() => void)[] = []
-      for (const x of r) {
-        const got = await pickLots(c.db, c.entity, x.component, i.location, x.units * i.units, c.now, true); need(!got.short, 'SHORT', 409, { sku: x.component, short: got.short })
+      const pick = await lotPicker(c.db, c.entity, r.map(x => x.component), i.location, c.now, true), taken = r.map(x => ({ x, got: pick(x.component, x.units * i.units) }))
+      const held = new Map((await c.db.all('SELECT id,unit_cost,expiry FROM lot WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(taken.flatMap(t => t.got.picks.map(p => p.lot))))).map(l => [l.id, l]))
+      for (const { x, got } of taken) {
+        need(!got.short, 'SHORT', 409, { sku: x.component, short: got.short })
         for (const p of got.picks) {
-          const cl = await lotOf(c, p.lot); need(cl.ownership === 'own', 'OWNERSHIP'); cost += cl.unit_cost * p.qty; if (cl.expiry) expiry = Math.min(expiry ?? cl.expiry, cl.expiry)
+          const cl = held.get(p.lot)!; cost += cl.unit_cost * p.qty; if (cl.expiry) expiry = Math.min(expiry ?? cl.expiry, cl.expiry)
           children.set(p.lot, (children.get(p.lot) ?? 0) + p.qty)
           moves.push(() => { c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", p.lot); move(c, p.lot, p.qty, [i.location, 'available'], [i.location, 'consumed'], 'assemble', l) })
         }

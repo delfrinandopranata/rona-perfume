@@ -109,11 +109,16 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
   for (const a of rows as Row[]) { if (answers.has(a.id)) a.answer = answers.get(a.id); if (a.state === 'pending' && a.expires <= c.now) a.state = 'expired'; if (a.state === 'rejected' && !a.approver) a.state = 'withdrawn' }
   // Some requests name only a row. Whoever decides needs what stands in it: the amount, the lot, the shop as it is now.
   const facts: Record<string, [string, string]> = {
-    'tender.return': ['id', "SELECT order_id 'order',amount,kind FROM tender WHERE id=? AND entity=?"], 'gift_value.cancel': ['id', 'SELECT g.value amount,t.kind FROM gift_value g JOIN tender t ON t.id=g.tender WHERE g.id=? AND g.entity=?'],
-    'lot.correct': ['id', "SELECT id lot,code was_code,date(expiry/1000,'unixepoch') was_expiry FROM lot WHERE id=? AND entity=?"], 'lot.cost': ['id', 'SELECT id lot,unit_cost was_cost FROM lot WHERE id=? AND entity=?'], 'lot.miscount': ['id', 'SELECT id lot FROM lot WHERE id=? AND entity=?'],
-    'recall.close': ['id', `SELECT r.lot,r.affected,${heldUnits('r.entity', 'r.lot')} still_held FROM recall r WHERE r.id=? AND r.entity=?`], 'connection.mode': ['id', "SELECT id 'connection',mode 'from' FROM connection WHERE id=? AND entity=?"], 'customer.merge': ['from', 'SELECT COALESCE(sum(delta),0) points FROM points WHERE customer=? AND entity=?']
+    'tender.return': ['id', "x.order_id 'order',x.amount,x.kind FROM json_each(?2) v JOIN tender x ON x.id=v.value AND x.entity=?1"], 'gift_value.cancel': ['id', 'g.value amount,t.kind FROM json_each(?2) v JOIN gift_value g ON g.id=v.value AND g.entity=?1 JOIN tender t ON t.id=g.tender'],
+    'lot.correct': ['id', "x.id lot,x.code was_code,date(x.expiry/1000,'unixepoch') was_expiry FROM json_each(?2) v JOIN lot x ON x.id=v.value AND x.entity=?1"], 'lot.cost': ['id', 'x.id lot,x.unit_cost was_cost FROM json_each(?2) v JOIN lot x ON x.id=v.value AND x.entity=?1'], 'lot.miscount': ['id', 'x.id lot FROM json_each(?2) v JOIN lot x ON x.id=v.value AND x.entity=?1'],
+    'recall.close': ['id', `r.lot,r.affected,${heldUnits('r.entity', 'r.lot')} still_held FROM json_each(?2) v JOIN recall r ON r.id=v.value AND r.entity=?1`], 'connection.mode': ['id', "x.id 'connection',x.mode 'from' FROM json_each(?2) v JOIN connection x ON x.id=v.value AND x.entity=?1"], 'customer.merge': ['from', 'COALESCE((SELECT sum(delta) FROM points WHERE customer=v.value AND entity=?1),0) points FROM json_each(?2) v']
   }
-  await Promise.all(rows.map(async (a: Row) => { const f = facts[a.op]; if (!f) return; const x = await c.db.one(f[1], a.summary[f[0]], c.entity); if (!x) return; const { id, ...rest } = a.summary; a.summary = { ...x, ...rest }; a.said = Object.keys(x) }))
+  // One read for each kind of request. One for each request would pass the 50 reads of the free plan on a busy day.
+  await Promise.all(Object.entries(facts).map(async ([op, [field, sql]]) => {
+    const of = (rows as Row[]).filter(a => a.op === op); if (!of.length) return
+    const found = new Map((await c.db.all('SELECT v.value about,' + sql, c.entity, JSON.stringify([...new Set(of.map(a => a.summary[field]))]))).map(({ about, ...x }) => [about, x as Row]))
+    for (const a of of) { const x = found.get(a.summary[field]); if (!x) continue; const { id, ...rest } = a.summary; a.summary = { ...x, ...rest }; a.said = Object.keys(x) }
+  }))
   // Once a shop or lot has moved on, what it is today says nothing about what was asked.
   for (const a of rows as Row[]) if (a.state !== 'pending') { if (a.op === 'connection.mode') delete a.summary.from; for (const k of ['was_code', 'was_expiry', 'was_cost', 'still_held']) delete a.summary[k] }
   // The person deciding sees an order number and a product, not the key of a row.
@@ -126,8 +131,8 @@ async function approvalsFor(c: Ctx): Promise<Row[]> {
     (SELECT name FROM location WHERE id=k.value AND entity=?1),(SELECT code FROM lot WHERE id=k.value AND entity=?1),
     (SELECT 'route:'||route||':'||shop FROM connection WHERE id=k.value AND entity=?1),(SELECT name FROM house WHERE id=k.value AND entity=?1),(SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=k.value AND entity=?1 AND kind='supplier'),
     (SELECT t.name||' · '||x.day FROM shift x JOIN till t ON t.id=x.till WHERE x.id=k.value AND x.entity=?1),(SELECT name FROM customer WHERE id=k.value AND entity=?1 AND ?4 AND name<>'')) name FROM json_each(?2) k`, c.entity, JSON.stringify(keys), at && JSON.stringify(at), c.has('care', 'manager') ? 1 : 0)).filter(x => x.name).map(x => [x.id, x.name]))
-  const was = async (a: Row) => a.op === 'price.set' && a.state === 'pending' ? { was: (await c.db.one("SELECT amount FROM price WHERE entity=? AND sku=? AND location IN ('*',?) AND channel IN ('*',?) AND state='approved' AND starts<=? AND (ends IS NULL OR ends>?) ORDER BY (location<>'*')*2+(channel<>'*') DESC,starts DESC,id DESC LIMIT 1", c.entity, a.summary.sku, a.summary.location ?? '*', a.summary.channel ?? '*', c.now, c.now))?.amount ?? null } : {}
-  return Promise.all(rows.map(async a => ({ ...a, ...await was(a), names: Object.fromEntries(own(a).filter(v => v in names).map(v => [v, names[v]])) })))
+  const priced = (rows as Row[]).filter(a => a.op === 'price.set' && a.state === 'pending'), was = new Map(priced.length ? (await c.db.all("SELECT v.value->>'id' id,(SELECT amount FROM price WHERE entity=?1 AND sku=v.value->>'sku' AND location IN ('*',v.value->>'location') AND channel IN ('*',v.value->>'channel') AND state='approved' AND starts<=?3 AND (ends IS NULL OR ends>?3) ORDER BY (location<>'*')*2+(channel<>'*') DESC,starts DESC,id DESC LIMIT 1) was FROM json_each(?2) v", c.entity, JSON.stringify(priced.map(a => ({ id: a.id, sku: a.summary.sku, location: a.summary.location ?? '*', channel: a.summary.channel ?? '*' }))), c.now)).map(x => [x.id, x.was]) : [])
+  return (rows as Row[]).map(a => ({ ...a, ...(was.has(a.id) ? { was: was.get(a.id) } : {}), names: Object.fromEntries(own(a).filter(v => v in names).map(v => [v, names[v]])) }))
 }
 /** What this person's commands reach, so a screen never offers a step that is then refused. `at` names the stores of a command that is limited to some, `company` the ones that need the role for the whole company. */
 const reach = (c: Ctx) => {
