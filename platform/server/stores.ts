@@ -9,7 +9,7 @@ const day = (at: number) => new Date(at).toISOString().slice(0, 10)
 export async function stores(c: Ctx, { from, to }: { from: string; to: string }, w: { sql: string; args: unknown[] }, rich: boolean) {
   const n = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1, before = n <= 366 ? { from: day(Date.parse(from) - n * DAY), to: day(Date.parse(from) - DAY) } : null, when = `o.entity=?1 AND o.day BETWEEN ?2 AND ?3 AND l.fulfilled>0 AND ${w.sql.replace('?', '?4').replace('(?)', '(?5)')}`, of = 'FROM orders o INDEXED BY orders_day CROSS JOIN order_line l ON l.order_id=o.id'
   const [now, was, names] = await Promise.all([
-    c.db.all(`WITH r AS MATERIALIZED (SELECT r.line,sum(r.qty) back ${of} CROSS JOIN rma r ON r.line=l.id WHERE ${when} AND l.returned>0 AND r.state IN ('received','closed') AND COALESCE(r.disposition,'')<>'lost' GROUP BY r.line)
+    c.db.all(`WITH r AS MATERIALIZED (SELECT r.line,sum(r.qty) back ${of} CROSS JOIN rma r ON r.line=l.id WHERE ${when} AND l.returned>0 AND r.state IN ('received','closed') AND COALESCE(r.disposition,'')<>'lost' AND r.parcel IS NULL GROUP BY r.line)
       SELECT o.location id,count(DISTINCT o.id) orders,sum(l.fulfilled) units,sum(l.net*l.fulfilled/l.qty) sales,sum(CASE WHEN o.origin='pos' THEN l.net*l.fulfilled/l.qty ELSE 0 END) till,sum(l.tax*l.fulfilled/l.qty) tax,COALESCE(sum(r.back),0) back${rich ? `,sum(${costOf}) cost` : ''} ${of} LEFT JOIN r ON r.line=l.id WHERE ${when} GROUP BY 1`, c.entity, from, to, ...w.args),
     before ? c.db.all(`SELECT o.location id,sum(l.net*l.fulfilled/l.qty) sales ${of} WHERE ${when} GROUP BY 1`, c.entity, before.from, before.to, ...w.args) : [],
     c.db.all('SELECT id,name,kind,state FROM location WHERE entity=?', c.entity)])

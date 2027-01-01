@@ -74,6 +74,23 @@ async function undo(c: Ctx, o: Row, day: string, taken: { line: string; rma: str
   if (member) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, member, taken.at(-1)!.rma, c.now, o.id, base)
   owing(c, o.id)
 }
+/** A parcel that was neither given up as lost nor brought back. */
+const stillOut = (p = '') => `json_extract(${p}evidence,'$.lost') IS NULL AND json_extract(${p}evidence,'$.back') IS NULL`
+/** Writes down each unit of a parcel that never reached its buyer as a return, and answers how many there were. `put` moves the goods and says what the return looks like. */
+async function undelivered(c: Ctx, p: Row, why: string, put: (rma: string, h: Row, qty: number) => [seal: string, state: string, disposition: string | null, due: number]) {
+  const o = await order(c, p.order_id), day = await c.day(o.location), sent = await c.db.all(`SELECT h.line,h.lot,h.location,sum(h.qty) qty,l.net,l.qty of,l.fulfilled,
+    (SELECT COALESCE(sum(qty),0) FROM rma WHERE line=h.line AND state<>'refused') asked,(SELECT COALESCE(sum(value),0) FROM rma WHERE line=h.line AND state<>'refused') given,(SELECT COALESCE(sum(qty),0) FROM rma WHERE line=h.line AND lot=h.lot AND state IN ('received','closed')) back
+    FROM hold h JOIN order_line l ON l.id=h.line WHERE h.parcel=? AND h.state='done' GROUP BY h.line,h.lot,h.location ORDER BY h.line,h.lot`, p.id)
+  const seen = new Map<string, { qty: number; value: number; was: string }>(), taken: { line: string; rma: string; qty: number }[] = []
+  for (const h of sent) {
+    const x = seen.get(h.line) ?? { qty: h.asked, value: h.given, was: `${h.asked}:${h.given}` }, n = Math.min(h.qty - h.back, h.fulfilled - x.qty); if (!seen.has(h.line)) c.guard('RETURN', OPEN + '=?', h.line, x.was); seen.set(h.line, x); if (n <= 0) continue
+    const r = newId('rm'), value = Math.max(0, Math.floor(h.net * (x.qty + n) / h.of) - x.value), [seal, state, disposition, due] = put(r, h, n)
+    c.add('INSERT INTO rma(id,entity,order_id,line,lot,qty,reason,seal,state,disposition,value,due,at,parcel) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)', r, c.entity, o.id, h.line, h.lot, n, why, seal, state, disposition, value, due, c.now, p.id)
+    taken.push({ line: h.line, rma: r, qty: n }); x.qty += n; x.value += value
+  }
+  // Someone asked for a return of these units before. That request is refused first, or the goods did arrive.
+  need(taken.length, 'RETURN_CEILING'); await undo(c, o, day, taken); return taken.reduce((a, x) => a + x.qty, 0)
+}
 /** Goods inside a live parcel are not on the shelf, so they cannot be freed or swapped. */
 const noParcel = (c: Ctx, where: string, arg: string) => c.guard('PARCEL_OPEN', `NOT EXISTS(SELECT 1 FROM hold h JOIN parcel p ON p.id=h.parcel WHERE ${where} AND h.state IN ('held','picked') AND p.state IN ('packed','label_unknown','labelled'))`, arg)
 const basketLines = list(obj({ sku: id, qty: int(1, 99) }), 30, 1)
@@ -330,8 +347,8 @@ define({
     async run(c, i) {
       const p = await c.db.must('PARCEL', 'SELECT p.*,o.location FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=?', i.id, c.entity); c.at(p.location, 'warehouse', 'manager')
       const next: Record<string, string[]> = { packed: ['label_unknown', 'labelled', 'cancelled'], label_unknown: ['labelled', 'cancelled'], labelled: ['accepted', 'cancelled'], accepted: ['delivered', 'failed', 'claim'], failed: ['delivered', 'claim'], delivered: ['claim'], claim: ['delivered'], cancelled: [] }
-      // A claimed parcel can still turn up. Once it was given up as lost, its buyer may have the money back already.
-      need(next[p.state].includes(i.to) && !(p.state === 'claim' && JSON.parse(p.evidence).lost), 'TRANSITION'); if (p.state === 'claim') c.guard('PARCEL', "EXISTS(SELECT 1 FROM parcel WHERE id=? AND json_extract(evidence,'$.lost') IS NULL)", p.id); c.guard('PARCEL', 'EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=?)', p.id, p.state)
+      // A claimed parcel can still turn up. Once it was given up as lost or came back, its buyer may have the money back already.
+      need(next[p.state].includes(i.to) && !JSON.parse(p.evidence).lost && !JSON.parse(p.evidence).back, 'TRANSITION'); c.guard('PARCEL', `EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=? AND ${stillOut()})`, p.id, p.state)
       c.add('UPDATE parcel SET state=?,tracking=COALESCE(?,tracking),evidence=? WHERE id=?', i.to, i.tracking ?? null, JSON.stringify({ ...JSON.parse(p.evidence), [i.to]: i.evidence }), p.id)
       // Goods count as dispatched only when the carrier has accepted them.
       if (i.to === 'accepted') { need(i.tracking || p.tracking, 'TRACKING', 400); await fulfil(c, await order(c, p.order_id), await c.db.all("SELECT * FROM hold WHERE parcel=? AND state='picked'", p.id)) }
@@ -344,20 +361,21 @@ define({
   'parcel.lost': {
     roles: ['manager'], input: { id, evidence: s(300) },
     async run(c, i) {
-      const p = await c.db.must('PARCEL', "SELECT p.*,o.location FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=? AND p.state='claim' AND json_extract(p.evidence,'$.lost') IS NULL", i.id, c.entity); c.at(p.location, 'manager')
-      c.guard('PARCEL', "EXISTS(SELECT 1 FROM parcel WHERE id=? AND state='claim' AND json_extract(evidence,'$.lost') IS NULL)", p.id)
-      const o = await order(c, p.order_id), day = await c.day(o.location), sent = await c.db.all(`SELECT h.line,h.lot,h.location,sum(h.qty) qty,l.net,l.qty of,l.fulfilled,
-        (SELECT COALESCE(sum(qty),0) FROM rma WHERE line=h.line AND state<>'refused') asked,(SELECT COALESCE(sum(value),0) FROM rma WHERE line=h.line AND state<>'refused') given,(SELECT COALESCE(sum(qty),0) FROM rma WHERE line=h.line AND lot=h.lot AND state IN ('received','closed')) back
-        FROM hold h JOIN order_line l ON l.id=h.line WHERE h.parcel=? AND h.state='done' GROUP BY h.line,h.lot,h.location ORDER BY h.line,h.lot`, p.id)
-      const seen = new Map<string, { qty: number; value: number; was: string }>(), taken: { line: string; rma: string; qty: number }[] = []
-      for (const h of sent) {
-        const x = seen.get(h.line) ?? { qty: h.asked, value: h.given, was: `${h.asked}:${h.given}` }, n = Math.min(h.qty - h.back, h.fulfilled - x.qty); if (!seen.has(h.line)) c.guard('RETURN', OPEN + '=?', h.line, x.was); seen.set(h.line, x); if (n <= 0) continue
-        const r = newId('rm'), value = Math.max(0, Math.floor(h.net * (x.qty + n) / h.of) - x.value)
-        c.add("INSERT INTO rma(id,entity,order_id,line,lot,qty,reason,seal,state,disposition,value,due,at) VALUES(?,?,?,?,?,?,?,'unknown','closed','lost',?,?,?)", r, c.entity, o.id, h.line, h.lot, n, i.evidence, value, c.now, c.now)
-        move(c, h.lot, n, [h.location, 'sold'], [h.location, 'disposed'], 'parcel lost', r); taken.push({ line: h.line, rma: r, qty: n }); x.qty += n; x.value += value
-      }
-      // Someone asked for a return of these units before. That request is refused first, or the goods did arrive.
-      need(taken.length, 'RETURN_CEILING'); await undo(c, o, day, taken); c.add("UPDATE parcel SET evidence=json_set(evidence,'$.lost',?) WHERE id=?", i.evidence, p.id); c.object = p.id; return { id: p.id, units: taken.reduce((a, x) => a + x.qty, 0) }
+      const p = await c.db.must('PARCEL', `SELECT p.*,o.location FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=? AND p.state='claim' AND ${stillOut('p.')}`, i.id, c.entity); c.at(p.location, 'manager')
+      c.guard('PARCEL', `EXISTS(SELECT 1 FROM parcel WHERE id=? AND state='claim' AND ${stillOut()})`, p.id)
+      const units = await undelivered(c, p, i.evidence, (r, h, n) => { move(c, h.lot, n, [h.location, 'sold'], [h.location, 'disposed'], 'parcel lost', r); return ['unknown', 'closed', 'lost', c.now] })
+      c.add("UPDATE parcel SET evidence=json_set(evidence,'$.lost',?) WHERE id=?", i.evidence, p.id); c.object = p.id; return { id: p.id, units }
+    }
+  },
+  // The carrier could not hand it over and brought it back. The goods wait to be checked like any other return, and the buyer can be paid back.
+  'parcel.back': {
+    roles: ['warehouse', 'manager'], input: { id, location: id, seal: oneOf('sealed', 'opened', 'unknown'), evidence: s(300) },
+    async run(c, i) {
+      const p = await c.db.must('PARCEL', `SELECT p.*,o.location FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=? AND p.state IN ('failed','claim') AND ${stillOut('p.')}`, i.id, c.entity); c.at(p.location, 'warehouse', 'manager'); await c.location(i.location)
+      c.guard('PARCEL', `EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=? AND ${stillOut()})`, p.id, p.state)
+      const recalled = new Set((await c.db.all("SELECT DISTINCT l.id FROM hold h JOIN lot l ON l.id=h.lot WHERE h.parcel=? AND l.state='recalled'", p.id)).map(l => l.id))
+      const units = await undelivered(c, p, i.evidence, (r, h, n) => { move(c, h.lot, n, [h.location, 'sold'], [i.location, recalled.has(h.lot) ? 'recall' : 'quarantine'], 'return', r); return [i.seal, 'received', null, c.now + 14 * DAY] })
+      c.add("UPDATE parcel SET evidence=json_set(evidence,'$.back',?) WHERE id=?", i.evidence, p.id); c.object = p.id; return { id: p.id, units }
     }
   },
   // Customers may bring goods back to any store. Turning them away is for the store that sold them.

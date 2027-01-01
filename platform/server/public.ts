@@ -8,7 +8,7 @@ import { currentMode, selling } from './usage.ts'
 import { choosePrice, freeUnits, priceQuote, pricesFor, promoCounts, RELEASED } from './policy.ts'
 import { REWARD_LIFE, closeOrder, creditCode, placeOrder, reward } from './books.ts'
 import { pickupCode } from './commands/sales.ts'
-import { fillable, receives } from './today.ts'
+import { fillable, offThen, receives, shutThen } from './today.ts'
 import { hoursOf, openOn } from './commands/hours.ts'
 import { comes, coming } from './coming.ts'
 import { sentOf } from './sent.ts'
@@ -181,7 +181,7 @@ export async function submit(env: Env, raw: any, ip: string, now: number): Promi
 /** Each return with the money that went back for it, and money that went back without one, as after a cancelled order. */
 function moneyBack(back: Row[], money: Row[]) {
   const paid = (rma: string | null) => money.filter(m => rma ? m.rma === rma : !back.some(r => r.id === m.rma)).map(m => ({ amount: m.amount as number, day: m.state === 'confirmed' ? m.day as string : null, at: m.at as number }))
-  return { returns: back.map(r => ({ name: JSON.parse(r.snapshot).name as string, ml: r.volume_ul / 1000, qty: r.qty as number, state: r.state === 'requested' ? 'waiting' : r.state === 'refused' ? 'refused' : r.disposition === 'lost' ? 'lost' : 'received', due: r.state === 'requested' ? r.due as number : null, ...(r.swap ? { swap: r.swap as string } : {}), refunds: paid(r.id) })), refunds: paid(null) }
+  return { returns: back.map(r => ({ name: JSON.parse(r.snapshot).name as string, ml: r.volume_ul / 1000, qty: r.qty as number, state: r.state === 'requested' ? 'waiting' : r.state === 'refused' ? 'refused' : r.disposition === 'lost' ? 'lost' : r.parcel ? 'undelivered' : 'received', due: r.state === 'requested' ? r.due as number : null, ...(r.swap ? { swap: r.swap as string } : {}), refunds: paid(r.id) })), refunds: paid(null) }
 }
 /** The approved answer of the store to review `d`. */
 const answer = "(SELECT json_extract(a.data,'$.text') FROM doc a WHERE a.id='ra_'||d.id AND a.entity=d.entity AND a.state='approved') answer"
@@ -194,7 +194,7 @@ export async function lookup(env: Env, raw: any, ip: string, now: number) {
   const g = JSON.parse(o.gift ?? '{}')
   const [lines, credits, parcels, pays, back, money, spare] = await Promise.all([db.all(`SELECT l.sku,l.qty,l.cancelled,l.fulfilled,l.returned,l.net,l.unit,l.snapshot,k.volume_ul,c.slug,c.id scent,${received} received FROM order_line l JOIN sku k ON k.id=l.sku JOIN scent c ON c.id=k.scent WHERE l.order_id=? ORDER BY l.id`, o.id), db.all("SELECT * FROM benefit WHERE source_order=?", o.id), db.all('SELECT state,tracking FROM parcel WHERE order_id=?', o.id), db.all('SELECT kind,label,reference FROM merchant WHERE entity=? AND state=\'active\' AND kind<>\'cash\'', o.entity),
     // What staff wrote about a return stays with them. A refund that failed is tried again, so it is not shown.
-    db.all(`SELECT r.id,r.line,r.qty,r.state,r.disposition,r.due,(SELECT x.number FROM orders x INDEXED BY orders_exchange WHERE x.exchange_of=r.id AND x.entity=r.entity AND x.state<>'cancelled') swap,l.snapshot,k.volume_ul FROM order_line l JOIN rma r ON r.line=l.id JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY r.at,r.id`, o.id), db.all("SELECT rma,amount,state,day,at FROM refund WHERE order_id=? AND state<>'failed' ORDER BY at,id", o.id),
+    db.all(`SELECT r.id,r.line,r.qty,r.state,r.disposition,r.parcel,r.due,(SELECT x.number FROM orders x INDEXED BY orders_exchange WHERE x.exchange_of=r.id AND x.entity=r.entity AND x.state<>'cancelled') swap,l.snapshot,k.volume_ul FROM order_line l JOIN rma r ON r.line=l.id JOIN sku k ON k.id=l.sku WHERE l.order_id=? ORDER BY r.at,r.id`, o.id), db.all("SELECT rma,amount,state,day,at FROM refund WHERE order_id=? AND state<>'failed' ORDER BY at,id", o.id),
     // The key of the order opens the membership too, so the shop can offer what points were turned into. A profile that was joined with another shows nothing here.
     o.customer ? db.all("SELECT b.id,b.value,b.expires FROM benefit b JOIN customer k ON k.id=b.customer AND k.state='active' WHERE b.customer=? AND b.entity=? AND b.kind='reward' AND b.state='granted' AND b.expires>? ORDER BY b.expires LIMIT 5", o.customer, o.entity, now) : []])
   const asks = (await db.all(`SELECT id,state,updated at,json_extract(data,'$.topic') topic,json_extract(data,'$.note') note,COALESCE(json_extract(data,'$.answer'),'') answer,json_extract(data,'$.talk') talk FROM doc WHERE entity=? AND ${asked} ORDER BY updated DESC LIMIT 5`, o.entity, o.id)).map((x, _, all) => ({ id: x.id, state: x.state, at: x.at, back: x.state === 'open' && !reacted(x.note) && !x.talk, answer: x.answer, talk: talkOf(x), ends: canEnd(x), more: canWrite(x) && !(x.state === 'closed' && all.some(y => y.state !== 'closed')), ...wanted(x.note) }))
@@ -337,13 +337,13 @@ export async function card(env: Env, raw: any, ip: string, now: number) {
   return { saved: true }
 }
 /** The next free times. Each store has its own share, so a busy store does not push another one off the list. */
-/** A visit needs somebody who receives it. On a site with example data nobody has to have signed in first, because nobody comes. */
-const hosted = (env: Env) => receives('s.operator', 's.location', env.PROFILE === 'synthetic')
+/** A visit needs somebody who receives it and does not have that day off, in a store that is not closed that day. On a site with example data nobody has to have signed in first, because nobody comes. */
+const hosted = (env: Env) => `${receives('s.operator', 's.location', env.PROFILE === 'synthetic')} AND NOT ${offThen} AND NOT ${shutThen}`
 export async function slots(env: Env, m: string, now: number) { const db = new Db(env.DB), e = await seller(db, market(m, 'market')); return { items: await db.all(`SELECT id,service,starts,langs,store,tz,free FROM (SELECT s.id,s.service,s.starts,s.langs,l.name store,l.tz,s.capacity-s.booked free,row_number() OVER (PARTITION BY s.location ORDER BY s.starts,s.id) nth FROM slot s JOIN location l ON l.id=s.location WHERE s.entity=? AND s.starts>? AND s.booked<s.capacity AND s.state='open' AND ${fillable} AND ${hosted(env)}) WHERE nth<=40 ORDER BY starts,store`, e.id, now) } }
 const visit = async (db: Db, h: string) => {
-  const named = (of: string) => `(SELECT json_group_array(json_object('slug',c.slug,'name',c.name)) FROM json_each(b.${of}) w CROSS JOIN scent c ON c.id=w.value) ${of}`, v = await db.one(`SELECT b.state,b.party,CASE WHEN s.state='open' THEN max(0,s.capacity-s.booked) ELSE 0 END room,s.service,s.starts,l.name store,l.tz,e.market,${named('smell')},${named('tried')},b.felt,b.better FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?`, h)
+  const named = (of: string) => `(SELECT json_group_array(json_object('slug',c.slug,'name',c.name)) FROM json_each(b.${of}) w CROSS JOIN scent c ON c.id=w.value) ${of}`, v = await db.one(`SELECT b.state,b.party,CASE WHEN s.state='open' THEN max(0,s.capacity-s.booked) ELSE 0 END room,b.state='confirmed' AND ${shutThen} shut,s.service,s.starts,l.name store,l.tz,e.market,${named('smell')},${named('tried')},b.felt,b.better FROM booking b JOIN slot s ON s.id=b.slot JOIN location l ON l.id=s.location JOIN entity e ON e.id=b.entity WHERE b.token_hash=?`, h)
   // What was smelled and how it was count only while the visit counts as held.
-  return v && { ...v, smell: JSON.parse(v.smell), ...(v.state === 'attended' ? { tried: JSON.parse(v.tried), better: JSON.parse(v.better) } : { tried: [], felt: null, better: [] }) } as Row
+  return v && { ...v, shut: !!v.shut, smell: JSON.parse(v.smell), ...(v.state === 'attended' ? { tried: JSON.parse(v.tried), better: JSON.parse(v.better) } : { tried: [], felt: null, better: [] }) } as Row
 }
 /** What a guest wants to smell, three at most and in their order. */
 const smells = list(id, 3)
