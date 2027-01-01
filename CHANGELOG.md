@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- The shop no longer offers visit times with somebody who has an approved day off. Staff can't open times for that person on that day, and opening hours for several days leaves it out. A visit that was already booked stays, is counted on the start page, and offers “Choose someone else”.
+
 ## [0.69.0] - 2027-01-01
 
 ### Fixed
 
-- The shop no longer offers visit times with somebody who has an approved day off. Staff can't open times for that person on that day, and opening hours for several days leaves it out. A visit that was already booked stays, is counted on the start page, and offers “Choose someone else”.
 - The forms that send stock to another place, and the page of a lot, show how many units may leave when some are kept for a sales channel. One such product used to stop a whole shipment. The list of stores to fill no longer counts those units in a warehouse.
 - The trade page, a trade order of many products and the list of requests keep working on Cloudflare's free plan with many buyers, products and requests. They read the database once for each row, and the plan allows 50 reads at a time. Preparing reminders counts every customer. It used to stop at 200.
 
