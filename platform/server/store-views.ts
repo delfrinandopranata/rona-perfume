@@ -244,13 +244,14 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [], planned: [] }
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = monday(/^2[01]\d\d-\d\d-\d\d$/.test(p.week ?? '') && Date.parse(p.week!) ? p.week! : today), last = before(first, -6), only = leading ? null : c.actor.staff
-    const [now, items, planned, forgotten, people] = await Promise.all([
+    const [now, items, planned, forgotten, people, gone] = await Promise.all([
       c.db.one('SELECT a.id,a.came,l.name place,l.tz FROM attendance a INDEXED BY attendance_staff JOIN location l ON l.id=a.location WHERE a.staff=? AND a.came>? AND a.left_at IS NULL', c.actor.staff, c.now - LONGEST),
       c.db.all('SELECT a.id,a.staff,s.name,a.day,a.came,a.left_at,a.first_came,a.first_left,f.name fixed_by,a.staff=?5 own FROM attendance a INDEXED BY attendance_place JOIN staff s ON s.id=a.staff LEFT JOIN staff f ON f.id=a.fixed_by WHERE a.entity=?1 AND a.location=?2 AND a.day>=?3 AND a.day<=?4 AND (?6 IS NULL OR a.staff=?6) ORDER BY s.name,a.staff,a.came', c.entity, on.id, first, last, c.actor.staff, only),
       c.db.all('SELECT r.staff,s.name,r.day,r.begins,r.until FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.day<=?4 AND (?5 IS NULL OR r.staff=?5) ORDER BY s.name,r.staff,r.day,r.begins', c.entity, on.id, first, last, only),
       leading ? c.db.all('SELECT a.id,a.staff,s.name,a.day,a.came FROM attendance a INDEXED BY attendance_open JOIN staff s ON s.id=a.staff WHERE a.entity=?1 AND a.location=?2 AND a.left_at IS NULL AND a.came<=?3 AND a.staff<>?4 ORDER BY a.came LIMIT 100', c.entity, on.id, c.now - LONGEST, c.actor.staff) : [],
-      leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND x.id<>?3 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id, c.actor.staff) : []])
-    return { at: on.id, tz: on.tz, day: today, week: first, leading, shop: on.kind === 'store', places: places.map(({ id, name }) => ({ id, name })), now, items, planned, forgotten, people }
+      leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND x.id<>?3 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id, c.actor.staff) : [],
+      c.db.all('SELECT g.id,s.name,g.day,g.came,g.left_at,g.reason,b.name by FROM attendance_gone g INDEXED BY attendance_gone_place JOIN staff s ON s.id=g.staff JOIN staff b ON b.id=g.gone_by WHERE g.entity=?1 AND g.location=?2 AND g.day>=?3 AND g.day<=?4 AND (?5 IS NULL OR g.staff=?5) ORDER BY g.came,g.id LIMIT 200', c.entity, on.id, first, last, only)])
+    return { at: on.id, tz: on.tz, day: today, week: first, leading, shop: on.kind === 'store', places: places.map(({ id, name }) => ({ id, name })), now, items, planned, forgotten, people, gone }
   } },
   /** One day of one store on a page, for whoever leads it. */
   daypage: { roles: leads, async run(c, p) {
