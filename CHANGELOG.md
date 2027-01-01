@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.71.0] - 2027-01-01
+
 ### Added
 
 - Bottles that arrive broken from another store or the warehouse can be written down as the transfer comes in. They are set aside. Before, they went on sale at once or had to be recorded as missing.
