@@ -82,7 +82,7 @@ export async function dispatch(env: Env, now: number, only = '') {
       c.stmts = []
       // The shop said no. Asking again would get the same answer, so a person looks first.
       if (e instanceof Fail && b.op !== 'publishAllocation') { await settle('blocked', e.code); continue }
-      if (b.op === 'arrange' && e instanceof Timeout) c.add("UPDATE parcel SET state='label_unknown' WHERE id=? AND state='packed'", p.parcel)
+      if (b.op === 'arrange' && e instanceof Timeout) c.add("UPDATE parcel SET state='label_unknown',moved_at=? WHERE id=? AND state='packed'", now, p.parcel)
       unknown++; await settle(b.attempts >= 6 ? 'dead' : 'unknown', e instanceof Timeout ? 'timeout' : e instanceof Busy ? 'busy' : e instanceof Fail ? e.code : 'error', now + Math.min(3600000, 30000 * 2 ** b.attempts) + Math.floor(Math.random() * 10000))
     }
   }

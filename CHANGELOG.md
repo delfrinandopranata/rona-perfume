@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- Parcels that stand still are on the start page of the store: packed for a day without going to the carrier, or ten days with the carrier without arriving. The list of parcels shows the number of days.
 - Lots on hold are on the start page of safety, late after a week. The page of such a lot says who put it on hold, when and why.
 
 ## [0.76.0] - 2027-01-01

@@ -344,7 +344,7 @@ define({
       }
       need(o.fulfil !== 'delivery' || !JSON.parse(o.gift ?? '{}').ask_address || JSON.parse(o.gift).address, 'ADDRESS_WAITING')
       cleared(c, o.id); labelled(c, o.id)
-      const p = newId('pa'); c.add("INSERT INTO parcel(id,entity,order_id,lane,state,evidence,at) VALUES(?,?,?,?,'packed',?,?)", p, c.entity, o.id, i.lane ?? null, JSON.stringify({ documents: i.documents }), c.now)
+      const p = newId('pa'); c.add("INSERT INTO parcel(id,entity,order_id,lane,state,evidence,at,moved_at) VALUES(?,?,?,?,'packed',?,?,?)", p, c.entity, o.id, i.lane ?? null, JSON.stringify({ documents: i.documents }), c.now, c.now)
       for (const h of i.holds) { c.guard('PICK_CHANGED', "EXISTS(SELECT 1 FROM hold h JOIN lot l ON l.id=h.lot WHERE h.id=? AND h.order_id=? AND h.state='picked' AND h.parcel IS NULL AND l.state='released')", h, o.id); c.add('UPDATE hold SET parcel=? WHERE id=?', p, h) }
       bump(c, o); c.object = p; return { id: p }
     }
@@ -356,7 +356,7 @@ define({
       const next: Record<string, string[]> = { packed: ['label_unknown', 'labelled', 'cancelled'], label_unknown: ['labelled', 'cancelled'], labelled: ['accepted', 'cancelled'], accepted: ['delivered', 'failed', 'claim'], failed: ['delivered', 'claim'], delivered: ['claim'], claim: ['delivered'], cancelled: [] }
       // A claimed parcel can still turn up. Once it was given up as lost or came back, its buyer may have the money back already.
       need(next[p.state].includes(i.to) && !JSON.parse(p.evidence).lost && !JSON.parse(p.evidence).back, 'TRANSITION'); c.guard('PARCEL', `EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=? AND ${stillOut()})`, p.id, p.state)
-      c.add('UPDATE parcel SET state=?,tracking=COALESCE(?,tracking),evidence=? WHERE id=?', i.to, i.tracking ?? null, JSON.stringify({ ...JSON.parse(p.evidence), [i.to]: i.evidence }), p.id)
+      c.add('UPDATE parcel SET state=?,moved_at=?,tracking=COALESCE(?,tracking),evidence=? WHERE id=?', i.to, c.now, i.tracking ?? null, JSON.stringify({ ...JSON.parse(p.evidence), [i.to]: i.evidence }), p.id)
       // Goods count as dispatched only when the carrier has accepted them.
       if (i.to === 'accepted') { need(i.tracking || p.tracking, 'TRACKING', 400); await fulfil(c, await order(c, p.order_id), await c.db.all("SELECT * FROM hold WHERE parcel=? AND state='picked'", p.id)) }
       if (i.to === 'cancelled') c.add('UPDATE hold SET parcel=NULL WHERE parcel=?', p.id)
