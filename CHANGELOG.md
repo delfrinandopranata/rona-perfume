@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.91.0] - 2027-01-01
+
 ### Added
 
 - Finance can open a payout difference again that was explained wrongly. The payout statement shows who explained which line and where its money went.
