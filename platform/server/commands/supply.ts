@@ -2,6 +2,7 @@
 import { routes } from '../adapters.ts'
 import { DAY, Fail, bool, day, dayIn, id, int, list, localDay, need, newId, oneOf, opt, obj, s, time } from '../core.ts'
 import type { Row } from '../core.ts'
+import { tell } from './roster.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
 import { corrections, failed, moved, promises, kinds } from '../kinds.ts'
@@ -125,7 +126,7 @@ define({
       c.guard('LOCATION', "EXISTS(SELECT 1 FROM location WHERE id=? AND state='active')", l.id).guard('PLACE_BUSY', emptied, c.entity, l.id, c.now)
       if (l.kind === 'store') c.guard('LAST_STORE', other, c.entity, l.id)
       c.add("UPDATE location SET state='closed' WHERE id=?", l.id).add('DELETE FROM store_source WHERE entity=?1 AND (store=?2 OR warehouse=?2)', c.entity, l.id)
-      c.add("UPDATE slot SET state='withdrawn' WHERE entity=? AND service IN ('consultation','refill') AND starts>? AND location=? AND state='open'", c.entity, c.now, l.id).add('DELETE FROM roster WHERE entity=? AND location=? AND day>?', c.entity, l.id, localDay(l.tz, c.now))
+      c.add("UPDATE slot SET state='withdrawn' WHERE entity=? AND service IN ('consultation','refill') AND starts>? AND location=? AND state='open'", c.entity, c.now, l.id); const today = localDay(l.tz, c.now); tell(c, 'removed', 'r.entity=?3 AND r.location=?4 AND r.day>?5', c.entity, l.id, today).add('DELETE FROM roster WHERE entity=? AND location=? AND day>?', c.entity, l.id, today)
       c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND location=? AND state='open'", c.entity, l.id).add('UPDATE allocation SET target=0,confirmed=0,updated=? WHERE entity=? AND location=?', c.now, c.entity, l.id)
     }
   },

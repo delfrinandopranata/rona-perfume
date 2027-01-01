@@ -1,7 +1,8 @@
 // Hours that somebody offers to the colleagues of the store, and what each person can do about them.
+import { useDo } from '../../lib/api.ts'
 import type { Row } from '../../lib/api.ts'
 import { t } from '../../lib/lang.ts'
-import { Badge, Section } from '../../ui/index.tsx'
+import { Badge, Button, Notice, Section, problem } from '../../ui/index.tsx'
 import { Act } from '../parts/index.tsx'
 import { named } from './days.ts'
 
@@ -9,6 +10,12 @@ const box = 'divide-y divide-line overflow-hidden rounded-lg border border-line 
 const span = (r: Row) => `${named(r.day)}, ${r.begins}–${r.until}`, about = (r: Row, more?: string) => <><p className="font-bold break-words">{span(r)}</p>{more && <p className="mt-2">{more}</p>}</>
 
 export const Offer = ({ r, done }: { r: Row; done: () => void }) => { const word = t(r.offered ? 'dy.keep' : 'dy.offer'); return <Act op="roster.offer" size="sm" look="quiet" label={<>{word}<span className="sr-only">: {span(r)}</span></>} title={word} submit={word} about={about(r, r.offered ? undefined : t('dy.offer.what'))} fixed={{ id: r.id, offer: !r.offered }} done={done} /> }
+/** Hours that somebody else gave this person or took from them, until they say that they have read it. */
+export function News({ rows, done }: { rows: Row[]; done: () => void }) {
+  const act = useDo(done)
+  return <Section title={t('dy.news')}><ul className={box}>{rows.map(r => <li key={r.id} className={line}><p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 py-1"><Badge tone={r.kind === 'added' ? 'good' : 'warn'}>{t('dy.news.' + r.kind)}</Badge><span className="font-bold">{named(r.day)}</span><span className="tabular-nums">{r.begins}–{r.until}</span><span className="break-words text-soft">{r.place}</span></p></li>)}</ul>
+    {act.error && <Notice tone="bad">{problem(act.error)}</Notice>}<div><Button busy={act.busy} onClick={() => act.run('roster.read', { ids: rows.map(r => r.id) })}>{t('dy.news.read')}</Button></div></Section>
+}
 /** A person's own next hours, each of which they can offer. */
 export const Own = ({ rows, many, done }: { rows: Row[]; many: boolean; done: () => void }) => <ul className={box}>{rows.map(r => <li key={r.id} className={line}><div className="grid min-w-0 flex-1 basis-56 gap-1 py-1"><p className="flex flex-wrap items-center gap-x-3 gap-y-1"><span className="font-bold">{named(r.day)}</span><span className="tabular-nums">{r.begins}–{r.until}</span>{many && <span className="text-soft">{r.place}</span>}{!!r.offered && <Badge tone="warn">{t('dy.offered')}</Badge>}</p>{r.taker && <p className="text-sm break-words text-soft">{t('dy.taker', { name: r.taker })}</p>}</div>
     <Offer r={r} done={done} /></li>)}</ul>
