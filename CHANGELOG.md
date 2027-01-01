@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.91.0] - 2027-01-01
+
 ### Added
 
 - Planned working hours can be changed where they stand, without removing the person. They are told the old and the new hours.
