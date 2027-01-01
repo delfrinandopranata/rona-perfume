@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.85.0] - 2027-01-01
+
 ### Added
 
 - The membership page names memberships that one cashier gave three store sales or more in 30 days, so a manager can ask. Managers see their own stores, finance and owners see all.
