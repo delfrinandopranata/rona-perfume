@@ -271,6 +271,7 @@ export const words: Pack = {
   'ch.op.connection.revoke': ['Izin dicabut', 'Kebenaran ditarik balik', 'Access revoked'],
   'ch.op.connection.retry': ['Dicoba lagi', 'Dicuba lagi', 'Tried again'],
   'ch.op.listing.save': ['Barang dipasangkan', 'Barang dipadankan', 'Item matched'],
+  'ch.op.allocation.cut': ['Jatah diturunkan karena stok berkurang', 'Peruntukan dikurangkan kerana stok berkurang', 'Share lowered because stock went down'],
   'ch.op.allocation.set': ['Jatah stok diubah', 'Peruntukan stok diubah', 'Stock share changed'],
   'ch.op.outbox.confirm': ['Jumlah di toko dicatat', 'Jumlah di kedai dicatat', 'Shop quantity recorded'],
   'ch.op.oversell.resolve': ['Stok dipesankan', 'Stok ditempah', 'Stock reserved'],

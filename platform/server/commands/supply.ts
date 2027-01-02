@@ -12,6 +12,7 @@ import { once, packet } from '../filing.ts'
 import { filingOk, quoteOk, openIssue, taxWord, unusedSku } from './shared.ts'
 import { emptied } from '../today.ts'
 import { skuDone } from '../sku-left.ts'
+import { cutShares, ofLot } from '../shares.ts'
 
 const allRoles: Role[] = ['owner', 'admin', 'manager', 'cashier', 'adviser', 'warehouse', 'buyer', 'finance', 'safety', 'marketing', 'channels', 'care', 'studio']
 const skuOf = (c: Ctx, sku: string) => c.db.must('SKU', 'SELECT k.*,c.house,h.kind hk FROM sku k JOIN scent c ON c.id=k.scent JOIN house h ON h.id=c.house WHERE k.id=? AND k.entity=?', sku, c.entity)
@@ -48,6 +49,7 @@ const HELD = "state='held',rev=rev+1,held_at=CAST(? AS INTEGER),held_by=?,held_w
 function stopLot(c: Ctx, lot: string, why: string) {
   c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT s.entity,s.lot,s.qty,s.location,'available',s.location,'quarantine','hold',s.lot,?3,CAST(?4 AS INTEGER) FROM (SELECT ?1 id UNION ${SETS}) x JOIN lot l ON l.id=x.id AND l.state='released' JOIN stock s ON s.entity=?2 AND s.lot=l.id AND s.bucket='available' AND s.qty>0`, lot, c.entity, c.actor.person, c.now)
   c.add(`UPDATE lot SET ${HELD} WHERE entity=? AND state='released' AND id IN (SELECT ? UNION ${SETS.replace('?1', '?')})`, ...stopped(c, why), c.entity, lot, lot)
+  cutShares(c, `SELECT l.sku FROM (SELECT ?2 id UNION ${SETS.replace('?1', '?2')}) x JOIN lot l ON l.id=x.id`, lot)
 }
 /** Everything a change to a reviewed record must stop or reopen. */
 async function impact(c: Ctx, d: Row, was: string, to: string, why = '') {
@@ -614,7 +616,7 @@ define({
     dual: (c, i) => i.from === 'recall' ? ['safety'] : i.to !== 'available' ? null : i.from === 'exception' ? ['manager', 'finance'] : i.from === 'quarantine' ? ['safety', 'manager'] : null,
     async run(c, i) {
       need(i.from !== i.to, 'SAME_BUCKET', 400); need(i.to !== 'available' || ['exception', 'quarantine'].includes(i.from), 'INPUT', 400, { field: 'to' }); need(i.from !== 'recall' || ['disposed', 'supplier_return'].includes(i.to), 'RECALLED')
-      const l = await lotOf(c, i.lot); if (i.to === 'available') c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); need(i.to !== 'supplier_return' || l.ownership !== 'own' || l.po, 'OWNERSHIP'); if (i.to === 'supplier_return') returnable(c, l); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from)
+      const l = await lotOf(c, i.lot); if (i.to === 'available') c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", l.id); need(i.to !== 'supplier_return' || l.ownership !== 'own' || l.po, 'OWNERSHIP'); if (i.to === 'supplier_return') returnable(c, l); move(c, i.lot, i.qty, [i.location, i.from], [i.location, i.to], i.reason, i.lot); keepSpoken(c, l.id, i.location, i.from); if (i.from === 'available') cutShares(c, ofLot, l.id)
       if (['disposed', 'supplier_return'].includes(i.to) && l.ownership !== 'consignment') post(c, await c.day(i.location), 'dispose:' + newId('x'), 'Stock ' + i.to, [[i.to === 'disposed' ? 'write_off' : 'payable:supplier', l.unit_cost * i.qty], ['inventory', -l.unit_cost * i.qty]])
     }
   },
@@ -704,7 +706,7 @@ define({
       if (back > 0) move(c, k.lot, back, [k.location, 'exception'], [k.location, 'available'], 'count', k.id)
       if (diff > 0 && extra > 0) move(c, k.lot, extra, null, [k.location, 'available'], 'count', k.id)
       // Missing units keep their value in the exception bucket. They are written off once, when someone disposes of the exception.
-      if (diff < 0) { move(c, k.lot, -diff, [k.location, 'available'], [k.location, 'exception'], 'count', k.id); await openIssue(c, `Count short by ${-diff}`, 'count:' + k.id) }
+      if (diff < 0) { move(c, k.lot, -diff, [k.location, 'available'], [k.location, 'exception'], 'count', k.id); await openIssue(c, `Count short by ${-diff}`, 'count:' + k.id); cutShares(c, ofLot, k.lot) }
       if (diff > 0 && extra > 0 && l.ownership !== 'consignment') post(c, await c.day(k.location), 'count:' + k.id, 'Count variance', [['inventory', extra * l.unit_cost], ['write_off', -extra * l.unit_cost]])
       c.add("UPDATE stock_count SET state='posted' WHERE id=?", k.id); return { posted: diff }
     }

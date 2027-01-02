@@ -2,6 +2,7 @@
 import { owing } from '../owing.ts'
 import { expect } from '../uncollected.ts'
 import { covered, inside } from '../recalled.ts'
+import { cutShares, ofLot } from '../shares.ts'
 import { DAY, bool, day, endOf, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
@@ -310,7 +311,7 @@ define({
       c.guard('PICK_CHANGED', 'EXISTS(SELECT 1 FROM hold WHERE id=? AND lot=? AND qty=?)', h.id, h.lot, h.qty); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", n.id)
       const k = i.qty ?? h.qty, rest = h.qty - k, from = h.state === 'picked' ? 'picked' : 'reserved'; need(rest >= 0, 'QUANTITY')
       move(c, h.lot, k, [h.location, from], [h.location, old.state === 'released' ? i.damaged ? 'damaged' : 'available' : old.state === 'recalled' ? 'recall' : 'quarantine'], 'swap', o.id)
-      move(c, n.id, k, [h.location, 'available'], [h.location, 'reserved'], 'swap', o.id)
+      move(c, n.id, k, [h.location, 'available'], [h.location, 'reserved'], 'swap', o.id); if (old.state !== 'released' || i.damaged) cutShares(c, ofLot, n.id)
       if (rest && n.id !== h.lot) {
         // The other units stay as they are, and the new ones are picked by themselves.
         c.add('UPDATE hold SET qty=? WHERE id=?', rest, h.id).add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('ho'), c.entity, o.id, h.line, n.id, h.location, k)
@@ -520,6 +521,7 @@ define({
       c.add(`INSERT INTO recall_item(recall,kind,target,qty,state) SELECT DISTINCT ?,'listing',g.connection||'/'||g.item||'/'||g.variation,0,'open' FROM listing g JOIN lot l ON l.sku=g.sku WHERE g.entity=? AND g.state='mapped' AND l.id IN ${IN}`, r, c.entity, js)
       c.add(`UPDATE orders SET state='held',version=version+1 WHERE state='open' AND id IN (SELECT order_id FROM hold WHERE entity=? AND state IN ('held','picked') AND lot IN ${IN})`, c.entity, js)
       c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,qty,location,bucket,location,'recall','recall',?,?,? FROM stock WHERE entity=? AND qty>0 AND bucket IN ('available','quarantine','tester') AND lot IN ${IN}`, r, c.actor.person, c.now, c.entity, js)
+      cutShares(c, `SELECT sku FROM lot WHERE id IN ${covered('?2')}`, js)
       c.add('UPDATE recall SET affected=(SELECT count(*) FROM recall_item WHERE recall=?1) WHERE id=?1', r)
       c.object = r; return { id: r, lots }
     }
