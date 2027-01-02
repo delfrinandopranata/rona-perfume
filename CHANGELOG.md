@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A report of something broken, a note of a found item and the words of a one-time task can be changed while they are open.
+
 ## [0.110.0] - 2027-01-02
 
 ### Added
 
-- A report of something broken, a note of a found item and the words of a one-time task can be changed while they are open.
 - The name of a store supply and the words of a store check point can be changed, without losing what was noted about them.
 
 ## [0.109.0] - 2027-01-02
