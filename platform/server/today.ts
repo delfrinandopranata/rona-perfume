@@ -5,7 +5,7 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
-import { overdue, slow } from './parcels.ts'
+import { overdue, slow, undone } from './parcels.ts'
 import { awaits } from './sent.ts'
 import { NEXT } from './aside.ts'
 import { unasked } from './owing.ts'
@@ -91,7 +91,7 @@ export const jobs: Job[] = [
   { id: 'pack', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND o.fulfil IN ('delivery','marketplace') AND NOT ${held} AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='picked' AND h.parcel IS NULL) AND NOT ${unlabelled('o.entity', 'o.id')}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2', since: 'o.at' },
   { id: 'uncollected', href: '/staff/dispatch?part=collect', who: ['cashier', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${uncollected('?2', '?6')}`, late: `o.ready_at<?2-${14 * DAY}`, since: 'o.ready_at' },
   // A packed parcel has left the list of orders to pack, so one that nobody gives to the courier would wait here unseen.
-  { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: `parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND (p.state IN ('label_unknown','failed','claim') OR ${slow('?2')}) AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL`, late: overdue('?2'), since: 'p.moved_at' },
+  { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: `parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND (p.state IN ('label_unknown','failed','claim') OR ${slow('?2')} OR ${undone}) AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL`, late: `${overdue('?2')} OR ${undone}`, since: 'p.moved_at' },
   { id: 'till', href: '/staff/till', who: ['cashier', 'manager'], from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff=?4 AND s.day<?6", late: '1', since: 's.opened' },
   { id: 'left', href: '/staff/shifts', who: ['manager'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff<>?4 AND ${leftOpen('?6')}`, late: '1', since: 's.opened' },
   { id: 'approval', href: '/staff/approvals', who: [], from: '' },
