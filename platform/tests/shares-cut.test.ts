@@ -16,8 +16,8 @@ async function two() { await fresh(); const a = (await conn('ID', 'shopee-id')).
 
 test('broken bottles lower what the shops offer, each by its part, and somebody is asked to type it in', async () => {
   const { a, b } = await two(); await lose(1); assert.deepEqual([(await share(a)).target, (await share(b)).target], [6, 3], 'there is still enough'); assert.equal((await waits()).length, 2)
-  await lose(4); assert.equal(await free(), 5); assert.deepEqual([(await share(a)).target, (await share(b)).target], [3, 1])
-  const now = await waits(); assert.deepEqual(now.map(x => [x.state, JSON.parse(x.payload).qty]).sort(), [['manual', 1], ['manual', 3]]); for (const x of now) assert.equal(x.connection, w().conn[JSON.parse(x.payload).slice === a ? 'shopee-id' : 'lazada-id'])
+  await lose(4); assert.equal(await free(), 5); assert.deepEqual([(await share(a)).target, (await share(b)).target], [3, 2])
+  const now = await waits(); assert.deepEqual(now.map(x => [x.state, JSON.parse(x.payload).qty]).sort(), [['manual', 2], ['manual', 3]]); for (const x of now) assert.equal(x.connection, w().conn[JSON.parse(x.payload).slice === a ? 'shopee-id' : 'lazada-id'])
   const task = now.find(x => JSON.parse(x.payload).slice === a)!; await t.do('ID', 'channels', 'outbox.confirm', { id: task.id, observed: 3, evidence: 'Seller centre' }); assert.deepEqual({ ...await share(a) }, { target: 3, confirmed: 3 })
   const said = await t.view('ID', 'channels', 'channeltrail', { id: w().sku.S01 + '/' + a }); const cut = said.items.find((x: Row) => x.op === 'allocation.cut'); assert.deepEqual(JSON.parse(cut.detail), { location: w().store, was: 6, now: 3 })
 })

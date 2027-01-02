@@ -134,7 +134,7 @@ define({
       if (l.kind === 'store') c.guard('LAST_STORE', other, c.entity, l.id)
       c.add("UPDATE location SET state='closed' WHERE id=?", l.id).add('DELETE FROM store_source WHERE entity=?1 AND (store=?2 OR warehouse=?2)', c.entity, l.id)
       c.add("UPDATE slot SET state='withdrawn' WHERE entity=? AND service IN ('consultation','refill') AND starts>? AND location=? AND state='open'", c.entity, c.now, l.id); const today = localDay(l.tz, c.now); tell(c, 'removed', 'r.entity=?3 AND r.location=?4 AND r.day>?5', c.entity, l.id, today).add('DELETE FROM roster WHERE entity=? AND location=? AND day>?', c.entity, l.id, today)
-      c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND location=? AND state='open'", c.entity, l.id).add('UPDATE allocation SET target=0,confirmed=0,updated=? WHERE entity=? AND location=?', c.now, c.entity, l.id)
+      c.add("UPDATE stock_count SET state='rejected' WHERE entity=? AND location=? AND state='open'", c.entity, l.id).add('UPDATE allocation SET target=0,confirmed=0,was=NULL,updated=? WHERE entity=? AND location=?', c.now, c.entity, l.id)
     }
   },
   'location.open': {
@@ -231,7 +231,7 @@ define({
     roles: ['buyer', 'owner'], wide: true, input: { id, reason: s() },
     async run(c, i) {
       const k = await skuOf(c, i.id); need(k.state === 'active', 'SKU_RETIRED'); need((await c.db.one(`SELECT ${skuDone} ok`, c.entity, k.id, c.now))!.ok, 'SKU_BUSY')
-      c.guard('SKU_BUSY', skuDone, c.entity, k.id, c.now).add("UPDATE sku SET state='retired' WHERE id=?", k.id).add('UPDATE allocation SET target=0,confirmed=0,updated=? WHERE entity=? AND sku=?', c.now, c.entity, k.id); return { id: k.id }
+      c.guard('SKU_BUSY', skuDone, c.entity, k.id, c.now).add("UPDATE sku SET state='retired' WHERE id=?", k.id).add('UPDATE allocation SET target=0,confirmed=0,was=NULL,updated=? WHERE entity=? AND sku=?', c.now, c.entity, k.id); return { id: k.id }
     }
   },
   'sku.restore': { roles: ['buyer', 'owner'], wide: true, input: { id, reason: s() }, async run(c, i) { const k = await skuOf(c, i.id); need(k.state === 'retired', 'SKU_ACTIVE'); c.add("UPDATE sku SET state='active' WHERE id=?", k.id); return { id: k.id } } },

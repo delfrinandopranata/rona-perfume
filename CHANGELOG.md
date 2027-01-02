@@ -4,6 +4,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Channels: a marketplace share that went down with the stock can be given back with one button once the bottles are for sale again, and the start page says when.
+
 ### Fixed
 
 - Marketplaces no longer offer bottles that are gone. When a hold, a recall, breakage, a count or a large order leaves fewer, the share of each shop goes down at once. On a phone, the close button of a dialog keeps its size beside a long title.
