@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- A marketplace order that was sent in part ends when the buyer cancels the rest. Before, it stayed open for good and kept its shop from being switched off.
+
 ## [0.99.0] - 2027-01-02
 
 ### Fixed
 
-- A marketplace order that was sent in part ends when the buyer cancels the rest. Before, it stayed open for good and kept its shop from being switched off.
 - An unpaid order that a recall put on hold runs out on its last day to pay, like any other order. Before, its good bottles stayed reserved.
 
 ## [0.98.0] - 2027-01-02
