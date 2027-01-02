@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- The check of a month's tax file in Indonesia also names the orders that a marketplace refunded, so their notes are not forgotten.
 - A supplier paid before its bill came is listed next to the bills. Finance names the bill once it is there, so nobody pays it a second time.
 
 ## [0.104.0] - 2027-01-02
