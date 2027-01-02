@@ -15,7 +15,9 @@ import { closeQuiet } from './writeback.ts'
 export const systemCtx = async (env: Env, entity: string, now: number) => { const db = new Db(env.DB), e = await db.must('ENTITY', 'SELECT * FROM entity WHERE id=?', entity); return new Ctx(env, { staff: 'system', person: 'system', name: '', entity, market: e.market, currency: e.currency, grants: [], session: '', stepUp: 0, lang: 2 }, now) }
 export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
   const db = new Db(env.DB), done = { expired: 0, sent: 0, unknown: 0, heard: 0, pulled: 0, returned: 0, archived: 0 }
-  for (const o of await db.all("SELECT * FROM orders WHERE state='open' AND pay IN ('unpaid','part') AND fulfil IN ('pickup','delivery') AND expires<=? ORDER BY expires LIMIT 2", now)) {
+  // An order that a recall put on hold runs out on the same day as any other, or its good bottles would stay reserved.
+  const due = "pay IN ('unpaid','part') AND fulfil IN ('pickup','delivery') AND expires<=?1 ORDER BY expires LIMIT"
+  for (const o of await db.all(`SELECT * FROM (SELECT * FROM orders WHERE state='open' AND ${due} 2) UNION ALL SELECT * FROM (SELECT * FROM orders INDEXED BY orders_open WHERE entity IN (SELECT id FROM entity) AND state='held' AND ${due} 1)`, now)) {
     const c = await systemCtx(env, o.entity, now)
     try { await closeOrder(c, o, 'expired', 'expired'); c.add("INSERT INTO audit(id,at,entity,person,op,object) VALUES(?,?,?,'system','order.expire',?)", newId('a'), now, o.entity, o.id); await db.batch(c.stmts); done.expired++ } catch (e) { if (!(e instanceof Fail)) throw e }
   }
