@@ -13,6 +13,10 @@ define({
     const n = newId('cp'); c.guard('INSPECT_MANY', `(SELECT count(*) FROM check_point INDEXED BY check_point_entity WHERE entity=?)<${MOST}`, c.entity)
     c.object = n; c.add('INSERT INTO check_point(id,entity,point,staff,at) VALUES(?,?,?,?,?)', n, c.entity, i.point, c.actor.staff, c.now); return { id: n }
   } },
+  /** The same point in better words, also where a store still has to put it right. Earlier checks keep the words that were read then. */
+  'inspect.reword': { roles: leads, wide: true, input: { id, point: s(160) }, async run(c, i) {
+    c.guard('INSPECT_GONE', 'EXISTS(SELECT 1 FROM check_point WHERE id=? AND entity=?)', i.id, c.entity).add('UPDATE check_point SET point=? WHERE id=?', i.point, i.id).add('UPDATE check_poor SET point=? WHERE entity=? AND id=?', i.point, c.entity, i.id)
+  } },
   'inspect.drop': { roles: leads, wide: true, input: { id }, async run(c, i) { c.guard('INSPECT_GONE', 'EXISTS(SELECT 1 FROM check_point WHERE id=? AND entity=?)', i.id, c.entity).add('DELETE FROM check_point WHERE id=?', i.id) } },
   /** A check answers every point on the list as it is now, and says what is wrong where something is. */
   'inspect.save': { roles: leads, input: { location: id, marks: list(obj({ id, fine: bool, note: opt(s(300)) }), MOST, 1) }, place: i => i.location, async run(c, i) {
