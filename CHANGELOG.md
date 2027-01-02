@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.103.0] - 2027-01-02
+
 ### Fixed
 
 - Store: when a marketplace cancels goods that are already packed, the start page and the list of parcels say so at once, and the parcel can't be given to the courier until the goods are taken out.
