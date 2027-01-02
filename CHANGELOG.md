@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.109.0] - 2027-01-02
+
 ### Added
 
 - The page of a rejected lot says who rejected it, when and why.
