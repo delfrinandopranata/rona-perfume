@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.101.0] - 2027-01-02
+
 ### Fixed
 
 - Marketplaces no longer offer bottles that are gone. When a hold, a recall, breakage, a count or a large order leaves fewer, the share of each shop goes down at once. On a phone, the close button of a dialog keeps its size beside a long title.
