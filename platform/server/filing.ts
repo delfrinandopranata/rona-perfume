@@ -73,7 +73,7 @@ async function sales(c: Ctx, d: Row, find: (code: string, stop: boolean, more?: 
     const back = await c.db.one("SELECT count(*) n FROM refund WHERE entity=? AND state='confirmed' AND rma IS NOT NULL AND substr(day,1,7)=?", c.entity, d.month); if (back!.n) find('REFUNDS', false, { n: back!.n })
     // A marketplace pays its buyer back itself and takes the money off a payout. Malaysia's file leaves its orders out.
     if (d.template === 'coretax_retail') {
-      const took = await c.db.all("SELECT o.id,o.number FROM statement s INDEXED BY statement_day CROSS JOIN statement_line x ON x.statement=s.id CROSS JOIN orders o ON o.id=x.order_id WHERE s.entity=?1 AND s.day BETWEEN ?2||'-01' AND ?2||'-31' AND s.state='current' AND x.kind='refund' AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='done') GROUP BY o.id HAVING sum(x.amount)<0 ORDER BY o.number", c.entity, d.month)
+      const took = await c.db.all("SELECT o.id,o.number FROM statement s INDEXED BY statement_day CROSS JOIN statement_line x ON x.statement=s.id CROSS JOIN orders o ON o.id=x.order_id WHERE s.entity=?1 AND s.day BETWEEN ?2||'-01' AND ?2||'-31' AND s.state='current' AND x.kind='refund' AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='done') GROUP BY o.id HAVING sum(x.amount-x.back)<0 ORDER BY o.number", c.entity, d.month)
       if (took.length) find('MARKET_REFUNDS', false, numbers(took))
     }
     const sum = (k: string) => kept.reduce((a, r) => a + r[k], 0)

@@ -419,6 +419,7 @@ export const words: Pack = {
   'st.acct.write_off': ['Hapus buku', 'Hapus kira', 'Write-off'],
   'st.acct.receivable:dispute': ['Sedang disengketakan', 'Sedang dipertikaikan', 'In dispute'],
   'st.note.Unknown line type': ['Jenis baris tidak dikenal', 'Jenis baris tidak dikenali', 'Unknown line type'],
+  'st.note.Never sent': ['Batal sebelum dikirim', 'Dibatalkan sebelum dihantar', 'Called off before it was sent'],
   'st.note.Order not found': ['Pesanan tidak ditemukan', 'Pesanan tidak ditemui', 'Order not found'],
   'st.note.late adjustment': ['Penyesuaian setelah dibayar', 'Pelarasan selepas dibayar', 'Charged after payout'],
   'st.note.Subsidy already inside the gross amount': ['Subsidi sudah termasuk harga barang', 'Subsidi sudah termasuk dalam harga barang', 'Subsidy already in the item price'],
