@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- Goods that arrive after the last supplier bill of their order are listed as goods without a bill again, and finance is asked for the bill after a week.
 - A marketplace refund of an order that was called off before it was sent no longer counts as a sales return, and the order no longer stays open on the payout screen.
 
 ## [0.106.0] - 2027-01-02
