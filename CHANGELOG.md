@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.94.0] - 2027-01-01
+
 ### Added
 
 - A supply that was marked as ordered by mistake, or never came, can be marked as not ordered. It then counts as needed again.
