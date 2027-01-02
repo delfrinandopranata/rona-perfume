@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- A supplier paid before its bill came is listed next to the bills. Finance names the bill once it is there, so nobody pays it a second time.
+
 ## [0.104.0] - 2027-01-02
 
 ### Fixed
 
-- A supplier paid before its bill came is listed next to the bills. Finance names the bill once it is there, so nobody pays it a second time.
 - Finance is told about supplier bills that have no due date, and about goods whose bill never came: they are listed with the bills and come up on the start page a week after they arrived.
 
 ## [0.103.0] - 2027-01-02
