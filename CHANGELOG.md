@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- The name of a store supply and the words of a store check point can be changed, without losing what was noted about them.
 - The page of a rejected lot says who rejected it, when and why.
 
 ## [0.108.0] - 2027-01-02
