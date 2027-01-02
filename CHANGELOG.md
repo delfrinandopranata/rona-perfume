@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.104.0] - 2027-01-02
+
 ### Fixed
 
 - A supplier paid before its bill came is listed next to the bills. Finance names the bill once it is there, so nobody pays it a second time.
