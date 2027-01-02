@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.96.0] - 2027-01-02
+
 ### Added
 
 - A closed purchase order can be opened again when the goods come after all, so the delivery and the bill stay on it.
