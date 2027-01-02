@@ -4,11 +4,14 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- An unpaid order that a recall put on hold runs out on its last day to pay, like any other order. Before, its good bottles stayed reserved.
+
 ## [0.98.0] - 2027-01-02
 
 ### Fixed
 
-- An unpaid order that a recall put on hold runs out on its last day to pay, like any other order. Before, its good bottles stayed reserved.
 - An order no longer stays on "payment being checked" after finance removes the last doubtful payment. Before, its goods stayed reserved for good.
 
 ## [0.97.0] - 2027-01-02
