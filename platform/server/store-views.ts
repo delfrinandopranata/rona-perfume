@@ -311,18 +311,18 @@ export const storeViews: Record<string, View> = {
     const [open, done, people] = await Promise.all([c.db.all(`${pick} IS NULL ORDER BY e.due,e.staff IS ?3 DESC,e.at,e.id`, c.entity, on.id, c.actor.staff), c.db.all(`${pick}>?4 ORDER BY e.done_at DESC,e.id LIMIT 60`, c.entity, on.id, c.actor.staff, c.now - SHOWN), leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id) : []])
     return { at: on.id, tz: on.tz, day: localDay(on.tz, c.now), leading, places: places.map(({ id, name }) => ({ id, name })), people, items: [...open, ...done].map(r => ({ ...r, own: !!r.own })) }
   } },
-  /** Who waits in one store now, and for its lead how long guests waited on the days before. */
+  /** Who waits in one store now. Pages ask for it all day long, so it reads today only. Its lead asks once, with `days`, how long guests waited before. `now` is for the screen that guests see and holds no names of the team. */
   queue: { roles: doors, async run(c, p) {
     const at = within(c, doors, 'id'), places = await c.db.all(`SELECT id,name,tz FROM location WHERE entity=? AND state='active' AND kind='store' AND ${at.sql} ORDER BY name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [] }
-    const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now)
+    const lead = c.places(...leads), screen = p.now === '1', leading = !screen && (lead === null || lead.includes(on.id)), past = leading && p.days === '1', today = localDay(on.tz, c.now)
     const [items, days] = await Promise.all([
-      c.db.all('SELECT w.id,w.n,w.party,w.want,w.at,w.state,w.called_at,w.ended_at,s.name by FROM waiting w INDEXED BY waiting_number LEFT JOIN staff s ON s.id=w.staff WHERE w.entity=? AND w.location=? AND w.day=? ORDER BY w.n', c.entity, on.id, today),
+      c.db.all(screen ? 'SELECT id,n,at,state,called_at FROM waiting INDEXED BY waiting_number WHERE entity=? AND location=? AND day=? ORDER BY n' : 'SELECT w.id,w.n,w.party,w.want,w.at,w.state,w.called_at,w.ended_at,s.name by FROM waiting w INDEXED BY waiting_number LEFT JOIN staff s ON s.id=w.staff WHERE w.entity=? AND w.location=? AND w.day=? ORDER BY w.n', c.entity, on.id, today),
       // Whoever was never called by the end of the day has left as well.
-      leading ? c.db.all("SELECT day,count(*) n,avg(CASE WHEN called_at IS NOT NULL THEN called_at-at END) wait,sum(state IN ('waiting','left')) gone FROM waiting INDEXED BY waiting_number WHERE entity=? AND location=? AND day<? AND day>=? GROUP BY day ORDER BY day DESC", c.entity, on.id, today, before(today, LINES)) : []])
+      past ? c.db.all("SELECT day,count(*) n,avg(CASE WHEN called_at IS NOT NULL THEN called_at-at END) wait,sum(state IN ('waiting','left')) gone FROM waiting INDEXED BY waiting_number WHERE entity=? AND location=? AND day<? AND day>=? GROUP BY day ORDER BY day DESC", c.entity, on.id, today, before(today, LINES)) : []])
     // What the last guests waited says more about now than the whole day does.
     const last = items.filter(r => r.called_at).sort((a, b) => b.called_at - a.called_at).slice(0, 5), mins = (ms: number) => Math.round(ms / 60000)
-    return { at: on.id, tz: on.tz, now: c.now, places: places.map(({ id, name }) => ({ id, name })), items, usual: last.length ? mins(last.reduce((a, r) => a + r.called_at - r.at, 0) / last.length) : null, ...(leading ? { days: days.map(r => ({ ...r, wait: r.wait === null ? null : mins(r.wait) })) } : {}) }
+    return { at: on.id, tz: on.tz, now: c.now, places: places.map(({ id, name }) => ({ id, name })), items, usual: last.length ? mins(last.reduce((a, r) => a + r.called_at - r.at, 0) / last.length) : null, leading, ...(past ? { days: days.map(r => ({ ...r, wait: r.wait === null ? null : mins(r.wait) })) } : {}) }
   } },
   goals: { roles: goalRoles, async run(c, p) {
     const today = marketDay(c), ym = isMonth(p.ym) ? p.ym! : today.slice(0, 7), days = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), at = within(c, goalRoles, 'l.id')
