@@ -4,6 +4,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- A marketplace refund of an order that was called off before it was sent no longer counts as a sales return, and the order no longer stays open on the payout screen.
+
 ## [0.106.0] - 2027-01-02
 
 ### Added
@@ -12,7 +16,6 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
-- A marketplace refund of an order that was called off before it was sent no longer counts as a sales return, and the order no longer stays open on the payout screen.
 - The check of a month's tax file in Indonesia also names the orders that a marketplace refunded, so their notes are not forgotten.
 
 ## [0.105.0] - 2027-01-02
