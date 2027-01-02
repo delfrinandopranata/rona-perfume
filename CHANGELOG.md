@@ -6,8 +6,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
-- An order no longer stays on "payment being checked" after finance removes the last doubtful payment. Before, its goods stayed reserved for good.
 - A lot that was rejected by mistake can be put on hold again by product safety. It sells only after a normal release.
+
+### Fixed
+
+- An order no longer stays on "payment being checked" after finance removes the last doubtful payment. Before, its goods stayed reserved for good.
 
 ## [0.96.0] - 2027-01-02
 
