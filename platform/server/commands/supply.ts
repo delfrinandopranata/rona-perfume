@@ -43,8 +43,8 @@ async function subjectOk(c: Ctx, kind: string, subject: string) {
 const fails = "d.kind IN ('lotfile','authenticity') AND d.state IN ('draft','review') AND (json_extract(d.data,'$.quality')='fail' OR json_extract(d.data,'$.packaging')='mismatch')"
 /** The sets made with a lot. ?1 is the lot. */
 const SETS = 'SELECT parent FROM lot_component WHERE child=?1'
-/** Who stopped a lot, when and why, for the person who has to decide about it. */
-const HELD = "state='held',rev=rev+1,held_at=CAST(? AS INTEGER),held_by=?,held_why=?", stopped = (c: Ctx, why: string) => [c.now, c.actor.person, scrub(why)]
+/** Who held or rejected a lot, when and why, for the person who has to decide about it. */
+const WHO = 'held_at=CAST(? AS INTEGER),held_by=?,held_why=?', HELD = `state='held',rev=rev+1,${WHO}`, stopped = (c: Ctx, why: string) => [c.now, c.actor.person, scrub(why)]
 /** Stops a lot and the sets made with it. What was for sale waits in quarantine. */
 function stopLot(c: Ctx, lot: string, why: string) {
   c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT s.entity,s.lot,s.qty,s.location,'available',s.location,'quarantine','hold',s.lot,?3,CAST(?4 AS INTEGER) FROM (SELECT ?1 id UNION ${SETS}) x JOIN lot l ON l.id=x.id AND l.state='released' JOIN stock s ON s.entity=?2 AND s.lot=l.id AND s.bucket='available' AND s.qty>0`, lot, c.entity, c.actor.person, c.now)
@@ -528,6 +528,8 @@ define({
         post(c, await c.day(i.location), `miscount:${l.id}:${l.rev}`, 'Receipt corrected', [[owed ? 'payable:supplier' : 'opening_balance', worth], ['inventory', -worth]])
       }
       c.add("UPDATE lot SET rev=rev+1,state=CASE WHEN EXISTS(SELECT 1 FROM stock WHERE entity=?2 AND lot=?1 AND qty>0 AND bucket<>'disposed') THEN state ELSE 'rejected' END WHERE id=?1", l.id, c.entity)
+      // With nothing left the lot is over, and its page says who found that out.
+      c.add(`UPDATE lot SET ${WHO} WHERE id=? AND state='rejected'`, ...stopped(c, i.reason), l.id)
     }
   },
   'lot.cost': {
@@ -605,7 +607,7 @@ define({
     }
   },
   'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); if (l.state === 'released') stopLot(c, l.id, i.reason); else c.add(`UPDATE lot SET ${HELD} WHERE id=?`, ...stopped(c, i.reason), l.id) } },
-  'lot.reject': { roles: ['safety', 'buyer'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='rejected',rev=rev+1 WHERE id=?", l.id) } },
+  'lot.reject': { roles: ['safety', 'buyer'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add(`UPDATE lot SET state='rejected',rev=rev+1,${WHO} WHERE id=?`, ...stopped(c, i.reason), l.id) } },
   // The wrong lot was rejected. It goes on hold, so nothing sells before the release with all its checks.
   'lot.reopen': {
     roles: ['safety'], input: { id, reason: s() },
