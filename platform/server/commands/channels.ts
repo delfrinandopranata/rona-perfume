@@ -281,16 +281,27 @@ define({
       c.add("INSERT INTO statement(id,entity,connection,ext,rev,digest,currency,net,declared,day,state) VALUES(?,?,?,?,?,?,?,?,?,?,'current')", st, c.entity, conn.id, i.ext, (prev?.rev ?? 0) + 1, digest, c.actor.currency, net, i.declared, i.day)
       if (prev) c.add('UPDATE bank_offset SET target=? WHERE target=?', st, prev.id)
       const paidBefore = new Set((await c.db.all("SELECT DISTINCT l.order_id FROM statement_line l JOIN statement s ON s.id=l.statement WHERE s.entity=? AND s.connection=? AND s.state='current' AND s.ext<>? AND l.order_id IS NOT NULL", c.entity, conn.id, i.ext)).map(x => x.order_id))
+      // An order that was called off shows its price and the same money back. Nothing was sold and nothing came back, so that refund only undoes the price.
+      const called = [...new Set(i.lines.filter((l: Row) => l.kind === 'refund' && l.amount < 0 && orders.has(l.order)).map((l: Row) => orders.get(l.order)!.order_id))]
+      const unsent = new Map((called.length ? await c.db.all(`SELECT v.value id,(SELECT sum(l.net*l.fulfilled/l.qty) FROM order_line l WHERE l.order_id=v.value) sent,(SELECT sum(l.net) FROM order_line l WHERE l.order_id=v.value) whole,
+        COALESCE((SELECT sum(CASE WHEN x.kind='item_gross' OR x.kind='platform_reimbursement' AND x.state='matched' THEN x.amount ELSE x.back END) FROM statement_line x JOIN statement s ON s.id=x.statement WHERE x.order_id=v.value AND s.state='current' AND NOT (s.connection=?2 AND s.ext=?3)),0) had FROM json_each(?1) v`, JSON.stringify(called), conn.id, i.ext) : []).map(x => [x.id as string, x]))
+      if (called.length) c.guard('STALE', 'NOT EXISTS(SELECT 1 FROM json_each(?) v WHERE (SELECT sum(l.net*l.fulfilled/l.qty) FROM order_line l WHERE l.order_id=v.value->>0)<>v.value->>1)', JSON.stringify([...unsent.values()].map(x => [x.id, x.sent])))
       const gross = new Map<string, number>(), rows: any[][] = [], gaps: any[][] = []; for (const l of i.lines) if (l.kind === 'item_gross') gross.set(l.order, (gross.get(l.order) ?? 0) + l.amount)
+      const undo = new Map<string, number>(); for (const [ext, o] of orders) {
+        const u = unsent.get(o.order_id); if (!u) continue
+        let priced = u.had, refunded = 0; for (const l of i.lines) if (l.order === ext) { if (l.kind === 'item_gross' || l.kind === 'platform_reimbursement' && (gross.get(ext) ?? 0) + l.amount <= o.total) priced += l.amount; if (l.kind === 'refund') refunded -= l.amount }
+        undo.set(ext, Math.max(0, Math.min(refunded, priced - u.sent, u.whole - u.sent)))
+      }
       i.lines.forEach((l: Row, n: number) => {
-        const o = orders.get(l.order); let state = 'matched', note = o && paidBefore.has(o.order_id) ? 'late adjustment' : '', acct = feeAccounts[l.kind]
+        const o = orders.get(l.order), back = l.kind === 'refund' && l.amount < 0 ? Math.min(-l.amount, undo.get(l.order) ?? 0) : 0; let state = 'matched', note = o && paidBefore.has(o.order_id) ? 'late adjustment' : '', acct = feeAccounts[l.kind]
         if (l.kind === 'item_gross') acct = rec
         if (l.kind === 'platform_reimbursement') if (o && (gross.get(l.order) ?? 0) + l.amount <= o.total) acct = rec; else { acct = 'suspense'; state = 'open'; note = 'Subsidy already inside the gross amount' }
         if (!acct) { acct = 'suspense'; state = 'open'; note = 'Unknown line type' } if (!o) { state = 'open'; note ||= 'Order not found' }
-        put(acct, -l.amount); rows.push([n + 1, l.order, l.line, l.kind, l.amount, o?.order_id ?? null, state, note]); if (state === 'open') gaps.push([newId('va'), `${conn.id}:${i.ext}:${n + 1}`, l.amount, note])
+        if (back) { undo.set(l.order, undo.get(l.order)! - back); put(rec, back); note = 'Never sent' }
+        put(acct, -l.amount - back); rows.push([n + 1, l.order, l.line, l.kind, l.amount, o?.order_id ?? null, state, note, -back]); if (state === 'open') gaps.push([newId('va'), `${conn.id}:${i.ext}:${n + 1}`, l.amount, note])
       })
       // One statement for all lines: a report of a busy month has more of them than one request may send one by one.
-      c.add(`INSERT INTO statement_line(statement,n,ext_order,ext_line,kind,amount,order_id,state,note) SELECT ?1,${[0, 1, 2, 3, 4, 5, 6, 7].map(k => `json_extract(value,'$[${k}]')`).join(',')} FROM json_each(?2)`, st, JSON.stringify(rows))
+      c.add(`INSERT INTO statement_line(statement,n,ext_order,ext_line,kind,amount,order_id,state,note,back) SELECT ?1,${[0, 1, 2, 3, 4, 5, 6, 7, 8].map(k => `json_extract(value,'$[${k}]')`).join(',')} FROM json_each(?2)`, st, JSON.stringify(rows))
       if (gaps.length) c.add("INSERT INTO variance(id,entity,kind,ref,amount,currency,state,note,due,at,day) SELECT json_extract(value,'$[0]'),?1,'statement_line',json_extract(value,'$[1]'),json_extract(value,'$[2]'),?2,'open',json_extract(value,'$[3]'),CAST(?3 AS INTEGER),CAST(?4 AS INTEGER),?5 FROM json_each(?6) WHERE true ON CONFLICT(entity,kind,ref) DO UPDATE SET amount=excluded.amount,state='open',note=excluded.note,day=excluded.day", c.entity, c.actor.currency, c.now + 7 * 86400000, c.now, booked, JSON.stringify(gaps))
       put('clearing:marketplace', net)
       if (prev) {

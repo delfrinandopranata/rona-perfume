@@ -352,7 +352,7 @@ export const views: Record<string, View> = {
   payoutorders: {
     wide: true, roles: ['finance', 'owner', 'channels'], async run(c, p) {
       const n = many(p, 100), open = p.open === '1', from = open ? c.now - 90 * DAY : 0
-      const rows = await c.db.all(`SELECT * FROM (SELECT o.id,o.number,o.origin,o.at,COALESCE((SELECT sum(l.net*(l.qty-l.cancelled)/l.qty) FROM order_line l WHERE l.order_id=o.id),0) due,COALESCE((SELECT sum(x.amount) FROM statement_line x JOIN statement s ON s.id=x.statement WHERE x.order_id=o.id AND s.state='current' AND x.kind IN ('item_gross','platform_reimbursement')),0) settled FROM orders o INDEXED BY orders_external WHERE o.entity=? AND o.pay='external' AND o.at>=?) ${open ? 'WHERE due<>settled' : ''} ORDER BY at ${open ? '' : 'DESC'} LIMIT ?`, c.entity, from, n + 1)
+      const rows = await c.db.all(`SELECT * FROM (SELECT o.id,o.number,o.origin,o.at,COALESCE((SELECT sum(l.net*(l.qty-l.cancelled)/l.qty) FROM order_line l WHERE l.order_id=o.id),0) due,COALESCE((SELECT sum(CASE WHEN x.kind='refund' THEN x.back ELSE x.amount END) FROM statement_line x JOIN statement s ON s.id=x.statement WHERE x.order_id=o.id AND s.state='current' AND x.kind IN ('item_gross','platform_reimbursement','refund')),0) settled FROM orders o INDEXED BY orders_external WHERE o.entity=? AND o.pay='external' AND o.at>=?) ${open ? 'WHERE due<>settled' : ''} ORDER BY at ${open ? '' : 'DESC'} LIMIT ?`, c.entity, from, n + 1)
       return cut(rows.map(o => ({ ...o, open: o.due - o.settled, closed: o.due === o.settled })), n)
     }
   },
