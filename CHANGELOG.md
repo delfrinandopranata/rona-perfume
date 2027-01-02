@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.110.0] - 2027-01-02
+
 ### Added
 
 - A report of something broken, a note of a found item and the words of a one-time task can be changed while they are open.
