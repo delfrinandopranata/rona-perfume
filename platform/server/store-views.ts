@@ -1,6 +1,8 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
 import { uncollected } from './uncollected.ts'
 import { slow, undone } from './parcels.ts'
+import { CAME, WENT, unpaidWorth, worth } from './arrived.ts'
+export { CAME, WENT, worth } from './arrived.ts'
 import { throttle } from './auth.ts'
 import { DAY, RANGE, Fail, cut, dayIn, ground, localDay, many, need, unsettled } from './core.ts'
 import type { Row } from './core.ts'
@@ -45,9 +47,6 @@ const chain: Role[] = ['owner', 'safety', 'studio']
 export const whereabouts = (c: Ctx) => ['m.from_loc', 'm.to_loc', 'o.location'].map(col => c.has(...chain) ? { sql: '(1=1 OR ?=0)', arg: '' } : within(c, ['manager', 'warehouse'], col))
 const goalRoles: Role[] = ['finance', 'owner', 'manager', 'marketing'], countRoles: Role[] = ['warehouse', 'manager', 'cashier'], shelfRoles: Role[] = ['manager', 'cashier', 'adviser', 'marketing', 'owner'], planners: Role[] = ['manager', 'marketing', 'owner', 'finance', 'buyer', 'channels'], dispatchRoles: Role[] = ['warehouse', 'manager', 'cashier', 'adviser'], returnRoles: Role[] = ['cashier', 'manager', 'care', 'warehouse', 'safety', 'owner'], shiftRoles: Role[] = ['manager', 'finance', 'owner'], lossRoles: Role[] = readers, buyRoles: Role[] = ['buyer', 'finance', 'manager', 'warehouse', 'owner'], sampleRoles: Role[] = ['adviser', 'cashier', 'manager', 'warehouse', 'studio', 'buyer', 'owner', 'finance'], traceRoles: Role[] = ['safety', 'owner', 'manager', 'warehouse', 'studio']
 
-/** What came for an order, and what went back to the supplier, at what each lot cost. Consigned goods are paid by settlement instead. */
-export const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
-export const worth = (po: string, units: string) => `COALESCE((SELECT sum(l.unit_cost*(${units})) FROM lot l WHERE l.po=${po} AND l.ownership<>'consignment'),0)`
 /** Arrivals fill the earliest promised day first, so `left` is what each day still owes. */
 export const awaited = (l: Row) => { let got = l.received as number; return (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1).map(x => { const n = Math.min(got, x.units); got -= n; return { ...x, left: x.units - n } }) }
 
@@ -413,7 +412,7 @@ export const storeViews: Record<string, View> = {
     roles: buyRoles, async run(c, p) {
       // Orders that still wait for goods stay on the list, however many newer ones there are.
       const n = many(p, 100), money = c.has(...costRoles), chosen = `SELECT id FROM (SELECT id FROM po WHERE entity=? ORDER BY state='open' DESC,number DESC LIMIT ${n})`
-      const [orders, lines, suppliers, invoices, owed, versions, statements, bills, unpaid, claims, next] = await Promise.all([
+      const [orders, lines, suppliers, invoices, owed, versions, statements, bills, unpaid, claims, goods, next] = await Promise.all([
         c.db.all(`SELECT id,number,supplier,state,rev,currency,terms FROM po WHERE id IN (${chosen}) ORDER BY number DESC`, c.entity),
         c.db.all(`SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,l.min_units,l.schedule,k.code,k.volume_ul,s.name,(SELECT t.ownership FROM lot t WHERE t.entity=p.entity AND t.sku=l.sku AND (t.supplier=p.supplier OR t.supplier=(SELECT d.subject FROM doc d WHERE d.id=p.supplier AND d.entity=p.entity)) ORDER BY t.received_at DESC LIMIT 1) last_ownership FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.id IN (${chosen}) ORDER BY p.number DESC`, c.entity),
         c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 500", c.entity),
@@ -422,12 +421,13 @@ export const storeViews: Record<string, View> = {
         c.db.all(`SELECT v.po,v.rev,v.state,v.body,v.reason,v.at FROM po_rev v JOIN po p ON p.id=v.po WHERE p.id IN (${chosen}) AND p.rev>1 ORDER BY p.number DESC,v.rev DESC LIMIT ${n * 4}`, c.entity),
         money ? c.db.all('SELECT id,supplier,amount,gross,commission,day FROM consign_statement WHERE entity=? ORDER BY at DESC LIMIT 60', c.entity) : [],
         // Next to each bill stands what arrived on its order and what all its bills ask for, so a difference is seen before the money goes.
-        money ? c.db.all(`WITH asked AS (SELECT po,sum(amount) sum FROM supplier_invoice WHERE entity=?1 GROUP BY po) SELECT b.id,b.number,b.amount,b.due,b.supplier,p.number po,a.sum asked,${worth('b.po', CAME)} arrived,${worth('b.po', WENT)} back FROM supplier_invoice b JOIN po p ON p.id=b.po JOIN asked a ON a.po=b.po WHERE b.entity=?1 AND b.paid IS NULL AND b.amount<>0 ORDER BY b.amount>0,b.due IS NULL,b.due,b.at LIMIT 300`, c.entity) : [],
+        money ? c.db.all(`WITH asked AS (SELECT po,sum(amount) sum FROM supplier_invoice WHERE entity=?1 GROUP BY po) SELECT b.id,b.number,b.amount,b.due,b.supplier,p.number po,a.sum asked,${worth('b.po', CAME)} arrived,${worth('b.po', WENT)} back FROM supplier_invoice b JOIN po p ON p.id=b.po JOIN asked a ON a.po=b.po WHERE b.entity=?1 AND b.paid IS NULL AND b.amount<>0 ORDER BY b.amount>0,COALESCE(b.due,?2),b.at LIMIT 300`, c.entity, marketDay(c)) : [],
         money ? c.db.one('SELECT count(*) n,COALESCE(sum(amount),0) amount,COALESCE(sum(CASE WHEN due<?2 THEN amount END),0) late FROM supplier_invoice WHERE entity=?1 AND paid IS NULL AND amount<>0', c.entity, marketDay(c)) : null,
         // Goods sent back after their bill was paid: the supplier still has to credit them. A bill not paid yet is put right itself.
         money ? c.db.all(`SELECT * FROM (SELECT x.id,x.number,x.supplier,min(x.back,x.asked-x.arrived+x.back) amount FROM (SELECT p.id,p.number,p.supplier,(SELECT COALESCE(sum(amount),0) FROM supplier_invoice i WHERE i.entity=p.entity AND i.supplier=p.supplier AND i.po=p.id) asked,${worth('p.id', CAME)} arrived,${worth('p.id', WENT)} back FROM po p WHERE p.id IN (SELECT l.po FROM location n CROSS JOIN stock s ON s.entity=n.entity AND s.location=n.id AND s.bucket='supplier_return' AND s.qty>0 JOIN lot l ON l.id=s.lot WHERE n.entity=?1 AND l.ownership<>'consignment') AND NOT EXISTS(SELECT 1 FROM supplier_invoice i WHERE i.entity=p.entity AND i.supplier=p.supplier AND i.po=p.id AND i.paid IS NULL AND i.amount>0)) x) WHERE amount>0 ORDER BY number DESC LIMIT 100`, c.entity) : [],
+        money ? c.db.all(`SELECT * FROM (SELECT p.id,p.number,p.supplier,p.unbilled since,${unpaidWorth} amount FROM po p INDEXED BY po_unbilled WHERE p.entity=? AND p.unbilled IS NOT NULL) WHERE amount>0 ORDER BY since LIMIT 300`, c.entity) : [],
         c.db.one(`SELECT 1 FROM po WHERE entity=? LIMIT 1 OFFSET ${n}`, c.entity)])
-      return { now: c.now, today: marketDay(c), ...(next ? { more: true } : {}), bills, unpaid, claims, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
+      return { now: c.now, today: marketDay(c), ...(next ? { more: true } : {}), bills, unpaid, claims, goods, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
     }
   },
   /** How each supplier kept the days that its orders promise, over the last twelve months. A promise counts once its day has passed or its goods are here. Orders without a day promise nothing, and are counted apart. An order given up before anything came is left out. */

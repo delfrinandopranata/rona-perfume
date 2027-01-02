@@ -17,6 +17,7 @@ const draw = (seed: number) => () => { seed = seed + 0x6d2b79f5 | 0; let t = Mat
 
 /** Each line is one thing that must hold at any moment. The query returns what breaks it. Param: entity */
 const rules: Record<string, string> = {
+  'an order waits for a bill exactly when its goods came and it has none': "SELECT p.id,p.unbilled,g.at FROM po p LEFT JOIN (SELECT po,min(received_at) at FROM lot WHERE po IS NOT NULL AND ownership<>'consignment' GROUP BY po) g ON g.po=p.id WHERE p.entity=?1 AND p.unbilled IS NOT CASE WHEN EXISTS(SELECT 1 FROM supplier_invoice i WHERE i.po=p.id AND i.amount>0) THEN NULL ELSE g.at END",
   'every entry adds up to zero': 'SELECT j.ref,sum(l.amount) total FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 GROUP BY j.id HAVING total<>0',
   'no stock below zero': 'SELECT lot,bucket,qty FROM stock WHERE entity=?1 AND qty<0',
   'stock is the sum of its movements': 'SELECT s.lot,s.bucket,s.qty,m.q FROM stock s LEFT JOIN (SELECT lot,loc,bucket,sum(q) q FROM (SELECT lot,to_loc loc,to_bucket bucket,qty q FROM movement WHERE entity=?1 UNION ALL SELECT lot,from_loc,from_bucket,-qty FROM movement WHERE entity=?1 AND from_loc IS NOT NULL) GROUP BY 1,2,3) m ON m.lot=s.lot AND m.loc=s.location AND m.bucket=s.bucket WHERE s.entity=?1 AND s.qty<>COALESCE(m.q,0)',
@@ -118,7 +119,7 @@ export async function screens(t: Rig, m: 'ID' | 'MY') {
   same('stock on hold on the start page and above the lot list', desk.stock.blocked ?? 0, sum(sums.stock.filter((r: Row) => ['quarantine', 'damaged', 'recall', 'exception'].includes(r.bucket) || r.bucket === 'available' && !r.released), 'qty'))
   // Purchasing: arrivals, bills and what suppliers are owed.
   const shop = await own2('purchasing', 'finance', { n: '1000' }), day = dayIn(m, t.now), owes = (l: Row, by: (d: string) => boolean) => (l.schedule as Row[]).some(x => x.left && by(x.day)), waits = (by: (d: string) => boolean) => (o: Row) => o.state === 'open' && (o.lines as Row[]).some(l => owes(l, by))
-  await is('warehouse', 'arrive', shop.orders, waits(d => d <= day)); await is('buyer', 'overdue', shop.orders, waits(d => d < day)); await is('finance', 'bill', shop.bills, r => r.due && r.due <= dayIn(m, t.now + 3 * 86400000))
+  await is('warehouse', 'arrive', shop.orders, waits(d => d <= day)); await is('buyer', 'overdue', shop.orders, waits(d => d < day)); await is('finance', 'bill', shop.bills, r => r.amount > 0 && (!r.due || r.due <= dayIn(m, t.now + 3 * 86400000))); await is('finance', 'unbilled', shop.goods, r => r.since < t.now - 7 * 86400000)
   const books2 = (account: string) => sum(books.accounts.filter((a: Row) => a.account === account), 'balance')
   same('bills to pay above their list and in it', [shop.unpaid.n, shop.unpaid.amount, shop.unpaid.late], [shop.bills.length, sum(shop.bills, 'amount'), sum(shop.bills.filter((r: Row) => r.due && r.due < day), 'amount')])
   same('what owners of consigned goods are owed on the supplier screen and in the books', sum(shop.consignment, 'amount'), -books2('payable:consignment')); same('and on the payout screen', sum(shop.consignment, 'amount'), sum(pay.consignment, 'amount'))

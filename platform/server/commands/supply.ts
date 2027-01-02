@@ -71,6 +71,8 @@ async function ended(c: Ctx, d: Row, to: string) {
   else if (JSON.parse(live.data).channels.some((x: string) => x !== 'web' && x !== 'pos')) await openTakedown(c, 'Marketplace and partner copies', d.id)
 }
 /** The approved consignment terms of a supplier, named by its record or by its house. */
+/** Keeps on the order since when its goods wait for a bill. Goods on consignment are settled when they sell and wait for none. */
+const billed = (c: Ctx, po: string) => c.add("UPDATE po SET unbilled=CASE WHEN EXISTS(SELECT 1 FROM supplier_invoice i WHERE i.entity=po.entity AND i.supplier=po.supplier AND i.po=po.id AND i.amount>0) THEN NULL ELSE (SELECT min(l.received_at) FROM lot l WHERE l.po=po.id AND l.ownership<>'consignment') END WHERE id=? AND entity=?", po, c.entity)
 const agreed = (c: Ctx, supplier: string) => c.db.one("SELECT t.id,t.rev,t.data FROM doc t WHERE t.entity=?1 AND t.kind='consignment' AND t.state='approved' AND t.expires>?3 AND (t.subject=?2 OR t.subject IN (SELECT id FROM doc WHERE entity=?1 AND kind='supplier' AND subject=?2)) ORDER BY t.subject=?2 DESC,t.updated DESC LIMIT 1", c.entity, supplier, c.now)
 /** These answer one question about one subject, so a newly approved record replaces the one before it. */
 const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity' || kind === 'consignment' || kind === 'bom'
@@ -416,7 +418,7 @@ define({
       const same = "EXISTS(SELECT 1 FROM supplier_invoice WHERE entity=? AND supplier=? AND upper(replace(number,' ',''))=upper(replace(?,' ','')))"
       if ((await c.db.one(`SELECT ${same} ok`, c.entity, p.supplier, i.number))!.ok) { await openIssue(c, 'Duplicate supplier invoice ' + i.number, `invoice:${p.supplier}:${i.number}`); return { duplicate: true } }
       if (i.credit) c.guard('CREDIT_OVER', 'COALESCE((SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND po=?),0)>=?', c.entity, p.id, i.amount)
-      const n = newId('si'); c.object = n; c.guard('BILL_TWICE', 'NOT ' + same, c.entity, p.supplier, i.number); c.add('INSERT INTO supplier_invoice(id,entity,supplier,number,po,amount,due,at) VALUES(?,?,?,?,?,?,?,?)', n, c.entity, p.supplier, i.number, i.po, i.credit ? -i.amount : i.amount, i.credit ? null : i.due ?? null, c.now); return { id: n, duplicate: false }
+      const n = newId('si'); c.object = n; c.guard('BILL_TWICE', 'NOT ' + same, c.entity, p.supplier, i.number); c.add('INSERT INTO supplier_invoice(id,entity,supplier,number,po,amount,due,at) VALUES(?,?,?,?,?,?,?,?)', n, c.entity, p.supplier, i.number, i.po, i.credit ? -i.amount : i.amount, i.credit ? null : i.due ?? null, c.now); billed(c, p.id); return { id: n, duplicate: false }
     }
   },
   // A bill typed wrongly is put right until it is paid. An amount of 0 withdraws it, and its number stays taken.
@@ -427,7 +429,7 @@ define({
       c.guard('BILL_PAID', 'EXISTS(SELECT 1 FROM supplier_invoice WHERE id=? AND paid IS NULL)', b.id); const credit = b.amount < 0
       // The credit notes of an order never come to more than its bills, whichever of the two is changed.
       if (credit || i.amount < b.amount) c.guard('CREDIT_OVER', 'COALESCE((SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND po=? AND id<>?),0)>=?', c.entity, b.po, b.id, credit ? i.amount : -i.amount)
-      c.add('UPDATE supplier_invoice SET amount=?,due=? WHERE id=?', credit ? -i.amount : i.amount, credit ? null : i.due ?? null, b.id)
+      c.add('UPDATE supplier_invoice SET amount=?,due=? WHERE id=?', credit ? -i.amount : i.amount, credit ? null : i.due ?? null, b.id); billed(c, b.po)
     }
   },
   'lot.receive': {
@@ -453,6 +455,7 @@ define({
       const l = newId('lt'), repeat = await c.db.one('SELECT id FROM lot WHERE entity=? AND code=? AND supplier=?', c.entity, i.code, supplier)
       c.object = l
       c.add("INSERT INTO lot(id,entity,sku,code,supplier,ownership,unit_cost,expiry,received_at,po,state,terms,commission_bp,return_by) VALUES(?,?,?,?,?,?,?,?,?,?,'quarantine',?,?,?)", l, c.entity, i.sku, i.code, supplier, i.ownership, cost, i.expiry ? isoToMs(i.expiry) : null, c.now, i.po ?? null, terms ? `${terms.id}@${terms.rev}` : null, deal?.commission_basis === 'share' ? deal.commission_bp : null, deal ? c.now + deal.return_days * DAY : null)
+      if (i.po) billed(c, i.po)
       if (i.ownership === 'consignment' && !deal) await openIssue(c, 'Consignment received without approved terms', 'terms:' + supplier)
       if (i.good) move(c, l, i.good, null, [i.location, 'quarantine'], 'receive', l)
       if (i.damaged) move(c, l, i.damaged, null, [i.location, 'damaged'], 'receive', l)
@@ -481,7 +484,7 @@ define({
       c.guard('OVER_ORDER', "NOT EXISTS(SELECT 1 FROM json_each(?2) x JOIN po_line l ON l.po=?1 AND l.sku=json_extract(x.value,'$[0]') WHERE l.received+json_extract(x.value,'$[1]')>l.ordered)", p.id, JSON.stringify([...sum]))
       c.add("UPDATE po_line SET received=received+(SELECT json_extract(x.value,'$[1]') FROM json_each(?2) x WHERE json_extract(x.value,'$[0]')=po_line.sku) WHERE po=?1 AND sku IN (SELECT json_extract(value,'$[0]') FROM json_each(?2))", p.id, JSON.stringify([...sum]))
       c.add("UPDATE po SET state='closed' WHERE id=?1 AND NOT EXISTS(SELECT 1 FROM po_line WHERE po=?1 AND received<ordered)", p.id)
-      c.add(`INSERT INTO lot(id,entity,sku,code,supplier,ownership,unit_cost,expiry,received_at,po,state,terms,commission_bp,return_by) SELECT ${j('id')},?1,${j('sku')},${j('code')},?2,${j('own')},${j('cost')},${j('expiry')},CAST(?3 AS INTEGER),?4,'quarantine',CASE WHEN ${j('own')}='consignment' THEN ?5 END,CASE WHEN ${j('own')}='consignment' THEN CAST(?6 AS INTEGER) END,CASE WHEN ${j('own')}='consignment' THEN CAST(?7 AS INTEGER) END FROM json_each(?8) x`, c.entity, p.supplier, c.now, p.id, terms ? `${terms.id}@${terms.rev}` : null, deal?.commission_basis === 'share' ? deal.commission_bp : null, deal ? c.now + deal.return_days * DAY : null, body)
+      c.add(`INSERT INTO lot(id,entity,sku,code,supplier,ownership,unit_cost,expiry,received_at,po,state,terms,commission_bp,return_by) SELECT ${j('id')},?1,${j('sku')},${j('code')},?2,${j('own')},${j('cost')},${j('expiry')},CAST(?3 AS INTEGER),?4,'quarantine',CASE WHEN ${j('own')}='consignment' THEN ?5 END,CASE WHEN ${j('own')}='consignment' THEN CAST(?6 AS INTEGER) END,CASE WHEN ${j('own')}='consignment' THEN CAST(?7 AS INTEGER) END FROM json_each(?8) x`, c.entity, p.supplier, c.now, p.id, terms ? `${terms.id}@${terms.rev}` : null, deal?.commission_basis === 'share' ? deal.commission_bp : null, deal ? c.now + deal.return_days * DAY : null, body); billed(c, p.id)
       for (const [part, bucket] of [['good', 'quarantine'], ['damaged', 'damaged']]) c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT ?1,${j('id')},${j(part)},NULL,NULL,?2,?3,'receive',${j('id')},?4,CAST(?5 AS INTEGER) FROM json_each(?6) x WHERE ${j(part)}>0`, c.entity, i.location, bucket, c.actor.person, c.now, body)
       const booked = `FROM json_each(?1) x WHERE ${j('own')}<>'consignment' AND ${j('worth')}>0`
       c.add(`INSERT INTO journal(id,entity,day,ref,memo,at) SELECT ${j('journal')},?2,?3,'receive:'||${j('id')},'Stock received',CAST(?4 AS INTEGER) ${booked}`, body, c.entity, await c.day(i.location), c.now)
