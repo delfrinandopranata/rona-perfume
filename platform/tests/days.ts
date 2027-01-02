@@ -17,6 +17,7 @@ const draw = (seed: number) => () => { seed = seed + 0x6d2b79f5 | 0; let t = Mat
 
 /** Each line is one thing that must hold at any moment. The query returns what breaks it. Param: entity */
 const rules: Record<string, string> = {
+  'supplier money without a bill is marked, and no other bank line is': "SELECT b.id,b.loose FROM bank_entry b WHERE b.entity=?1 AND (b.loose IS NOT NULL)<>(b.state='matched' AND b.id NOT IN (SELECT paid FROM supplier_invoice WHERE entity=?1 AND paid IS NOT NULL) AND COALESCE((SELECT sum(l.amount) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=b.entity AND j.ref>='bank:'||b.id AND j.ref<'bank:'||b.id||';' AND l.account='payable:supplier'),0)<>0)",
   'an order waits for a bill exactly when its goods came and it has none': "SELECT p.id,p.unbilled,g.at FROM po p LEFT JOIN (SELECT po,min(received_at) at FROM lot WHERE po IS NOT NULL AND ownership<>'consignment' GROUP BY po) g ON g.po=p.id WHERE p.entity=?1 AND p.unbilled IS NOT CASE WHEN EXISTS(SELECT 1 FROM supplier_invoice i WHERE i.po=p.id AND i.amount>0) THEN NULL ELSE g.at END",
   'every entry adds up to zero': 'SELECT j.ref,sum(l.amount) total FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 GROUP BY j.id HAVING total<>0',
   'no stock below zero': 'SELECT lot,bucket,qty FROM stock WHERE entity=?1 AND qty<0',

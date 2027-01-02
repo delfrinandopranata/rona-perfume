@@ -43,6 +43,12 @@ export const outgoing = (db: Db, entity: string, one: string | null = null) => d
   UNION ALL SELECT s.id,'consignment',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=s.supplier),''),s.amount,s.day,s.supplier FROM consign_statement s WHERE s.entity=?1 AND (?2 IS NULL OR s.id=?2) AND s.amount<>0 AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='settled:'||s.id)
   UNION ALL SELECT f.id,'refund',COALESCE((SELECT json_extract(a.data,'$.legal_name') FROM doc q JOIN doc a ON a.id=json_extract(q.data,'$.account') WHERE q.id=f.quote),''),f.amount,f.day,'' FROM trade_refund f WHERE f.entity=?1 AND (?2 IS NULL OR f.id=?2) AND NOT EXISTS(SELECT 1 FROM journal_ref WHERE entity=?1 AND ref='repaid:'||f.id)
   UNION ALL SELECT b.id,'supplier',COALESCE((SELECT json_extract(data,'$.legal_name') FROM doc WHERE id=b.supplier),'')||' · '||b.number,b.amount,COALESCE(b.due,strftime('%Y-%m-%d',b.at/1000,'unixepoch')),b.supplier FROM supplier_invoice b WHERE b.entity=?1 AND (?2 IS NULL OR b.id=?2) AND b.paid IS NULL AND b.amount<>0) x ORDER BY EXISTS(SELECT 1 FROM bank_entry b INDEXED BY bank_open WHERE b.entity=?1 AND b.state='open' AND b.amount=-x.amount) DESC,x.day DESC LIMIT 60`, entity, one)
+/** Names the bills that bank line `bank` of `n` paid. One transfer can pay several bills of one supplier, less its credit notes. Each is settled in full and only once. */
+async function payBills(c: Ctx, bank: string, n: number, bills: string[]) {
+  const all = JSON.stringify([...new Set(bills)]), open = '(SELECT count(*) FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount<>0 AND id IN (SELECT value FROM json_each(?)))', x = (await c.db.one('SELECT count(*) n,count(DISTINCT supplier) who,COALESCE(sum(amount),0) sum FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount<>0 AND id IN (SELECT value FROM json_each(?))', c.entity, all))!
+  need(x.n === JSON.parse(all).length && x.who === 1, 'TARGET'); need(n < 0 || x.sum < 0, 'BANK_SIDE'); need(n === -x.sum, 'BANK_DIFFERENCE', 409, { difference: x.sum + n })
+  c.guard('TARGET', open + '=? AND (SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND id IN (SELECT value FROM json_each(?)))=?', c.entity, all, x.n, c.entity, all, x.sum); c.add('UPDATE supplier_invoice SET paid=? WHERE entity=? AND id IN (SELECT value FROM json_each(?))', bank, c.entity, all)
+}
 define({
   'bank.book': {
     roles: ['finance'], wide: true, input: { bank: id, as: oneOf('cash', 'supplier', 'owner', 'other', 'refund', 'consignment', 'tax', 'rent', 'salary', 'utilities', 'marketing', 'delivery'), target: opt(id), bills: opt(list(id, 50), []), note: opt(s(200), '') },
@@ -56,10 +62,7 @@ define({
         const kind = (await c.db.one('SELECT t.kind FROM refund r JOIN tender t ON t.id=r.tender WHERE r.id=?', x.id))?.kind ?? 'transfer'; return book('repaid:' + x.id, [['bank', n], ['clearing:' + kind, -n]])
       }
       if (i.bills.length) {
-        // One transfer can pay several bills of one supplier, less its credit notes. Each is settled in full and only once.
-        need(i.as === 'supplier', 'BANK_SIDE'); const all = JSON.stringify([...new Set(i.bills)]), open = '(SELECT count(*) FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount<>0 AND id IN (SELECT value FROM json_each(?)))', x = (await c.db.one('SELECT count(*) n,count(DISTINCT supplier) who,COALESCE(sum(amount),0) sum FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount<>0 AND id IN (SELECT value FROM json_each(?))', c.entity, all))!
-        need(x.n === JSON.parse(all).length && x.who === 1, 'TARGET'); need(n < 0 || x.sum < 0, 'BANK_SIDE'); need(n === -x.sum, 'BANK_DIFFERENCE', 409, { difference: x.sum + n })
-        c.guard('TARGET', open + '=? AND (SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND id IN (SELECT value FROM json_each(?)))=?', c.entity, all, x.n, c.entity, all, x.sum); c.add('UPDATE supplier_invoice SET paid=? WHERE entity=? AND id IN (SELECT value FROM json_each(?))', b.id, c.entity, all)
+        need(i.as === 'supplier', 'BANK_SIDE'); await payBills(c, b.id, n, i.bills)
         return book(name, [['bank', n], ['payable:supplier', -n]])
       }
       if (i.as === 'cash') {
@@ -70,6 +73,15 @@ define({
         return book(name, [['bank', n], ['safe', -first], ['cash', first - n]])
       }
       const to = (n > 0 ? bankIn : bankOut)[i.as]; need(to, 'BANK_SIDE'); need(i.note, 'NOTE', 400); book(name, [['bank', n], [to, -n]])
+      if (i.as === 'supplier') c.add('UPDATE bank_entry SET loose=? WHERE id=?', i.note, b.id)
+    }
+  },
+  /** A supplier was paid before its bill came. The money is in the books already, so nothing moves there: the bills are named, and nobody pays them again. */
+  'bank.bills': {
+    roles: ['finance'], wide: true, input: { bank: id, bills: list(id, 50, 1) },
+    async run(c, i) {
+      const b = await c.db.must('BANK', 'SELECT id,amount FROM bank_entry WHERE id=? AND entity=? AND loose IS NOT NULL', i.bank, c.entity); c.object = b.id
+      c.guard('BANK', 'EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND loose IS NOT NULL)', b.id); c.add('UPDATE bank_entry SET loose=NULL WHERE id=?', b.id); await payBills(c, b.id, b.amount, i.bills)
     }
   },
   /**
@@ -81,7 +93,7 @@ define({
     async run(c, i) {
       const b = await c.db.must('BANK', "SELECT id FROM bank_entry WHERE id=? AND entity=? AND state='matched'", i.id, c.entity), rows = await c.db.all(`SELECT j.id,j.day,j.original_ym,l.account,l.amount FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND ${bankRefs('?2')} AND j.reverses IS NULL AND NOT EXISTS(SELECT 1 FROM journal r WHERE r.entity=?1 AND ${bankRefs('?2', 'r')} AND r.reverses=j.id) ORDER BY l.n`, c.entity, b.id), was = rows[0]
       need(was, 'BANK_KEPT'); const [day, link] = await bankDay(c, was.day)
-      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='matched')", b.id); c.add("UPDATE bank_entry SET state='open' WHERE id=?", b.id); c.object = b.id
+      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='matched')", b.id); c.add("UPDATE bank_entry SET state='open',loose=NULL WHERE id=?", b.id); c.object = b.id
       // What has reached the bank of a payment is a running sum, which a new match adds to by itself.
       c.add("UPDATE tender SET banked=banked-(SELECT m.amount FROM bank_match m WHERE m.bank=?1 AND m.kind='tender' AND m.target=tender.id) WHERE id IN (SELECT target FROM bank_match WHERE bank=?1 AND kind='tender')", b.id)
       c.add('DELETE FROM bank_match WHERE bank=?', b.id).add('DELETE FROM bank_offset WHERE bank=?', b.id).add('UPDATE supplier_invoice SET paid=NULL WHERE entity=? AND paid=?', c.entity, b.id)
