@@ -1,6 +1,7 @@
 // Supplier bills that nobody would see: one without a last day to pay, and goods whose bill never came.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { open } from './rig.ts'
 import type { Rig } from './rig.ts'
 import { DAY, dayIn } from '../server/core.ts'
@@ -48,4 +49,25 @@ test('[R109] goods that ask for no money are not listed: on consignment, free, o
 })
 test('[R109] goods without a bill show their cost only to those who may see it', async () => {
   const po = await order('ID'); await arrive('ID', po, 1); assert(await listed('ID', po)); const w = await shop('ID', 'warehouse').catch(() => null); if (w) assert.deepEqual(w.goods, [])
+})
+test('[R109] goods that come after the last bill are listed with what no bill covers', async () => {
+  for (const m of both) {
+    const next = (days = 1) => { t.now += days * 60000 }, was = (await job(m, 'unbilled'))?.n ?? 0, po = await order(m, 10); await arrive(m, po, 3); next(); await bill(m, po, 3000); assert.equal(await listed(m, po), undefined); next()
+    const second = t.now; await arrive(m, po, 4); let x = (await listed(m, po))!; assert.deepEqual([x.amount, x.billed, x.since], [4000, 3000, second]); next(); await arrive(m, po, 1); x = (await listed(m, po))!; assert.deepEqual([x.amount, x.since], [5000, second])
+    await t.db.batch([t.db.q('UPDATE po SET unbilled=unbilled-? WHERE id=?', 8 * DAY, po)]); assert.equal((await job(m, 'unbilled'))!.n, was + 1); next(); const b = await bill(m, po, 5000); assert.equal(await listed(m, po), undefined); assert.equal((await job(m, 'unbilled'))?.n ?? 0, was)
+    // The second bill is withdrawn, so its goods wait again since the day they came.
+    await fix(m, b, 0); x = (await listed(m, po))!; assert.deepEqual([x.amount, x.since], [5000, second]); await fix(m, b, 5000); assert.equal(await listed(m, po), undefined)
+  }
+})
+test('[R109] a bill for the whole order covers what comes later, also when it is a little lower', async () => {
+  for (const m of both) {
+    const po = await order(m, 10); await arrive(m, po, 2); t.now += 60000; await bill(m, po, 9500); t.now += 60000; await arrive(m, po, 8); assert.equal(await listed(m, po), undefined)
+    // Goods sent back after the bill, with their credit note, leave nothing to ask for either.
+    const two = await order(m, 10), lot = await arrive(m, two, 5); t.now += 60000; await bill(m, two, 5000); await t.do(m, 'warehouse', 'stock.move', { lot, location: t.w[m].store, from: 'quarantine', to: 'supplier_return', qty: 5, reason: 'Leaks' }); await bill(m, two, 5000, { credit: true }); t.now += 60000
+    assert.equal(await listed(m, two), undefined); await arrive(m, two, 5); assert.deepEqual([(await listed(m, two))!.amount, (await listed(m, two))!.billed], [5000, 0])
+  }
+})
+test('[R109] the migration finds the goods that came after a bill before it', async () => {
+  const marks = () => t.db.all('SELECT id,unbilled FROM po WHERE unbilled IS NOT NULL ORDER BY id'), po = await order('ID', 4); await arrive('ID', po, 1); t.now += 60000; await bill('ID', po, 1000); t.now += 60000; await arrive('ID', po, 3); const billed = "EXISTS(SELECT 1 FROM supplier_invoice i WHERE i.po=po.id AND i.amount>0)", was = await marks(); assert(was.some(x => x.id === po))
+  const sql = readFileSync('platform/migrations/0108_later_goods.sql', 'utf8'); await t.db.q('UPDATE po SET unbilled=NULL WHERE ' + billed).run(); assert(!(await marks()).some(x => x.id === po)); await t.db.q(sql.slice(sql.indexOf('UPDATE po')).trim().replace(/;$/, '')).run(); assert.deepEqual((await marks()).filter(x => x.id === po), was.filter(x => x.id === po))
 })

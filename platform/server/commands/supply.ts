@@ -71,8 +71,8 @@ async function ended(c: Ctx, d: Row, to: string) {
   else if (JSON.parse(live.data).channels.some((x: string) => x !== 'web' && x !== 'pos')) await openTakedown(c, 'Marketplace and partner copies', d.id)
 }
 /** The approved consignment terms of a supplier, named by its record or by its house. */
-/** Keeps on the order since when its goods wait for a bill. Goods on consignment are settled when they sell and wait for none. */
-const billed = (c: Ctx, po: string) => c.add("UPDATE po SET unbilled=CASE WHEN EXISTS(SELECT 1 FROM supplier_invoice i WHERE i.entity=po.entity AND i.supplier=po.supplier AND i.po=po.id AND i.amount>0) THEN NULL ELSE (SELECT min(l.received_at) FROM lot l WHERE l.po=po.id AND l.ownership<>'consignment') END WHERE id=? AND entity=?", po, c.entity)
+/** Keeps on the order since when its goods wait for a bill: the first of those that came after the last one. Goods on consignment are settled when they sell and wait for none. */
+const billed = (c: Ctx, po: string) => c.add("UPDATE po SET unbilled=(SELECT min(l.received_at) FROM lot l WHERE l.po=po.id AND l.ownership<>'consignment' AND l.received_at>COALESCE((SELECT max(i.at) FROM supplier_invoice i WHERE i.entity=po.entity AND i.supplier=po.supplier AND i.po=po.id AND i.amount>0),0)) WHERE id=? AND entity=?", po, c.entity)
 const agreed = (c: Ctx, supplier: string) => c.db.one("SELECT t.id,t.rev,t.data FROM doc t WHERE t.entity=?1 AND t.kind='consignment' AND t.state='approved' AND t.expires>?3 AND (t.subject=?2 OR t.subject IN (SELECT id FROM doc WHERE entity=?1 AND kind='supplier' AND subject=?2)) ORDER BY t.subject=?2 DESC,t.updated DESC LIMIT 1", c.entity, supplier, c.now)
 /** These answer one question about one subject, so a newly approved record replaces the one before it. */
 const single = (kind: string) => kind.startsWith('dossier.') || kind === 'lotfile' || kind === 'authenticity' || kind === 'consignment' || kind === 'bom'
