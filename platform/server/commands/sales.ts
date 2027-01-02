@@ -1,4 +1,5 @@
 // Till, payments, orders, dispatch, returns and recall.
+import { undone } from '../parcels.ts'
 import { owing } from '../owing.ts'
 import { expect } from '../uncollected.ts'
 import { covered, inside } from '../recalled.ts'
@@ -390,10 +391,12 @@ define({
   'parcel.update': {
     roles: ['warehouse', 'manager'], input: { id, to: oneOf('label_unknown', 'labelled', 'accepted', 'delivered', 'failed', 'claim', 'cancelled'), tracking: opt(s(80)), evidence: s(300) },
     async run(c, i) {
-      const p = await c.db.must('PARCEL', 'SELECT p.*,o.location FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=?', i.id, c.entity); c.at(p.location, 'warehouse', 'manager')
+      const p = await c.db.must('PARCEL', `SELECT p.*,o.location,${undone} undo FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=?`, i.id, c.entity); c.at(p.location, 'warehouse', 'manager')
       const next: Record<string, string[]> = { packed: ['label_unknown', 'labelled', 'cancelled'], label_unknown: ['labelled', 'cancelled'], labelled: ['accepted', 'cancelled'], accepted: ['delivered', 'failed', 'claim'], failed: ['delivered', 'claim'], delivered: ['claim'], claim: ['delivered'], cancelled: [] }
       // A claimed parcel can still turn up. Once it was given up as lost or came back, its buyer may have the money back already.
       need(next[p.state].includes(i.to) && !JSON.parse(p.evidence).lost && !JSON.parse(p.evidence).back, 'TRANSITION'); c.guard('PARCEL', `EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=? AND ${stillOut()})`, p.id, p.state)
+      // The marketplace cancelled what is in it. Those goods come out first, and what the buyer still wants is packed again.
+      if (['label_unknown', 'labelled', 'accepted'].includes(i.to)) need(!p.undo, 'SOURCE_CANCELLED'), c.guard('SOURCE_CANCELLED', `NOT EXISTS(SELECT 1 FROM parcel p WHERE p.id=? AND ${undone})`, p.id)
       c.add('UPDATE parcel SET state=?,moved_at=?,tracking=COALESCE(?,tracking),evidence=? WHERE id=?', i.to, c.now, i.tracking ?? null, JSON.stringify({ ...JSON.parse(p.evidence), [i.to]: i.evidence }), p.id)
       // Goods count as dispatched only when the carrier has accepted them.
       if (i.to === 'accepted') { need(i.tracking || p.tracking, 'TRACKING', 400); await fulfil(c, await order(c, p.order_id), await c.db.all("SELECT * FROM hold WHERE parcel=? AND state='picked'", p.id)) }
