@@ -4,9 +4,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
-### Added
-
-- Channels: a marketplace share that went down with the stock can be given back with one button once the bottles are for sale again, and the start page says when.
+## [0.101.0] - 2027-01-02
 
 ### Fixed
 
