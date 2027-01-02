@@ -11,6 +11,7 @@ import type { Mode } from './usage.ts'
 import { archive } from './archive.ts'
 import { forgetOld } from './retention.ts'
 import { closeQuiet } from './writeback.ts'
+import { cutShares } from './shares.ts'
 
 export const systemCtx = async (env: Env, entity: string, now: number) => { const db = new Db(env.DB), e = await db.must('ENTITY', 'SELECT * FROM entity WHERE id=?', entity); return new Ctx(env, { staff: 'system', person: 'system', name: '', entity, market: e.market, currency: e.currency, grants: [], session: '', stepUp: 0, lang: 2 }, now) }
 export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
@@ -35,13 +36,20 @@ export async function sweep(env: Env, now: number, mode: Mode = 'NORMAL') {
     db.q('DELETE FROM session WHERE expires<?', now - DAY), db.q('DELETE FROM oauth_state WHERE expires<?', now), db.q('DELETE FROM basket WHERE expires<?', now),
     db.q("UPDATE trade_parcel SET recipient_enc=NULL,problem=CASE WHEN state='sent' THEN problem ELSE 'EXPIRED' END,state=CASE WHEN state='sent' THEN 'purged' ELSE state END WHERE purge_at<=? AND recipient_enc IS NOT NULL", now),
     db.q("UPDATE connection SET grant_state='expired',mode='paused',last_error='grant expired' WHERE grant_state='verified' AND grant_expires<=?", now)])
-  await expireContent(db, now); await expirePoints(db, now); await closeQuiet(db, now)
+  await endShares(env, db, now); await expireContent(db, now); await expirePoints(db, now); await closeQuiet(db, now)
   if (env.PROFILE === 'synthetic' && Math.floor(now / 900000) % 4 === 3) await exampleVisits(db, now)
   if (mode === 'NORMAL' || mode === 'REVIEW') await forgetOld(db, now)
   if (mode === 'NORMAL' || mode === 'REVIEW') Object.assign(done, await dispatch(env, now), { heard: await hear(env, now), pulled: await pull(env, now), returned: await returned(env, now) })
   // Old records leave last. A full database pauses sales, and this is what makes room again, so only the daily allowance holds it back.
   done.archived = await archive(env, now)
   return done
+}
+/** Goods in their last 30 days are no longer sold, so the shops have less to offer from that day. Three days back, in case a run was missed. */
+async function endShares(env: Env, db: Db, now: number) {
+  const ends = `l.state='released' AND l.expiry BETWEEN unixepoch()*1000+${27 * DAY} AND unixepoch()*1000+${30 * DAY}`
+  for (const e of await db.all(`SELECT e.id FROM entity e WHERE EXISTS(SELECT 1 FROM lot l INDEXED BY lot_ends CROSS JOIN allocation a ON a.entity=l.entity AND a.sku=l.sku AND a.slice NOT IN ('web','pos') AND a.target>0 WHERE l.entity=e.id AND ${ends})`)) {
+    const c = await systemCtx(env, e.id, now); cutShares(c, `SELECT l.sku FROM lot l INDEXED BY lot_ends WHERE l.entity=?1 AND ?2='ends' AND ${ends}`, 'ends'); await db.batch(c.stmts)
+  }
 }
 /** Only on a site with example data, where nobody plans the week: when no time for advice is left to book, the adviser of the last one gets two a day for two weeks, at 11:00 and 15:00 on the store's clock. */
 async function exampleVisits(db: Db, now: number) {

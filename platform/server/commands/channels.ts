@@ -11,6 +11,7 @@ import type { QuoteLine } from '../policy.ts'
 import { answers, bankRef, banked, openIssue, variance } from './shared.ts'
 import { settled } from './actions.ts'
 import { bankDay, marketDay } from './finance.ts'
+import { cutShares } from '../shares.ts'
 
 export const connection = (c: Ctx, cid: string) => c.db.must('CONNECTION', 'SELECT * FROM connection WHERE id=? AND entity=?', cid, c.entity)
 /** The store a marketplace shop ships from. Everything done to the shop needs a role there. */
@@ -88,6 +89,8 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
   }
   // The buyer already has a promise. A shortage keeps the order and opens an oversell case.
   const placed = await placeOrder(c, { channel: conn.route, origin: conn.origin, location: conn.location, fulfil: 'marketplace', lines, total: lines.reduce((a, l) => a + l.net, 0), tax: lines.reduce((a, l) => a + l.tax, 0), fee: 0, pay: 'external', slice: conn.pool, allowShort: true, skipRelease: true })
+  // More than this shop's share may have gone, and then the other shops have less to offer.
+  cutShares(c, 'SELECT value FROM json_each(?2)', JSON.stringify([...new Set(fresh.map(l => l.sku))]))
   fresh.forEach((l, i) => c.add("INSERT INTO ext_line(entity,namespace,shop,ext_order,ext_line,connection,origin,order_id,line,fingerprint,revision,state,attribution,deadline) VALUES(?,?,?,?,?,?,?,?,?,?,?,'accepted',?,?)", c.entity, conn.namespace, conn.shop, ext, l.line, conn.id, conn.origin, placed.id, placed.lines[i].id, l.fp, l.revision, l.attribution || 'unknown', l.deadline))
   return { duplicates, cancelled, stale, accepted: fresh.length, id: placed.id as string | null, short: placed.short }
 }
