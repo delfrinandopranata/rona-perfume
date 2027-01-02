@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.106.0] - 2027-01-02
+
 ### Added
 
 - Finance can pay a supplier bill in parts. When a payment is smaller than its bill, it is booked as a part and the rest stays open with the same due date.
