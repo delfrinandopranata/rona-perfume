@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.100.0] - 2027-01-02
+
 ### Fixed
 
 - A marketplace order that was sent in part ends when the buyer cancels the rest. Before, it stayed open for good and kept its shop from being switched off.
