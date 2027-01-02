@@ -120,6 +120,7 @@ export const words: Pack = {
   'bu.supplier.out': ['Mengurangi utang ke pemasok.', 'Mengurangkan hutang kepada pembekal.', 'Lowers what you owe to suppliers.'],
   'bu.supplier.in': ['Uang yang dikembalikan pemasok.', 'Wang yang dipulangkan pembekal.', 'Money a supplier paid back.'],
   'bu.bills': ['Tagihan yang dibayar', 'Bil yang dibayar', 'Bills it paid'],
+  'bu.part': ['Ini baru sebagian. Sisa {rest} tetap terbuka.', 'Ini baru sebahagian. Baki {rest} kekal terbuka.', 'This is only a part. {rest} stays open.'],
   'bu.bills.gap': ['Tagihan yang dipilih berjumlah {sum}. Itu harus sama dengan {amount}.', 'Bil yang dipilih berjumlah {sum}. Ia mesti sama dengan {amount}.', 'The chosen bills add up to {sum}. That has to be {amount}.'],
   'bu.bills.no': ['Tanpa tagihan, tulis di catatan untuk apa uangnya.', 'Tanpa bil, tulis dalam nota untuk apa wang itu.', 'Without a bill, say in the note what the money was for.'],
   'rc.got': ['Uang diterima', 'Wang diterima', 'Cash received'], 'rc.change': ['Kembalian', 'Baki', 'Change'],

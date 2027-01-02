@@ -4,6 +4,10 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Finance can pay a supplier bill in parts. When a payment is smaller than its bill, it is booked as a part and the rest stays open with the same due date.
+
 ### Fixed
 
 - The check of a month's tax file in Indonesia also names the orders that a marketplace refunded, so their notes are not forgotten.
