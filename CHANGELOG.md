@@ -7,6 +7,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 ### Added
 
 - A closed purchase order can be opened again when the goods come after all, so the delivery and the bill stay on it.
+
+## [0.95.0] - 2027-01-02
+
+### Added
+
 - A supply that was marked as ordered by mistake, or never came, can be marked as not ordered. It then counts as needed again.
 
 ## [0.94.0] - 2027-01-01
