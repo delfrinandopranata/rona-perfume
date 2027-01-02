@@ -25,7 +25,7 @@ for (const m of ['ID', 'MY'] as M[]) {
   check('R026.2 R109.2', `${m}: an invoice becomes a bill with its day, and one bank line clears what is owed`, async r => {
     const start = await r.account(m, 'payable:supplier'), bank = await r.account(m, 'bank'), po = await arrived(r, m); assert.equal(await r.account(m, 'payable:supplier') - start, -3000)
     const late = await bill(r, m, po, 1000, { due: today(r, -2) }), b = await bill(r, m, po, 2000, { due: today(r, 9) }), none = await bill(r, m, po, 5); assert.equal(await r.account(m, 'payable:supplier') - start, -3000, 'the goods were booked when they came, the paper adds nothing')
-    const list = await open(r, m); assert.deepEqual(list.map(x => [x.id, x.due, x.amount]), [[late, today(r, -2), 1000], [b, today(r, 9), 2000], [none, null, 5]]); await r.do(m, 'finance', 'po.invoice_fix', { id: none, amount: 0, reason: 'Not ours' }); assert.deepEqual(await ids(r, m), [late, b])
+    const list = await open(r, m); assert.deepEqual(list.map(x => [x.id, x.due, x.amount]), [[late, today(r, -2), 1000], [none, null, 5], [b, today(r, 9), 2000]]); await r.do(m, 'finance', 'po.invoice_fix', { id: none, amount: 0, reason: 'Not ours' }); assert.deepEqual(await ids(r, m), [late, b])
     const l = await line(r, m, -3000); await pay(r, m, l, [late, b]); assert.deepEqual(await ids(r, m), []); assert.equal(await state(r, l), 'matched'); assert.equal(await r.account(m, 'payable:supplier'), start); assert.equal(await r.account(m, 'bank') - bank, -3000); await r.balanced()
   })
   check('R109.1 R060.2', `${m}: a bill is paid in full and once, and a refused payment changes nothing`, async r => {
@@ -57,7 +57,7 @@ for (const m of ['ID', 'MY'] as M[]) {
   })
   check('R026.2 R004.1', `${m}: the start page of finance counts bills that are due, and nobody else's does`, async r => {
     const po = await arrived(r, m), job = async (who: string) => { const x = ((await r.view(m, who, 'console')).work as Row[]).find(w => w.id === 'bill'); return x ? [x.n, x.late] : null }; assert(!await job('finance')); const a = await bill(r, m, po, 100, { due: today(r, -1) }), b = await bill(r, m, po, 100, { due: today(r) }); await bill(r, m, po, 100, { due: today(r, 30) }); await bill(r, m, po, 100)
-    assert.deepEqual(await job('finance'), [2, 1], 'one past its day and one due today'); assert.equal(await job('buyer'), null); await pay(r, m, await line(r, m, -100), [a]); await r.do(m, 'finance', 'po.invoice_fix', { id: b, amount: 0, reason: 'Withdrawn' }); assert(!await job('finance'))
+    assert.deepEqual(await job('finance'), [3, 1], 'one past its day, one due today and one without a day'); assert.equal(await job('buyer'), null); await pay(r, m, await line(r, m, -100), [a]); await r.do(m, 'finance', 'po.invoice_fix', { id: b, amount: 0, reason: 'Withdrawn' }); assert.deepEqual(await job('finance'), [1, 0], 'the one without a day')
     // Half past midnight in Kuala Lumpur is still the evening before in Jakarta.
     r.now = Date.parse('2026-12-31T16:30:00Z'); await r.db.batch([r.db.q('UPDATE session SET expires=?', r.now + DAY)]); await r.db.batch([r.db.q('UPDATE supplier_invoice SET amount=0 WHERE entity=?', r.w[m].entity)]); await bill(r, m, po, 100, { due: '2026-12-31' }); assert.deepEqual(await job('finance'), [1, m === 'MY' ? 1 : 0])
   })
