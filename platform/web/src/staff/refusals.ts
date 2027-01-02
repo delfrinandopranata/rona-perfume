@@ -46,6 +46,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   WISH_STORE: ['Permintaan hanya dicatat di toko.', 'Permintaan hanya dicatat di kedai.', 'Wishes are noted in a store only.'],
   SUPPLY_GONE: ['Barang ini sudah tidak ada di daftar.', 'Barang ini sudah tiada dalam senarai.', 'This is no longer on the list.'],
   SUPPLY_ORDERED: ['Barang ini sudah dipesan atau masih cukup.', 'Barang ini sudah dipesan atau masih cukup.', 'This is ordered already, or there is enough of it.'],
+  SUPPLY_UNORDERED: ['Barang ini tidak sedang dipesan.', 'Barang ini tidak sedang dipesan.', 'This is not on order.'],
   SUPPLY_MANY: ['Daftar ini memuat paling banyak 60 barang.', 'Senarai ini memuatkan paling banyak 60 barang.', 'This list holds at most 60 things.'],
   FAULT_GONE: ['Barang ini sudah ditandai berfungsi lagi.', 'Barang ini sudah ditanda berfungsi semula.', 'This is marked as working again already.'],
   FAULT_DAY: ['Pilih hari ini atau hari sesudahnya.', 'Pilih hari ini atau hari selepasnya.', 'Choose today or a later day.'],

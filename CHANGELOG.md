@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A supply that was marked as ordered by mistake, or never came, can be marked as not ordered. It then counts as needed again.
 - Whoever leads a store can remove working hours that nobody worked, with a reason. The person sees what was removed, by whom and why.
 
 ## [0.93.0] - 2027-01-01
