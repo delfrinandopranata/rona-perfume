@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.110.0] - 2027-01-02
+
 ### Added
 
 - The name of a store supply and the words of a store check point can be changed, without losing what was noted about them.
