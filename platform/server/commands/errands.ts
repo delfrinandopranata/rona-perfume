@@ -22,10 +22,10 @@ define({
     c.add('DELETE FROM errand WHERE entity=? AND location=? AND done_at<?', c.entity, l.id, c.now - KEPT); c.object = n
     c.add('INSERT INTO errand(id,entity,location,task,due,staff,given_by,at) VALUES(?,?,?,?,?,?,?,?)', n, c.entity, l.id, i.task, i.due, i.staff ?? null, c.actor.staff, c.now); return { id: n }
   } },
-  /** Another day or another person. Without a person it is for everybody in the store. */
-  'errand.plan': { roles: leads, input: { id, due: day, staff: opt(id) }, async run(c, i) {
+  /** Another day, another person or other words; without words the task keeps its own. Without a person it is for everybody in the store. */
+  'errand.plan': { roles: leads, input: { id, due: day, staff: opt(id), task: opt(s(300)) }, async run(c, i) {
     const x = await find(c, i.id); c.at(x.location, ...leads); await fits(c, { id: x.location, tz: x.tz }, i)
-    c.object = i.id; c.guard('ERRAND_DONE', 'EXISTS(SELECT 1 FROM errand WHERE id=? AND done_at IS NULL)', i.id).add('UPDATE errand SET due=?,staff=? WHERE id=?', i.due, i.staff ?? null, i.id)
+    c.object = i.id; c.guard('ERRAND_DONE', 'EXISTS(SELECT 1 FROM errand WHERE id=? AND done_at IS NULL)', i.id).add('UPDATE errand SET due=?,staff=?,task=coalesce(?,task) WHERE id=?', i.due, i.staff ?? null, i.task ?? null, i.id)
   } },
   /** Anybody in the store can help out, so the task remembers who did it. When two people tick it, the first one stands. */
   'errand.done': { roles: crew, input: { id, done: bool }, async run(c, i) {

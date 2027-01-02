@@ -14,6 +14,11 @@ define({
     c.add('DELETE FROM found_item WHERE entity=? AND location=? AND ended_at<?', c.entity, l.id, c.now - KEEP)
     c.object = n; c.add('INSERT INTO found_item(id,entity,location,thing,kept,staff,at) VALUES(?,?,?,?,?,?,?)', n, c.entity, l.id, i.thing, i.kept, c.actor.staff, c.now); return { id: n }
   } },
+  /** A better description, or another place to keep it. Who wrote it down and when stay. */
+  'found.edit': { roles: crew, input: { id, thing: s(160), kept: s(80) }, async run(c, i) {
+    const x = await c.db.must('FOUND_GONE', 'SELECT location FROM found_item WHERE id=? AND entity=? AND ended IS NULL', i.id, c.entity); c.at(x.location, ...crew)
+    c.guard('FOUND_GONE', 'EXISTS(SELECT 1 FROM found_item WHERE id=? AND ended IS NULL)', i.id).add('UPDATE found_item SET thing=?,kept=? WHERE id=?', i.thing, i.kept, i.id)
+  } },
   /** Two people may press at once. The first one stands, and the second is told. */
   'found.end': { roles: crew, input: { id, ended: oneOf('returned', 'police', 'cleared') }, async run(c, i) {
     const x = await c.db.must('FOUND_GONE', 'SELECT location FROM found_item WHERE id=? AND entity=? AND ended IS NULL', i.id, c.entity); c.at(x.location, ...crew)

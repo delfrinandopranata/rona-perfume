@@ -17,6 +17,10 @@ define({
     c.add('DELETE FROM fault WHERE entity=? AND location=? AND fixed_at<?', c.entity, l.id, c.now - KEEP)
     c.object = n; c.add('INSERT INTO fault(id,entity,location,thing,wrong,stops,staff,at) VALUES(?,?,?,?,?,?,?,?)', n, c.entity, l.id, i.thing, i.wrong, i.stops ? 1 : 0, c.actor.staff, c.now); return { id: n }
   } },
+  /** What was reported, put right: another thing, clearer words, or it stops sales after all. Who reported it, when and the repair stay. */
+  'fault.edit': { roles: crew, input: { id, thing: s(80), wrong: s(300), stops: bool }, async run(c, i) {
+    const x = await open(c, i.id); c.at(x.location, ...crew); c.add('UPDATE fault SET thing=?,wrong=?,stops=? WHERE id=?', i.thing, i.wrong, i.stops ? 1 : 0, i.id)
+  } },
   /** Who repairs it and by when. A later note takes the place of the one before; the change log keeps both. */
   'fault.plan': { roles: leads, input: { id, repair: s(160), ready: day }, async run(c, i) {
     const x = await open(c, i.id); c.at(x.location, ...leads); need(i.ready >= localDay(x.tz, c.now), 'FAULT_DAY')
