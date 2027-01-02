@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Fixed
 
+- Marketplaces no longer offer bottles that are gone. When a hold, a recall, breakage, a count or a large order leaves fewer, the share of each shop goes down at once. On a phone, the close button of a dialog keeps its size beside a long title.
 - A marketplace order that was sent in part ends when the buyer cancels the rest. Before, it stayed open for good and kept its shop from being switched off.
 
 ## [0.99.0] - 2027-01-02
