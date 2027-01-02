@@ -423,10 +423,12 @@ define({
   },
   // A bill typed wrongly is put right until it is paid. An amount of 0 withdraws it, and its number stays taken.
   'po.invoice_fix': {
-    roles: ['finance'], wide: true, input: { id, amount: int(), due: opt(day), reason: s() },
+    roles: ['finance'], wide: true, input: { id, amount: int(), due: opt(day), was: opt(int()), reason: s() },
     async run(c, i) {
       const b = await c.db.must('BILL', 'SELECT id,po,amount,paid FROM supplier_invoice WHERE id=? AND entity=?', i.id, c.entity); need(!b.paid, 'BILL_PAID'); c.object = b.id
       c.guard('BILL_PAID', 'EXISTS(SELECT 1 FROM supplier_invoice WHERE id=? AND paid IS NULL)', b.id); const credit = b.amount < 0
+      // A part may be paid while the form is open. What was typed then no longer fits what is left.
+      need(i.was == null || i.was === Math.abs(b.amount), 'STALE', 409); c.guard('STALE', 'EXISTS(SELECT 1 FROM supplier_invoice WHERE id=? AND amount=?)', b.id, b.amount)
       // The credit notes of an order never come to more than its bills, whichever of the two is changed.
       if (credit || i.amount < b.amount) c.guard('CREDIT_OVER', 'COALESCE((SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND po=? AND id<>?),0)>=?', c.entity, b.po, b.id, credit ? i.amount : -i.amount)
       c.add('UPDATE supplier_invoice SET amount=?,due=? WHERE id=?', credit ? -i.amount : i.amount, credit ? null : i.due ?? null, b.id); billed(c, b.po)
