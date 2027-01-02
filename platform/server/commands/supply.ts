@@ -395,6 +395,16 @@ define({
       c.add("INSERT INTO po_rev(po,rev,state,body,reason,person,at) SELECT p.id,p.rev,p.state,COALESCE((SELECT body FROM po_rev r WHERE r.po=p.id ORDER BY r.rev DESC LIMIT 1),'{}'),?,?,? FROM po p WHERE p.id=?", i.reason, c.actor.person, c.now, p.id); return { id: p.id, state, short: p.short }
     }
   },
+  // The supplier sends the rest after all. The goods and the bill belong to this order, so it waits for them again.
+  'po.reopen': {
+    roles: ['buyer', 'manager'], input: { id, reason: s() },
+    async run(c, i) {
+      const p = await c.db.must('PO', "SELECT p.id,p.rev,d.state='approved' AND d.expires>? live,EXISTS(SELECT 1 FROM po_line l WHERE l.po=p.id AND l.received<l.ordered) short,EXISTS(SELECT 1 FROM po_line l JOIN sku k ON k.id=l.sku WHERE l.po=p.id AND l.received<l.ordered AND k.state<>'active') gone FROM po p JOIN doc d ON d.id=p.supplier WHERE p.id=? AND p.entity=? AND p.state<>'open'", c.now, i.id, c.entity)
+      need(p.short, 'PO_FULL'); need(p.live, 'SUPPLIER_LAPSED'); need(!p.gone, 'SKU_RETIRED'); c.object = p.id; c.revision = p.rev + 1
+      c.guard('PO', "EXISTS(SELECT 1 FROM po WHERE id=? AND rev=? AND state<>'open')", p.id, p.rev).add("UPDATE po SET state='open',rev=rev+1 WHERE id=?", p.id)
+      c.add("INSERT INTO po_rev(po,rev,state,body,reason,person,at) SELECT p.id,p.rev,p.state,COALESCE((SELECT body FROM po_rev r WHERE r.po=p.id ORDER BY r.rev DESC LIMIT 1),'{}'),?,?,? FROM po p WHERE p.id=?", i.reason, c.actor.person, c.now, p.id); return { id: p.id, rev: p.rev + 1 }
+    }
+  },
   // A credit note is a bill with a minus: it lowers a payment to the same supplier, or the supplier pays it back.
   'po.invoice': {
     roles: ['finance', 'buyer'], wide: true, input: { po: id, number: s(64), amount: int(1), due: opt(day), credit: opt(bool, false) },
