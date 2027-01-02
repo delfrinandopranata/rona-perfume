@@ -6,7 +6,7 @@ import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
 import { overdue, slow, undone } from './parcels.ts'
-import { unpaidWorth } from './arrived.ts'
+import { unpaidGoods } from './arrived.ts'
 import { awaits } from './sent.ts'
 import { NEXT } from './aside.ts'
 import { unasked } from './owing.ts'
@@ -123,7 +123,7 @@ export const jobs: Job[] = [
   { id: 'noday', href: '/staff/partners', who: ['buyer'], from: `po p CROSS JOIN po_rev v ON v.po=p.id AND v.rev=p.rev WHERE p.entity=?1 AND p.state='open' AND v.at<?2-${3 * DAY} AND EXISTS(SELECT 1 FROM po_line l WHERE l.po=p.id AND l.received<l.ordered AND l.schedule='[]')`, since: 'v.at' },
   { id: 'bill', href: '/staff/partners?part=bills', who: ['finance'], from: "supplier_invoice b WHERE b.entity=?1 AND b.paid IS NULL AND b.amount>0 AND (b.due IS NULL OR b.due<=date(?6,'+3 days'))", late: 'b.due<?6', since: 'b.at' },
   // A supplier has a week to send its bill. After a month without one somebody has to ask.
-  { id: 'unbilled', href: '/staff/partners?part=bills', who: ['finance'], from: `po p INDEXED BY po_unbilled WHERE p.entity=?1 AND p.unbilled IS NOT NULL AND +p.unbilled<?2-${7 * DAY} AND ${unpaidWorth}>0`, late: `p.unbilled<?2-${30 * DAY}`, since: 'p.unbilled' },
+  { id: 'unbilled', href: '/staff/partners?part=bills', who: ['finance'], from: `po p INDEXED BY po_unbilled WHERE p.entity=?1 AND p.unbilled IS NOT NULL AND +p.unbilled<?2-${7 * DAY} AND ${unpaidGoods}`, late: `p.unbilled<?2-${30 * DAY}`, since: 'p.unbilled' },
   // Goods of a supplier that have not sold: after the agreed day they can no longer go back.
   { id: 'goback', href: '/staff/partners?part=consignment', who: ['warehouse', 'manager'], place: 'n.id', from: `lot l INDEXED BY lot_return CROSS JOIN location n ON n.entity=l.entity WHERE l.entity=?1 AND l.return_by>?2 AND l.return_by<=?2+${14 * DAY} AND l.state<>'recalled' AND EXISTS(SELECT 1 FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.location=n.id AND s.bucket IN ('available','quarantine','damaged') AND s.qty>0)`, late: `l.return_by<=?2+${3 * DAY}` },
   { id: 'transfer', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.to_loc', from: "transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent'", late: `t.sent_at<=?2-${3 * DAY}`, since: 't.sent_at' },

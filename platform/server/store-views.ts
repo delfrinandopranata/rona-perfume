@@ -1,7 +1,7 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
 import { uncollected } from './uncollected.ts'
 import { slow, undone } from './parcels.ts'
-import { CAME, WENT, unpaidWorth, worth } from './arrived.ts'
+import { CAME, WENT, billedSum, unpaidGoods, unpaidWorth, worth } from './arrived.ts'
 export { CAME, WENT, worth } from './arrived.ts'
 import { throttle } from './auth.ts'
 import { DAY, RANGE, TAIL, Fail, cut, dayIn, ground, localDay, many, need, unsettled } from './core.ts'
@@ -425,7 +425,7 @@ export const storeViews: Record<string, View> = {
         money ? c.db.one('SELECT count(*) n,COALESCE(sum(amount),0) amount,COALESCE(sum(CASE WHEN due<?2 THEN amount END),0) late FROM supplier_invoice WHERE entity=?1 AND paid IS NULL AND amount<>0', c.entity, marketDay(c)) : null,
         // Goods sent back after their bill was paid: the supplier still has to credit them. A bill not paid yet is put right itself.
         money ? c.db.all(`SELECT * FROM (SELECT x.id,x.number,x.supplier,min(x.back,x.asked-x.arrived+x.back) amount FROM (SELECT p.id,p.number,p.supplier,(SELECT COALESCE(sum(amount),0) FROM supplier_invoice i WHERE i.entity=p.entity AND i.supplier=p.supplier AND i.po=p.id) asked,${worth('p.id', CAME)} arrived,${worth('p.id', WENT)} back FROM po p WHERE p.id IN (SELECT l.po FROM location n CROSS JOIN stock s ON s.entity=n.entity AND s.location=n.id AND s.bucket='supplier_return' AND s.qty>0 JOIN lot l ON l.id=s.lot WHERE n.entity=?1 AND l.ownership<>'consignment') AND NOT EXISTS(SELECT 1 FROM supplier_invoice i WHERE i.entity=p.entity AND i.supplier=p.supplier AND i.po=p.id AND i.paid IS NULL AND i.amount>0)) x) WHERE amount>0 ORDER BY number DESC LIMIT 100`, c.entity) : [],
-        money ? c.db.all(`SELECT * FROM (SELECT p.id,p.number,p.supplier,p.unbilled since,${unpaidWorth} amount FROM po p INDEXED BY po_unbilled WHERE p.entity=? AND p.unbilled IS NOT NULL) WHERE amount>0 ORDER BY since LIMIT 300`, c.entity) : [],
+        money ? c.db.all(`SELECT p.id,p.number,p.supplier,p.unbilled since,${unpaidWorth} amount,${billedSum} billed FROM po p INDEXED BY po_unbilled WHERE p.entity=? AND p.unbilled IS NOT NULL AND ${unpaidGoods} ORDER BY since LIMIT 300`, c.entity) : [],
         money ? c.db.all('SELECT id,reference,amount,day,loose note FROM bank_entry INDEXED BY bank_loose WHERE entity=? AND loose IS NOT NULL ORDER BY day DESC,id LIMIT 300', c.entity) : [],
         c.db.one(`SELECT 1 FROM po WHERE entity=? LIMIT 1 OFFSET ${n}`, c.entity)])
       return { now: c.now, today: marketDay(c), ...(next ? { more: true } : {}), bills, unpaid, claims, goods, ahead: ahead.map((a): Row => ({ ...a, reference: a.reference.split(TAIL)[0] })), orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
