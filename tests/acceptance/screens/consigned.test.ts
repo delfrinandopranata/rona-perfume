@@ -30,5 +30,10 @@ for (const [market, size] of [['ID', undefined], ['MY', small]] as const) test(`
   const [file] = await Promise.all([money.waitForEvent('download'), d.getByRole('button', { name: 'Download for the supplier (CSV)' }).click()]), text = String(readFileSync(await file.path())); assert.match(text, /"KON-1","2","0"|"KON-1",2,0|"KON-1","2",/); assert(!/or_|ho_/.test(text), text)
   // The supplier reads ringgit, not sen.
   const owed = (await view(money, 'consign.items?supplier=' + supplier.id)).amount; assert(text.includes(`"${market === 'MY' ? owed / 100 : owed}"`), text)
+  // The same on paper, before and after the money goes out.
+  await d.getByRole('link', { name: 'Print for the supplier' }).click(); const goods = money.getByRole('table', { name: 'Goods sold' }); await goods.waitFor(); await money.getByText('Not paid yet').waitFor(); assert.ok((await goods.innerText()).includes('KON-1')); await money.getByRole('table', { name: 'Your goods that are still with us' }).waitFor()
+  const said = await money.locator('main').innerText(); assert.doesNotMatch(said, /\b(cz|pt|f)\.[a-z]+/); assert.deepEqual(await sound(money, 'the settlement for the supplier'), []); await shot(money, market + '-settlement')
+  for (const l of [1, 0]) { await setLang(money, l); await money.getByRole('table').first().waitFor(); assert.deepEqual(await sound(money, 'the settlement in language ' + l), []) } await setLang(money, 2)
+  await money.emulateMedia({ media: 'print' }); await money.setViewportSize({ width: 718, height: 1047 }); assert.ok(await money.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'the paper fits A4'); assert.equal(await money.locator('main button:visible, main a:visible, nav:visible').count(), 0); await shot(money, market + '-settlement-paper')
   await w.goto(x.base + '/staff/lots/' + lot.id); await setLang(w, 2); await w.getByText('Send back by').waitFor()
 })

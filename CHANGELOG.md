@@ -4,6 +4,11 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A gathering list adds up what to take from the shelf for all trade parcels that are ready to leave a place, by product and lot, says for which buyer it is, and which addresses are about to be removed.
+- A consignment settlement prints for the supplier: units sold and brought back by product and lot, sales before tax, commission and the amount paid, and how many of their goods are still with us. What is not paid yet prints the same way.
+
 ### Fixed
 
 - A marketplace refund of an order that was called off before it was sent no longer counts as a sales return, and the order no longer stays open on the payout screen.

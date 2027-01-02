@@ -52,3 +52,14 @@ for (const m of markets) test(`R028 ${m}: a settlement shows what it pays for, a
   for (const who of ['warehouse', 'manager', 'cashier']) await refuses(read(who), 'FORBIDDEN'); await refuses(t.view(m === 'ID' ? 'MY' : 'ID', 'finance', 'consign.items', { supplier, statement: st.id }), 'STATEMENT'); assert(!JSON.stringify(paid).includes(s.id), 'no order is named')
 })
 test('the books still balance', () => t.balanced())
+
+for (const m of markets) test(`R028 ${m}: a settlement on paper for the owner of the goods, before and after it is paid`, async () => {
+  const w = t.w[m], supplier = supplierOf(m), see = (statement = '', who = 'finance') => t.view(m, who, 'consign.paper', { supplier, ...(statement ? { statement } : {}) }) as Promise<Row>
+  await pass(1); await terms(m, { commission_basis: 'share', commission_bp: 4000 }); await only(m); const lot = await arrive(m, 6), was = await see(); await t.sale(m, w.sku.P01); await t.sale(m, w.sku.P01); let x = await see()
+  assert.deepEqual([x.ref, x.day, x.sold - was.sold, was.left - x.left], [null, null, 2, 2], 'what is sold is no longer with us'); const mine = x.items.find((r: Row) => r.lot === lot); assert.deepEqual([mine.sold, mine.back], [2, 0]); assert.equal(mine.amount, mine.gross - mine.commission); assert.ok(x.supplier && x.from.name)
+  // Paid: the paper keeps what it paid for, and the next one starts empty and names the day of this one.
+  await t.dual(m, 'finance', 'controller', 'consign.settle', { supplier, day: dayIn(m, t.now), expect: x.amount })
+  const st = await t.db.one('SELECT id,amount FROM consign_statement WHERE supplier=? ORDER BY at DESC LIMIT 1', supplier), p = await see(st!.id); assert.deepEqual([p.amount, p.items, p.day], [x.amount, x.items, dayIn(m, t.now)]); assert.equal(p.ref, st!.id.slice(-8).toUpperCase())
+  x = await see(); assert.deepEqual([x.items, x.amount, x.since], [[], 0, p.day]); assert.doesNotMatch(JSON.stringify(p), /or_|ho_|unit_cost|"location"|contact/)
+  await refuses(see('', 'manager'), 'FORBIDDEN'); await refuses(t.view(m === 'ID' ? 'MY' : 'ID', 'finance', 'consign.paper', { supplier }), 'SUPPLIER'); await refuses(see('cs_none'), 'STATEMENT')
+})

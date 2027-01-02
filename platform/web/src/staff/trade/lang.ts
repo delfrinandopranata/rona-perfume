@@ -134,5 +134,18 @@ export const words: Pack = {
   'tz.back': ['Dikembalikan', 'Dipulangkan', 'Sent back'],
   'tz.left': ['Belum dikirim', 'Belum dihantar', 'Still to come'],
   'tz.gave': ['Diserahkan oleh, nama dan tanggal', 'Diserahkan oleh, nama dan tarikh', 'Handed over by, name and date'],
-  'tz.took': ['Diterima oleh, nama dan tanggal', 'Diterima oleh, nama dan tarikh', 'Received by, name and date']
+  'tz.took': ['Diterima oleh, nama dan tanggal', 'Diterima oleh, nama dan tarikh', 'Received by, name and date'],
+  'gp.title': ['Daftar ambil barang', 'Senarai ambil barang', 'Gathering list'],
+  'gp.open': ['Daftar ambil barang untuk semua paket', 'Senarai ambil barang untuk semua bungkusan', 'Gathering list for all parcels'],
+  'gp.what': ['Barang yang diambil dari rak untuk paket pembeli bisnis yang siap dikirim.', 'Barang yang diambil dari rak untuk bungkusan pembeli perniagaan yang sedia dihantar.', 'The goods to take from the shelf for trade parcels that are ready to leave.'],
+  'gp.place': ['{place}: {n} unit', '{place}: {n} unit', '{place}: {n} units'],
+  'gp.none': ['Tidak ada paket yang siap dikirim.', 'Tiada bungkusan yang sedia dihantar.', 'No parcel is ready to leave.'],
+  'gp.take': ['Ambil dari rak', 'Ambil dari rak', 'Take from the shelf'],
+  'gp.for': ['Untuk', 'Untuk', 'For'],
+  'gp.buyers': ['Paket per pembeli', 'Bungkusan setiap pembeli', 'Parcels by buyer'],
+  'gp.buyers.what': ['Alamat dihapus pada tanggal di bawah. Sesudah itu paket tidak bisa dikirim tanpa alamat baru.', 'Alamat dipadam pada tarikh di bawah. Selepas itu bungkusan tidak dapat dihantar tanpa alamat baharu.', 'Addresses are removed on the day below. After that a parcel needs a new address before it can leave.'],
+  'gp.stuck': ['{n} paket belum bisa dikirim, karena alamatnya kurang atau lotnya ditahan. Paket itu tidak ada di daftar ini.', '{n} bungkusan belum dapat dihantar, kerana alamatnya tidak lengkap atau lotnya ditahan. Bungkusan itu tiada dalam senarai ini.', '{n} parcels can’t leave yet, because an address is missing or the lot is on hold. They are not on this list.'],
+  'gp.stuck.head': ['Belum bisa', 'Belum boleh', 'Can’t leave yet'],
+  'gp.until': ['Kirim sebelum', 'Hantar sebelum', 'Send before'],
+  'gp.soon': ['Segera', 'Segera', 'Soon']
 }

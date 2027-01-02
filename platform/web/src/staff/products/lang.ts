@@ -221,5 +221,19 @@ export const words: Pack = {
   'wq.goods': ['Barang', 'Barang', 'Goods'],
   'wq.order': ['Pesanan', 'Pesanan', 'Order'],
   'wq.gave': ['Diserahkan oleh, nama dan tanggal', 'Diserahkan oleh, nama dan tarikh', 'Handed over by, name and date'],
-  'wq.took': ['Diterima oleh, nama dan tanggal', 'Diterima oleh, nama dan tarikh', 'Received by, name and date']
+  'wq.took': ['Diterima oleh, nama dan tanggal', 'Diterima oleh, nama dan tarikh', 'Received by, name and date'],
+  'cz.title': ['Pelunasan konsinyasi', 'Penyelesaian konsinan', 'Consignment settlement'],
+  'cz.open': ['Cetak untuk pemasok', 'Cetak untuk pembekal', 'Print for the supplier'],
+  'cz.back': ['Kembali ke konsinyasi', 'Kembali ke konsinan', 'Back to consignment'],
+  'cz.ref': ['Nomor {ref}, dibayar {day}', 'Nombor {ref}, dibayar {day}', 'Number {ref}, paid on {day}'],
+  'cz.next': ['Belum dibayar. Keadaan per {day}.', 'Belum dibayar. Keadaan pada {day}.', 'Not paid yet. As it stands on {day}.'],
+  'cz.since': ['Pelunasan sebelumnya', 'Penyelesaian sebelumnya', 'Settlement before this one'],
+  'cz.for': ['Untuk', 'Untuk', 'For'],
+  'cz.from': ['Dari', 'Daripada', 'From'],
+  'cz.sold': ['Barang terjual', 'Barang yang dijual', 'Goods sold'],
+  'cz.fix': ['Koreksi pelunasan {day}', 'Pelarasan penyelesaian {day}', 'Corrects the settlement of {day}'],
+  'cz.owed': ['Yang akan dibayar', 'Yang akan dibayar', 'To be paid'],
+  'cz.here': ['Barang Anda yang masih ada pada kami', 'Barang anda yang masih ada pada kami', 'Your goods that are still with us'],
+  'cz.here.what': ['Keadaan pada saat dicetak.', 'Keadaan semasa dicetak.', 'As it stands at the time of printing.'],
+  'cz.none': ['Tidak ada barang yang tersisa.', 'Tiada barang yang tinggal.', 'No goods are left.']
 }
