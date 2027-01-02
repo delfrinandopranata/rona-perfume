@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.103.0] - 2027-01-02
+
 ### Fixed
 
 - Finance is told about supplier bills that have no due date, and about goods whose bill never came: they are listed with the bills and come up on the start page a week after they arrived.
