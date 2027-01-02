@@ -35,7 +35,7 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
   const drop = new Map<string, Map<string, number>>()
   // An export without line numbers gets names that start with "row.". When the shop later sends the same order with its own numbers, the lines are matched by what they say, so the order is not booked twice.
   const filed = (line: string) => line.startsWith('row.'), used = new Set(o.lines.map(l => l.line))
-  const fresh: (ExtLine & { sku: string; fp: string })[] = []; let duplicates = 0, cancelled = 0, stale = 0; const gone = new Set<string>(), touched = new Map<string, { ro: Row; sent: boolean }>()
+  const fresh: (ExtLine & { sku: string; fp: string })[] = []; let duplicates = 0, cancelled = 0, stale = 0; const gone = new Set<string>(), touched = new Map<string, Row>()
   for (const l of o.lines) {
     const fp = JSON.stringify([conn.origin, l.item, l.variation, l.units, l.amount, o.currency]), other = seen.filter(x => filed(x.ext_line) !== filed(l.line) && !used.has(x.ext_line)), exact = seen.find(x => x.ext_line === l.line), was = exact ?? other.find(x => x.fingerprint === fp)
     if (!was && other.length) throw new Fail('LINE_SOURCE', 409, { line: l.line })
@@ -53,7 +53,7 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
         c.add("UPDATE ext_line SET state='cancelled',revision=? WHERE line=?", l.revision, was.line)
         if (left) drop.set(ro.id, (drop.get(ro.id) ?? new Map()).set(rl.id, left))
         if (rl.fulfilled) await openIssue(c, 'Cancelled after dispatch', 'extcancel:' + was.line)
-        gone.add(rl.id); touched.set(ro.id, { ro, sent: !!rl.fulfilled || !!touched.get(ro.id)?.sent })
+        gone.add(rl.id); touched.set(ro.id, ro)
         cancelled++; continue
       }
       if (was.fingerprint !== fp) throw new Fail('CONFLICT', 409, { line: l.line })
@@ -66,10 +66,11 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
     fresh.push({ ...l, sku: g.sku, fp })
   }
   // The order itself changes once, however many of its lines were cancelled together.
-  for (const { ro, sent } of touched.values()) {
+  for (const ro of touched.values()) {
     const units = drop.get(ro.id); if (units) await release(c, ro, units, 'marketplace cancel')
-    const rest = await c.db.one('SELECT sum(qty-cancelled) n FROM order_line WHERE order_id=? AND id NOT IN (SELECT value FROM json_each(?))', ro.id, JSON.stringify([...gone]))
-    bump(c, ro, !rest?.n && !sent ? { state: 'cancelled' } : {})
+    // With nothing left to send, the order is over: done when some of it was sent, cancelled when nothing was.
+    const rest = (await c.db.one('SELECT sum(CASE WHEN id IN (SELECT value FROM json_each(?2)) THEN 0 ELSE qty-cancelled-fulfilled END) waits,sum(fulfilled) sent FROM order_line WHERE order_id=?1', ro.id, JSON.stringify([...gone])))!
+    bump(c, ro, rest.waits ? {} : { state: rest.sent ? 'done' : 'cancelled' })
   }
   // The order is in now, so an earlier hold on it is over. A repeat of old lines does not answer a held cancellation.
   if (fresh.length || cancelled || duplicates) c.add("UPDATE inbox SET state='done' WHERE connection=? AND state='review' AND substr(event,1,?)=? AND (? OR event NOT LIKE '%:PARTIAL_CANCEL')", conn.id, o.ext.length + 6, `held:${o.ext}:`, fresh.length || cancelled ? 1 : 0)
