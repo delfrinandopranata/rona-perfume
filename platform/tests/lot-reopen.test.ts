@@ -1,6 +1,7 @@
 // A rejected lot was final. One press on the wrong lot, and goods that were fine could only be destroyed or sent back.
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { open, refuses } from './rig.ts'
 import type { Rig } from './rig.ts'
 import type { Row } from '../server/core.ts'
@@ -32,4 +33,13 @@ test('a lot with nothing left stays rejected', async () => {
   const id = await receive('ID', 2, 1); await reject('ID', id)
   await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: t.w.ID.store, from: 'quarantine', to: 'disposed', qty: 2, reason: 'Destroyed' }); await t.do('ID', 'warehouse', 'stock.move', { lot: id, location: t.w.ID.store, from: 'damaged', to: 'disposed', qty: 1, reason: 'Destroyed' })
   await refuses(back('ID', id), 'LOT_GONE'); assert.equal(await state(id), 'rejected'); await t.balanced()
+})
+for (const m of ['ID', 'MY'] as const) test(`${m}: a rejected lot says who rejected it, when and why, also after a hold`, async () => {
+  const w = t.w[m], name = async (who: string) => (await t.db.one('SELECT name FROM staff WHERE id=?', w.who[who].staff))!.name, see = async (id: string, who = 'warehouse') => { const x = await t.view(m, who, 'lot', { id }); return [x.state, x.held_at, x.held_name, x.held_why] }
+  const id = await receive(m); await t.do(m, 'manager', 'lot.hold', { id, reason: 'Smells different' }); t.now += 60000; await t.do(m, 'buyer', 'lot.reject', { id, reason: 'Cap leaks, ask anna@example.test' }); const at = t.now; assert.deepEqual(await see(id), ['rejected', at, await name('buyer'), 'Cap leaks, ask [email]'])
+  // A lot that turned out never to have come ends as rejected too.
+  const gone = await receive(m, 2); t.now += 60000; await t.dual(m, 'warehouse', 'manager', 'lot.miscount', { id: gone, location: w.store, from: 'quarantine', qty: 1, reason: 'One box' }); assert.deepEqual((await see(gone)).slice(0, 2), ['quarantine', null]); await t.dual(m, 'warehouse', 'manager', 'lot.miscount', { id: gone, location: w.store, from: 'quarantine', qty: 1, reason: 'Empty box' }); assert.deepEqual(await see(gone), ['rejected', t.now, await name('warehouse'), 'Empty box'])
+  // The same facts come from the audit trail for lots that were rejected before they were kept.
+  const was = [await see(id), await see(gone)], sql = readFileSync('platform/migrations/0109_lot_rejected.sql', 'utf8'); await t.db.q("UPDATE lot SET held_at=1,held_by=NULL,held_why='An older hold' WHERE id IN (?,?)", id, gone).run(); await t.db.q(sql.slice(sql.indexOf('UPDATE lot')).trim().replace(/;$/, '')).run(); assert.deepEqual([await see(id), await see(gone)], was)
+  await back(m, id); assert.deepEqual(await see(id), ['held', t.now, await name('safety'), 'It was the lot beside it'])
 })
