@@ -214,7 +214,7 @@ define({
       post(c, await c.day(o.location), await nextRef(c, 'release:' + t.id), 'Payment taken off an order', [['deposits', t.amount], ['unallocated', -t.amount]])
     }
   },
-  'tender.dismiss': { roles: ['finance'], wide: true, input: { id, reason: s() }, async run(c, i) { const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note='unverified'", i.id, c.entity); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note='unverified')", t.id); c.add('DELETE FROM tender WHERE id=?', t.id) } },
+  'tender.dismiss': { roles: ['finance'], wide: true, input: { id, reason: s() }, async run(c, i) { const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note='unverified'", i.id, c.entity); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note='unverified')", t.id); await unblock(c, t.order_id, t.id); c.object = t.id; c.add('DELETE FROM tender WHERE id=?', t.id) } },
   // Money that arrived late, twice or without an order goes back where it came from.
   'tender.return': {
     roles: ['finance'], wide: true, dual: () => ['finance', 'owner'], input: { id, reference: s(80, 4), reason: s() },
