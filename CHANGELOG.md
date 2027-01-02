@@ -6,6 +6,7 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
+- A lot that was rejected by mistake can be put on hold again by product safety. It sells only after a normal release.
 - A closed purchase order can be opened again when the goods come after all, so the delivery and the bill stay on it.
 
 ## [0.95.0] - 2027-01-02

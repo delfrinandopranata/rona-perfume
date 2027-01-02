@@ -599,6 +599,15 @@ define({
   },
   'lot.hold': { roles: ['safety', 'warehouse', 'manager'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(l.state === 'released' || l.state === 'quarantine', 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); if (l.state === 'released') stopLot(c, l.id, i.reason); else c.add(`UPDATE lot SET ${HELD} WHERE id=?`, ...stopped(c, i.reason), l.id) } },
   'lot.reject': { roles: ['safety', 'buyer'], input: { id, reason: s() }, async run(c, i) { const l = await lotOf(c, i.id); need(['quarantine', 'held'].includes(l.state), 'LOT_STATE'); c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev); c.add("UPDATE lot SET state='rejected',rev=rev+1 WHERE id=?", l.id) } },
+  // The wrong lot was rejected. It goes on hold, so nothing sells before the release with all its checks.
+  'lot.reopen': {
+    roles: ['safety'], input: { id, reason: s() },
+    async run(c, i) {
+      const l = await lotOf(c, i.id), left = "EXISTS(SELECT 1 FROM stock WHERE entity=? AND lot=? AND qty>0 AND bucket IN ('quarantine','damaged','exception'))"; need(l.state === 'rejected', 'LOT_STATE'); need((await c.db.one(`SELECT ${left} ok`, c.entity, l.id))!.ok, 'LOT_GONE')
+      c.guard('LOT_STATE', 'EXISTS(SELECT 1 FROM lot WHERE id=? AND rev=?)', l.id, l.rev).guard('LOT_GONE', left, c.entity, l.id); c.revision = l.rev + 1
+      c.add(`UPDATE lot SET ${HELD} WHERE id=?`, ...stopped(c, i.reason), l.id)
+    }
+  },
   'stock.move': {
     roles: ['warehouse', 'manager'], place: i => i.location, input: { lot: id, location: id, from: oneOf('available', 'quarantine', 'damaged', 'exception', 'recall'), to: oneOf('available', 'quarantine', 'damaged', 'disposed', 'supplier_return'), qty: int(1), reason: s() },
     // Recalled units leave only with a second signature from safety, and never back towards the shelf. Missing units that turn up, and units set aside that turn out fine, go on sale again once a second person has seen them.
