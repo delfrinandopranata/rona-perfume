@@ -200,6 +200,7 @@ export const refusals: Pack = Object.fromEntries(Object.entries({
   PART_HELD: ['Salah satu isi set ini belum dilepas. Lepas lot itu dulu.', 'Salah satu isi set ini belum dilepaskan. Lepaskan lot itu dahulu.', 'Something in this set is not released. Release that lot first.'],
   PART_EXPIRY: ['Set tidak bisa bertahan lebih lama dari isinya.', 'Set tidak boleh tahan lebih lama daripada isinya.', 'A set cannot last longer than what is in it.'],
   SAMPLE_GONE: ['Sampel ini tidak bisa dibatalkan lagi. Hanya orang yang mencatatnya bisa, pada hari yang sama.', 'Sampel ini tidak boleh dibatalkan lagi. Hanya orang yang merekodnya boleh, pada hari yang sama.', 'This sample can no longer be undone. Only the person who recorded it can, on the same day.'],
+  LOT_GONE: ['Tidak ada unit yang tersisa dari lot ini.', 'Tiada unit yang tinggal daripada lot ini.', 'There are no units left of this lot.'],
   LOT_HELD: ['Lot ini ditahan. Pisahkan dan hubungi bagian keamanan produk.', 'Lot ini ditahan. Asingkan dan hubungi bahagian keselamatan produk.', 'This lot is on hold. Set it aside and tell product safety.'],
   PICK_CHANGED: ['Daftar ambil berubah. Muat ulang.', 'Senarai ambil berubah. Muat semula.', 'The pick list changed. Reload.'],
   PICKUP_CODE: ['Kode ambil salah.', 'Kod ambilan salah.', 'Wrong pickup code.'], 

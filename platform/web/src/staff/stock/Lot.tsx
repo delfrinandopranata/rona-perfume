@@ -44,6 +44,7 @@ export default function Lot({ params }: { params: Params }) {
 function Decision({ x, file, reads, base, done }: { x: Row; file: string; reads: boolean; base: string; done: () => void }) {
   const me = useMe(), wait = ['quarantine', 'held'].includes(x.state)
   const stop = <>{wait && <Act op="lot.reject" label={t('lot.reject')} look="plain" shapes={why} fixed={{ id: x.id }} warn={t('lot.reject.what')} done={done} />}{['quarantine', 'released'].includes(x.state) && <Act op="lot.hold" label={t('lot.hold')} look="plain" shapes={why} fixed={{ id: x.id }} warn={t('lot.hold.what')} done={done} />}</>
+  if (x.state === 'rejected') return me.can.includes('lot.reopen') && (x.stock as Row[]).some(s => ['quarantine', 'damaged', 'exception'].includes(s.bucket)) ? <Row2><Act op="lot.reopen" label={t('lot.reopen')} look="plain" shapes={why} fixed={{ id: x.id }} about={t('lot.reopen.what')} done={done} /></Row2> : null
   if (!wait) return ['lot.hold', 'lot.reject'].some(op => me.can.includes(op)) && x.state === 'released' ? <Row2>{stop}</Row2> : null
   return reads ? <Filed x={x} file={file} base={base} done={done} stop={stop} /> : <><Notice tone="warn">{t('lot.waiting', { file: t('kind.' + file) })}</Notice><Row2><Release x={x} file={file} done={done} />{stop}</Row2></>
 }
