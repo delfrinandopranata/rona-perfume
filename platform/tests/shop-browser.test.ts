@@ -78,7 +78,8 @@ test('R014 a returning visitor sees the shop\'s own message when the host refuse
   const { ctx, page } = await visit(390), s = say(2); await page.goto(`${x.base}/id/en/scent/pagi`); await ready(page); await until(page, '!!navigator.serviceWorker.controller')
   try {
     for (const status of [429, 503]) { x.refuse.status = status; await page.goto(`${x.base}/id/en/collection`); await page.getByRole('button', { name: s('retry') }).first().waitFor(); assert.equal(await page.getByText('Error 1027').count(), 0); await sound(page, `id-en-refused-${status}@390`) }
-    x.refuse.status = 0; await page.getByRole('button', { name: s('retry') }).first().click(); await page.locator('[data-scent]').first().waitFor()
+    const asked: string[] = []; page.on('request', q => asked.push('> ' + new URL(q.url()).pathname)); page.on('response', r => asked.push(`${r.status()} ${new URL(r.url()).pathname}`)); page.on('requestfailed', q => asked.push('x ' + new URL(q.url()).pathname))
+    x.refuse.status = 0; await page.getByRole('button', { name: s('retry') }).first().click(); await page.locator('[data-scent]').first().waitFor().catch(async e => { throw new Error(`${e.message}\nasked: ${asked.join(', ')}\npage: ${(await page.locator('main').innerText()).slice(0, 400)}`) })
     assert.equal((await page.goto(`${x.base}/id/en/scent/none`))!.status(), 404, 'a missing page keeps its own answer'); await page.getByText(s('missing_t')).first().waitFor()
   } finally { x.refuse.status = 0; await ctx.close() }
 })
@@ -485,7 +486,7 @@ test('book, find and cancel a store visit in each language', { skip }, async () 
   }
 })
 for (const [m, code, l, width] of [['ID', 'id/id', 0, 390], ['MY', 'my/ms', 1, 390], ['ID', 'id/en', 2, 1440]] as const) test(`nothing makes a buyer stop, guess or scroll back: ${code} at ${width}`, { skip }, async () => {
-  const { ctx, page, wrong } = await visit(width, 844), s = say(l), go = (p: string) => page.goto(`${x.base}/${code}/${p}`).then(() => ready(page)), at = (k: string) => `${code}-${k}@${width}`, button = (name: string) => page.getByRole('button', { name, exact: true }), y = () => page.evaluate<number>('Math.round(scrollY)'), rests = async (to: number) => { let n = -1; for (let i = 0; i < 40 && Math.abs(n - to) > 2; i++) { await page.waitForTimeout(100); n = await y() } assert(Math.abs(n - to) <= 2, `at ${n}, was at ${to}`) }
+  const { ctx, page, wrong } = await visit(width, 844), s = say(l), go = (p: string) => page.goto(`${x.base}/${code}/${p}`).then(() => ready(page)), at = (k: string) => `${code}-${k}@${width}`, button = (name: string) => page.getByRole('button', { name, exact: true }), y = () => page.evaluate<number>('Math.round(scrollY)'), rests = async (to: number) => { let n = -1; for (let i = 0; i < 40 && Math.abs(n - to) > 2; i++) { await page.waitForTimeout(100); n = await y() } assert(Math.abs(n - to) <= 2, `at ${n}, was at ${to}, ${await page.evaluate('`page ${document.documentElement.scrollHeight} high, kept ${history.state?.y}, ${document.visibilityState}`')}`) }
   // Back returns to the same place, also when the page has to load again from the start.
   await go('collection'); await page.evaluate('scrollTo(0, 700)'); await page.waitForTimeout(300); const was = await y(); assert(was > 300); const tile = page.locator('article[data-scent] a').nth(2); await tile.evaluate(e => (e as any).click()); await page.waitForURL('**/scent/**'); assert.equal(await y(), 0); await page.goBack(); await page.waitForURL('**/collection'); await rests(was)
   await page.reload(); await rests(was)

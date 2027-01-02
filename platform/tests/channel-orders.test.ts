@@ -119,6 +119,8 @@ test('R084 the payout screen leaves out what trade customers owe, and a reviewed
   // The marketplace corrects its paper. The earlier answer no longer counts.
   t.now += 1000; await imp(-900); assert.equal(await fees(), -14000); await explain(); assert.equal(await fees(), -14000, 'explained, but not as a fee')
   t.now += 1000; await imp(-950); await explain('fees:service'); assert.equal(await fees(), -14950); assert.equal(await t.account('ID', 'fees:service') + await t.account('ID', 'fees:commission'), 14950)
+  // Opened again it counts no more, also once somebody says that it stays where it is.
+  const v = (await t.db.one("SELECT id FROM variance WHERE kind='statement_line' AND state='explained' AND amount=-950"))!.id; t.now += 1000; await t.do('ID', 'finance', 'variance.reopen', { id: v, reason: 'Not a fee' }); assert.equal(await fees(), -14000); await explain(); assert.equal(await fees(), -14000)
 })
 test('R065 a shop paused while it answers takes in no order, and the same order comes in once it runs again', async () => {
   await fresh(); const v = vendor('shopee', 'alpha', 'ID'), id = await live('ID', 'shopee-id'), f = transports.shopee!, page = f.page, get = f.getOrder; v.orders = [{ ext: 'PAUSE-1', origin: 'shopee', currency: 'IDR', lines: [line('1')] }]

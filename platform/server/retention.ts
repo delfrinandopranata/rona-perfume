@@ -27,19 +27,21 @@ export async function forgetOld(db: Db, now: number) {
     const visits = await db.all(`SELECT b.id FROM booking b INDEXED BY booking_named WHERE b.entity=? AND b.name<>'' AND b.at<? AND (SELECT starts FROM slot WHERE id=b.slot)<? ORDER BY b.at LIMIT ${STEP}`, x.entity, cut, cut)
     const asks = await db.all(`SELECT id FROM doc INDEXED BY doc_care_words WHERE entity=? AND ${worded} ORDER BY updated LIMIT ${STEP}`, x.entity, cut)
     const labels = await db.all(`SELECT id FROM doc INDEXED BY doc_label_words WHERE entity=? AND ${labelled} ORDER BY updated LIMIT ${STEP}`, x.entity, cut)
+    const notes = await db.all(`SELECT n.id FROM order_note n INDEXED BY order_note_old JOIN orders o ON o.id=n.order_id WHERE n.entity=? AND n.at<? AND NOT ${busy('o')} ORDER BY n.at LIMIT ${STEP}`, x.entity, cut)
     // Profiles that have to stay would block the way, so each step goes on behind the one before and starts again at the end.
     const people = await db.all(`SELECT id,at,state FROM customer INDEXED BY customer_recent WHERE entity=? AND at<? AND at>=? AND (at>? OR id>?) ORDER BY at,id LIMIT ${STEP}`, x.entity, cut, at, at, last)
     const roots = people.filter(p => p.state === 'active').map(p => p.id as string), old = roots.length ? await unused(db, x.entity, roots, cut, now) : []
     const ids = (rows: Row[]) => JSON.stringify(rows.map(r => r.id)), these = '(SELECT value FROM json_each(?))', next = people.length === STEP ? JSON.stringify([people.at(-1)!.at, people.at(-1)!.id]) : JSON.stringify([0, ''])
     const todo = [
       ...(orders.length ? [db.q(`UPDATE orders SET gift=json_remove(gift,'$.name','$.to','$.recipient','$.message','$.address') WHERE id IN ${these} AND state NOT IN ('open','held')`, ids(orders))] : []),
+      ...(notes.length ? [db.q(`DELETE FROM order_note WHERE id IN ${these}`, ids(notes))] : []),
       ...(visits.length ? [db.q(`UPDATE booking SET name='' WHERE id IN ${these}`, ids(visits))] : []),
       // Its history holds the same words. The request comes last, because it says which ones are still to do.
       ...(asks.length ? takeWords(db, ids(asks), now, cut) : []),
       ...(labels.length ? takeWords(db, ids(labels), now, cut, labelled) : []),
       // The person may have come back a moment ago, so whether the profile is unused is judged again in the same step.
       ...(old.length ? [db.q(`UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE entity=?1 AND id IN (${idle})`, x.entity, JSON.stringify(roots), cut, now)] : [])]
-    if (todo.length) todo.push(db.q("INSERT INTO audit(id,at,entity,person,op,object,detail) VALUES(?,?,?,'system','customer.forget','privacy_days',?)", newId('a'), now, x.entity, JSON.stringify({ orders: orders.length, visits: visits.length, profiles: old.length, requests: asks.length, labels: labels.length, days: x.days })))
+    if (todo.length) todo.push(db.q("INSERT INTO audit(id,at,entity,person,op,object,detail) VALUES(?,?,?,'system','customer.forget','privacy_days',?)", newId('a'), now, x.entity, JSON.stringify({ orders: orders.length, visits: visits.length, notes: notes.length, profiles: old.length, requests: asks.length, labels: labels.length, days: x.days })))
     if (next !== (x.seen ?? '[0,""]')) todo.push(db.q("INSERT INTO setting(entity,key,value) VALUES(?,'privacy_seen',?) ON CONFLICT(entity,key) DO UPDATE SET value=excluded.value", x.entity, next))
     if (todo.length) await db.batch(todo)
   }

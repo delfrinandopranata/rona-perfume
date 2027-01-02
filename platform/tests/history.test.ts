@@ -15,6 +15,7 @@ test('R014 no everyday read or command costs more after five times the history',
     // These cover a chosen period or the newest rows up to a stated limit, so they grow with trade, not with age. The figures above the lots count what the stores hold.
     const period = /^(report|trend|reorder|books|ledger|orders|customers|audit|trace|payoutorders, open|lot |lotsums|shop list, new|console|membership)/, worse = old.filter(x => { const y = young.find(z => z.name === x.name)!; return x.read > (period.test(x.name) ? 60000 : y.read + 200) })
     assert.deepEqual(worse, []); assert(old.every(x => Number.isFinite(x.read)), 'a read did not come back')
+    // The work list reads the units in quarantine to tell those that nobody decides on from those with a job already: two rows for each, as long as they stand there.
     for (const [name, most] of Object.entries({ 'work (manager)': 70, 'pos.sale': 250, 'shop quote': 100, 'shop order': 150, 'shop list': 10, 'orders, part of a number (manager)': 2100 })) { const { read } = old.find(x => x.name === name)!; assert(read <= most, `${name} ${read}`) }
     // The running totals say what the records say.
     const said = await t.db.all('SELECT entity,kind,key,period,n,amount FROM running WHERE n>0 ORDER BY 1,2,3,4')

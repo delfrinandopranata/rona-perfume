@@ -1,4 +1,5 @@
 // Staff reads for marketplaces: the control centre, vendor payout previews and realised margin.
+import { canGrow } from './shares.ts'
 import { routes, transport, transports } from './adapters.ts'
 import { shipment } from './commands/actions.ts'
 import { Fail, day, need } from './core.ts'
@@ -6,6 +7,7 @@ import type { Market, Row } from './core.ts'
 import type { Ctx } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
 import type { View } from './views.ts'
+import { answers } from './commands/shared.ts'
 
 /** Messages to a shop that somebody has to look at. The words match the index outbox_look. */
 const stuck = "state IN ('unknown','blocked','dead','manual')"
@@ -24,7 +26,7 @@ export const sold = `SELECT l.id,l.order_id,o.origin||' / '||w.name store,h.name
 export const feesOf = async (c: Ctx, ids: string) => new Map((await c.db.all(`WITH x AS MATERIALIZED (SELECT x.*,s.connection||':'||s.ext||':'||x.n ref,s.id paper FROM statement_line x JOIN statement s ON s.id=x.statement WHERE s.entity=?1 AND s.state='current' AND x.order_id IN (SELECT value FROM json_each(?2)))
   SELECT order_id,sum(n) n FROM (SELECT order_id,amount n FROM x WHERE state='matched' AND kind IN ('seller_discount','carrier_fee','commission','service_fee','affiliate_fee')
     UNION ALL SELECT x.order_id,x.amount FROM x CROSS JOIN variance v ON v.entity=?1 AND v.kind='statement_line' AND v.ref=x.ref AND v.state='explained' AND v.amount=x.amount WHERE x.state='open'
-      AND EXISTS(SELECT 1 FROM journal e JOIN journal_line l ON l.journal=e.id WHERE e.entity=?1 AND e.ref>='explain:'||v.id AND e.ref<'explain:'||v.id||';' AND e.at>=COALESCE((SELECT p.at FROM journal p WHERE p.entity=?1 AND p.ref='statement:'||x.paper),0) AND l.account LIKE 'fees:%' AND l.amount=-x.amount)) GROUP BY order_id`, c.entity, ids)).map(x => [x.order_id as string, x.n as number]))
+      AND EXISTS(SELECT 1 FROM journal e JOIN journal_line l ON l.journal=e.id WHERE e.entity=?1 AND e.ref>='explain:'||v.id AND e.ref<'explain:'||v.id||';' AND e.at>=COALESCE((SELECT p.at FROM journal p WHERE p.entity=?1 AND p.ref='statement:'||x.paper),0) AND NOT EXISTS(SELECT 1 FROM journal r WHERE r.entity=?1 AND r.ref>='explain:'||v.id AND r.ref<'explain:'||v.id||';' AND r.reverses=e.id) AND l.account LIKE 'fees:%' AND l.amount=-x.amount)) GROUP BY order_id`, c.entity, ids)).map(x => [x.order_id as string, x.n as number]))
 /** Sales without tax after returns, and the cost of the goods the customer kept. */
 export const earned = (r: Row) => ({ sales: Math.floor(r.net * r.fulfilled / r.qty) - r.back - Math.floor(r.tax * r.fulfilled / r.qty) + Math.floor(r.tax * r.returned / r.qty), cost: r.cost - r.back_cost })
 /** The person's stores as one SQL parameter. Null means every store. */
@@ -38,7 +40,7 @@ export const channelViews: Record<string, View> = {
         c.db.all('SELECT namespace,shop,access_until,refresh_until FROM channel_grant WHERE entity=?', c.entity),
         c.db.all("SELECT id,subject FROM doc WHERE entity=? AND kind='issue' AND state<>'closed' AND subject LIKE 'poolstop:%'", c.entity),
         c.db.all("SELECT json_extract(data,'$.provider') provider,expires FROM doc WHERE entity=? AND kind='contract' AND state='approved' AND expires>? AND json_extract(data,'$.market')=?", c.entity, c.now, c.actor.market),
-        c.db.all('SELECT a.*,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 5000', c.entity),
+        c.db.all(`SELECT a.*,COALESCE(${canGrow},0) back,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 5000`, c.entity),
         c.db.all('SELECT g.*,k.code,k.volume_ul own_ul,s.name own FROM listing g LEFT JOIN sku k ON k.id=g.sku LEFT JOIN scent s ON s.id=k.scent WHERE g.entity=? ORDER BY g.state DESC LIMIT 2000', c.entity),
         c.db.all(`SELECT * FROM outbox WHERE (id IN (SELECT id FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND ${stuck} AND receipt<>'superseded' ORDER BY at LIMIT 500) OR id IN (SELECT id FROM outbox INDEXED BY outbox_due WHERE entity=?1 AND state IN ('queued','leased') ORDER BY at DESC LIMIT 60)) AND receipt<>'superseded' ORDER BY ${stuck} DESC,at DESC`, c.entity),
         c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity),
@@ -58,7 +60,7 @@ export const channelViews: Record<string, View> = {
   shares: {
     roles: ['channels', 'manager'], async run(c, p) {
       need(c.near(p.at ?? '', 'channels', 'manager'), 'LOCATION', 403)
-      const items = await c.db.all(`SELECT k.id sku,k.code,k.volume_ul,s.name,g.item,g.variation,COALESCE(a.target,0) target,COALESCE(a.confirmed,0) confirmed,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=?1 AND f.sku=k.id AND f.location=?3),0) free,COALESCE((SELECT sum(exposure) FROM allocation x WHERE x.entity=?1 AND x.sku=k.id AND x.location=?3 AND x.slice<>?2),0) others
+      const items = await c.db.all(`SELECT k.id sku,k.code,k.volume_ul,s.name,g.item,g.variation,COALESCE(a.target,0) target,COALESCE(a.confirmed,0) confirmed,a.was,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=?1 AND f.sku=k.id AND f.location=?3),0) free,COALESCE((SELECT sum(exposure) FROM allocation x WHERE x.entity=?1 AND x.sku=k.id AND x.location=?3 AND x.slice<>?2),0) others
         FROM (SELECT g.sku,min(g.item) item,g.variation FROM listing g JOIN connection n ON n.id=g.connection WHERE n.entity=?1 AND n.pool=?2 AND n.location=?3 AND g.state='mapped' AND g.sku IS NOT NULL GROUP BY g.sku) g JOIN sku k ON k.id=g.sku AND k.entity=?1 JOIN scent s ON s.id=k.scent LEFT JOIN allocation a ON a.entity=?1 AND a.sku=k.id AND a.location=?3 AND a.slice=?2 ORDER BY s.name,k.volume_ul LIMIT 2000`, c.entity, p.slice ?? '', p.at ?? '')
       const safety = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='safety_units'", c.entity))?.value ?? 0)
       return { safety, items: items.map(({ others, ...r }): Row => ({ ...r, most: Math.max(0, r.free - safety - others) })) }
@@ -83,7 +85,7 @@ export const channelViews: Record<string, View> = {
     const past = await withPast(c, 'audit', id, await c.db.all(`${cols} audit a WHERE a.entity=? AND a.object=? AND ${ours} ORDER BY a.seq DESC LIMIT 40`, c.entity, id), 40, r => r.object === id, json => c.db.all(`${cols} ${asTable('audit')} a WHERE ${ours}`, json))
     return { items: past.rows.map(({ seq, ...r }) => r), ...(past.away ? { away: true } : {}) }
   } },
-  statement: { wide: true, roles: ['finance', 'owner', 'channels'], async run(c, p) { const x = await c.db.must('STATEMENT', 'SELECT s.*,n.route,n.shop FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id=? AND s.entity=?', p.id ?? '', c.entity); return { ...x, lines: await c.db.all('SELECT l.*,o.number FROM statement_line l LEFT JOIN orders o ON o.id=l.order_id WHERE l.statement=? ORDER BY l.n', x.id), revisions: await c.db.all('SELECT id,rev,net,declared,day,state FROM statement WHERE entity=? AND connection=? AND ext=? ORDER BY rev DESC', c.entity, x.connection, x.ext), bank: await c.db.all("SELECT b.reference,b.day,m.amount FROM (SELECT bank,amount FROM bank_match WHERE kind='statement' AND target=?1 UNION ALL SELECT bank,-amount FROM bank_offset WHERE target=?1) m JOIN bank_entry b ON b.id=m.bank ORDER BY b.day,b.id", x.id) } } },
+  statement: { wide: true, roles: ['finance', 'owner', 'channels'], async run(c, p) { const x = await c.db.must('STATEMENT', 'SELECT s.*,n.route,n.shop FROM statement s JOIN connection n ON n.id=s.connection WHERE s.id=? AND s.entity=?', p.id ?? '', c.entity); return { ...x, answers: (await c.db.all(answers, c.entity, x.id, null)).map(({ id, n, amount, note, who, account }) => ({ id, n, amount, note, who, account })), lines: await c.db.all('SELECT l.*,o.number FROM statement_line l LEFT JOIN orders o ON o.id=l.order_id WHERE l.statement=? ORDER BY l.n', x.id), revisions: await c.db.all('SELECT id,rev,net,declared,day,state FROM statement WHERE entity=? AND connection=? AND ext=? ORDER BY rev DESC', c.entity, x.connection, x.ext), bank: await c.db.all("SELECT b.reference,b.day,m.amount FROM (SELECT bank,amount FROM bank_match WHERE kind='statement' AND target=?1 UNION ALL SELECT bank,-amount FROM bank_offset WHERE target=?1) m JOIN bank_entry b ON b.id=m.bank ORDER BY b.day,b.id", x.id) } } },
   /** Reads the vendor's own statements and books nothing. A person imports each one after looking at it. */
   payouts: {
     wide: true, roles: ['finance', 'channels', 'owner'], async run(c, p) {

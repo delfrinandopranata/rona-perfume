@@ -10,7 +10,7 @@ import { Tab, Tabs } from '../../ui/tabs.tsx'
 import { MoneyInput } from '../../ui/form.tsx'
 import { MonthStep } from '../finance/Path.tsx'
 import { useMe } from '../me.ts'
-import { Past } from '../parts/index.tsx'
+import { Act, Past, text } from '../parts/index.tsx'
 import { PayColumns, ReportFile } from '../parts/Report.tsx'
 import type { Loaded, PayRows } from '../parts/Report.tsx'
 import { remember } from '../parts/report.ts'
@@ -32,7 +32,7 @@ export default function Settlement() {
         <Tab value="bank"><div className="grid gap-4">{may('bank.import') && <Button className="justify-self-start" onClick={() => setAdd('bank')}>{t('st.bank.add')}</Button>}{x.bank.length ? <Past kind="bank" more={x.past.bank} at={d.at} rows={x.bank as Row[]}>{(rows, whole) => <Table whole={whole} caption={t('st.tab.bank')} rows={rows} id={b => b.id} cols={[{ at: 'lead', head: t('f.ref'), cell: b => b.reference }, { at: 'note', head: t('st.day'), cell: b => date(b.day) }, { at: 'side', head: t('f.amount'), num: true, cell: b => cash(b.amount) }, { at: 'note', head: 'Status', cell: b => <State of={b.state === 'open' ? 'waiting' : b.state} /> }, { at: 'end', head: '', cell: b => b.state === 'open' && (b.amount > 0 || now.some(s => s.net < s.banked)) && may('bank.match') ? <Button size="sm" look="plain" aria-label={t('st.match') + ' ' + b.reference} onClick={() => setMatch(b)}>{t('st.match')}</Button> : null }]} />}</Past> : <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{t('st.bank.none')}</p>}</div></Tab>
         <Tab value="gaps">{x.variances.length ? <Table caption={t('st.gaps')} rows={x.variances as Row[]} id={v => v.id} onOpen={may('variance.explain') ? setGap : undefined} cols={[{ at: 'lead', head: t('ch.problem'), cell: v => has('st.note.' + v.note) ? t('st.note.' + v.note) : v.note || v.kind }, { at: 'note', head: t('f.ref'), cell: v => v.ref.split(':').slice(1).join(' / ') || v.ref }, { at: 'side', head: t('f.amount'), num: true, cell: v => cash(v.amount) }, { head: t('f.due'), cell: v => date(v.due) }]} /> : <p className="rounded-md border border-dashed border-edge p-6 text-center text-soft">{t('st.gaps.none')}</p>}</Tab>
       </Tabs>
-      <Dialog side open={!!open} onClose={() => setOpen(null)} title={t('st.one')}>{open && <Statement id={open} />}</Dialog><Read open={add === 'api'} shops={ready} onClose={() => setAdd('')} onDone={d.reload} /><File open={add === 'file'} shops={conns} onClose={() => setAdd('')} onDone={d.reload} /><Bank open={add === 'bank'} onClose={() => setAdd('')} onDone={d.reload} />
+      <Dialog side open={!!open} onClose={() => setOpen(null)} title={t('st.one')}>{open && <Statement id={open} done={d.reload} />}</Dialog><Read open={add === 'api'} shops={ready} onClose={() => setAdd('')} onDone={d.reload} /><File open={add === 'file'} shops={conns} onClose={() => setAdd('')} onDone={d.reload} /><Bank open={add === 'bank'} onClose={() => setAdd('')} onDone={d.reload} />
       <Match key={match?.id} bank={match} statements={now.filter(s => s.net !== s.banked)} onClose={() => setMatch(null)} onDone={d.reload} /><Explain key={gap?.id ?? 'none'} gap={gap} onClose={() => setGap(null)} onDone={d.reload} /></>
   }}</Ready></MonthStep></Page>
 }
@@ -43,9 +43,11 @@ function Orders() {
 }
 /** The way from what buyers paid to what arrives, one kind per line. */
 const Bridge = ({ lines, currency }: { lines: Row[]; currency: string }) => { const sum = new Map<string, number>(); for (const l of lines) sum.set(l.kind, (sum.get(l.kind) ?? 0) + l.amount); return <Facts items={[...sum].map(([k, n]) => [kindName(k), <span className="tabular-nums">{money(n, currency)}</span>])} /> }
-function Statement({ id }: { id: string }) {
+function Statement({ id, done }: { id: string; done: () => void }) {
   const me = useMe(), d = useView('statement', { id }), cash = (n: number) => money(n, me.currency)
   return <Ready of={d}>{s => <><Facts items={[[t('st.number'), s.ext], [t('st.day'), date(s.day)], [t('st.net'), cash(s.net)], [t('st.declared'), cash(s.declared)], ...(s.net !== s.declared ? [[t('st.difference'), <Badge tone="bad">{cash(s.declared - s.net)}</Badge>] as [string, any]] : [])]} />
+    {s.answers.length > 0 && <Section title={t('st.answers')}><ul className="grid gap-4">{(s.answers as Row[]).map(a => { const line = (s.lines as Row[]).find(l => l.n === a.n), name = line ? `${line.number ?? line.ext_order} · ${kindName(line.kind)}` : t('st.difference'); return <li key={a.id} className="grid gap-1 border-t border-line pt-3"><p className="flex flex-wrap items-baseline justify-between gap-x-4 font-bold"><span className="min-w-0 break-words">{name}</span><span className="tabular-nums">{cash(a.amount)}</span></p><p className="break-words">{a.note}</p><p className="text-sm text-soft">{[a.who, a.account ? t('st.movedto', { account: t('st.acct.' + a.account) }) : t('st.stayed')].filter(Boolean).join(' · ')}</p>
+      <div><Act op="variance.reopen" size="sm" look="quiet" label={<>{t('st.reopen')}<span className="sr-only">: {name}</span></>} title={t('st.reopen')} submit={t('st.reopen')} about={<><p>{t('st.reopen.what')}</p><p className="mt-2 font-bold break-words">{name} · {cash(a.amount)}</p></>} shapes={{ reason: text() }} fixed={{ id: a.id }} done={() => { d.reload(); done() }} /></div></li> })}</ul></Section>}
     <Section title={t('st.bridge')}><Bridge lines={s.lines} currency={me.currency} /></Section>
     <Section title={t('st.lines')}><Table caption={t('st.lines')} rows={s.lines as Row[]} id={l => String(l.n)} cols={[{ head: t('ch.order'), cell: l => l.number ?? l.ext_order }, { head: t('f.kind'), cell: l => <>{kindName(l.kind)}{l.note && <span className="block text-xs text-soft">{has('st.note.' + l.note) ? t('st.note.' + l.note) : l.note}</span>}</> }, { head: t('f.amount'), num: true, cell: l => cash(l.amount) }]} /></Section>
     {s.bank.length > 0 && <Section title={t('st.tab.bank')}><Facts items={(s.bank as Row[]).map(b => [`${b.reference} · ${date(b.day)}`, cash(b.amount)])} /></Section>}

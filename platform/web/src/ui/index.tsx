@@ -57,7 +57,7 @@ export function Notice({ tone = 'plain', title, children, action }: { tone?: 'pl
 }
 /** Plain words for a refusal. A pack names one with `err.<CODE>`. */
 /** What went wrong, in words. A page that could not be read has lost nothing, so it never speaks of saving. */
-export function problem(e: ApiError) { const d = e.detail, k = 'err.' + (e.code === 'OFFLINE' && d.read ? 'LOST' : e.code); return has(k) ? t(k, d) : e.code === 'INPUT' ? t('err.field', { field: fieldName(String(d.field ?? '').split('.').filter(x => !/^\d+$/.test(x)).at(-1) ?? '') }) : e.status === 404 ? t('err.gone') : e.status >= 500 ? t('err.server', { ref: d.ref ?? '–' }) : t('err.other', { code: e.code }) }
+export function problem(e: ApiError) { const d = e.detail, k = 'err.' + (e.code === 'OFFLINE' && d.read ? 'LOST' : e.code); return has(k) ? t(k, d) : e.code === 'INPUT' ? t(d.least ? 'err.short' : d.signs ? 'err.signs' : 'err.field', { least: d.least, field: fieldName(String(d.field ?? '').split('.').filter(x => !/^\d+$/.test(x)).at(-1) ?? '') }) : e.status === 404 ? t('err.gone') : e.status >= 500 ? t('err.server', { ref: d.ref ?? '–' }) : t('err.other', { code: e.code }) }
 export const fieldName = (k: string) => has('f.' + k) ? t('f.' + k) : k.replaceAll('_', ' ').replace(/^./, c => c.toUpperCase())
 /** Lasting outcome of a useDo() action: refused, waiting for a second person, or saved. */
 export function Outcome({ of, done }: { of: { error: ApiError | null; result: Row | null }; done?: ReactNode }) {
@@ -95,7 +95,7 @@ export function Dialog({ open, onClose, title, side, keeps, children }: { keeps?
     if (!open && d.open) d.close() }, [open])
   // The browser reports a close a moment later. A dialog opened again in that moment must stay open.
   return <dialog ref={ref} aria-labelledby={id} onClose={() => { if (!ref.current?.open) { onClose(); setTimeout(goBack) } }} onInput={e => { touched.current.add(e.target as Element); ask(false) }} onCancel={e => { if (e.target === ref.current && !keeps && filled(touched.current)) { e.preventDefault(); ask(true) } }} onClick={e => { if (e.target === ref.current) leave() }} className={cn('bg-paper p-0 text-left whitespace-normal text-ink shadow-xl', side ? 'm-0 ml-auto h-dvh max-h-none w-full max-w-md' : 'm-auto max-h-[92dvh] w-[calc(100%-2rem)] max-w-lg rounded-lg')}>
-    {open && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-5"><div className="flex items-start justify-between gap-4"><h2 id={id} className="min-w-0 text-lg font-bold wrap-anywhere">{title}</h2><Button look="quiet" size="icon" className="-mt-2 -mr-2 text-ink" aria-label={t('close')} onClick={leave}><X className="size-5" aria-hidden /></Button></div>{children}
+    {open && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 p-5"><div className="flex items-start justify-between gap-4"><h2 id={id} className="min-w-0 text-lg font-bold wrap-anywhere">{title}</h2><Button look="quiet" size="icon" className="-mt-2 -mr-2 shrink-0 text-ink" aria-label={t('close')} onClick={leave}><X className="size-5" aria-hidden /></Button></div>{children}
       {asks && <div role="alertdialog" aria-labelledby={id + 'q'} className="sticky bottom-0 -mx-5 -mb-5 grid gap-3 border-t border-line bg-warn-wash p-5"><p id={id + 'q'} className="font-bold">{t('leave.ask')}</p><div className="flex flex-wrap gap-3"><Button ref={grab} onClick={() => ask(false)}>{t('leave.stay')}</Button><Button look="plain" onClick={() => ref.current?.close()}>{t('leave.go')}</Button></div></div>}</div>}
   </dialog>
 }

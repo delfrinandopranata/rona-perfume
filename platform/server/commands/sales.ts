@@ -1,16 +1,18 @@
 // Till, payments, orders, dispatch, returns and recall.
+import { undone } from '../parcels.ts'
 import { owing } from '../owing.ts'
 import { expect } from '../uncollected.ts'
 import { covered, inside } from '../recalled.ts'
-import { DAY, bool, day, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha } from '../core.ts'
+import { cutShares, ofLot } from '../shares.ts'
+import { DAY, bool, day, endOf, id, int, list, localDay, mac, need, newId, obj, oneOf, opt, s, seal, sha } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx } from '../bus.ts'
 import { priceQuote, promoCounts } from '../policy.ts'
-import { bump, cancelUnits, closeOrder, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
+import { JOIN_LIFE, RETURN_LIFE, bump, cancelUnits, closeOrder, earn, fulfil, memberOf, move, order, orderAt, placeOrder, post, returnable } from '../books.ts'
 import { OWED, byCode, enter, needApproval, until } from '../gift-value.ts'
 import { handled, leftOpen, unlabelled } from '../today.ts'
-import { openDay, openIssue, variance } from './shared.ts'
+import { nextRef, openDay, openIssue, variance } from './shared.ts'
 import { lotOf } from './supply.ts'
 
 export const kindsOfTender = oneOf('cash', 'transfer', 'qris', 'duitnow')
@@ -60,6 +62,12 @@ const labelled = (c: Ctx, orderId: string) => c.guard('LABEL_WAITING', `NOT ${un
 const cleared = (c: Ctx, orderId: string) => c.guard('DOSSIER_BLOCKED', "NOT EXISTS(SELECT 1 FROM order_line x WHERE x.order_id=?1 AND x.cancelled+x.fulfilled<x.qty AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=x.entity AND d.subject=x.sku AND d.kind='dossier.'||?2 AND d.state='approved' AND d.expires>?3))", orderId, c.actor.market, c.now)
 /** What a line's returns took so far, as units:value. Param: line */
 const OPEN = "(SELECT COALESCE(sum(qty),0)||':'||COALESCE(sum(value),0) FROM rma WHERE line=? AND state<>'refused')"
+/** Takes back the points of units that came back. */
+async function unearn(c: Ctx, o: Row, member: string, rma: string) {
+  const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
+  // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
+  c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, member, rma, c.now, o.id, base)
+}
 /** Units the buyer no longer has: their discovery credits end and their share of the points goes back. */
 async function undo(c: Ctx, o: Row, day: string, taken: { line: string; rma: string; qty: number }[]) {
   const left = new Map<string, number>(); for (const x of taken) { c.add('UPDATE order_line SET returned=returned+? WHERE id=?', x.qty, x.line); left.set(x.line, (left.get(x.line) ?? 0) + x.qty) }
@@ -67,10 +75,7 @@ async function undo(c: Ctx, o: Row, day: string, taken: { line: string; rma: str
     const n = left.get(b.source_line)!; if (!n) continue; left.set(b.source_line, n - 1)
     if (b.state === 'granted') c.add("UPDATE benefit SET state='void' WHERE id=? AND state='granted'", b.id).add('INSERT INTO benefit_event(benefit,kind,order_id,at) VALUES(?,?,?,?)', b.id, 'void', o.id, c.now); else variance(c, 'credit_spent', b.id, b.value, 'Discovery credit already spent on order ' + b.used_order, day)
   }
-  const base = Math.max(1, o.fee + (await c.db.one('SELECT COALESCE(sum(net*fulfilled/qty),0) n FROM order_line WHERE order_id=?', o.id))!.n)
-  // Whole points only. Each return brings the total taken back up to the share of everything returned so far, so small returns together equal one large one.
-  const member = o.customer ? await memberOf(c, o.customer) : null
-  if (member) c.add(`INSERT INTO points(entity,customer,delta,kind,ref,at) SELECT entity,?1,-take,'reversed',?2,?3 FROM (SELECT entity,CAST(delta*(SELECT sum(value) FROM rma WHERE order_id=?4 AND state IN ('received','closed'))/CAST(?5 AS INTEGER) AS INTEGER)+COALESCE((SELECT sum(b.delta) FROM points b JOIN rma x ON x.id=b.ref WHERE x.order_id=?4 AND b.kind='reversed'),0) take FROM points WHERE kind='earned' AND ref=?4) WHERE take>0`, member, taken.at(-1)!.rma, c.now, o.id, base)
+  const member = o.customer ? await memberOf(c, o.customer) : null; if (member) await unearn(c, o, member, taken.at(-1)!.rma)
   owing(c, o.id)
 }
 /** A parcel that was neither given up as lost nor brought back. */
@@ -194,10 +199,24 @@ define({
       c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note<>'returned')", t.id)
       if (t.order_id !== o.id) await unblock(c, t.order_id, t.id)
       c.add("UPDATE tender SET state='confirmed',order_id=?,reference=COALESCE(reference,?),note='matched' WHERE id=?", o.id, i.reference ?? null, t.id)
-      post(c, await c.day(o.location), 'match:' + t.id, 'Payment matched', [[t.note === 'unverified' ? account(t.kind) : 'unallocated', t.amount], ['deposits', -t.amount]])
+      post(c, await c.day(o.location), await nextRef(c, 'match:' + t.id), 'Payment matched', [[t.note === 'unverified' ? account(t.kind) : 'unallocated', t.amount], ['deposits', -t.amount]])
     }
   },
-  'tender.dismiss': { roles: ['finance'], wide: true, input: { id, reason: s() }, async run(c, i) { const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note='unverified'", i.id, c.entity); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note='unverified')", t.id); c.add('DELETE FROM tender WHERE id=?', t.id) } },
+  /** A payment that was put on the wrong order waits for its own one again. The wrong order asks for its money once more, and keeps its goods for at least a day. Once goods, units or money have moved, a refund is the way. */
+  'tender.release': {
+    roles: ['finance'], place: async (i, c) => orderAt(c, (await c.db.one('SELECT order_id FROM tender WHERE id=? AND entity=?', i.id, c.entity))?.order_id ?? ''), step: true, input: { id, reason: s() },
+    async run(c, i) {
+      const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='confirmed' AND order_id IS NOT NULL", i.id, c.entity), o = await order(c, t.order_id)
+      const moved = "(EXISTS(SELECT 1 FROM order_line WHERE order_id=?1 AND (fulfilled>0 OR cancelled>0 AND ?3)) OR EXISTS(SELECT 1 FROM refund WHERE tender=?2 AND state<>'failed'))", live = ['open', 'held'].includes(o.state)
+      need(!['cash', 'gift_value'].includes(t.kind) && !(await c.db.one(`SELECT ${moved} x`, o.id, t.id, live ? 1 : 0))!.x, 'TENDER_KEPT')
+      const x = (await c.db.one("SELECT COALESCE(sum(CASE WHEN state='confirmed' THEN amount END),0) paid,COALESCE(sum(state='review' AND note<>'returned'),0) open FROM tender WHERE order_id=? AND id<>?", o.id, t.id))!
+      noParcel(c, 'h.order_id=?', o.id); c.guard('TENDER_KEPT', 'NOT ' + moved, o.id, t.id, live ? 1 : 0); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='confirmed' AND order_id=?)", t.id, o.id)
+      bump(c, o, { pay: x.open ? 'review' : x.paid >= o.total ? 'paid' : x.paid ? 'part' : 'unpaid', ...(live && o.expires ? { expires: Math.max(o.expires, c.now + DAY) } : {}) }); c.object = t.id
+      c.add("UPDATE tender SET state='review',note='released',order_id=NULL WHERE id=?", t.id); owing(c, o.id)
+      post(c, await c.day(o.location), await nextRef(c, 'release:' + t.id), 'Payment taken off an order', [['deposits', t.amount], ['unallocated', -t.amount]])
+    }
+  },
+  'tender.dismiss': { roles: ['finance'], wide: true, input: { id, reason: s() }, async run(c, i) { const t = await c.db.must('TENDER', "SELECT * FROM tender WHERE id=? AND entity=? AND state='review' AND note='unverified'", i.id, c.entity); c.guard('TENDER', "EXISTS(SELECT 1 FROM tender WHERE id=? AND state='review' AND note='unverified')", t.id); await unblock(c, t.order_id, t.id); c.object = t.id; c.add('DELETE FROM tender WHERE id=?', t.id) } },
   // Money that arrived late, twice or without an order goes back where it came from.
   'tender.return': {
     roles: ['finance'], wide: true, dual: () => ['finance', 'owner'], input: { id, reference: s(80, 4), reason: s() },
@@ -283,16 +302,25 @@ define({
       c.object = o.id; return { ready }
     }
   },
+  // `qty` replaces only some of the units. `damaged` sets those that come out aside, so they are never sold, and then the same lot may replace them.
   'pick.swap': {
-    roles: ['manager', 'warehouse'], input: { hold: id, lot: id, reason: s() },
+    roles: ['manager', 'warehouse'], input: { hold: id, lot: id, reason: s(), qty: opt(int(1, 500)), damaged: opt(bool, false) },
     async run(c, i) {
       const h = await c.db.must('HOLD', "SELECT h.*,x.sku FROM hold h JOIN order_line x ON x.id=h.line WHERE h.id=? AND h.entity=? AND h.state IN ('held','picked')", i.hold, c.entity), n = await lotOf(c, i.lot), old = await lotOf(c, h.lot), o = await order(c, h.order_id)
       c.at(h.location, 'manager', 'warehouse'); noParcel(c, 'h.id=?', h.id)
       need(n.sku === h.sku, 'WRONG_PACK'); need(n.state === 'released', 'LOT_HELD'); need(!n.expiry || n.expiry > c.now + 30 * DAY, 'LIFE_DATE')
       c.guard('PICK_CHANGED', 'EXISTS(SELECT 1 FROM hold WHERE id=? AND lot=? AND qty=?)', h.id, h.lot, h.qty); c.guard('LOT_HELD', "(SELECT state FROM lot WHERE id=?)='released'", n.id)
-      move(c, h.lot, h.qty, [h.location, h.state === 'picked' ? 'picked' : 'reserved'], [h.location, old.state === 'released' ? 'available' : old.state === 'recalled' ? 'recall' : 'quarantine'], 'swap', o.id)
-      move(c, n.id, h.qty, [h.location, 'available'], [h.location, 'reserved'], 'swap', o.id)
-      c.add("UPDATE hold SET lot=?,state='held' WHERE id=?", n.id, h.id); bump(c, o, { ready_at: null }); c.add('DELETE FROM pickup WHERE order_id=? AND used=0', o.id)
+      const k = i.qty ?? h.qty, rest = h.qty - k, from = h.state === 'picked' ? 'picked' : 'reserved'; need(rest >= 0, 'QUANTITY')
+      move(c, h.lot, k, [h.location, from], [h.location, old.state === 'released' ? i.damaged ? 'damaged' : 'available' : old.state === 'recalled' ? 'recall' : 'quarantine'], 'swap', o.id)
+      move(c, n.id, k, [h.location, 'available'], [h.location, 'reserved'], 'swap', o.id); if (old.state !== 'released' || i.damaged) cutShares(c, ofLot, n.id)
+      if (rest && n.id !== h.lot) {
+        // The other units stay as they are, and the new ones are picked by themselves.
+        c.add('UPDATE hold SET qty=? WHERE id=?', rest, h.id).add("INSERT INTO hold(id,entity,order_id,line,lot,location,qty,state,parcel) VALUES(?,?,?,?,?,?,?,'held',NULL)", newId('ho'), c.entity, o.id, h.line, n.id, h.location, k)
+      } else {
+        if (rest && from === 'picked') move(c, h.lot, rest, [h.location, 'picked'], [h.location, 'reserved'], 'swap', o.id)
+        c.add("UPDATE hold SET lot=?,state='held' WHERE id=?", n.id, h.id)
+      }
+      bump(c, o, { ready_at: null }); c.add('DELETE FROM pickup WHERE order_id=? AND used=0', o.id)
     }
   },
   'order.unhold': { roles: ['manager', 'warehouse'], input: { id, reason: s() }, async run(c, i) { const o = await order(c, i.id); c.at(o.location, 'manager', 'warehouse'); need(o.state === 'held', 'ORDER_STATE'); c.guard('STILL_BLOCKED', "NOT EXISTS(SELECT 1 FROM oversell WHERE order_id=?1 AND state='open') AND NOT EXISTS(SELECT 1 FROM hold h JOIN lot l ON l.id=h.lot WHERE h.order_id=?1 AND h.state IN ('held','picked') AND l.state<>'released')", o.id); bump(c, o, { state: 'open' }) } },
@@ -312,6 +340,26 @@ define({
   'order.expect': expect,
   // The address itself is added to the answer after this is recorded, so it never reaches the log.
   'order.address': { roles: ['warehouse', 'manager'], input: { order: id, reason: opt(s(), 'Packing') }, async run(c, i) { const o = await order(c, i.order); c.at(o.location, 'warehouse', 'manager'); need(o.state === 'open' && o.fulfil === 'delivery', 'ORDER_STATE'); c.object = o.id; return { id: o.id } } },
+  // The customer thought of the membership only after paying. Points and set credits end up where they would be if the till had known.
+  'order.member': {
+    roles: ['cashier', 'manager'], input: { order: id, customer: id }, place: async (i, c) => (await order(c, i.order)).location,
+    async run(c, i) {
+      const o = await order(c, i.order); need(o.channel === 'pos' && o.state === 'done' && !o.customer, 'ORDER_STATE'); need(o.at > c.now - JOIN_LIFE, 'JOIN_LATE'); c.object = o.id
+      await c.db.must('CUSTOMER', "SELECT 1 FROM customer WHERE id=? AND entity=? AND state='active'", i.customer, c.entity); c.guard('CUSTOMER', "EXISTS(SELECT 1 FROM customer WHERE id=? AND state='active')", i.customer)
+      const mine = { ...o, customer: i.customer }, back = await c.db.one("SELECT id FROM rma WHERE order_id=? AND state IN ('received','closed') ORDER BY at DESC,id LIMIT 1", o.id)
+      bump(c, o, { customer: i.customer }); await earn(c, mine, await c.db.all('SELECT net,qty,fulfilled FROM order_line WHERE order_id=?', o.id)); if (back) await unearn(c, mine, i.customer, back.id)
+      c.add("UPDATE benefit SET customer=? WHERE source_order=? AND customer IS NULL AND state='granted'", i.customer, o.id); return { id: o.id }
+    }
+  },
+  // For the next shift and for whoever packs. It can name a person, so the trail only says that a note was written.
+  'order.note': {
+    roles: ['cashier', 'adviser', 'warehouse', 'manager', 'care', 'finance', 'owner'], input: { order: id, words: s(300) }, quiet: ['words'], place: async (i, c) => (await order(c, i.order)).location,
+    async run(c, i) { const n = newId('on'); c.object = i.order; c.guard('ORDER_NOTES', '(SELECT count(*) FROM order_note WHERE order_id=?)<20', i.order).add('INSERT INTO order_note(id,entity,order_id,text,staff,at) VALUES(?,?,?,?,?,?)', n, c.entity, i.order, i.words.trim(), c.actor.staff, c.now); return { id: n } }
+  },
+  'order.unnote': {
+    roles: ['cashier', 'adviser', 'warehouse', 'manager', 'care', 'finance', 'owner'], input: { id },
+    async run(c, i) { const n = await c.db.must('NOTE_GONE', 'SELECT n.staff,n.order_id,o.location FROM order_note n JOIN orders o ON o.id=n.order_id WHERE n.id=? AND n.entity=?', i.id, c.entity); need(n.staff === c.actor.staff || c.near(n.location, 'manager', 'owner'), 'FORBIDDEN', 403); c.object = n.order_id; c.add('DELETE FROM order_note WHERE id=?', i.id) }
+  },
   // The customer moved or made a typing mistake. The way of delivery and its fee stay as they were paid.
   'order.readdress': {
     roles: ['care', 'manager'], input: { order: id, address: s(400, 12), name: opt(s(80)), reason: s() },
@@ -335,7 +383,7 @@ define({
       }
       need(o.fulfil !== 'delivery' || !JSON.parse(o.gift ?? '{}').ask_address || JSON.parse(o.gift).address, 'ADDRESS_WAITING')
       cleared(c, o.id); labelled(c, o.id)
-      const p = newId('pa'); c.add("INSERT INTO parcel(id,entity,order_id,lane,state,evidence,at) VALUES(?,?,?,?,'packed',?,?)", p, c.entity, o.id, i.lane ?? null, JSON.stringify({ documents: i.documents }), c.now)
+      const p = newId('pa'); c.add("INSERT INTO parcel(id,entity,order_id,lane,state,evidence,at,moved_at) VALUES(?,?,?,?,'packed',?,?,?)", p, c.entity, o.id, i.lane ?? null, JSON.stringify({ documents: i.documents }), c.now, c.now)
       for (const h of i.holds) { c.guard('PICK_CHANGED', "EXISTS(SELECT 1 FROM hold h JOIN lot l ON l.id=h.lot WHERE h.id=? AND h.order_id=? AND h.state='picked' AND h.parcel IS NULL AND l.state='released')", h, o.id); c.add('UPDATE hold SET parcel=? WHERE id=?', p, h) }
       bump(c, o); c.object = p; return { id: p }
     }
@@ -343,11 +391,13 @@ define({
   'parcel.update': {
     roles: ['warehouse', 'manager'], input: { id, to: oneOf('label_unknown', 'labelled', 'accepted', 'delivered', 'failed', 'claim', 'cancelled'), tracking: opt(s(80)), evidence: s(300) },
     async run(c, i) {
-      const p = await c.db.must('PARCEL', 'SELECT p.*,o.location FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=?', i.id, c.entity); c.at(p.location, 'warehouse', 'manager')
+      const p = await c.db.must('PARCEL', `SELECT p.*,o.location,${undone} undo FROM parcel p JOIN orders o ON o.id=p.order_id WHERE p.id=? AND p.entity=?`, i.id, c.entity); c.at(p.location, 'warehouse', 'manager')
       const next: Record<string, string[]> = { packed: ['label_unknown', 'labelled', 'cancelled'], label_unknown: ['labelled', 'cancelled'], labelled: ['accepted', 'cancelled'], accepted: ['delivered', 'failed', 'claim'], failed: ['delivered', 'claim'], delivered: ['claim'], claim: ['delivered'], cancelled: [] }
       // A claimed parcel can still turn up. Once it was given up as lost or came back, its buyer may have the money back already.
       need(next[p.state].includes(i.to) && !JSON.parse(p.evidence).lost && !JSON.parse(p.evidence).back, 'TRANSITION'); c.guard('PARCEL', `EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=? AND ${stillOut()})`, p.id, p.state)
-      c.add('UPDATE parcel SET state=?,tracking=COALESCE(?,tracking),evidence=? WHERE id=?', i.to, i.tracking ?? null, JSON.stringify({ ...JSON.parse(p.evidence), [i.to]: i.evidence }), p.id)
+      // The marketplace cancelled what is in it. Those goods come out first, and what the buyer still wants is packed again.
+      if (['label_unknown', 'labelled', 'accepted'].includes(i.to)) need(!p.undo, 'SOURCE_CANCELLED'), c.guard('SOURCE_CANCELLED', `NOT EXISTS(SELECT 1 FROM parcel p WHERE p.id=? AND ${undone})`, p.id)
+      c.add('UPDATE parcel SET state=?,moved_at=?,tracking=COALESCE(?,tracking),evidence=? WHERE id=?', i.to, c.now, i.tracking ?? null, JSON.stringify({ ...JSON.parse(p.evidence), [i.to]: i.evidence }), p.id)
       // Goods count as dispatched only when the carrier has accepted them.
       if (i.to === 'accepted') { need(i.tracking || p.tracking, 'TRACKING', 400); await fulfil(c, await order(c, p.order_id), await c.db.all("SELECT * FROM hold WHERE parcel=? AND state='picked'", p.id)) }
       if (i.to === 'cancelled') c.add('UPDATE hold SET parcel=NULL WHERE parcel=?', p.id)
@@ -432,6 +482,15 @@ define({
       else if (i.disposition === 'supplier') post(c, d, 'return:' + r.id, 'Return to supplier', [['payable:supplier', cost], ['cogs', -cost]])
     }
   },
+  // The customer can't come in time. The order page shows the day too, so both know it. A marketplace keeps its own deadline.
+  'rma.extend': {
+    roles: ['manager', 'care'], input: { id, day, reason: s() },
+    async run(c, i) {
+      const r = await c.db.must('RETURN', "SELECT x.due,x.at,o.location,l.tz FROM rma x JOIN orders o ON o.id=x.order_id JOIN location l ON l.id=o.location WHERE x.id=? AND x.entity=? AND x.state='requested' AND o.pay<>'external'", i.id, c.entity); c.at(r.location, 'manager', 'care')
+      const due = endOf(r.tz, i.day); need(due > Math.max(r.due, c.now) && i.day <= localDay(r.tz, r.at + RETURN_LIFE), 'RETURN_DAY'); c.object = i.id
+      c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested' AND due=?)", i.id, r.due).add('UPDATE rma SET due=? WHERE id=?', due, i.id); return { id: i.id, day: i.day }
+    }
+  },
   'rma.refuse': { roles: ['manager'], input: { id, reason: s() }, async run(c, i) { const r = await c.db.must('RETURN', "SELECT o.location FROM rma x JOIN orders o ON o.id=x.order_id WHERE x.id=? AND x.entity=? AND x.state='requested'", i.id, c.entity); c.at(r.location, 'manager'); c.guard('RETURN', "EXISTS(SELECT 1 FROM rma WHERE id=? AND state='requested')", i.id); c.add("UPDATE rma SET state='refused' WHERE id=?", i.id) } },
   'consign.settle': {
     // A request that could never be booked is refused before anyone is asked to agree to it.
@@ -465,6 +524,7 @@ define({
       c.add(`INSERT INTO recall_item(recall,kind,target,qty,state) SELECT DISTINCT ?,'listing',g.connection||'/'||g.item||'/'||g.variation,0,'open' FROM listing g JOIN lot l ON l.sku=g.sku WHERE g.entity=? AND g.state='mapped' AND l.id IN ${IN}`, r, c.entity, js)
       c.add(`UPDATE orders SET state='held',version=version+1 WHERE state='open' AND id IN (SELECT order_id FROM hold WHERE entity=? AND state IN ('held','picked') AND lot IN ${IN})`, c.entity, js)
       c.add(`INSERT INTO movement(entity,lot,qty,from_loc,from_bucket,to_loc,to_bucket,reason,ref,person,at) SELECT entity,lot,qty,location,bucket,location,'recall','recall',?,?,? FROM stock WHERE entity=? AND qty>0 AND bucket IN ('available','quarantine','tester') AND lot IN ${IN}`, r, c.actor.person, c.now, c.entity, js)
+      cutShares(c, `SELECT sku FROM lot WHERE id IN ${covered('?2')}`, js)
       c.add('UPDATE recall SET affected=(SELECT count(*) FROM recall_item WHERE recall=?1) WHERE id=?1', r)
       c.object = r; return { id: r, lots }
     }

@@ -1,4 +1,5 @@
 // Reads for trade, books, reports, customer care, membership and launch.
+import { sameHand } from './same-hand.ts'
 import { DAY, RANGE, cut, ground, many, need, skipped } from './core.ts'
 import { whyBack } from './whyback.ts'
 import type { Row } from './core.ts'
@@ -126,7 +127,7 @@ export const office: Record<string, View> = {
       // An account that ended stays in sight while a quote names it or money is open.
       const accounts = await c.db.all("SELECT * FROM doc d WHERE entity=?1 AND kind='trade_account' AND (state<>'retired' OR id IN (SELECT value FROM json_each(?2)) OR EXISTS(SELECT 1 FROM running r WHERE r.entity=?1 AND r.kind='ledger' AND r.key IN ('receivable:trade:'||d.id,'deposits:trade:'||d.id) AND r.amount<>0)) ORDER BY state='retired',updated DESC LIMIT 500", c.entity, JSON.stringify([...new Set(quotes.map(q => JSON.parse(q.data).account))]))
       const used = await c.db.all("SELECT quote,sku,sum(CASE WHEN state='held' THEN qty ELSE 0 END) held,sum(CASE WHEN state='reserved' THEN qty ELSE 0 END) reserved,sum(CASE WHEN state IN ('sent','purged') THEN qty-back ELSE 0 END) sent,sum(CASE WHEN state IN ('sent','purged') THEN (qty-back)*unit ELSE 0 END) sent_value,sum(CASE WHEN state IN ('sent','purged') AND unit IS NULL THEN qty-back ELSE 0 END) sent_plain,sum(CASE WHEN state IN ('held','reserved') THEN qty*unit ELSE 0 END) open_value,sum(CASE WHEN state IN ('held','reserved') AND unit IS NULL THEN qty ELSE 0 END) open_plain FROM trade_parcel p WHERE entity=? AND NOT (state='purged' AND problem='RELEASED') GROUP BY quote,sku", c.entity)
-      const paid = rich ? await c.db.all("SELECT quote,sum(n) n FROM (SELECT substr(note,7) quote,amount n FROM tender WHERE entity=?1 AND substr(note,1,6)='trade:' AND state='confirmed' UNION ALL SELECT quote,-amount FROM trade_refund WHERE entity=?1) GROUP BY quote", c.entity) : []
+      const paid = await c.db.all("SELECT quote,sum(n) n FROM (SELECT substr(note,7) quote,amount n FROM tender WHERE entity=?1 AND substr(note,1,6)='trade:' AND state='confirmed' UNION ALL SELECT quote,-amount FROM trade_refund WHERE entity=?1) GROUP BY quote", c.entity)
       // Tax comes from the approved rules in force today. A product without one leaves the tax open instead of guessing.
       const rules = rich ? await taxRules(c, marketDay(c)) : new Map<string, number>(), sums = (q: Row, j: Row) => {
         // Sent units keep the price of their day, also when later ones reach a cheaper tier. Once a quote is over, it comes to what was taken. Older parcels carry no price of their own.
@@ -138,6 +139,8 @@ export const office: Record<string, View> = {
         parcels: parcels.map(({ unit, ...x }): Row => rich ? { ...x, unit } : x), skus, accounts: rich ? accounts.map(a => { const j = JSON.parse(a.data), n = stand!(a.id); return { id: a.id, state: a.state, expired: !!a.expires && a.expires <= c.now, expires: a.expires, legal_name: j.legal_name, territories: j.territories, rights: j.rights, credit_limit: j.credit_limit, contact: j.contact, addresses: j.addresses ?? [], ...n, room: j.credit_limit + n.prepaid - n.owed - n.reserved } }) : [],
         quotes: quotes.map(q => ({ q, j: JSON.parse(q.data) as Row })).filter(({ q, j }) => (rich || q.state === 'accepted') && (!places || places.includes(j.location))).map(({ q, j }) => ({
           id: q.id, rev: q.rev, state: q.state, expires: q.expires, expired: !!q.expires && q.expires <= c.now, account: j.account, account_name: names.get(j.account) ?? j.account, location: j.location, partial: j.partial, lead_days: j.lead_days, min_units: j.min_units, sample_allowance: j.sample_allowance, artwork: j.artwork, artwork_ok: j.artwork_ok,
+          // The warehouse sees no amounts, only whether goods may be set aside already.
+          unpaid: j.deposit > (paid.find(x => x.quote === q.id)?.n ?? 0),
           ...(rich ? { deposit: j.deposit, paid: paid.find(x => x.quote === q.id)?.n ?? 0, ...sums(q, j) } : {}),
           lines: quoteLines(j).map(l => { const u = used.find(x => x.quote === q.id && x.sku === l.sku); return { sku: l.sku, label: label.get(l.sku) ?? l.sku, field: named.find(k => k.id === l.sku)?.field, qty: l.qty, held: u?.held ?? 0, reserved: u?.reserved ?? 0, sent: u?.sent ?? 0, ...(rich ? { unit: l.unit, tax_bp: rules.get(classes.get(l.sku) ?? '') ?? null, tiers: ((j.tiers ?? []) as string[]).map(x => x.split('|')).filter(x => x[0] === l.sku).map(x => ({ from: +x[1], unit: +x[2] })).sort((a, b) => a.from - b.from) } : {}) } })
         }))
@@ -480,7 +483,7 @@ export const office: Record<string, View> = {
       const [points, benefits, rules, events] = await Promise.all([c.db.all("SELECT key kind,amount n,n entries FROM running WHERE entity=? AND kind='points' ORDER BY key", c.entity), c.db.all("SELECT substr(key,1,instr(key,':')-1) kind,substr(key,instr(key,':')+1) state,n,amount value FROM running WHERE entity=? AND kind='benefit' AND n>0 ORDER BY key", c.entity),
         c.db.all("SELECT key,value FROM setting WHERE entity=? AND key IN ('discovery_value','points_unit','reward_points','reward_value')", c.entity), c.db.all('SELECT e.seq,e.kind,e.at,b.kind benefit,b.value,o.number FROM benefit_event e JOIN benefit b ON b.id=e.benefit LEFT JOIN orders o ON o.id=e.order_id WHERE b.entity=? AND ' + near.sql + ' ORDER BY e.seq DESC LIMIT 40', c.entity, ...near.args)])
       const rule = Object.fromEntries(rules.map(r => [r.key, +r.value])), balance = points.reduce((a, r) => a + r.n, 0)
-      return { points, benefits, rules: rule, balance, liability: { benefits: benefits.filter(b => b.state === 'granted').reduce((a, b) => a + b.value, 0), points: rule.reward_points ? Math.floor(balance * rule.reward_value / rule.reward_points) : null }, events, gift: { approved: !!(await approvedValue(c.db, c.entity, c.now)), ...(await giftSums(c.db, c.entity, c.now)) } as Row }
+      return { points, benefits, rules: rule, balance, liability: { benefits: benefits.filter(b => b.state === 'granted').reduce((a, b) => a + b.value, 0), points: rule.reward_points ? Math.floor(balance * rule.reward_value / rule.reward_points) : null }, events, /** Left out for people who do not lead a store. */ hands: await sameHand(c), gift: { approved: !!(await approvedValue(c.db, c.entity, c.now)), ...(await giftSums(c.db, c.entity, c.now)) } as Row }
     }
   },
   audit: {

@@ -18,9 +18,9 @@ import { Notes } from './Notes.tsx'
 
 /** One kind of work: how many, what it is, how old, and the way there. The whole row is the link. */
 function Work({ items, title }: { items: Row[]; title: string }) {
-  const me = useMe(), name = (x: Row) => !['review', 'returned'].includes(x.id) ? t('todo.' + x.id) : t('td.' + x.id, { kind: has('kind.' + x.kind) ? t('kind.' + x.kind) : me.kinds.find(k => k.kind === x.kind)?.title ?? x.kind })
+  const me = useMe(), name = (x: Row) => !['review', 'returned', 'ending'].includes(x.id) ? t('todo.' + x.id) : t('td.' + x.id, { kind: has('kind.' + x.kind) ? t('kind.' + x.kind) : me.kinds.find(k => k.kind === x.kind)?.title ?? x.kind })
   return <section className="grid gap-2"><h2 className="text-base font-bold">{title}</h2><ul className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">{items.map(x => <li key={x.id + (x.kind ?? '')}>
-    <Link href={(x.id === 'returned' && homeOf(me, x.kind)?.href) || x.href} className="grid min-h-16 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 -outline-offset-4 hover:bg-wash"><span className="text-2xl font-bold text-wine tabular-nums">{num(x.n)}</span>
+    <Link href={(x.id !== 'review' && x.kind && homeOf(me, x.kind)?.href) || x.href} className="grid min-h-16 grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-x-3 px-4 py-3 -outline-offset-4 hover:bg-wash"><span className="text-2xl font-bold text-wine tabular-nums">{num(x.n)}</span>
       <span className="grid gap-1"><span className="font-bold">{name(x)}</span>{(x.late > 0 || x.since) && <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-soft">{x.late > 0 && <Badge tone="bad">{t('td.late', { n: num(x.late) })}</Badge>}{x.since && t('td.oldest', { at: dateTime(x.since) })}</span>}</span><ChevronRight className="size-5 text-soft" aria-hidden /></Link></li>)}</ul></section>
 }
 /** The jobs people start themselves, one tap away. Each shows only to someone who may do it. */
@@ -35,7 +35,7 @@ const desks: Partial<Record<Role, [string, string][]>> = {
 /** Who can open the marketplace page. The others have no use for its state here. */
 const shops: Role[] = ['channels', 'owner', 'manager', 'finance']
 function Holds({ rows }: { rows: Row[] }) {
-  const pick = useChoices(), what = (r: Row) => r.target === 'sales' ? t('mf.allsales') : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? (pick.ready ? r.target : '…')
+  const pick = useChoices(), what = (r: Row) => r.scope === 'capability' ? t('ah.all.' + r.target) : r.scope === 'channel' ? channel(r.target) : pick.items.find(k => k.id === r.target)?.code ?? pick.houses.find(h => h.id === r.target)?.name ?? (pick.ready ? r.target : '…')
   return <Table caption={t('td.holds')} rows={rows} id={r => r.scope + r.target + r.channel} cols={[{ head: t('f.scope'), cell: r => t('v.scope.' + r.scope) }, { head: t('f.subject'), cell: what }, { head: t('f.channel'), cell: r => channel(r.channel) }]} />
 }
 export default function Today() {

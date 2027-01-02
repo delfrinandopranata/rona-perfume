@@ -6,9 +6,233 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ### Added
 
-- A parcel that could not be delivered and comes back can be taken back in, from Prepare orders or the page of its order. Its goods then wait to be checked under Returns, and the buyer can be paid back. Before, such a parcel stayed on the start page for good. The buyer reads that the goods are back in the store, and they are not counted among what customers brought back.
 - A gathering list adds up what to take from the shelf for all trade parcels that are ready to leave a place, by product and lot, says for which buyer it is, and which addresses are about to be removed.
 - A consignment settlement prints for the supplier: units sold and brought back by product and lot, sales before tax, commission and the amount paid, and how many of their goods are still with us. What is not paid yet prints the same way.
+
+### Fixed
+
+- Finance is told about supplier bills that have no due date, and about goods whose bill never came: they are listed with the bills and come up on the start page a week after they arrived.
+- Store: when a marketplace cancels goods that are already packed, the start page and the list of parcels say so at once, and the parcel can't be given to the courier until the goods are taken out.
+
+## [0.102.0] - 2027-01-02
+
+### Added
+
+- Channels: a marketplace share that went down with the stock can be given back with one button once the bottles are for sale again, and the start page says when.
+
+## [0.101.0] - 2027-01-02
+
+### Fixed
+
+- Marketplaces no longer offer bottles that are gone. When a hold, a recall, breakage, a count or a large order leaves fewer, the share of each shop goes down at once. On a phone, the close button of a dialog keeps its size beside a long title.
+
+## [0.100.0] - 2027-01-02
+
+### Fixed
+
+- A marketplace order that was sent in part ends when the buyer cancels the rest. Before, it stayed open for good and kept its shop from being switched off.
+
+## [0.99.0] - 2027-01-02
+
+### Fixed
+
+- An unpaid order that a recall put on hold runs out on its last day to pay, like any other order. Before, its good bottles stayed reserved.
+
+## [0.98.0] - 2027-01-02
+
+### Fixed
+
+- An order no longer stays on "payment being checked" after finance removes the last doubtful payment. Before, its goods stayed reserved for good.
+
+## [0.97.0] - 2027-01-02
+
+### Added
+
+- A lot that was rejected by mistake can be put on hold again by product safety. It sells only after a normal release.
+
+## [0.96.0] - 2027-01-02
+
+### Added
+
+- A closed purchase order can be opened again when the goods come after all, so the delivery and the bill stay on it.
+
+## [0.95.0] - 2027-01-02
+
+### Added
+
+- A supply that was marked as ordered by mistake, or never came, can be marked as not ordered. It then counts as needed again.
+
+## [0.94.0] - 2027-01-01
+
+### Added
+
+- Whoever leads a store can remove working hours that nobody worked, with a reason. The person sees what was removed, by whom and why.
+
+## [0.93.0] - 2027-01-01
+
+### Added
+
+- A broken thing that was marked as working, or a found item that was closed, by mistake can go back on its list.
+
+## [0.92.0] - 2027-01-01
+
+### Added
+
+- Planned working hours can be changed where they stand, without removing the person. They are told the old and the new hours.
+- Finance can take a payment off an order that it does not belong to. It waits for its own order, and the wrong one asks for payment again.
+
+## [0.91.0] - 2027-01-01
+
+### Added
+
+- Finance can open a payout difference again that was explained wrongly. The payout statement shows who explained which line and where its money went.
+
+## [0.90.0] - 2027-01-01
+
+### Added
+
+- Finance can open a bank line again that was matched or booked wrongly. Its entry is reversed, and the payment or bill behind it waits again.
+
+## [0.89.0] - 2027-01-01
+
+### Added
+
+- Staff can undo a sample that they recorded by mistake, on the same day. The vial goes back into stock and no longer counts for the visitor.
+- A manager can change a team note: its words, its last day and whether people confirm it. New words are read again by everybody, and a new last day alone is not.
+
+## [0.88.0] - 2027-01-01
+
+### Added
+
+- A manager can change a task on the daily checklist: its wording, opening or closing, and its days. Its place, its guide and today's tick stay, and earlier days keep the old task.
+
+## [0.87.0] - 2027-01-01
+
+### Added
+
+- A manager or customer care can give a return more time, up to 90 days after it was asked for. The customer sees the new day on the order page.
+
+## [0.86.0] - 2027-01-01
+
+### Added
+
+- The membership page names memberships that one cashier gave three store sales or more in 30 days, so a manager can ask. Managers see their own stores, finance and owners see all.
+
+## [0.85.0] - 2027-01-01
+
+### Added
+
+- A store sale that is already paid can still be added to a membership for 30 days, from the receipt or from the order. It brings its points, and the unused credit of a discovery set.
+- The cashier can add a purchase to a customer's membership by the number of an earlier order, so purchases in a store earn points too. The receipt shows the points.
+
+## [0.84.0] - 2027-01-01
+
+### Added
+
+- Everybody who works on an order can leave a short note on it for the team. It stands on top of the order and in the forms for picking and packing, and Prepare orders marks such an order. The customer does not see it, and it goes with the personal data of the order.
+
+## [0.83.0] - 2027-01-01
+
+### Added
+
+- A buyer or a manager can ask for a later last day for an accepted trade order. The prices stay, so finance or the owner agrees first. Once an order has ended, one button opens a new quote for the units that are left, with open prices.
+
+## [0.82.0] - 2027-01-01
+
+### Fixed
+
+- Correcting the text of a fragrance no longer takes it off sale. The change waits beside it, the page shows what differs, and the shop and the till keep the present text until the change is published or discarded.
+
+## [0.81.0] - 2027-01-01
+
+### Added
+
+- A buyer or the owner can discontinue a product and bring it back. It leaves the shop, the till and the choices of staff once nothing is open for it, and the screen names what still is. Sales, files and prices stay.
+
+## [0.80.0] - 2027-01-01
+
+### Added
+
+- Finance can move products that already have stock or sales to another tax class, one from its page or several from the tax rules. A second person agrees first, and past sales keep their tax.
+- Whoever decides on a request about several products reads which products they are.
+
+### Fixed
+
+- A product list keeps the tax class of each row. Before, every product from a list went into the class cosmetic. The screen names the classes before anything is made, and says which ones no tax rule covers.
+
+## [0.79.0] - 2027-01-01
+
+### Added
+
+- Damaged, rejected and missing units, units in quarantine that nobody inspected, and goods in their last 30 days on the shelf are on the start page of the warehouse and the store manager until somebody decides. Goods past their last day count as late.
+- Trade accounts, consignment terms, refill approvals, the approval of digital gift value and marketplace papers are on the start page of whoever writes them from 30 days before they end. Lists of records and of trade accounts start with the one that ends first.
+
+## [0.78.0] - 2027-01-01
+
+### Added
+
+- Marketplace shops whose access ends within two weeks are on the start page of the channel team, and the page of the shop names the step that keeps it running. Before, such a shop stopped without a warning.
+- A trade quote that a buyer accepted is on the start page of the warehouse and the manager until every unit has a parcel. While its deposit is not paid, finance sees it instead. The list of quotes marks both and shows them first.
+
+### Fixed
+
+- A marketplace shop whose access was renewed by itself keeps running. It stopped on the old last day. After signing in again, the page of a shop asks for a check instead of another sign-in.
+
+## [0.77.0] - 2027-01-01
+
+### Added
+
+- Parcels that stand still are on the start page of the store: packed for a day without going to the carrier, or ten days with the carrier without arriving. The list of parcels shows the number of days.
+- Lots on hold are on the start page of safety, late after a week. The page of such a lot says who put it on hold, when and why.
+
+## [0.76.0] - 2027-01-01
+
+### Added
+
+- Transfers between places show when they were sent and how long they have been on the road. After three days they count as late for the place that waits for them, and after a week the place that sent them hears of it too.
+- A purchase order without a delivery day is marked, and after three days it waits on the buyer's start page. "Add delivery day" sets the day for everything in the order that has none.
+
+## [0.75.0] - 2027-01-01
+
+### Added
+
+- A form that refuses a text says why: how many characters it needs, or which signs a code may have. Before, it only named the field.
+- A sales hold comes back on its review day: it is listed under Coming up, waits on the start page of the owner and safety, and can be kept on hold with a new day in one step.
+
+### Fixed
+
+- On the launch page, "Hold sales" and "Open" work again for every channel at once. They were refused unless one channel was chosen.
+
+## [0.74.0] - 2027-01-01
+
+### Added
+
+- People see on their start page whether their request for days off was agreed, until they have read it.
+- People see on their start page when somebody else changed their working hours, and the work plan lists what is new, removed or not agreed until they have read it.
+
+## [0.73.0] - 2027-01-01
+
+### Fixed
+
+- Open faults, tasks and requests of a store that closed no longer stay on the work list, where nobody could finish them. They come back when the store opens again. Closing a store also removes the hours planned after that day.
+- When somebody leaves or moves to another store, the hours planned for them go on offer to colleagues. Their open request for days off no longer stays on the manager's work list.
+
+## [0.72.0] - 2027-01-01
+
+### Added
+
+- Bottles that arrive broken from another store or the warehouse can be written down as the transfer comes in. They are set aside. Before, they went on sale at once or had to be recorded as missing.
+
+### Fixed
+
+- Copying the week before on the work plan leaves out days on which the store is closed. When a store closes on a day for which people are planned, its details and the work plan say so.
+
+## [0.71.0] - 2027-01-01
+
+### Added
+
+- A bottle that turns out damaged while an order is picked can be set aside and replaced from the page of the order, one unit at a time and also from the same lot. Before, "Swap lot" put it back on sale, and it needed another lot with enough bottles for the whole line.
+- A parcel that could not be delivered and comes back can be taken back in, from Prepare orders or the page of its order. Its goods then wait to be checked under Returns, and the buyer can be paid back. Before, such a parcel stayed on the start page for good. The buyer reads that the goods are back in the store, and they are not counted among what customers brought back.
 
 ## [0.70.0] - 2027-01-01
 

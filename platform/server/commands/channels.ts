@@ -8,9 +8,10 @@ import { callback } from '../grants.ts'
 import type { ExtLine, ExtOrder } from '../adapters.ts'
 import { bump, placeOrder, post, release } from '../books.ts'
 import type { QuoteLine } from '../policy.ts'
-import { banked, openIssue, variance } from './shared.ts'
+import { answers, bankRef, banked, openIssue, variance } from './shared.ts'
 import { settled } from './actions.ts'
 import { bankDay, marketDay } from './finance.ts'
+import { cutShares, kept } from '../shares.ts'
 
 export const connection = (c: Ctx, cid: string) => c.db.must('CONNECTION', 'SELECT * FROM connection WHERE id=? AND entity=?', cid, c.entity)
 /** The store a marketplace shop ships from. Everything done to the shop needs a role there. */
@@ -35,7 +36,7 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
   const drop = new Map<string, Map<string, number>>()
   // An export without line numbers gets names that start with "row.". When the shop later sends the same order with its own numbers, the lines are matched by what they say, so the order is not booked twice.
   const filed = (line: string) => line.startsWith('row.'), used = new Set(o.lines.map(l => l.line))
-  const fresh: (ExtLine & { sku: string; fp: string })[] = []; let duplicates = 0, cancelled = 0, stale = 0; const gone = new Set<string>(), touched = new Map<string, { ro: Row; sent: boolean }>()
+  const fresh: (ExtLine & { sku: string; fp: string })[] = []; let duplicates = 0, cancelled = 0, stale = 0; const gone = new Set<string>(), touched = new Map<string, Row>()
   for (const l of o.lines) {
     const fp = JSON.stringify([conn.origin, l.item, l.variation, l.units, l.amount, o.currency]), other = seen.filter(x => filed(x.ext_line) !== filed(l.line) && !used.has(x.ext_line)), exact = seen.find(x => x.ext_line === l.line), was = exact ?? other.find(x => x.fingerprint === fp)
     if (!was && other.length) throw new Fail('LINE_SOURCE', 409, { line: l.line })
@@ -53,7 +54,7 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
         c.add("UPDATE ext_line SET state='cancelled',revision=? WHERE line=?", l.revision, was.line)
         if (left) drop.set(ro.id, (drop.get(ro.id) ?? new Map()).set(rl.id, left))
         if (rl.fulfilled) await openIssue(c, 'Cancelled after dispatch', 'extcancel:' + was.line)
-        gone.add(rl.id); touched.set(ro.id, { ro, sent: !!rl.fulfilled || !!touched.get(ro.id)?.sent })
+        gone.add(rl.id); touched.set(ro.id, ro)
         cancelled++; continue
       }
       if (was.fingerprint !== fp) throw new Fail('CONFLICT', 409, { line: l.line })
@@ -66,10 +67,11 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
     fresh.push({ ...l, sku: g.sku, fp })
   }
   // The order itself changes once, however many of its lines were cancelled together.
-  for (const { ro, sent } of touched.values()) {
+  for (const ro of touched.values()) {
     const units = drop.get(ro.id); if (units) await release(c, ro, units, 'marketplace cancel')
-    const rest = await c.db.one('SELECT sum(qty-cancelled) n FROM order_line WHERE order_id=? AND id NOT IN (SELECT value FROM json_each(?))', ro.id, JSON.stringify([...gone]))
-    bump(c, ro, !rest?.n && !sent ? { state: 'cancelled' } : {})
+    // With nothing left to send, the order is over: done when some of it was sent, cancelled when nothing was.
+    const rest = (await c.db.one('SELECT sum(CASE WHEN id IN (SELECT value FROM json_each(?2)) THEN 0 ELSE qty-cancelled-fulfilled END) waits,sum(fulfilled) sent FROM order_line WHERE order_id=?1', ro.id, JSON.stringify([...gone])))!
+    bump(c, ro, rest.waits ? {} : { state: rest.sent ? 'done' : 'cancelled' })
   }
   // The order is in now, so an earlier hold on it is over. A repeat of old lines does not answer a held cancellation.
   if (fresh.length || cancelled || duplicates) c.add("UPDATE inbox SET state='done' WHERE connection=? AND state='review' AND substr(event,1,?)=? AND (? OR event NOT LIKE '%:PARTIAL_CANCEL')", conn.id, o.ext.length + 6, `held:${o.ext}:`, fresh.length || cancelled ? 1 : 0)
@@ -87,6 +89,8 @@ export async function ingest(c: Ctx, conn: Row, o: ExtOrder) {
   }
   // The buyer already has a promise. A shortage keeps the order and opens an oversell case.
   const placed = await placeOrder(c, { channel: conn.route, origin: conn.origin, location: conn.location, fulfil: 'marketplace', lines, total: lines.reduce((a, l) => a + l.net, 0), tax: lines.reduce((a, l) => a + l.tax, 0), fee: 0, pay: 'external', slice: conn.pool, allowShort: true, skipRelease: true })
+  // More than this shop's share may have gone, and then the other shops have less to offer.
+  cutShares(c, 'SELECT value FROM json_each(?2)', JSON.stringify([...new Set(fresh.map(l => l.sku))]))
   fresh.forEach((l, i) => c.add("INSERT INTO ext_line(entity,namespace,shop,ext_order,ext_line,connection,origin,order_id,line,fingerprint,revision,state,attribution,deadline) VALUES(?,?,?,?,?,?,?,?,?,?,?,'accepted',?,?)", c.entity, conn.namespace, conn.shop, ext, l.line, conn.id, conn.origin, placed.id, placed.lines[i].id, l.fp, l.revision, l.attribution || 'unknown', l.deadline))
   return { duplicates, cancelled, stale, accepted: fresh.length, id: placed.id as string | null, short: placed.short }
 }
@@ -164,7 +168,7 @@ define({
     async run(c, i) {
       const x = await connection(c, i.connection); let state = 'review'; const why: string[] = []
       if (i.sku) {
-        const k = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=? AND entity=?', i.sku, c.entity)
+        const k = await c.db.must('SKU', 'SELECT * FROM sku WHERE id=? AND entity=?', i.sku, c.entity); need(k.state === 'active', 'SKU_RETIRED')
         if (i.volume_ul !== undefined && i.volume_ul !== k.volume_ul) why.push('VOLUME'); if (i.volume_ul === undefined) why.push('VOLUME_UNKNOWN'); if (i.locked) why.push('PRICE_LOCKED'); if (k.kind === 'tester') why.push('TESTER')
         if (x.provider === 'blibli' && !i.pickup_point) why.push('PICKUP_POINT'); if (!why.length) state = 'mapped'
       } else why.push('NO_SKU')
@@ -202,7 +206,7 @@ define({
       if (!internal) need(conns.every(x => !['paused', 'disabled'].includes(x.mode)), 'CONNECTION_PAUSED')
       if (!internal) need(!(await stopped(c, i.slice)), 'POOL_CONFLICT')
       c.object = i.sku + '/' + i.slice
-      c.add('INSERT INTO allocation(entity,sku,location,slice,target,confirmed,updated) VALUES(?1,?2,?3,?4,?5,CASE WHEN ?6 THEN ?5 ELSE 0 END,?7) ON CONFLICT(entity,sku,location,slice) DO UPDATE SET target=excluded.target,confirmed=CASE WHEN ?6 THEN ?5 ELSE confirmed END,updated=excluded.updated', c.entity, i.sku, i.location, i.slice, i.target, internal ? 1 : 0, c.now)
+      c.add('INSERT INTO allocation(entity,sku,location,slice,target,confirmed,updated) VALUES(?1,?2,?3,?4,?5,CASE WHEN ?6 THEN ?5 ELSE 0 END,?7) ON CONFLICT(entity,sku,location,slice) DO UPDATE SET target=excluded.target,confirmed=CASE WHEN ?6 THEN ?5 ELSE confirmed END,updated=excluded.updated,' + kept, c.entity, i.sku, i.location, i.slice, i.target, internal ? 1 : 0, c.now)
       c.guard('OVER_ALLOCATED', "COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND sku=?2 AND location=?3),0)+COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=?1 AND key='safety_units'),0)<=COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND sku=?2 AND location=?3),0) OR NOT EXISTS(SELECT 1 FROM allocation WHERE entity=?1 AND sku=?2 AND location=?3 AND slice=?4 AND target>=confirmed AND target>0)", c.entity, i.sku, i.location, i.slice)
       // One provider pool gets one write, however many storefronts mirror it.
       if (!internal) { const g = await c.db.one("SELECT g.connection,g.item,g.variation FROM listing g JOIN connection n ON n.id=g.connection WHERE n.pool=? AND n.entity=? AND g.sku=? AND g.state='mapped' ORDER BY g.connection,g.item LIMIT 1", i.slice, c.entity, i.sku); need(g, 'UNMAPPED'); const live = conns.some(x => ['limited', 'monitored'].includes(x.mode) && JSON.parse(x.ops).includes('stock')); c.add('INSERT INTO outbox(id,entity,connection,op,ref,payload,state,next_at,at) VALUES(?,?,?,?,?,?,?,?,?)', newId('ob'), c.entity, g.connection, 'publishAllocation', newId('q'), JSON.stringify({ sku: i.sku, location: i.location, slice: i.slice, item: g.item, variation: g.variation, qty: i.target }), live ? 'queued' : 'manual', c.now, c.now); c.add("UPDATE outbox SET state='dead',receipt='superseded' WHERE entity=? AND op='publishAllocation' AND state IN ('queued','manual') AND json_extract(payload,'$.slice')=? AND json_extract(payload,'$.sku')=? AND at<?", c.entity, i.slice, i.sku, c.now) }
@@ -220,7 +224,7 @@ define({
       const shown = new Map<string, Row>(); for (const g of await c.db.all("SELECT g.sku,g.connection,g.item,g.variation FROM listing g JOIN connection n ON n.id=g.connection WHERE n.pool=?1 AND n.entity=?2 AND g.state='mapped' AND g.sku IN (SELECT value->>'sku' FROM json_each(?3)) ORDER BY g.connection,g.item", i.slice, c.entity, body)) if (!shown.has(g.sku)) shown.set(g.sku, g)
       need(rows.every(r => shown.has(r.sku)), 'UNMAPPED'); const live = conns.some(x => ['limited', 'monitored'].includes(x.mode) && JSON.parse(x.ops).includes('stock'))
       c.object = i.slice; c.detail = { rows: rows.length }
-      c.add("INSERT INTO allocation(entity,sku,location,slice,target,confirmed,updated) SELECT ?1,value->>'sku',?2,?3,value->>'target',0,CAST(?4 AS INTEGER) FROM json_each(?5) WHERE true ON CONFLICT(entity,sku,location,slice) DO UPDATE SET target=excluded.target,updated=excluded.updated", c.entity, i.location, i.slice, c.now, body)
+      c.add("INSERT INTO allocation(entity,sku,location,slice,target,confirmed,updated) SELECT ?1,value->>'sku',?2,?3,value->>'target',0,CAST(?4 AS INTEGER) FROM json_each(?5) WHERE true ON CONFLICT(entity,sku,location,slice) DO UPDATE SET target=excluded.target,updated=excluded.updated," + kept, c.entity, i.location, i.slice, c.now, body)
       c.guard('OVER_ALLOCATED', "NOT EXISTS(SELECT 1 FROM json_each(?4) v CROSS JOIN allocation a ON a.entity=?1 AND a.sku=v.value->>'sku' AND a.location=?2 AND a.slice=?3 WHERE a.target>=a.confirmed AND a.target>0 AND (SELECT sum(exposure) FROM allocation x WHERE x.entity=?1 AND x.sku=a.sku AND x.location=?2)+COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=?1 AND key='safety_units'),0)>COALESCE((SELECT qty FROM free_stock f WHERE f.entity=?1 AND f.sku=a.sku AND f.location=?2),0))", c.entity, i.location, i.slice, body)
       const sends = JSON.stringify(rows.map(r => { const g = shown.get(r.sku)!; return { id: newId('ob'), ref: newId('q'), connection: g.connection, body: JSON.stringify({ sku: r.sku, location: i.location, slice: i.slice, item: g.item, variation: g.variation, qty: r.target }) } }))
       c.add("UPDATE outbox SET state='dead',receipt='superseded' WHERE entity=?1 AND op='publishAllocation' AND state IN ('queued','manual') AND json_extract(payload,'$.slice')=?2 AND json_extract(payload,'$.sku') IN (SELECT value->>'sku' FROM json_each(?3))", c.entity, i.slice, body)
@@ -331,13 +335,27 @@ define({
       // An unexplained gap keeps the bank line open.
       need(!gap, 'BANK_DIFFERENCE', 409, { difference: gap })
       const [day, link] = await bankDay(c, b.day)
-      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, day, 'bank:' + b.id, 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)], link); c.object = b.id
+      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); post(c, day, await bankRef(c, b.id), 'Bank clearance', [['bank', b.amount], ['fees:merchant', i.fee], ...Object.entries(acc)], link); c.object = b.id
     }
   },
   'variance.explain': { roles: ['finance', 'manager'], wide: true, input: { id, note: s(300), account: opt(oneOf('fees:service', 'fees:carrier', 'fees:commission', 'write_off', 'receivable:dispute')) }, async run(c, i) { const v = await c.db.must('VARIANCE', "SELECT * FROM variance WHERE id=? AND entity=? AND state='open'", i.id, c.entity); c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='open' AND amount=?)", v.id, v.amount); c.add("UPDATE variance SET state='explained',owner=?,note=? WHERE id=?", c.actor.person, i.note, v.id); if (v.kind === 'statement_line' && i.account) { need(c.has('finance'), 'FORBIDDEN', 403); const [conn, n] = [v.ref.slice(0, v.ref.indexOf(':')), v.ref.slice(v.ref.lastIndexOf(':') + 1)]
     const l = await c.db.must('VARIANCE', "SELECT l.kind,l.note,n.origin FROM statement s JOIN statement_line l ON l.statement=s.id AND l.n=CAST(?4 AS INTEGER) JOIN connection n ON n.id=s.connection WHERE s.entity=?1 AND s.connection=?2 AND s.ext=?3 AND s.state='current'", c.entity, conn, v.ref.slice(conn.length + 1, -n.length - 1), n), from = seat(l, l.origin)
     // A corrected paper can open the same line again, so one line may be explained more than once.
-    if (from !== i.account) post(c, marketDay(c), `explain:${v.id}:${newId('x')}`, 'Reviewed payout line', [[from, v.amount], [i.account, -v.amount]]) } } }
+    if (from !== i.account) post(c, marketDay(c), `explain:${v.id}:${newId('x')}`, 'Reviewed payout line', [[from, v.amount], [i.account, -v.amount]]) } } },
+  /** A wrong answer: the difference waits again under its first name, and what the answer moved goes back. In a closed month nothing moves, both then belong to this one. A paper that was corrected since has its own differences. */
+  'variance.reopen': {
+    roles: ['finance'], wide: true, step: true, input: { id, reason: s() },
+    async run(c, i) {
+      const v = await c.db.must('VARIANCE', "SELECT id,kind,ref FROM variance WHERE id=? AND entity=? AND state='explained' AND kind IN ('statement_line','statement_net')", i.id, c.entity), cut = v.ref.indexOf(':'), ext = v.ref.slice(cut + 1, v.kind === 'statement_line' ? v.ref.lastIndexOf(':') : undefined)
+      const paper = await c.db.must('VARIANCE', "SELECT id FROM statement WHERE entity=? AND connection=? AND ext=? AND state='current'", c.entity, v.ref.slice(0, cut), ext), a = await c.db.must('VARIANCE', answers, c.entity, paper.id, v.id), today = marketDay(c)
+      c.guard('VARIANCE', "EXISTS(SELECT 1 FROM variance WHERE id=? AND state='explained' AND amount=?)", v.id, a.amount); c.guard('STALE', "EXISTS(SELECT 1 FROM statement WHERE id=? AND state='current')", paper.id); c.object = v.id
+      const [day] = a.day && a.day <= today ? await bankDay(c, a.day) : [a.day || today]; c.add("UPDATE variance SET state='open',owner='',note=?,due=?,day=? WHERE id=?", a.was, c.now + 7 * 86400000, day, v.id)
+      if (a.entry) {
+        const e = await c.db.all('SELECT j.day,j.original_ym,l.account,l.amount FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.id=? ORDER BY l.n', a.entry), [on, link] = await bankDay(c, e[0]!.day)
+        post(c, on, `explain:${v.id}:${newId('x')}`, 'Payout line opened again', e.map((l): [string, number] => [l.account, -l.amount]), { reverses: a.entry, original: e[0]!.original_ym ?? link.original })
+      }
+    }
+  }
 })
 export function confirmAllocation(c: Ctx, p: Row, qty: number) {
   // Sales since the intent already lowered target, so the confirmed figure never rises above what was asked for.

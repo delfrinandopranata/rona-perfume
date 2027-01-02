@@ -29,7 +29,7 @@ export async function bundle(c: Ctx, parcel: string, tracking = '') {
 export function record(c: Ctx, p: Row, k: Package) {
   const to = k.tracking ? 'labelled' : p.state === 'packed' ? 'label_unknown' : p.state
   c.guard('PARCEL', 'EXISTS(SELECT 1 FROM parcel WHERE id=? AND state=?)', p.id, p.state)
-  c.add('UPDATE parcel SET state=?,ext_package=?,tracking=COALESCE(?,tracking),evidence=json_set(evidence,?,?) WHERE id=?', to, k.id || p.ext_package, k.tracking || null, '$.' + to, 'marketplace', p.id)
+  c.add('UPDATE parcel SET moved_at=CASE WHEN state=? THEN moved_at ELSE ? END,state=?,ext_package=?,tracking=COALESCE(?,tracking),evidence=json_set(evidence,?,?) WHERE id=?', to, c.now, to, k.id || p.ext_package, k.tracking || null, '$.' + to, 'marketplace', p.id)
 }
 const rank = { open: 0, arranged: 1, ready: 2, gone: 3 } as Record<string, number>
 /** One queued packing or handover step. Returns the receipt, or throws: Fail means refused, Timeout means not known. */

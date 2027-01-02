@@ -1,8 +1,12 @@
 // Reads for the product, stock, till, dispatch and care screens. Spread into `views`, so the same access checks apply.
 import { uncollected } from './uncollected.ts'
+import { slow, undone } from './parcels.ts'
+import { CAME, WENT, unpaidWorth, worth } from './arrived.ts'
+export { CAME, WENT, worth } from './arrived.ts'
 import { throttle } from './auth.ts'
 import { DAY, RANGE, Fail, cut, dayIn, ground, localDay, many, need, unsettled } from './core.ts'
 import type { Row } from './core.ts'
+import { RETURN_LIFE } from './books.ts'
 import type { Ctx, Role } from './bus.ts'
 import { asTable, withPast } from './archive.ts'
 import { RELEASED, choosePrice, freeUnits, pricesFor, stages } from './policy.ts'
@@ -11,9 +15,10 @@ import { handled, leftOpen } from './today.ts'
 import { whyMoved } from './ledger.ts'
 import { aside, readers } from './aside.ts'
 import { asking } from './asking.ts'
+import { outOfRange } from './sku-left.ts'
 import { isMonth, marketDay } from './commands/finance.ts'
 import { LOOK, before, crew, leads, dueOn } from './commands/chores.ts'
-import { KEEP as FIXED } from './commands/faults.ts'
+import { AGAIN, KEEP as FIXED } from './commands/faults.ts'
 import { KEEP } from './commands/found.ts'
 import { LONGEST } from './commands/attendance.ts'
 import { monday, works } from './commands/roster.ts'
@@ -50,9 +55,6 @@ export async function settledItems(c: Ctx, p: Record<string, string>) {
     WHERE i.entity=?1 AND i.supplier=?2 AND i.statement IS ?3 GROUP BY i.lot,i.adjusts ORDER BY a.day IS NOT NULL,z.name,k.volume_ul,l.code,a.day LIMIT 2000`, c.entity, p.supplier ?? '', st?.id ?? null), sum = (k: string) => items.reduce((n, r) => n + (r[k] as number), 0)
   return { items, day: st?.day ?? null, amount: st?.amount ?? sum('amount'), gross: st?.gross ?? sum('gross'), commission: st?.commission ?? sum('commission') }
 }
-/** What came for an order, and what went back to the supplier, at what each lot cost. Consigned goods are paid by settlement instead. */
-export const CAME = "(SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref=l.id AND m.lot=l.id AND m.reason='receive' AND m.from_loc IS NULL)-COALESCE((SELECT sum(m.qty) FROM movement m INDEXED BY movement_ref WHERE m.entity=l.entity AND m.ref='miscount:'||l.id),0)", WENT = "(SELECT sum(s.qty) FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket='supplier_return')"
-export const worth = (po: string, units: string) => `COALESCE((SELECT sum(l.unit_cost*(${units})) FROM lot l WHERE l.po=${po} AND l.ownership<>'consignment'),0)`
 /** Arrivals fill the earliest promised day first, so `left` is what each day still owes. */
 export const awaited = (l: Row) => { let got = l.received as number; return (JSON.parse(l.schedule) as { day: string; units: number }[]).sort((a, b) => a.day < b.day ? -1 : 1).map(x => { const n = Math.min(got, x.units); got -= n; return { ...x, left: x.units - n } }) }
 
@@ -178,7 +180,7 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'l.id'), places = await c.db.all(`SELECT l.id,l.name,l.tz,(SELECT count(*) FROM fault f INDEXED BY fault_place WHERE f.entity=l.entity AND f.location=l.id AND f.fixed_at IS NULL) n FROM location l WHERE l.entity=? AND l.state='active' AND ${at.sql} ORDER BY l.kind<>'store',l.name,l.id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [] }
     const lead = c.places(...leads), rows = await c.db.all('SELECT f.id,f.thing,f.wrong,f.stops,f.at,s.name by,f.repair,f.ready,f.fixed_at,e.name fixed_by FROM fault f INDEXED BY fault_place JOIN staff s ON s.id=f.staff LEFT JOIN staff e ON e.id=f.fixed_by WHERE f.entity=?1 AND f.location=?2 AND (f.fixed_at IS NULL OR f.fixed_at>=?3) ORDER BY f.fixed_at IS NOT NULL,f.fixed_at DESC,f.stops DESC,f.at,f.id LIMIT 300', c.entity, on.id, c.now - FIXED)
-    return { at: on.id, tz: on.tz, day: localDay(on.tz, c.now), leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: rows.map(r => ({ ...r, days: r.fixed_at ? Math.round((Date.parse(localDay(on.tz, r.fixed_at)) - Date.parse(localDay(on.tz, r.at))) / DAY) : null })) }
+    return { at: on.id, tz: on.tz, day: localDay(on.tz, c.now), leading: lead === null || lead.includes(on.id), places: places.map(({ id, name, n }) => ({ id, name, n })), items: rows.map(r => ({ ...r, again: !!r.fixed_at && r.fixed_at >= c.now - AGAIN, days: r.fixed_at ? Math.round((Date.parse(localDay(on.tz, r.fixed_at)) - Date.parse(localDay(on.tz, r.at))) / DAY) : null })) }
   } },
   /** Whom one store calls when it needs help. The whole team reads it; whoever leads the store keeps it. */
   helpers: { roles: crew, async run(c, p) {
@@ -206,11 +208,12 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [] }
     const lead = c.places(...leads), today = localDay(on.tz, c.now), hours = hoursOf(await c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id), today), shut = (hours?.days ?? []).filter(d => !d.open).map(d => d.day)
-    // Who still counts on a day that is closed now: guests with a booked visit, and customers who said they would collect their order.
-    const [visits, orders] = shut.length ? await Promise.all([
+    // Who still counts on a day that is closed now: guests with a booked visit, customers who said they would collect their order, and people who are planned to work.
+    const [visits, orders, planned] = shut.length ? await Promise.all([
       c.db.all("SELECT starts,booked FROM slot INDEXED BY slot_time WHERE entity=? AND service IN ('consultation','refill') AND starts>? AND starts<? AND location=? AND state='open' AND booked>0", c.entity, c.now, Date.parse(shut.at(-1)!) + DAY, on.id),
-      c.db.all("SELECT json_extract(gift,'$.coming') day FROM orders INDEXED BY orders_open WHERE entity=? AND state='open' AND location=? AND fulfil='pickup' AND json_extract(gift,'$.coming') IN (SELECT value FROM json_each(?))", c.entity, on.id, JSON.stringify(shut))]) : [[], []]
-    const meets = shut.map(day => ({ day, guests: visits.filter(v => localDay(on.tz, v.starts) === day).reduce((n, v) => n + v.booked, 0), orders: orders.filter(o => o.day === day).length })).filter(d => d.guests || d.orders)
+      c.db.all("SELECT json_extract(gift,'$.coming') day FROM orders INDEXED BY orders_open WHERE entity=? AND state='open' AND location=? AND fulfil='pickup' AND json_extract(gift,'$.coming') IN (SELECT value FROM json_each(?))", c.entity, on.id, JSON.stringify(shut)),
+      c.db.all('SELECT day,count(DISTINCT staff) n FROM roster INDEXED BY roster_place WHERE entity=? AND location=? AND day>=? AND day<=? GROUP BY day', c.entity, on.id, shut[0], shut.at(-1))]) : [[], [], []]
+    const meets = shut.map(day => ({ day, guests: visits.filter(v => localDay(on.tz, v.starts) === day).reduce((n, v) => n + v.booked, 0), orders: orders.filter(o => o.day === day).length, ...Object.fromEntries(planned.filter(r => r.day === day).map(r => ['staff', r.n as number])) }) as Row).filter(d => d.guests || d.orders || d.staff)
     return { at: on.id, day: today, store: on.kind === 'store', leading: lead === null || lead.includes(on.id), places: places.map(({ id, name }) => ({ id, name })), hours, meets, place: await c.db.one('SELECT street,near,phone FROM store_place WHERE entity=? AND location=?', c.entity, on.id) }
   } },
   /** Who works in one store in one week, and when this person works next in any store. Those who lead the store also get the people they can plan, who asks for days off and who is away. Days off are nobody else's business. */
@@ -218,7 +221,7 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [], mine: [], off: [], offers: [] }
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = monday(/^2[01]\d\d-\d\d-\d\d$/.test(p.week ?? '') && Date.parse(p.week!) ? p.week! : today)
-    const last = before(first, -6), [items, mine, offers, off, people, asks, away, open] = await Promise.all([
+    const last = before(first, -6), [items, mine, offers, off, people, asks, away, open, changes, answers] = await Promise.all([
       c.db.all('SELECT r.id,r.staff,s.name,r.day,r.begins,r.until,r.staff=?5 own,r.offered_at IS NOT NULL offered FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.day<=?4 ORDER BY r.day,r.begins,s.name,r.id', c.entity, on.id, first, last, c.actor.staff),
       c.db.all('SELECT r.id,r.day,r.begins,r.until,l.name place,l.tz,r.offered_at IS NOT NULL offered,k.name taker FROM roster r INDEXED BY roster_staff JOIN location l ON l.id=r.location LEFT JOIN staff k ON k.id=r.taker WHERE r.staff=? AND r.day>=? AND r.day<=? ORDER BY r.day,r.begins', c.actor.staff, today, before(today, -13)),
       c.db.all('SELECT r.id,r.day,r.begins,r.until,s.name,r.taker,k.name taker_name,r.taker=?4 taking,r.taker<>?4 decide FROM roster r INDEXED BY roster_offered JOIN staff s ON s.id=r.staff LEFT JOIN staff k ON k.id=r.taker WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.offered_at IS NOT NULL AND r.staff<>?4 ORDER BY r.day,r.begins,r.id LIMIT 100', c.entity, on.id, today, c.actor.staff),
@@ -226,9 +229,12 @@ export const storeViews: Record<string, View> = {
       leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id) : [],
       leading ? c.db.all(`SELECT f.id,f.staff,s.name,f.first,f.last,f.at,(SELECT count(*) FROM roster r WHERE r.staff=f.staff AND r.day>=f.first AND r.day<=f.last) planned FROM day_off f INDEXED BY day_off_open JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.state='pending' AND f.staff<>?3 AND ${works('f.staff', '?2')} ORDER BY f.first,f.at LIMIT 100`, c.entity, on.id, c.actor.staff) : [],
       leading ? c.db.all(`SELECT f.id,s.name,f.first,f.last FROM day_off f INDEXED BY day_off_last JOIN staff s ON s.id=f.staff WHERE f.entity=?1 AND f.last>=?3 AND f.first<=?4 AND f.state='approved' AND ${works('f.staff', '?2')} ORDER BY s.name,f.id`, c.entity, on.id, first, last) : [],
-      c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id)])
+      c.db.all('SELECT day,begins,until FROM open_hours WHERE entity=? AND location=?', c.entity, on.id),
+      c.db.all('SELECT n.id,n.kind,n.day,n.begins,n.until,l.name place FROM roster_news n INDEXED BY roster_news_staff JOIN location l ON l.id=n.location WHERE n.staff=? AND n.day>=? ORDER BY n.day,n.begins,n.id LIMIT 200', c.actor.staff, dayIn(c.actor.market, c.now)),
+      c.db.all("SELECT id,CASE state WHEN 'approved' THEN 'off_yes' ELSE 'off_no' END kind,first day,last FROM day_off INDEXED BY day_off_told WHERE staff=? AND told=0 AND last>=? ORDER BY first,id LIMIT 200", c.actor.staff, dayIn(c.actor.market, c.now))])
+    const news = [...changes, ...answers].sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0).slice(0, 200)
     const hours = hoursOf(open, first), booked = await guests(c, asks, on.tz)
-    return { at: on.id, store: on.kind === 'store', day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), name: on.name, items, mine: mine.map(({ tz, ...r }) => ({ ...r, starts: Date.parse(`${r.day}T${r.begins}Z`) - aheadOf(c, tz) * 1000, ends: Date.parse(`${r.day}T${r.until}Z`) - aheadOf(c, tz) * 1000 })), offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks: asks.map(({ staff, ...a }) => ({ ...a, guests: booked.get(a.id) ?? 0 })), away, open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
+    return { at: on.id, store: on.kind === 'store', day: today, week: first, leading, places: places.map(({ id, name }) => ({ id, name })), name: on.name, items, mine: mine.map(({ tz, ...r }) => ({ ...r, starts: Date.parse(`${r.day}T${r.begins}Z`) - aheadOf(c, tz) * 1000, ends: Date.parse(`${r.day}T${r.until}Z`) - aheadOf(c, tz) * 1000 })), offers: offers.map(r => ({ ...r, taking: !!r.taking, decide: leading && !!r.decide })), off, people, asks: asks.map(({ staff, ...a }) => ({ ...a, guests: booked.get(a.id) ?? 0 })), away, ...(news.length ? { news } : {}), open: hours && hours.week.map((_, n) => openOn(hours, before(first, -n))) }
   } },
   /** This person's own working day for the start page: whether they are at work, what is planned for today and with whom, or else when they work next. */
   myday: { roles: crew, async run(c) {
@@ -245,13 +251,14 @@ export const storeViews: Record<string, View> = {
     const at = within(c, crew, 'id'), places = await c.db.all(`SELECT id,name,tz,kind FROM location WHERE entity=? AND state='active' AND ${at.sql} ORDER BY kind<>'store',name,id`, c.entity, at.arg), on = p.at ? places.find(l => l.id === p.at) : places[0]; need(on || !p.at, 'LOCATION', 403)
     if (!on) return { places: [], items: [], planned: [] }
     const lead = c.places(...leads), leading = lead === null || lead.includes(on.id), today = localDay(on.tz, c.now), first = monday(/^2[01]\d\d-\d\d-\d\d$/.test(p.week ?? '') && Date.parse(p.week!) ? p.week! : today), last = before(first, -6), only = leading ? null : c.actor.staff
-    const [now, items, planned, forgotten, people] = await Promise.all([
+    const [now, items, planned, forgotten, people, gone] = await Promise.all([
       c.db.one('SELECT a.id,a.came,l.name place,l.tz FROM attendance a INDEXED BY attendance_staff JOIN location l ON l.id=a.location WHERE a.staff=? AND a.came>? AND a.left_at IS NULL', c.actor.staff, c.now - LONGEST),
       c.db.all('SELECT a.id,a.staff,s.name,a.day,a.came,a.left_at,a.first_came,a.first_left,f.name fixed_by,a.staff=?5 own FROM attendance a INDEXED BY attendance_place JOIN staff s ON s.id=a.staff LEFT JOIN staff f ON f.id=a.fixed_by WHERE a.entity=?1 AND a.location=?2 AND a.day>=?3 AND a.day<=?4 AND (?6 IS NULL OR a.staff=?6) ORDER BY s.name,a.staff,a.came', c.entity, on.id, first, last, c.actor.staff, only),
       c.db.all('SELECT r.staff,s.name,r.day,r.begins,r.until FROM roster r INDEXED BY roster_place JOIN staff s ON s.id=r.staff WHERE r.entity=?1 AND r.location=?2 AND r.day>=?3 AND r.day<=?4 AND (?5 IS NULL OR r.staff=?5) ORDER BY s.name,r.staff,r.day,r.begins', c.entity, on.id, first, last, only),
       leading ? c.db.all('SELECT a.id,a.staff,s.name,a.day,a.came FROM attendance a INDEXED BY attendance_open JOIN staff s ON s.id=a.staff WHERE a.entity=?1 AND a.location=?2 AND a.left_at IS NULL AND a.came<=?3 AND a.staff<>?4 ORDER BY a.came LIMIT 100', c.entity, on.id, c.now - LONGEST, c.actor.staff) : [],
-      leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND x.id<>?3 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id, c.actor.staff) : []])
-    return { at: on.id, tz: on.tz, day: today, week: first, leading, shop: on.kind === 'store', places: places.map(({ id, name }) => ({ id, name })), now, items, planned, forgotten, people }
+      leading ? c.db.all(`SELECT x.id,x.name FROM staff x WHERE x.entity=?1 AND x.id<>?3 AND ${works('x.id', '?2')} ORDER BY x.name,x.id LIMIT 300`, c.entity, on.id, c.actor.staff) : [],
+      c.db.all('SELECT g.id,s.name,g.day,g.came,g.left_at,g.reason,b.name by FROM attendance_gone g INDEXED BY attendance_gone_place JOIN staff s ON s.id=g.staff JOIN staff b ON b.id=g.gone_by WHERE g.entity=?1 AND g.location=?2 AND g.day>=?3 AND g.day<=?4 AND (?5 IS NULL OR g.staff=?5) ORDER BY g.came,g.id LIMIT 200', c.entity, on.id, first, last, only)])
+    return { at: on.id, tz: on.tz, day: today, week: first, leading, shop: on.kind === 'store', places: places.map(({ id, name }) => ({ id, name })), now, items, planned, forgotten, people, gone }
   } },
   /** One day of one store on a page, for whoever leads it. */
   daypage: { roles: leads, async run(c, p) {
@@ -353,7 +360,8 @@ export const storeViews: Record<string, View> = {
   scent: {
     roles: all, async run(c, p) {
       const x = await c.db.must('SCENT', 'SELECT s.*,h.name house_name,h.kind house_kind FROM scent s JOIN house h ON h.id=s.house WHERE s.id=? AND s.entity=?', p.id, c.entity)
-      return { ...x, copy: await c.db.all('SELECT lang,opening,heart,drydown,story,warning,synonyms FROM scent_copy WHERE scent=? ORDER BY lang', x.id), skus: await c.db.all('SELECT id,code,kind,volume_ul,edition,state FROM sku WHERE scent=? AND entity=? ORDER BY kind,volume_ul', x.id, c.entity) }
+      const next = c.has('buyer', 'studio', 'marketing', 'safety', 'owner') ? await c.db.one('SELECT n.id,n.data,n.at,s.name by FROM scent_next n LEFT JOIN staff s ON s.id=n.staff WHERE n.scent=?', x.id) : null
+      return { ...x, /** A change that waits to be published. */ next: next && { ...next, data: JSON.parse(next.data) }, copy: await c.db.all('SELECT lang,opening,heart,drydown,story,warning,synonyms FROM scent_copy WHERE scent=? ORDER BY lang', x.id), skus: await c.db.all('SELECT id,code,kind,volume_ul,edition,state FROM sku WHERE scent=? AND entity=? ORDER BY kind,volume_ul', x.id, c.entity) }
     }
   },
   /** What stands on the shelves of one store: every scent it can sell today, with the price of its till. `web` says that the shop shows the scent too, so a code on the card leads somewhere. */
@@ -396,7 +404,7 @@ export const storeViews: Record<string, View> = {
         LEFT JOIN doc d ON d.id=(SELECT id FROM doc WHERE entity=k.entity AND kind=?2 AND subject=k.id ORDER BY (state='approved') DESC,updated DESC LIMIT 1)
         LEFT JOIN doc p ON h.kind='partner' AND p.id=(SELECT id FROM doc WHERE entity=k.entity AND kind='supplier' AND subject=h.id ORDER BY (state='approved') DESC,updated DESC LIMIT 1)
         WHERE k.entity=?1 AND k.state='active' AND k.kind IN ${sellable} ORDER BY h.kind,s.name,k.volume_ul LIMIT ${RANGE}`, c.entity, 'dossier.' + c.actor.market)
-      return { soon: c.now + 60 * DAY, now: c.now, items, renewals: await c.db.all("SELECT id,kind,subject,state,expires FROM doc WHERE entity=? AND kind IN ('dossier.ID','dossier.MY','claim','media','supplier','lane','refill') AND state='approved' AND expires<? ORDER BY expires LIMIT 300", c.entity, c.now + 60 * DAY), holds: await c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 100', c.entity) }
+      return { soon: c.now + 60 * DAY, now: c.now, items, renewals: await c.db.all(`SELECT id,kind,subject,state,expires FROM doc WHERE entity=? AND kind IN ('dossier.ID','dossier.MY','claim','media','supplier','lane','refill') AND state='approved' AND expires<? AND NOT ${outOfRange()} ORDER BY expires LIMIT 300`, c.entity, c.now + 60 * DAY), holds: await c.db.all('SELECT scope,target,channel FROM held_scope WHERE entity=? LIMIT 100', c.entity) }
     }
   },
   /** Partner lots that wait for their check, with the paper that each has so far. Lots of one delivery are read together. */
@@ -412,7 +420,7 @@ export const storeViews: Record<string, View> = {
     roles: buyRoles, async run(c, p) {
       // Orders that still wait for goods stay on the list, however many newer ones there are.
       const n = many(p, 100), money = c.has(...costRoles), chosen = `SELECT id FROM (SELECT id FROM po WHERE entity=? ORDER BY state='open' DESC,number DESC LIMIT ${n})`
-      const [orders, lines, suppliers, invoices, owed, versions, statements, bills, unpaid, claims, next] = await Promise.all([
+      const [orders, lines, suppliers, invoices, owed, versions, statements, bills, unpaid, claims, goods, next] = await Promise.all([
         c.db.all(`SELECT id,number,supplier,state,rev,currency,terms FROM po WHERE id IN (${chosen}) ORDER BY number DESC`, c.entity),
         c.db.all(`SELECT l.po,l.sku,l.ordered,l.received,l.unit_cost,l.min_units,l.schedule,k.code,k.volume_ul,s.name,(SELECT t.ownership FROM lot t WHERE t.entity=p.entity AND t.sku=l.sku AND (t.supplier=p.supplier OR t.supplier=(SELECT d.subject FROM doc d WHERE d.id=p.supplier AND d.entity=p.entity)) ORDER BY t.received_at DESC LIMIT 1) last_ownership FROM po_line l JOIN po p ON p.id=l.po JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE p.id IN (${chosen}) ORDER BY p.number DESC`, c.entity),
         c.db.all("SELECT d.id,d.state,d.expires,json_extract(d.data,'$.legal_name') name,d.subject house FROM doc d WHERE d.entity=? AND d.kind='supplier' ORDER BY d.updated DESC LIMIT 500", c.entity),
@@ -421,12 +429,13 @@ export const storeViews: Record<string, View> = {
         c.db.all(`SELECT v.po,v.rev,v.state,v.body,v.reason,v.at FROM po_rev v JOIN po p ON p.id=v.po WHERE p.id IN (${chosen}) AND p.rev>1 ORDER BY p.number DESC,v.rev DESC LIMIT ${n * 4}`, c.entity),
         money ? c.db.all('SELECT id,supplier,amount,gross,commission,day FROM consign_statement WHERE entity=? ORDER BY at DESC LIMIT 60', c.entity) : [],
         // Next to each bill stands what arrived on its order and what all its bills ask for, so a difference is seen before the money goes.
-        money ? c.db.all(`WITH asked AS (SELECT po,sum(amount) sum FROM supplier_invoice WHERE entity=?1 GROUP BY po) SELECT b.id,b.number,b.amount,b.due,b.supplier,p.number po,a.sum asked,${worth('b.po', CAME)} arrived,${worth('b.po', WENT)} back FROM supplier_invoice b JOIN po p ON p.id=b.po JOIN asked a ON a.po=b.po WHERE b.entity=?1 AND b.paid IS NULL AND b.amount<>0 ORDER BY b.amount>0,b.due IS NULL,b.due,b.at LIMIT 300`, c.entity) : [],
+        money ? c.db.all(`WITH asked AS (SELECT po,sum(amount) sum FROM supplier_invoice WHERE entity=?1 GROUP BY po) SELECT b.id,b.number,b.amount,b.due,b.supplier,p.number po,a.sum asked,${worth('b.po', CAME)} arrived,${worth('b.po', WENT)} back FROM supplier_invoice b JOIN po p ON p.id=b.po JOIN asked a ON a.po=b.po WHERE b.entity=?1 AND b.paid IS NULL AND b.amount<>0 ORDER BY b.amount>0,COALESCE(b.due,?2),b.at LIMIT 300`, c.entity, marketDay(c)) : [],
         money ? c.db.one('SELECT count(*) n,COALESCE(sum(amount),0) amount,COALESCE(sum(CASE WHEN due<?2 THEN amount END),0) late FROM supplier_invoice WHERE entity=?1 AND paid IS NULL AND amount<>0', c.entity, marketDay(c)) : null,
         // Goods sent back after their bill was paid: the supplier still has to credit them. A bill not paid yet is put right itself.
         money ? c.db.all(`SELECT * FROM (SELECT x.id,x.number,x.supplier,min(x.back,x.asked-x.arrived+x.back) amount FROM (SELECT p.id,p.number,p.supplier,(SELECT COALESCE(sum(amount),0) FROM supplier_invoice i WHERE i.entity=p.entity AND i.supplier=p.supplier AND i.po=p.id) asked,${worth('p.id', CAME)} arrived,${worth('p.id', WENT)} back FROM po p WHERE p.id IN (SELECT l.po FROM location n CROSS JOIN stock s ON s.entity=n.entity AND s.location=n.id AND s.bucket='supplier_return' AND s.qty>0 JOIN lot l ON l.id=s.lot WHERE n.entity=?1 AND l.ownership<>'consignment') AND NOT EXISTS(SELECT 1 FROM supplier_invoice i WHERE i.entity=p.entity AND i.supplier=p.supplier AND i.po=p.id AND i.paid IS NULL AND i.amount>0)) x) WHERE amount>0 ORDER BY number DESC LIMIT 100`, c.entity) : [],
+        money ? c.db.all(`SELECT * FROM (SELECT p.id,p.number,p.supplier,p.unbilled since,${unpaidWorth} amount FROM po p INDEXED BY po_unbilled WHERE p.entity=? AND p.unbilled IS NOT NULL) WHERE amount>0 ORDER BY since LIMIT 300`, c.entity) : [],
         c.db.one(`SELECT 1 FROM po WHERE entity=? LIMIT 1 OFFSET ${n}`, c.entity)])
-      return { now: c.now, today: marketDay(c), ...(next ? { more: true } : {}), bills, unpaid, claims, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
+      return { now: c.now, today: marketDay(c), ...(next ? { more: true } : {}), bills, unpaid, claims, goods, orders: orders.map((o): Row => ({ ...o, lines: lines.filter(l => l.po === o.id).map(({ unit_cost, ...l }) => ({ ...l, schedule: awaited(l), ...(money ? { unit_cost } : {}) })), invoices: invoices.filter(i => i.po === o.id), versions: versions.filter(v => v.po === o.id).map(({ po, body, ...v }) => ({ ...v, lines: (JSON.parse(body).lines as Row[]).map(({ unit_cost, ...l }) => ({ ...l, ...(money ? { unit_cost } : {}) })) })) })), suppliers, consignment: owed, statements, money }
     }
   },
   /** How each supplier kept the days that its orders promise, over the last twelve months. A promise counts once its day has passed or its goods are here. Orders without a day promise nothing, and are counted apart. An order given up before anything came is left out. */
@@ -474,7 +483,7 @@ export const storeViews: Record<string, View> = {
   },
   lot: {
     roles: all, async run(c, p) {
-      const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, ...l } = await c.db.must('LOT', `SELECT l.*,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles), [from, to, at] = whereabouts(c), n = many(p, 100)
+      const f = within(c, all, 's.location'), { unit_cost, commission_bp, terms, held_by: _by, ...l } = await c.db.must('LOT', `SELECT l.*,(SELECT name FROM staff w WHERE w.entity=l.entity AND w.person=l.held_by LIMIT 1) held_name,k.code sku_code,k.kind sku_kind,k.volume_ul,s.name,${ground('s')} FROM lot l JOIN sku k ON k.id=l.sku JOIN scent s ON s.id=k.scent WHERE l.id=? AND l.entity=?`, p.id, c.entity), deep = c.has(...traceRoles), [from, to, at] = whereabouts(c), n = many(p, 100)
       const [stock, movements, contains, inside, orders] = await Promise.all([
         c.db.all(`SELECT s.location,n.name place,s.bucket,s.qty FROM stock s JOIN location n ON n.id=s.location WHERE s.entity=? AND s.lot=? AND s.qty>0 AND ${f.sql} ORDER BY n.name,s.bucket`, c.entity, p.id, f.arg).then(async r => { /** `room`: what may leave, where some of it is kept for a channel. */ const kept = new Map((await c.db.all('SELECT a.location,max(0,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.location=a.location AND f.sku=a.sku),0)-sum(a.exposure)) n FROM allocation a WHERE a.entity=? AND a.sku=? AND a.exposure>0 GROUP BY a.location', c.entity, l.sku)).map(a => [a.location, a.n])); return r.map((s): Row => s.bucket === 'available' && kept.has(s.location) ? { ...s, room: Math.min(s.qty, kept.get(s.location)!) } : s) }),
         deep ? c.db.all('SELECT m.seq,m.lot,m.qty,m.from_bucket,m.to_bucket,m.reason,m.ref,m.at,a.name from_place,b.name to_place FROM movement m LEFT JOIN location a ON a.id=m.from_loc JOIN location b ON b.id=m.to_loc WHERE m.entity=? AND m.lot=? AND ((' + from.sql + ') OR (' + to.sql + ')) ORDER BY m.seq DESC LIMIT ' + (n + 1), c.entity, p.id, from.arg, to.arg) : [],
@@ -543,9 +552,9 @@ export const storeViews: Record<string, View> = {
       const f = within(c, dispatchRoles, 'o.location')
       // The soonest deadline comes first. An order without one is due two days after it was placed.
       const [orders, parcels, lanes] = await Promise.all([
-        c.db.all(`SELECT o.id,o.number,o.location,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,json_extract(o.gift,'$.coming') coming,${uncollected(String(c.now), `'${marketDay(c)}'`)} uncollected,n.tz,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,json_group_array(h.id) FILTER (WHERE h.state='picked' AND h.parcel IS NULL) loose,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline,(SELECT CASE WHEN sum(d.state<>'printed')>0 THEN 'waiting' WHEN count(*)>0 THEN 'ready' END FROM doc d INDEXED BY doc_subject WHERE d.entity=o.entity AND d.subject=o.id AND d.kind='personal' AND d.state<>'retired') label FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY COALESCE(deadline,o.expires,o.at+172800000),o.at LIMIT 301`, c.entity, f.arg),
-        // Parcels that wait for someone here come first. Those on their way only wait for the carrier, however old they are.
-        c.db.all(`SELECT p.id,p.order_id,p.state,p.tracking,p.at,o.number,o.location,o.origin,(SELECT group_concat(DISTINCT x.ext_order) FROM ext_line x WHERE x.order_id=o.id) ext,json_extract(d.data,'$.carrier') carrier FROM parcel p JOIN orders o ON o.id=p.order_id LEFT JOIN doc d ON d.id=p.lane WHERE p.entity=? AND p.state NOT IN ('cancelled','delivered') AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL AND ${f.sql} ORDER BY CASE p.state WHEN 'accepted' THEN 1 WHEN 'claim' THEN 2 ELSE 0 END,p.at LIMIT 301`, c.entity, f.arg),
+        c.db.all(`SELECT o.id,o.number,o.location,o.origin,o.fulfil,o.state,o.pay,o.ready_at,o.expires,o.at,n.name store,json_extract(o.gift,'$.coming') coming,${uncollected(String(c.now), `'${marketDay(c)}'`)} uncollected,n.tz,COALESCE(sum(CASE WHEN h.state='held' THEN h.qty END),0) to_pick,COALESCE(sum(CASE WHEN h.state='picked' AND h.parcel IS NULL THEN h.qty END),0) picked,json_group_array(h.id) FILTER (WHERE h.state='picked' AND h.parcel IS NULL) loose,(SELECT count(*) FROM order_note w WHERE w.order_id=o.id) notes,(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id) deadline,(SELECT CASE WHEN sum(d.state<>'printed')>0 THEN 'waiting' WHEN count(*)>0 THEN 'ready' END FROM doc d INDEXED BY doc_subject WHERE d.entity=o.entity AND d.subject=o.id AND d.kind='personal' AND d.state<>'retired') label FROM orders o JOIN location n ON n.id=o.location LEFT JOIN hold h ON h.order_id=o.id WHERE o.entity=? AND o.state IN ('open','held') AND ${f.sql} GROUP BY o.id ORDER BY COALESCE(deadline,o.expires,o.at+172800000),o.at LIMIT 301`, c.entity, f.arg),
+        // Parcels that wait for someone here come first. Those on their way only wait for the carrier, unless that takes too long.
+        c.db.all(`SELECT p.id,p.order_id,p.state,p.tracking,p.at,p.moved_at,${slow(String(c.now))} slow,${undone} undo,o.number,o.location,o.origin,(SELECT group_concat(DISTINCT x.ext_order) FROM ext_line x WHERE x.order_id=o.id) ext,json_extract(d.data,'$.carrier') carrier FROM parcel p JOIN orders o ON o.id=p.order_id LEFT JOIN doc d ON d.id=p.lane WHERE p.entity=? AND p.state NOT IN ('cancelled','delivered') AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL AND ${f.sql} ORDER BY undo DESC,CASE p.state WHEN 'accepted' THEN NOT slow WHEN 'claim' THEN 2 ELSE 0 END,p.at LIMIT 301`, c.entity, f.arg),
         c.db.all("SELECT id,expires,json_extract(data,'$.carrier') carrier,json_extract(data,'$.service') service,json_extract(data,'$.mode') mode,json_extract(data,'$.from') origin,json_extract(data,'$.to') destination FROM doc WHERE entity=? AND kind='lane' AND state='approved' AND expires>? AND json_extract(data,'$.direction')='outward' LIMIT 60", c.entity, c.now)])
       return { now: c.now, orders: orders.slice(0, 300).map(({ tz, ...o }): Row => ({ ...o, missed: !!o.coming && o.coming < localDay(tz, c.now), loose: JSON.parse(o.loose) })), parcels: parcels.slice(0, 300), more: orders.length > 300 || parcels.length > 300, lanes }
     }
@@ -556,8 +565,8 @@ export const storeViews: Record<string, View> = {
       const f = within(c, returnRoles, 'o.location'), g = within(c, returnRoles, "(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1)")
       // Every return that still waits, then the newest hundred that are done.
       const live = "r.state IN ('requested','received')", mine = `((${f.sql.replace('?', '?2')}) OR (${g.sql.replace('?', '?3')}))`
-      const rows = await c.db.all(`SELECT r.id,r.qty,r.reason,r.seal,r.state,r.disposition,r.value,r.due,r.at,r.lot,r.line,o.id order_id,o.number,o.origin,o.currency,o.location,k.code,k.volume_ul,s.name,l.code lot_code,(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1) place,(SELECT json_group_array(json_object('lot',t.id,'code',t.code)) FROM (SELECT DISTINCT t.id,t.code FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=r.line AND h.state='done') t) sold FROM rma r JOIN orders o ON o.id=r.order_id JOIN order_line x ON x.id=r.line JOIN sku k ON k.id=x.sku JOIN scent s ON s.id=k.scent LEFT JOIN lot l ON l.id=r.lot WHERE r.id IN (SELECT id FROM rma r INDEXED BY rma_open WHERE r.entity=?1 AND ${live} UNION SELECT id FROM (SELECT r.id FROM rma r INDEXED BY rma_recent JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND NOT ${live} AND ${mine} ORDER BY r.due DESC LIMIT 100)) AND ${mine} ORDER BY CASE r.state WHEN 'requested' THEN 0 WHEN 'received' THEN 1 ELSE 2 END,CASE WHEN ${live} THEN r.due ELSE -r.due END LIMIT 401`, c.entity, f.arg, g.arg)
-      return { now: c.now, items: rows.slice(0, 400).map(r => ({ ...r, sold: JSON.parse(r.sold) })), more: rows.length > 400 }
+      const rows = await c.db.all(`SELECT r.id,r.qty,r.reason,r.seal,r.state,r.disposition,r.value,r.due,r.at,r.lot,r.line,o.pay,(SELECT tz FROM location z WHERE z.id=o.location) tz,o.id order_id,o.number,o.origin,o.currency,o.location,k.code,k.volume_ul,s.name,l.code lot_code,(SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1) place,(SELECT json_group_array(json_object('lot',t.id,'code',t.code)) FROM (SELECT DISTINCT t.id,t.code FROM hold h JOIN lot t ON t.id=h.lot WHERE h.line=r.line AND h.state='done') t) sold FROM rma r JOIN orders o ON o.id=r.order_id JOIN order_line x ON x.id=r.line JOIN sku k ON k.id=x.sku JOIN scent s ON s.id=k.scent LEFT JOIN lot l ON l.id=r.lot WHERE r.id IN (SELECT id FROM rma r INDEXED BY rma_open WHERE r.entity=?1 AND ${live} UNION SELECT id FROM (SELECT r.id FROM rma r INDEXED BY rma_recent JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND NOT ${live} AND ${mine} ORDER BY r.due DESC LIMIT 100)) AND ${mine} ORDER BY CASE r.state WHEN 'requested' THEN 0 WHEN 'received' THEN 1 ELSE 2 END,CASE WHEN ${live} THEN r.due ELSE -r.due END LIMIT 401`, c.entity, f.arg, g.arg)
+      return { now: c.now, items: rows.slice(0, 400).map(({ pay, tz, ...r }) => ({ ...r, /** Whether it can get a later day, and the last one. */ movable: r.state === 'requested' && pay !== 'external' && r.at + RETURN_LIFE > Math.max(r.due, c.now), last: localDay(tz, r.at + RETURN_LIFE), sold: JSON.parse(r.sold) }) as Row), more: rows.length > 400 }
     }
   },
   /**

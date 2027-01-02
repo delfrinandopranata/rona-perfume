@@ -3,7 +3,7 @@ import type { Row } from '../../lib/api.ts'
 
 export const columns: Record<string, string[]> = { product: ['key', 'house', 'name', 'kind', 'ml', 'price'], supplier: ['key', 'legal_name', 'rights'], opening: ['key', 'sku', 'lot', 'qty', 'unit_cost'], order: ['key', 'total', 'paid', 'promised'] }
 /** Columns a sheet may have. Without them the row is still read, and the screen says what is missing before it is used. */
-export const extra: Record<string, string[]> = { product: ['barcode', 'family', 'concentration', 'intensity'], supplier: ['house', 'contact', 'channels', 'expires'], opening: ['expiry'] }
+export const extra: Record<string, string[]> = { product: ['barcode', 'family', 'concentration', 'intensity', 'tax_class'], supplier: ['house', 'contact', 'channels', 'expires'], opening: ['expiry'] }
 export const allOf = (kind: string) => [...columns[kind], ...extra[kind] ?? []]
 const cash = new Set(['price', 'unit_cost', 'total', 'paid']), whole = new Set(['ml', 'qty', 'intensity'])
 /** Reads comma, semicolon or tab separated text with a header row. Quoted cells may hold separators and line breaks. */

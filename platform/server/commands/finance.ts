@@ -1,5 +1,5 @@
 // Books: controlled adjustments, month close and tax document results.
-import { openDay, varianceMonth } from './shared.ts'
+import { bankRef, bankRefs, openDay, varianceMonth } from './shared.ts'
 import { Fail, bool, day, dayIn, id, int, list, need, newId, obj, oneOf, opt, s, sha, unsettled } from '../core.ts'
 import type { Db, Row } from '../core.ts'
 import { define } from '../bus.ts'
@@ -47,7 +47,7 @@ define({
   'bank.book': {
     roles: ['finance'], wide: true, input: { bank: id, as: oneOf('cash', 'supplier', 'owner', 'other', 'refund', 'consignment', 'tax', 'rent', 'salary', 'utilities', 'marketing', 'delivery'), target: opt(id), bills: opt(list(id, 50), []), note: opt(s(200), '') },
     async run(c, i) {
-      const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), n = b.amount as number, [day, link] = await bankDay(c, b.day), book = (ref: string, lines: [string, number][]) => post(c, day, ref, i.note || 'Bank line', lines, link)
+      const b = await c.db.must('BANK', "SELECT * FROM bank_entry WHERE id=? AND entity=? AND state='open'", i.bank, c.entity), n = b.amount as number, [day, link] = await bankDay(c, b.day), name = await bankRef(c, b.id), book = (ref: string, lines: [string, number][]) => post(c, day, ref, i.note || 'Bank line', lines, link)
       c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='open')", b.id); c.add("UPDATE bank_entry SET state='matched' WHERE id=?", b.id); c.object = b.id
       if (i.as === 'refund' || i.as === 'consignment') {
         const x = i.target ? (await outgoing(c.db, c.entity, i.target)).find(o => o.kind === i.as) : null; need(x, 'TARGET'); need(n === -x.amount, 'BANK_DIFFERENCE', 409, { difference: x.amount + n })
@@ -60,16 +60,32 @@ define({
         need(i.as === 'supplier', 'BANK_SIDE'); const all = JSON.stringify([...new Set(i.bills)]), open = '(SELECT count(*) FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount<>0 AND id IN (SELECT value FROM json_each(?)))', x = (await c.db.one('SELECT count(*) n,count(DISTINCT supplier) who,COALESCE(sum(amount),0) sum FROM supplier_invoice WHERE entity=? AND paid IS NULL AND amount<>0 AND id IN (SELECT value FROM json_each(?))', c.entity, all))!
         need(x.n === JSON.parse(all).length && x.who === 1, 'TARGET'); need(n < 0 || x.sum < 0, 'BANK_SIDE'); need(n === -x.sum, 'BANK_DIFFERENCE', 409, { difference: x.sum + n })
         c.guard('TARGET', open + '=? AND (SELECT sum(amount) FROM supplier_invoice WHERE entity=? AND id IN (SELECT value FROM json_each(?)))=?', c.entity, all, x.n, c.entity, all, x.sum); c.add('UPDATE supplier_invoice SET paid=? WHERE entity=? AND id IN (SELECT value FROM json_each(?))', b.id, c.entity, all)
-        return book('bank:' + b.id, [['bank', n], ['payable:supplier', -n]])
+        return book(name, [['bank', n], ['payable:supplier', -n]])
       }
       if (i.as === 'cash') {
-        if (n < 0) return book('bank:' + b.id, [['bank', n], ['safe', -n]])
+        if (n < 0) return book(name, [['bank', n], ['safe', -n]])
         // Cash brought to the bank comes out of the safe first, then out of the closed tills. It can never be more than the books hold, and a drawer in use is not at the bank.
         const SUM = "COALESCE((SELECT sum(amount) FROM running WHERE entity=?1 AND kind='ledger' AND key=?2),0)", held = (await c.db.one(`SELECT ${SUM.replace('?2', "'safe'")} safe,${SUM.replace('?2', "'cash'")} cash,${IN_TILLS} used`, c.entity)) as Record<string, number>, safe = Math.max(0, held.safe), room = safe + Math.max(0, held.cash - held.used), first = Math.min(n, safe)
         need(n <= room, 'DEPOSIT_SHORT', 409, { room }); for (const k of ['safe', 'cash']) c.guard('STALE', SUM + '=?3', c.entity, k, held[k]); c.guard('STALE', IN_TILLS + '=?2', c.entity, held.used)
-        return book('bank:' + b.id, [['bank', n], ['safe', -first], ['cash', first - n]])
+        return book(name, [['bank', n], ['safe', -first], ['cash', first - n]])
       }
-      const to = (n > 0 ? bankIn : bankOut)[i.as]; need(to, 'BANK_SIDE'); need(i.note, 'NOTE', 400); book('bank:' + b.id, [['bank', n], [to, -n]])
+      const to = (n > 0 ? bankIn : bankOut)[i.as]; need(to, 'BANK_SIDE'); need(i.note, 'NOTE', 400); book(name, [['bank', n], [to, -n]])
+    }
+  },
+  /**
+   * A wrong use or a wrong match: what the line had settled waits again, and an entry of the same size the other way takes the old one out of the books. In a closed month nothing moves, the reversal then stands in this one.
+   * A line that only confirms a refund or a settlement stays, since its entry marks that money as seen.
+   */
+  'bank.reopen': {
+    roles: ['finance'], wide: true, step: true, input: { id, reason: s() },
+    async run(c, i) {
+      const b = await c.db.must('BANK', "SELECT id FROM bank_entry WHERE id=? AND entity=? AND state='matched'", i.id, c.entity), rows = await c.db.all(`SELECT j.id,j.day,j.original_ym,l.account,l.amount FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=?1 AND ${bankRefs('?2')} AND j.reverses IS NULL AND NOT EXISTS(SELECT 1 FROM journal r WHERE r.entity=?1 AND ${bankRefs('?2', 'r')} AND r.reverses=j.id) ORDER BY l.n`, c.entity, b.id), was = rows[0]
+      need(was, 'BANK_KEPT'); const [day, link] = await bankDay(c, was.day)
+      c.guard('BANK', "EXISTS(SELECT 1 FROM bank_entry WHERE id=? AND state='matched')", b.id); c.add("UPDATE bank_entry SET state='open' WHERE id=?", b.id); c.object = b.id
+      // What has reached the bank of a payment is a running sum, which a new match adds to by itself.
+      c.add("UPDATE tender SET banked=banked-(SELECT m.amount FROM bank_match m WHERE m.bank=?1 AND m.kind='tender' AND m.target=tender.id) WHERE id IN (SELECT target FROM bank_match WHERE bank=?1 AND kind='tender')", b.id)
+      c.add('DELETE FROM bank_match WHERE bank=?', b.id).add('DELETE FROM bank_offset WHERE bank=?', b.id).add('UPDATE supplier_invoice SET paid=NULL WHERE entity=? AND paid=?', c.entity, b.id)
+      post(c, day, await bankRef(c, b.id), 'Bank line opened again', rows.map((l): [string, number] => [l.account, -l.amount]), { reverses: was.id, original: was.original_ym ?? link.original })
     }
   },
   /** From this month on, until the same cost gets another budget. The months before keep theirs. */

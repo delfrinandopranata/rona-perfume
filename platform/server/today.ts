@@ -5,11 +5,16 @@ import type { Row } from './core.ts'
 import type { Ctx, Role } from './bus.ts'
 import { kinds } from './kinds.ts'
 import { rests } from './asks.ts'
+import { overdue, slow, undone } from './parcels.ts'
+import { unpaidWorth } from './arrived.ts'
 import { awaits } from './sent.ts'
+import { NEXT } from './aside.ts'
 import { unasked } from './owing.ts'
+import { outOfRange } from './sku-left.ts'
+import { canGrow } from './shares.ts'
 import { uncollected } from './uncollected.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
-import { workplace, works } from './commands/roster.ts'
+import { employed, workplace, works } from './commands/roster.ts'
 
 export interface Task { id: string; n: number; /** How many of them are past their time. */ late: number; /** When the oldest one began. */ since: number | null; /** When the newest order to pack came in, so a store can be told. */ newest?: number; href: string; kind?: string }
 interface Job {
@@ -22,6 +27,8 @@ interface Job {
   from: string; late?: string; since?: string
 }
 const files = ['dossier.ID', 'dossier.MY', 'claim', 'media', 'supplier', 'lane']
+/** Papers that a shop, a buyer or a service runs on. They have no page that lists what ends, so each kind is a job of its own. */
+const agreements = ['consignment', 'contract', 'digital_value', 'refill', 'trade_account']
 /** Nobody holds this care request (d.id), review or routine (d.name): it names no one, or someone who left or no longer works there. */
 export const unheld = (kind: 'care' | 'issue' | 'routine', d = 'd') => `NOT EXISTS(SELECT 1 FROM staff w JOIN staff_grant g ON g.staff=w.id WHERE w.entity=${d}.entity AND w.${kind === 'care' ? 'id' : 'name'}=json_extract(${d}.data,'$.owner') AND w.state='active' AND g.role IN (${kinds[kind].write.map(r => `'${r}'`)})${kind === 'care' ? ` AND g.location IN ('*',json_extract(${d}.data,'$.location'))` : ''})`
 /** What still has to be finished at one place before it can close. ?1 company, ?2 place, ?3 now. */
@@ -64,6 +71,17 @@ const waits = "json_extract(d.data,'$.starts')<=date(?6,'+14 days')"
 const untaxed = `WITH RECURSIVE c(v) AS (SELECT min(tax_class) FROM sku INDEXED BY sku_tax WHERE entity=?1 UNION ALL SELECT (SELECT min(k.tax_class) FROM sku k INDEXED BY sku_tax WHERE k.entity=?1 AND k.tax_class>c.v) FROM c WHERE c.v IS NOT NULL)
   SELECT v FROM c WHERE v IS NOT NULL AND NOT EXISTS(SELECT 1 FROM doc d WHERE d.entity=?1 AND d.kind='tax' AND json_extract(d.data,'$.tax_class')=v AND (d.state='approved' AND json_extract(d.data,'$.starts')<=?6 OR d.state IN ('draft','review','suspended') AND ${waits}))`
 
+/** The place of a record (x) is open. Nobody can finish anything at one that closed, and it waits again when the place opens again. */
+const running = "EXISTS(SELECT 1 FROM location z WHERE z.id=x.location AND z.state='active')"
+
+/** Trade quotes (d) that the buyer accepted and that still have units without a parcel. A line says product|units|price, and returned units can be sent again. */
+const owing = `doc d WHERE d.entity=?1 AND d.kind='trade_quote' AND d.state='accepted' AND d.expires>?2 AND (SELECT sum(CAST(substr(l.value,instr(l.value,'|')+1) AS INTEGER)) FROM json_each(d.data,'$.lines') l)>COALESCE((SELECT sum(p.qty-p.back) FROM trade_parcel p WHERE p.quote=d.id AND NOT (p.state='purged' AND p.problem='RELEASED')),0)`
+/** Goods leave only after the deposit, less what was given back. */
+const covered = `(json_extract(d.data,'$.deposit')<=0 OR json_extract(d.data,'$.deposit')<=COALESCE((SELECT sum(n.amount) FROM tender n WHERE n.entity=d.entity AND substr(n.note,1,6)='trade:' AND n.note='trade:'||d.id AND n.state='confirmed'),0)-COALESCE((SELECT sum(b.amount) FROM trade_refund b WHERE b.entity=d.entity AND b.quote=d.id),0))`
+
+/** Today as the moment that a review day is kept as. */
+const midnight = "CAST(strftime('%s',?6) AS INTEGER)*1000"
+
 /** In the order they should be done when nothing is late. */
 export const jobs: Job[] = [
   { id: 'recall', href: '/staff/recalls', who: ['safety'], from: "recall r CROSS JOIN recall_item i ON i.recall=r.id AND i.state='open' WHERE r.entity=?1 AND r.state='open'", late: '1', since: 'r.at' },
@@ -73,7 +91,8 @@ export const jobs: Job[] = [
   { id: 'pick', href: '/staff/dispatch', who: ['warehouse', 'cashier', 'manager', 'adviser'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND ${held}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2 OR o.expires<?2', since: 'o.at' },
   { id: 'pack', href: '/staff/dispatch', who: ['warehouse', 'manager'], place: 'o.location', from: `orders o WHERE o.entity=?1 AND o.state='open' AND o.pay IN ('paid','external') AND o.fulfil IN ('delivery','marketplace') AND NOT ${held} AND EXISTS(SELECT 1 FROM hold h WHERE h.order_id=o.id AND h.state='picked' AND h.parcel IS NULL) AND NOT ${unlabelled('o.entity', 'o.id')}`, late: '(SELECT min(deadline) FROM ext_line x WHERE x.order_id=o.id)<?2', since: 'o.at' },
   { id: 'uncollected', href: '/staff/dispatch?part=collect', who: ['cashier', 'manager'], place: 'o.location', from: `orders o INDEXED BY orders_open WHERE o.entity=?1 AND ${uncollected('?2', '?6')}`, late: `o.ready_at<?2-${14 * DAY}`, since: 'o.ready_at' },
-  { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: "parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND p.state IN ('label_unknown','failed','claim') AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL", since: 'p.at' },
+  // A packed parcel has left the list of orders to pack, so one that nobody gives to the courier would wait here unseen.
+  { id: 'parcel', href: '/staff/dispatch?part=parcels', who: ['warehouse', 'manager'], place: 'o.location', from: `parcel p JOIN orders o ON o.id=p.order_id WHERE p.entity=?1 AND p.state NOT IN ('cancelled','delivered') AND (p.state IN ('label_unknown','failed','claim') OR ${slow('?2')} OR ${undone}) AND json_extract(p.evidence,'$.lost') IS NULL AND json_extract(p.evidence,'$.back') IS NULL`, late: `${overdue('?2')} OR ${undone}`, since: 'p.moved_at' },
   { id: 'till', href: '/staff/till', who: ['cashier', 'manager'], from: "shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff=?4 AND s.day<?6", late: '1', since: 's.opened' },
   { id: 'left', href: '/staff/shifts', who: ['manager'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='open' AND s.staff<>?4 AND ${leftOpen('?6')}`, late: '1', since: 's.opened' },
   { id: 'approval', href: '/staff/approvals', who: [], from: '' },
@@ -100,23 +119,36 @@ export const jobs: Job[] = [
   { id: 'inspect', href: '/staff/returns', who: ['manager', 'safety'], place: "COALESCE((SELECT m.to_loc FROM movement m WHERE m.entity=r.entity AND m.ref=r.id AND m.reason='return' LIMIT 1),o.location)", from: "rma r JOIN orders o ON o.id=r.order_id WHERE r.entity=?1 AND r.state IN ('requested','received') AND r.state='received'", late: 'r.due<?2', since: 'r.at' },
   { id: 'arrive', href: '/staff/receive', who: ['warehouse', 'manager'], from: scheduled('<=') },
   { id: 'overdue', href: '/staff/partners', who: ['buyer'], from: scheduled('<'), late: '1' },
-  { id: 'bill', href: '/staff/partners?part=bills', who: ['finance'], from: "supplier_invoice b WHERE b.entity=?1 AND b.paid IS NULL AND b.amount>0 AND b.due<=date(?6,'+3 days')", late: 'b.due<?6', since: 'b.at' },
+  // Without a day nothing is ever due or late, so the order itself has to come back. The supplier gets three days to name one.
+  { id: 'noday', href: '/staff/partners', who: ['buyer'], from: `po p CROSS JOIN po_rev v ON v.po=p.id AND v.rev=p.rev WHERE p.entity=?1 AND p.state='open' AND v.at<?2-${3 * DAY} AND EXISTS(SELECT 1 FROM po_line l WHERE l.po=p.id AND l.received<l.ordered AND l.schedule='[]')`, since: 'v.at' },
+  { id: 'bill', href: '/staff/partners?part=bills', who: ['finance'], from: "supplier_invoice b WHERE b.entity=?1 AND b.paid IS NULL AND b.amount>0 AND (b.due IS NULL OR b.due<=date(?6,'+3 days'))", late: 'b.due<?6', since: 'b.at' },
+  // A supplier has a week to send its bill. After a month without one somebody has to ask.
+  { id: 'unbilled', href: '/staff/partners?part=bills', who: ['finance'], from: `po p INDEXED BY po_unbilled WHERE p.entity=?1 AND p.unbilled IS NOT NULL AND +p.unbilled<?2-${7 * DAY} AND ${unpaidWorth}>0`, late: `p.unbilled<?2-${30 * DAY}`, since: 'p.unbilled' },
   // Goods of a supplier that have not sold: after the agreed day they can no longer go back.
   { id: 'goback', href: '/staff/partners?part=consignment', who: ['warehouse', 'manager'], place: 'n.id', from: `lot l INDEXED BY lot_return CROSS JOIN location n ON n.entity=l.entity WHERE l.entity=?1 AND l.return_by>?2 AND l.return_by<=?2+${14 * DAY} AND l.state<>'recalled' AND EXISTS(SELECT 1 FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.location=n.id AND s.bucket IN ('available','quarantine','damaged') AND s.qty>0)`, late: `l.return_by<=?2+${3 * DAY}` },
-  { id: 'transfer', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.to_loc', from: "transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent'" },
+  { id: 'transfer', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.to_loc', from: "transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent'", late: `t.sent_at<=?2-${3 * DAY}`, since: 't.sent_at' },
+  // After a week whoever sent the goods hears of it too, unless receiving them is already on their own list.
+  { id: 'unarrived', href: '/staff/transfers', who: ['warehouse', 'manager'], place: 't.from_loc', from: `transfer t WHERE t.entity=?1 AND t.state<>'received' AND t.state='sent' AND t.sent_at<=?2-${7 * DAY} AND ?7 IS NOT NULL AND t.to_loc NOT IN (SELECT value FROM json_each(?7))`, since: 't.sent_at' },
   { id: 'lot', href: '/staff/lots', who: ['safety'], from: "lot l WHERE l.entity=?1 AND l.state='quarantine'", since: 'l.received_at' },
+  // A lot on hold is off sale in every store, and only safety can let it go or refuse it.
+  // What no other job names: broken, rejected, missing or uninspected units, and goods on the shelf in their last 30 days. Goods that ended three months ago stay on the page behind it only, so that lots of years are not read.
+  { id: 'setaside', href: '/staff/transfers?part=aside', who: ['warehouse', 'manager'], place: 'q.at', from: `(SELECT s.location at,0 over FROM stock s INDEXED BY stock_aside JOIN lot l ON l.id=s.lot WHERE s.entity=?1 AND s.bucket IN ('damaged','quarantine','exception') AND s.qty>0 AND (s.bucket<>'quarantine' OR l.state IN ('released','rejected')) AND ${NEXT} IN ('away','find','look')
+    UNION ALL SELECT s.location,l.expiry<=unixepoch()*1000 FROM lot l INDEXED BY lot_ends CROSS JOIN stock s ON s.entity=l.entity AND s.lot=l.id AND s.bucket='available' AND s.qty>0 WHERE l.entity=?1 AND l.state='released' AND l.expiry BETWEEN unixepoch()*1000-${90 * DAY} AND unixepoch()*1000+${30 * DAY}) q WHERE 1`, late: 'q.over' },
+  { id: 'heldlot', href: '/staff/lots?state=held', who: ['safety'], from: `lot l INDEXED BY lot_held WHERE l.entity=?1 AND l.state='held' AND EXISTS(SELECT 1 FROM stock s WHERE s.entity=l.entity AND s.lot=l.id AND s.bucket NOT IN ('sold','consumed','disposed','supplier_return') AND s.qty>0)`, late: `l.held_at<=?2-${7 * DAY}`, since: 'l.held_at' },
   { id: 'count', href: '/staff/transfers?part=counts', who: ['manager', 'finance'], place: 'x.location', from: "stock_count x WHERE x.entity=?1 AND x.state='open' AND x.person<>?3", since: 'x.at' },
   { id: 'tester', href: '/staff/discovery?part=testers', who: ['manager', 'adviser'], place: 'x.location', from: "tester x WHERE x.entity=?1 AND x.state='open' AND (x.check_at<?2 OR (SELECT state FROM lot l WHERE l.id=x.lot)<>'released')", late: '1' },
   // Something broken waits for a manager until its repair is arranged, and again once the agreed day has passed.
-  { id: 'fault', href: '/staff/checklist?part=faults', who: ['manager', 'owner'], place: 'x.location', from: 'fault x INDEXED BY fault_open WHERE x.entity=?1 AND x.fixed_at IS NULL AND (x.repair IS NULL OR x.ready<?6)', late: 'x.stops=1 OR x.ready<?6', since: 'x.at' },
-  { id: 'swap', href: '/staff/roster', who: ['manager', 'owner'], place: 'x.location', from: "roster x INDEXED BY roster_taken WHERE x.entity=?1 AND x.day>=?6 AND x.taker IS NOT NULL AND x.taker<>?4 AND x.staff<>?4", late: "x.day<=date(?6,'+2 days')", since: 'x.taken_at' },
+  { id: 'fault', href: '/staff/checklist?part=faults', who: ['manager', 'owner'], place: 'x.location', from: `fault x INDEXED BY fault_open WHERE x.entity=?1 AND ${running} AND x.fixed_at IS NULL AND (x.repair IS NULL OR x.ready<?6)`, late: 'x.stops=1 OR x.ready<?6', since: 'x.at' },
+  { id: 'swap', href: '/staff/roster', who: ['manager', 'owner'], place: 'x.location', from: `roster x INDEXED BY roster_taken WHERE x.entity=?1 AND ${running} AND +x.day>=?6 AND x.taker IS NOT NULL AND x.taker<>?4 AND x.staff<>?4`, late: "x.day<=date(?6,'+2 days')", since: 'x.taken_at' },
+  // Somebody else changed this person's own hours or answered their request for days off. It stays until they say that they have read it. The plus keeps the day out of the index, because a range costs a read even when nothing is there.
+  { id: 'hoursnew', href: '/staff/roster', who: ['owner', 'manager', 'cashier', 'adviser', 'warehouse'], from: '(SELECT day,+day last,at FROM roster_news INDEXED BY roster_news_staff WHERE staff=?4 UNION ALL SELECT first,last,answered_at FROM day_off INDEXED BY day_off_told WHERE staff=?4 AND told=0) q WHERE q.last>=?6', late: "q.day<=date(?6,'+1 day')", since: 'q.at' },
   // Somebody forgot to say that they stopped. After the days in which a lead can still correct it, it is no work any more.
-  { id: 'unstopped', href: '/staff/roster?part=worked', who: ['manager', 'owner'], place: 'x.location', from: `attendance x INDEXED BY attendance_open WHERE x.entity=?1 AND x.left_at IS NULL AND x.came<=?2-${LONGEST} AND x.came>?2-${BACK * DAY} AND x.staff<>?4`, since: 'x.came' },
-  { id: 'dayoff', href: '/staff/roster', who: ['manager', 'owner'], place: workplace('x.staff', '?7'), from: "day_off x INDEXED BY day_off_open WHERE x.entity=?1 AND x.state='pending' AND x.staff<>?4", late: "x.first<=date(?6,'+7 days')", since: 'x.at' },
-  { id: 'supplies', href: '/staff/checklist?part=supplies', who: ['manager', 'owner'], place: 'x.location', from: "store_supply x INDEXED BY store_supply_short WHERE x.entity=?1 AND x.level<>'enough' AND x.ordered_at IS NULL", late: "x.level='out'", since: 'x.at' },
+  { id: 'unstopped', href: '/staff/roster?part=worked', who: ['manager', 'owner'], place: 'x.location', from: `attendance x INDEXED BY attendance_open WHERE x.entity=?1 AND ${running} AND x.left_at IS NULL AND x.came<=?2-${LONGEST} AND x.came>?2-${BACK * DAY} AND x.staff<>?4`, since: 'x.came' },
+  { id: 'dayoff', href: '/staff/roster', who: ['manager', 'owner'], place: workplace('x.staff', '?7'), from: `day_off x INDEXED BY day_off_open WHERE x.entity=?1 AND x.state='pending' AND x.staff<>?4 AND ${employed('x.staff')}`, late: "x.first<=date(?6,'+7 days')", since: 'x.at' },
+  { id: 'supplies', href: '/staff/checklist?part=supplies', who: ['manager', 'owner'], place: 'x.location', from: `store_supply x INDEXED BY store_supply_short WHERE x.entity=?1 AND ${running} AND x.level<>'enough' AND x.ordered_at IS NULL`, late: "x.level='out'", since: 'x.at' },
   // A task for one person is their own work. When they no longer work there, it is everybody's again.
-  { id: 'errand', href: '/staff/checklist?part=errands', who: ['manager', 'owner', 'cashier', 'adviser', 'warehouse'], place: 'x.location', from: `errand x INDEXED BY errand_open WHERE x.entity=?1 AND x.done_at IS NULL AND x.due<=?6 AND (x.staff IS NULL OR x.staff=?4 OR NOT ${works('x.staff', 'x.location')})`, late: 'x.due<?6', since: 'x.at' },
-  { id: 'putright', href: '/staff/checklist', who: ['manager', 'owner', 'cashier', 'adviser'], place: 'x.location', from: 'check_poor x INDEXED BY check_poor_open WHERE x.entity=?1 AND x.righted IS NULL', late: 'x.times>1', since: 'x.at' },
+  { id: 'errand', href: '/staff/checklist?part=errands', who: ['manager', 'owner', 'cashier', 'adviser', 'warehouse'], place: 'x.location', from: `errand x INDEXED BY errand_open WHERE x.entity=?1 AND ${running} AND x.done_at IS NULL AND x.due<=?6 AND (x.staff IS NULL OR x.staff=?4 OR NOT ${works('x.staff', 'x.location')})`, late: 'x.due<?6', since: 'x.at' },
+  { id: 'putright', href: '/staff/checklist', who: ['manager', 'owner', 'cashier', 'adviser'], place: 'x.location', from: `check_poor x INDEXED BY check_poor_open WHERE x.entity=?1 AND ${running} AND x.righted IS NULL`, late: 'x.times>1', since: 'x.at' },
   { id: 'shift', href: '/staff/shifts', who: ['manager', 'finance'], place: 's.location', from: `shift s WHERE s.entity=?1 AND s.state<>'sealed' AND s.state='variance' AND NOT ${handled('?3')}`, since: 's.closed' },
   { id: 'bank', href: '/staff/payments?part=bank', who: ['finance'], from: "variance v WHERE v.entity=?1 AND v.state='open' AND v.kind<>'till'", late: 'v.due<?2', since: 'v.at' },
   { id: 'match', href: '/staff/payments?part=bank', who: ['finance'], from: "bank_entry b WHERE b.entity=?1 AND b.state='open'" },
@@ -124,9 +156,18 @@ export const jobs: Job[] = [
     UNION ALL SELECT i.at FROM connection n CROSS JOIN inbox i ON i.connection=n.id AND i.state IN ('new','review') WHERE n.entity=?1 AND i.state='review'
     UNION ALL SELECT at FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
     UNION ALL SELECT NULL FROM listing WHERE entity=?1 AND state='review') q WHERE 1`, since: 'q.at' },
+  // Bottles that were held, lost or broken are for sale again, and a shop still offers fewer than before.
+  { id: 'sharesback', href: '/staff/channels?tab=stock', who: ['channels', 'manager'], place: 'a.location', from: `allocation a INDEXED BY allocation_was WHERE a.entity=?1 AND a.was IS NOT NULL AND ${canGrow}`, since: 'a.updated' },
+  // A shop stops being read on the day its access ends. Signing in again also waits for a check of the shop before anything is read.
+  { id: 'access', href: '/staff/channels', who: ['channels'], from: `connection n WHERE n.entity=?1 AND n.mode IN ('read','shadow','limited','monitored') AND (n.grant_state<>'verified' OR n.grant_expires<?2+${14 * DAY})`, late: `n.grant_state<>'verified' OR n.grant_expires<?2+${3 * DAY}` },
   { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
+  // Accepting a quote makes no parcel, so the goods that a buyer waits for would show nowhere.
+  { id: 'toprepare', href: '/staff/trade', who: ['warehouse', 'manager'], place: "json_extract(d.data,'$.location')", from: `${owing} AND ${covered}`, late: `d.updated+json_extract(d.data,'$.lead_days')*${DAY}<=?2 OR d.expires<=?2+${3 * DAY}`, since: 'd.updated' },
+  { id: 'deposit', href: '/staff/trade', who: ['finance'], place: "json_extract(d.data,'$.location')", from: `${owing} AND NOT ${covered}`, late: `d.updated<=?2-${7 * DAY}`, since: 'd.updated' },
   { id: 'takedown', href: '/staff/publishing?part=takedown', who: ['marketing', 'channels', 'safety'], from: "doc d WHERE d.entity=?1 AND d.kind='takedown' AND d.state<>'closed'", late: past },
-  { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing', 'manager'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY}`, late: 'd.expires<?2' },
+  { id: 'renew', href: '/staff/market-files?part=renewals', who: ['safety', 'studio', 'buyer', 'marketing', 'manager'], from: `doc d WHERE d.entity=?1 AND d.kind IN (SELECT value FROM json_each(?8)) AND d.state='approved' AND d.expires<?2+${30 * DAY} AND NOT ${outOfRange('d')}`, late: 'd.expires<?2' },
+  // The last word on each hold counts: a hold that was kept with a new day, or opened, leaves its old day behind.
+  { id: 'holdreview', href: '/staff/launch', who: ['owner', 'safety'], from: `launch_switch w INDEXED BY switch_review WHERE w.entity=?1 AND w.state='held' AND w.review_at<=${midnight} AND w.seq=(SELECT max(y.seq) FROM launch_switch y WHERE y.entity=w.entity AND y.scope=w.scope AND y.target=w.target AND y.channel=w.channel AND y.starts<=?2)`, late: `w.review_at<${midnight}`, since: 'w.review_at' },
   { id: 'setup', href: '/staff/setup', who: ['owner', 'admin'], from: 'entity e WHERE e.id=?1 AND NOT EXISTS(SELECT 1 FROM orders o WHERE o.entity=e.id)' },
   { id: 'issue', href: '/staff/operations', who: ['manager', 'finance', 'warehouse', 'channels', 'buyer', 'safety', 'owner', 'admin'], from: `doc d WHERE d.entity=?1 AND d.kind='issue' AND d.state<>'closed' AND (${mine}=?5 OR ${unheld('issue')})`, late: past },
   { id: 'routine', href: '/staff/operations?tab=routines', who: ['manager', 'channels', 'finance', 'admin', 'owner'], from: "doc d WHERE d.entity=?1 AND d.kind='routine' AND d.state<>'closed' AND COALESCE(julianday(?6)-julianday(json_extract(d.data,'$.last_done'))>CASE json_extract(d.data,'$.cadence') WHEN 'daily' THEN 1 WHEN 'weekly' THEN 7 ELSE 31 END,1)", late: '1' }
@@ -137,16 +178,18 @@ const named = (list: string[]) => list.map(k => `'${k}'`).join(',')
 export async function todo(c: Ctx, requests: Row[]): Promise<Task[]> {
   const today = dayIn(c.actor.market, c.now), open = jobs.filter(j => j.who.length && c.has(...j.who))
   const reviews = Object.entries(kinds).filter(([, k]) => c.has(...k.review) && (!k.wide || c.wide(...k.review)) && k.reviewed.length && k.flow.review).map(([k]) => k), writes = Object.entries(kinds).filter(([, k]) => k.flow.review?.includes('draft') && c.has(...k.write)).map(([k]) => k), renew = JSON.stringify(files.filter(k => c.has(...kinds[k].write)))
+  const held = agreements.filter(k => c.has(...kinds[k].write) && (!kinds[k].wide || c.wide(...kinds[k].write))), stores = held.includes('refill') ? c.places(...kinds.refill.write) : null
   const res = await c.db.batch([
     c.db.q(`SELECT kind,count(*) n,min(updated) since FROM doc WHERE entity=?1 AND kind IN (${named(reviews)}) AND state='review' AND editor<>?2 GROUP BY kind`, c.entity, c.actor.person),
-    // A draft that came back waits until it is sent again. A no or a stop is news for a week.
-    c.db.q(`SELECT d.kind,count(*) n,min(h.at) since FROM doc d JOIN doc_rev h ON h.id=d.id AND h.rev=d.rev AND h.state=d.state WHERE d.entity=?1 AND d.kind IN (${named(writes)}) AND d.state IN ('draft','rejected','suspended') AND d.editor=?2 AND h.person<>?2 AND h.at=d.updated AND (d.state='draft' OR h.at>?3) GROUP BY d.kind`, c.entity, c.actor.person, c.now - 7 * DAY),
+    // A draft that came back waits until it is sent again. A no or a stop is news for a week. An empty list of kinds would leave SQLite no way to use the index.
+    c.db.q(`SELECT d.kind,count(*) n,min(h.at) since FROM doc d INDEXED BY doc_returned CROSS JOIN doc_rev h ON h.id=d.id AND h.rev=d.rev AND h.state=d.state WHERE d.entity=?1 AND d.kind IN (${named(writes.length ? writes : ['-'])}) AND d.state IN ('draft','rejected','suspended') AND d.editor=?2 AND h.person<>?2 AND h.at=d.updated AND (d.state='draft' OR h.at>?3) GROUP BY d.kind`, c.entity, c.actor.person, c.now - 7 * DAY),
+    c.db.q(`SELECT kind,count(*) n,sum(expires<?2) late FROM doc WHERE entity=?1 AND kind IN (${named(held)}) AND state='approved' AND expires<?2+${30 * DAY} AND (kind<>'refill' OR ?3 IS NULL OR json_extract(data,'$.location') IN (SELECT value FROM json_each(?3))) GROUP BY kind`, c.entity, c.now, stores && JSON.stringify(stores)),
     ...open.map(j => { const places = j.place ? c.places(...j.who) : null; return c.db.q(`SELECT count(*) n,COALESCE(sum(${j.late ?? '0'}),0) late,min(${j.since ?? 'NULL'}) since${j.id === 'pick' ? `,max(${j.since}) newest` : ''} FROM ${j.from} AND (?7 IS NULL OR ${j.place ?? "''"} IN (SELECT value FROM json_each(?7))) AND ?8 IS NOT NULL`, c.entity, c.now, c.actor.person, c.actor.staff, c.actor.name, today, places && JSON.stringify(places), renew) })])
-  const [papers, returned, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
+  const [papers, returned, ending, ...rows] = res.map(r => r.results as Row[]), found = new Map(open.map((j, i) => [j.id, rows[i][0]]))
   const asked = requests.filter(a => a.can), refused = requests.filter(a => a.mine && ['rejected', 'expired'].includes(a.state)).map(a => a.answer?.at ?? a.expires).filter(at => at > c.now - DAY)
   if (refused.length) found.set('refused', { n: refused.length, late: 0, since: Math.min(...refused) })
   if (asked.length) found.set('approval', { n: asked.length, late: 0, since: Math.min(...asked.map(a => a.created)) })
-  const list: Task[] = [...jobs.flatMap(j => { const r = found.get(j.id); return r?.n ? [{ id: j.id, n: r.n, late: r.late, since: r.since, ...(r.newest ? { newest: r.newest } : {}), href: j.href }] : [] }), ...papers.map(r => ({ id: 'review', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind }))]
+  const list: Task[] = [...jobs.flatMap(j => { const r = found.get(j.id); return r?.n ? [{ id: j.id, n: r.n, late: r.late, since: r.since, ...(r.newest ? { newest: r.newest } : {}), href: j.href }] : [] }), ...papers.map(r => ({ id: 'review', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind })), ...ending.map(r => ({ id: 'ending', kind: r.kind, n: r.n, late: r.late, since: null, href: '/staff/records/' + r.kind }))]
   list.unshift(...returned.map(r => ({ id: 'returned', kind: r.kind, n: r.n, late: 0, since: r.since, href: '/staff/records/' + r.kind })))
   return [...list.filter(x => x.late), ...list.filter(x => !x.late)]
 }

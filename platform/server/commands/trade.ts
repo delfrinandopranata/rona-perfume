@@ -1,5 +1,5 @@
 // Business accounts: accepted quotes, deposits, per-recipient reservations and dispatch.
-import { DAY, id, int, list, need, newId, obj, oneOf, opt, s, seal } from '../core.ts'
+import { DAY, day, id, int, list, need, newId, obj, oneOf, opt, s, seal } from '../core.ts'
 import type { Row } from '../core.ts'
 import { define } from '../bus.ts'
 import type { Ctx, Role } from '../bus.ts'
@@ -93,6 +93,18 @@ define({
       c.add("UPDATE doc SET state='accepted',data=?,updated=? WHERE id=?", data, c.now, q.id)
       c.add("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,'accepted',?,?,?,?)", q.id, q.rev, data, c.actor.person, i.evidence, c.now)
       return { id: q.id, state: 'accepted' }
+    }
+  },
+  // An accepted order that needs more time keeps its prices, so a second person agrees. Once its last day has passed it needs a new price, and so a new quote.
+  'trade.extend': {
+    roles: ['buyer', 'manager'], place: async (i, c) => (await c.db.one("SELECT json_extract(data,'$.location') at FROM doc WHERE id=? AND entity=? AND kind='trade_quote'", i.quote, c.entity))?.at, dual: () => ['finance', 'owner'], input: { quote: id, until: day, reason: s() },
+    async run(c, i) {
+      const { q, j } = await quoteOf(c, i.quote, 'accepted'); need(q.expires > c.now, 'QUOTE_EXPIRED'); await accountOf(c, j.account)
+      const ends = Date.parse(i.until + 'T00:00:00Z') + DAY, data = JSON.stringify({ ...j, expires: i.until }); need(ends > q.expires, 'QUOTE_UNTIL'); c.object = q.id; c.revision = q.rev; c.detail = { was: { expires: j.expires } }
+      c.guard('STALE', "EXISTS(SELECT 1 FROM doc WHERE id=? AND rev=? AND state='accepted' AND expires=?)", q.id, q.rev, q.expires)
+      c.add('UPDATE doc SET data=?,expires=?,updated=? WHERE id=?', data, ends, c.now, q.id)
+      c.add("INSERT INTO doc_rev(id,rev,state,data,person,note,at) VALUES(?,?,'accepted',?,?,?,?)", q.id, q.rev, data, c.actor.person, i.reason, c.now)
+      return { id: q.id, until: i.until }
     }
   },
   'trade.payment': {

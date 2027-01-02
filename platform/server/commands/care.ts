@@ -79,6 +79,7 @@ define({
       // A parcel still to be sent needs its address, so it is sent or cancelled first.
       c.guard('DELIVERY_OPEN', `NOT EXISTS(SELECT 1 FROM orders WHERE customer IN ${group} AND entity=? AND state IN ('open','held') AND fulfil='delivery')`, ids, c.entity)
       c.add(`UPDATE orders SET gift=json_remove(gift,'$.name','$.to','$.recipient','$.message','$.address') WHERE customer IN ${group} AND entity=?`, ids, c.entity)
+      c.add(`DELETE FROM order_note WHERE order_id IN (SELECT id FROM orders WHERE customer IN ${group} AND entity=?)`, ids, c.entity)
       c.add(`UPDATE customer SET state='erased',name='',contact_enc=NULL,contact_hash=NULL,contact_kind=NULL,token_hash=NULL WHERE id IN ${group}`, ids)
       c.add(`INSERT INTO consent(entity,customer,purpose,channel,state,policy,lang,at) SELECT ?,n.customer,n.purpose,n.channel,'withdrawn','erasure',x.lang,? FROM (SELECT DISTINCT customer,purpose,channel FROM consent WHERE customer IN ${group} AND purpose IN ('marketing','reminder','journal','attribution')) n JOIN customer x ON x.id=n.customer`, c.entity, c.now, ids)
       c.add(`UPDATE wear_note SET state='removed',note='',remind_at=NULL WHERE customer IN ${group}`, ids)

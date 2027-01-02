@@ -21,6 +21,11 @@ define({
     const x = await one(c, i.id); c.at(x.location, ...leads)
     c.guard('SUPPLY_ORDERED', "EXISTS(SELECT 1 FROM store_supply WHERE id=? AND level<>'enough' AND ordered_at IS NULL)", i.id).add('UPDATE store_supply SET ordered_by=?,ordered_at=? WHERE id=?', c.actor.staff, c.now, i.id)
   } },
+  /** Noted by mistake, or it never came. What is left stays as it was said, so the thing is needed again. */
+  'supplies.unorder': { roles: leads, input: { id }, async run(c, i) {
+    const x = await one(c, i.id); c.at(x.location, ...leads)
+    c.guard('SUPPLY_UNORDERED', 'EXISTS(SELECT 1 FROM store_supply WHERE id=? AND ordered_at IS NOT NULL)', i.id).add('UPDATE store_supply SET ordered_by=NULL,ordered_at=NULL WHERE id=?', i.id)
+  } },
   /** The same thing for several stores in one order. It is noted for all of them or for none. */
   'supplies.bulk': { roles: leads, input: { ids: list(id, 100, 1) }, async run(c, i) {
     const ids = [...new Set(i.ids as string[])], rows = await c.db.all('SELECT id,location FROM store_supply WHERE entity=? AND id IN (SELECT value FROM json_each(?))', c.entity, JSON.stringify(ids)); need(rows.length === ids.length, 'SUPPLY_GONE'); for (const r of rows) c.at(r.location, ...leads)

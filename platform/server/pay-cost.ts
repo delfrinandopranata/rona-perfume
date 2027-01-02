@@ -1,11 +1,12 @@
 // What each way of paying costs: the fees that finance noted beside bank lines, and how long the money took to arrive.
 import type { Row } from './core.ts'
 import type { Ctx } from './bus.ts'
+import { bankRefs } from './commands/shared.ts'
 
 const MIXED = 'mixed', MARKET = 'marketplace'
 /** Bank lines of these days that were matched. One line has one fee, so a line behind which several accounts stand is a group of its own: how its fee splits is not known. */
 export async function payCost(c: Ctx, { from, to }: { from: string; to: string }) {
-  const fee = "COALESCE((SELECT sum(l.amount) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=b.entity AND j.ref='bank:'||b.id AND l.account='fees:merchant'),0)", when = "b.entity=?1 AND b.day BETWEEN ?2 AND ?3 AND b.state='matched'"
+  const fee = `COALESCE((SELECT sum(l.amount) FROM journal j JOIN journal_line l ON l.journal=j.id WHERE j.entity=b.entity AND ${bankRefs('b.id')} AND l.account='fees:merchant'),0)`, when = "b.entity=?1 AND b.day BETWEEN ?2 AND ?3 AND b.state='matched'"
   const [lines, bare] = await Promise.all([
     c.db.all(`SELECT b.id,${fee} fee,count(DISTINCT COALESCE(t.merchant,'')) ways,max(t.merchant) merchant,count(t.id) payments,sum(m.amount)-COALESCE((SELECT sum(o.amount) FROM bank_offset o WHERE o.bank=b.id),0) amount,
       sum(CASE WHEN t.id IS NULL THEN 0 ELSE m.amount*max(0,julianday(b.day)-julianday(t.day)) END) waited,max(CASE WHEN t.id IS NOT NULL THEN max(0,julianday(b.day)-julianday(t.day)) END) longest
