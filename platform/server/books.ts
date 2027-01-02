@@ -93,7 +93,7 @@ export async function placeOrder(c: Ctx, n: NewOrder) {
     }
     const taken = l.qty - got.short
     if (taken) {
-      c.add('UPDATE allocation SET target=max(0,target-?1),confirmed=max(0,confirmed-?1),updated=?2 WHERE entity=?3 AND sku=?4 AND location=?5 AND slice=?6', taken, c.now, c.entity, l.sku, n.location, n.slice)
+      c.add('UPDATE allocation SET target=max(0,target-?1),confirmed=max(0,confirmed-?1),was=CASE WHEN was-?1>max(0,target-?1) THEN CAST(was-?1 AS INTEGER) END,updated=?2 WHERE entity=?3 AND sku=?4 AND location=?5 AND slice=?6', taken, c.now, c.entity, l.sku, n.location, n.slice)
       if (n.fulfil !== 'marketplace') c.guard('ALLOCATED', "COALESCE((SELECT qty FROM free_stock WHERE entity=?1 AND location=?2 AND sku=?3),0)>=COALESCE((SELECT sum(exposure) FROM allocation WHERE entity=?1 AND location=?2 AND sku=?3 AND slice<>?4),0)+CASE WHEN ?4='web' THEN COALESCE((SELECT CAST(value AS INTEGER) FROM setting WHERE entity=?1 AND key='safety_units'),0) ELSE 0 END", c.entity, n.location, l.sku, n.slice)
     }
     if (got.short) { short += got.short; c.add("INSERT INTO oversell(id,entity,sku,location,order_id,qty,state,owner,at) VALUES(?,?,?,?,?,?,'open','',?)", newId('ov'), c.entity, l.sku, n.location, id, got.short, c.now) }

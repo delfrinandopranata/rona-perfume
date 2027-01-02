@@ -1,4 +1,5 @@
 // Staff reads for marketplaces: the control centre, vendor payout previews and realised margin.
+import { canGrow } from './shares.ts'
 import { routes, transport, transports } from './adapters.ts'
 import { shipment } from './commands/actions.ts'
 import { Fail, day, need } from './core.ts'
@@ -39,7 +40,7 @@ export const channelViews: Record<string, View> = {
         c.db.all('SELECT namespace,shop,access_until,refresh_until FROM channel_grant WHERE entity=?', c.entity),
         c.db.all("SELECT id,subject FROM doc WHERE entity=? AND kind='issue' AND state<>'closed' AND subject LIKE 'poolstop:%'", c.entity),
         c.db.all("SELECT json_extract(data,'$.provider') provider,expires FROM doc WHERE entity=? AND kind='contract' AND state='approved' AND expires>? AND json_extract(data,'$.market')=?", c.entity, c.now, c.actor.market),
-        c.db.all('SELECT a.*,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 5000', c.entity),
+        c.db.all(`SELECT a.*,COALESCE(${canGrow},0) back,k.code,s.name,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=a.entity AND f.sku=a.sku AND f.location=a.location),0) free FROM allocation a JOIN sku k ON k.id=a.sku JOIN scent s ON s.id=k.scent WHERE a.entity=? ORDER BY k.code,a.slice LIMIT 5000`, c.entity),
         c.db.all('SELECT g.*,k.code,k.volume_ul own_ul,s.name own FROM listing g LEFT JOIN sku k ON k.id=g.sku LEFT JOIN scent s ON s.id=k.scent WHERE g.entity=? ORDER BY g.state DESC LIMIT 2000', c.entity),
         c.db.all(`SELECT * FROM outbox WHERE (id IN (SELECT id FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND ${stuck} AND receipt<>'superseded' ORDER BY at LIMIT 500) OR id IN (SELECT id FROM outbox INDEXED BY outbox_due WHERE entity=?1 AND state IN ('queued','leased') ORDER BY at DESC LIMIT 60)) AND receipt<>'superseded' ORDER BY ${stuck} DESC,at DESC`, c.entity),
         c.db.all("SELECT * FROM oversell WHERE entity=? AND state='open'", c.entity), c.db.all('SELECT * FROM import_batch WHERE entity=? ORDER BY at DESC LIMIT 20', c.entity),
@@ -59,7 +60,7 @@ export const channelViews: Record<string, View> = {
   shares: {
     roles: ['channels', 'manager'], async run(c, p) {
       need(c.near(p.at ?? '', 'channels', 'manager'), 'LOCATION', 403)
-      const items = await c.db.all(`SELECT k.id sku,k.code,k.volume_ul,s.name,g.item,g.variation,COALESCE(a.target,0) target,COALESCE(a.confirmed,0) confirmed,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=?1 AND f.sku=k.id AND f.location=?3),0) free,COALESCE((SELECT sum(exposure) FROM allocation x WHERE x.entity=?1 AND x.sku=k.id AND x.location=?3 AND x.slice<>?2),0) others
+      const items = await c.db.all(`SELECT k.id sku,k.code,k.volume_ul,s.name,g.item,g.variation,COALESCE(a.target,0) target,COALESCE(a.confirmed,0) confirmed,a.was,COALESCE((SELECT qty FROM free_stock f WHERE f.entity=?1 AND f.sku=k.id AND f.location=?3),0) free,COALESCE((SELECT sum(exposure) FROM allocation x WHERE x.entity=?1 AND x.sku=k.id AND x.location=?3 AND x.slice<>?2),0) others
         FROM (SELECT g.sku,min(g.item) item,g.variation FROM listing g JOIN connection n ON n.id=g.connection WHERE n.entity=?1 AND n.pool=?2 AND n.location=?3 AND g.state='mapped' AND g.sku IS NOT NULL GROUP BY g.sku) g JOIN sku k ON k.id=g.sku AND k.entity=?1 JOIN scent s ON s.id=k.scent LEFT JOIN allocation a ON a.entity=?1 AND a.sku=k.id AND a.location=?3 AND a.slice=?2 ORDER BY s.name,k.volume_ul LIMIT 2000`, c.entity, p.slice ?? '', p.at ?? '')
       const safety = Number((await c.db.one("SELECT value FROM setting WHERE entity=? AND key='safety_units'", c.entity))?.value ?? 0)
       return { safety, items: items.map(({ others, ...r }): Row => ({ ...r, most: Math.max(0, r.free - safety - others) })) }

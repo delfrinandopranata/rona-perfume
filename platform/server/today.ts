@@ -10,6 +10,7 @@ import { awaits } from './sent.ts'
 import { NEXT } from './aside.ts'
 import { unasked } from './owing.ts'
 import { outOfRange } from './sku-left.ts'
+import { canGrow } from './shares.ts'
 import { uncollected } from './uncollected.ts'
 import { BACK, LONGEST } from './commands/attendance.ts'
 import { employed, workplace, works } from './commands/roster.ts'
@@ -152,6 +153,8 @@ export const jobs: Job[] = [
     UNION ALL SELECT i.at FROM connection n CROSS JOIN inbox i ON i.connection=n.id AND i.state IN ('new','review') WHERE n.entity=?1 AND i.state='review'
     UNION ALL SELECT at FROM outbox INDEXED BY outbox_look WHERE entity=?1 AND state IN ('unknown','blocked','dead','manual') AND receipt<>'superseded'
     UNION ALL SELECT NULL FROM listing WHERE entity=?1 AND state='review') q WHERE 1`, since: 'q.at' },
+  // Bottles that were held, lost or broken are for sale again, and a shop still offers fewer than before.
+  { id: 'sharesback', href: '/staff/channels?tab=stock', who: ['channels', 'manager'], place: 'a.location', from: `allocation a INDEXED BY allocation_was WHERE a.entity=?1 AND a.was IS NOT NULL AND ${canGrow}`, since: 'a.updated' },
   // A shop stops being read on the day its access ends. Signing in again also waits for a check of the shop before anything is read.
   { id: 'access', href: '/staff/channels', who: ['channels'], from: `connection n WHERE n.entity=?1 AND n.mode IN ('read','shadow','limited','monitored') AND (n.grant_state<>'verified' OR n.grant_expires<?2+${14 * DAY})`, late: `n.grant_state<>'verified' OR n.grant_expires<?2+${3 * DAY}` },
   { id: 'trade', href: '/staff/trade', who: ['warehouse', 'manager'], place: 'p.location', from: "trade_parcel p WHERE p.entity=?1 AND p.state IN ('held','reserved')" },
