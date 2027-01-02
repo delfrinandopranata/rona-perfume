@@ -11,6 +11,10 @@ define({
     const l = await c.location(i.location), n = newId('su'); c.guard('SUPPLY_MANY', '(SELECT count(*) FROM store_supply INDEXED BY store_supply_place WHERE entity=?1 AND location=?2)<60', c.entity, l.id)
     c.object = n; c.add("INSERT INTO store_supply(id,entity,location,thing,level,staff,at) VALUES(?,?,?,?,'enough',?,?)", n, c.entity, l.id, i.thing, c.actor.staff, c.now); return { id: n }
   } },
+  /** The same thing under a better name. What was said about it and its order stay. */
+  'supplies.rename': { roles: leads, input: { id, thing: s(80) }, async run(c, i) {
+    const x = await one(c, i.id); c.at(x.location, ...leads); c.guard('SUPPLY_GONE', 'EXISTS(SELECT 1 FROM store_supply WHERE id=?)', i.id).add('UPDATE store_supply SET thing=? WHERE id=?', i.thing, i.id)
+  } },
   'supplies.drop': { roles: leads, input: { id }, async run(c, i) { const x = await one(c, i.id); c.at(x.location, ...leads); c.add('DELETE FROM store_supply WHERE id=?', i.id) } },
   /** Enough again means that the order has arrived. Going from low to out leaves the order as it is. */
   'supplies.level': { roles: crew, input: { id, level: oneOf('enough', 'low', 'out') }, async run(c, i) {
