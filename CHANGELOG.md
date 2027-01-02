@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.96.0] - 2027-01-02
+
 ### Added
 
 - A lot that was rejected by mistake can be put on hold again by product safety. It sells only after a normal release.
