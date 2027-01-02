@@ -4,6 +4,8 @@ What changed for people who use Rona. Version numbers follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.98.0] - 2027-01-02
+
 ### Fixed
 
 - An unpaid order that a recall put on hold runs out on its last day to pay, like any other order. Before, its good bottles stayed reserved.
